@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * Leaving the airplane (REQ-071). Near the ground the player steps out beside it. Higher up the
- * figure glides down on a small parachute: it sinks, steers a little and drifts by itself away
- * from a place where it cannot stand. It goes around or over houses and crowns, never through
- * them. Pure, in fixed 60 Hz steps.
+ * figure glides down on a small parachute (CR-15): it glides ahead, turns gently, never rises, and
+ * drifts by itself away from a place where it cannot stand. It never goes through a house or a
+ * crown. Pure, in fixed 60 Hz steps.
  *
- * steerChute is the rule of CR-15: it glides ahead, turns gently and never rises. The game does not
- * call it yet (REQ-071): it takes the place of stepChute when the flight has a module of its own.
+ * Between houses the search for a free place takes thousands of tests, so one picture makes only
+ * some of them and the next goes on (REQ-073). The usual search has its answer at once.
  */
 import { RADIUS, STEP } from "../game/walker";
 import { PLANE_RADIUS } from "./flight";
@@ -16,22 +16,25 @@ import { LANDING_RANGE, landingSpot } from "./landing";
 export const GROUND_EXIT_HEIGHT = 3;
 /** The nearest place beside the airplane, in metres. */
 export const BESIDE = PLANE_RADIUS + RADIUS;
-/** Speeds of the parachute in m/s: down, with the stick, by itself sideways and up. */
+/** Speeds of the parachute in m/s: down, and by itself sideways. */
 export const SINK = 4;
-export const STEER = 2.5;
 const DRIFT = 5;
-const LIFT = 3;
 /** After this long the figure stands on the nearest free place in any case. */
 export const LONGEST_STEPS = 90 / STEP;
 /** The figure in the air is a ball around its middle, in metres. */
 const MIDDLE = 1;
 const BALL = 0.4;
-/** Nothing reaches higher above the ground, in metres; and the gap between two tests of a column. */
+/** Nothing reaches higher above the ground, in metres. */
 const TALLEST = 60;
-const SAMPLE = 0.7;
 /** Without a free place in reach, it is looked for again only this often, in steps. */
 const LOOK_AGAIN = 30;
-/** Speeds of steerChute in m/s: ahead, more with W, less with S, and down while it drifts. */
+/**
+ * The search takes this long in one picture, in ms. On the real map half of the searches need fewer
+ * than 230 tests, one in a hundred 1,500 and the longest 5,300. The first tests after the start of
+ * the game take many times longer than later ones, so their number says nothing about the time.
+ */
+export const SEARCH_MS = 2;
+/** Speeds in m/s: ahead, more with W, less with S, and down while it drifts. */
 const GLIDE = 2.5;
 const FASTER = 1;
 const SLOWER = 2;
@@ -70,7 +73,7 @@ export interface ChuteWorld {
   readonly canStand: (x: number, z: number) => boolean;
 }
 
-/** What steerChute asks as well. */
+/** What the glide asks as well. */
 export interface GlideWorld extends ChuteWorld {
   /** Top of the highest roof or crown over or close to (x, z); -Infinity without one. */
   readonly topAt: (x: number, z: number) => number;
@@ -97,6 +100,16 @@ export interface Chute extends Spot {
   readonly target: Spot | undefined;
 }
 
+/** A search that stops before each test. */
+type Search<T> = Generator<void, T>;
+
+/** The search for a free place while it goes on. It is no part of the parachute, which is a value. */
+export interface ChuteSearch {
+  /** False once the time of this picture is over. Each step makes one test in any case. */
+  readonly more: () => boolean;
+  ways?: Search<Spot | undefined> | undefined;
+}
+
 export type Exit =
   | { readonly chute: Chute; readonly spot?: undefined }
   | { readonly chute?: undefined; readonly spot: Spot | undefined };
@@ -115,69 +128,10 @@ export function exitPlane(
   return { spot: landingSpot(plane, beside) };
 }
 
-/** True when the figure can sink from the height `y` to a free place at (x, z). */
-function isOpen(world: ChuteWorld, x: number, z: number, y: number): boolean {
-  if (!world.canStand(x, z)) return false;
-  const ground = world.groundAt(x, z);
-  const top = Math.min(y - ground, TALLEST);
-  for (let height = 0; height < top + SAMPLE; height += SAMPLE) {
-    if (world.touches(x, ground + MIDDLE + Math.min(height, top), z, BALL)) return false;
-  }
-  return true;
-}
-
-/** Sinks, steered a little towards the wish, a direction no longer than 1. */
-function sink(chute: Chute, wish: Spot, world: ChuteWorld): Chute {
-  const steered = wish.x !== 0 || wish.z !== 0;
-  let x = chute.x + wish.x * STEER * STEP;
-  let z = chute.z + wish.z * STEER * STEP;
-  if (!isOpen(world, x, z, chute.y)) ({ x, z } = chute);
-  return {
-    ...chute,
-    x,
-    y: Math.max(world.groundAt(x, z), chute.y - SINK * STEP),
-    z,
-    heading: steered ? Math.atan2(wish.x, wish.z) : chute.heading,
-    target: undefined,
-  };
-}
-
-/** One step towards a free place; up where something is in the way. */
-function drift(chute: Chute, world: ChuteWorld): Chute {
-  const { x, y, z } = chute;
-  const open = (px: number, pz: number) => isOpen(world, px, pz, y);
-  let { target } = chute;
-  if (target ? !open(target.x, target.z) : chute.steps % LOOK_AGAIN === 1) {
-    target = landingSpot(chute, open);
-  }
-  if (!target) return { ...chute, target };
-  const gap = Math.hypot(target.x - x, target.z - z);
-  const share = Math.min(1, (DRIFT * STEP) / gap);
-  const nx = x + (target.x - x) * share;
-  const nz = z + (target.z - z) * share;
-  if (!world.touches(nx, y + MIDDLE, nz, BALL)) return { ...chute, x: nx, z: nz, target };
-  const up = y + LIFT * STEP;
-  return { ...chute, y: world.touches(x, up + MIDDLE, z, BALL) ? y : up, target };
-}
-
 /** On the ground after the longest time: at the nearest free place, or here without one. */
 function setDown(chute: Chute, world: ChuteWorld): { chute: Chute; landed: boolean } {
   const { x, z } = landingSpot(chute, world.canStand) ?? chute;
   return { chute: { ...chute, x, y: world.groundAt(x, z), z }, landed: true };
-}
-
-/** One fixed step; `landed` once the figure stands. */
-export function stepChute(
-  chute: Chute,
-  wish: Spot,
-  world: ChuteWorld,
-): { chute: Chute; landed: boolean } {
-  const steps = chute.steps + 1;
-  const now = { ...chute, steps };
-  if (steps >= LONGEST_STEPS) return setDown(now, world);
-  if (!isOpen(world, now.x, now.z, now.y)) return { chute: drift(now, world), landed: false };
-  const next = sink(now, wish, world);
-  return { chute: next, landed: next.y <= world.groundAt(next.x, next.z) };
 }
 
 const clamp = (value: number, limit: number) => Math.min(limit, Math.max(-limit, value));
@@ -203,19 +157,28 @@ const heightOver = ({ topAt, groundAt }: GlideWorld, x: number, z: number, y: nu
  * True over a free place with room for the figure all the way down. The tests stand at the same
  * heights in every step, so a column that was clear stays clear while the figure sinks.
  */
-function isClear(world: GlideWorld, x: number, z: number, y: number): boolean {
+function* column(world: GlideWorld, x: number, z: number, y: number): Search<boolean> {
   if (!world.canStand(x, z)) return false;
   const ground = world.groundAt(x, z);
   const top = Math.min(y - ground, TALLEST);
   for (let height = 0; height < top + WIDE_SAMPLE; height += WIDE_SAMPLE) {
+    yield;
     if (world.touches(x, ground + MIDDLE + height, z, WIDE_BALL)) return false;
   }
   return true;
 }
 
+/** The whole search at once. */
+function finish<T>(search: Search<T>): T {
+  for (;;) {
+    const { done, value } = search.next();
+    if (done) return value;
+  }
+}
+
 /** True when it can glide and sink here: high above everything, or over a free place. */
 const canSink = (world: GlideWorld, x: number, z: number, y: number) =>
-  heightOver(world, x, z, y) > FREE_HEIGHT || isClear(world, x, z, y);
+  heightOver(world, x, z, y) > FREE_HEIGHT || finish(column(world, x, z, y));
 
 /**
  * Ahead and down. A step to a closed place, up a kerb or out of the area is not taken: then it
@@ -238,33 +201,52 @@ function glide(chute: Chute, forward: number, world: GlideWorld): Chute | undefi
  * The nearest free place that it reaches on a straight way at this height, so that it never has to
  * rise. It looks ahead first. The way does not leave the area.
  */
-function freeWay({ x, y, z, heading }: Chute, world: GlideWorld): Spot | undefined {
+function* freeWay({ x, y, z, heading }: Chute, world: GlideWorld): Search<Spot | undefined> {
   const home = world.inside(x, z);
   let ways = Array.from({ length: WAYS }, (_, i) => {
     const angle = heading + (2 * Math.PI * i) / WAYS;
     return { x: Math.sin(angle), z: Math.cos(angle) };
   });
   for (let far = WIDE_SAMPLE; far <= LANDING_RANGE; far += WIDE_SAMPLE) {
-    const at = (way: Spot) => ({ x: x + way.x * far, z: z + way.z * far });
-    ways = ways.filter((way) => {
-      const place = at(way);
-      if (home && !world.inside(place.x, place.z)) return false;
-      return !world.touches(place.x, y + MIDDLE, place.z, WIDE_BALL);
-    });
-    const way = ways.find((one) => isClear(world, at(one).x, at(one).z, y));
-    if (way) return at(way);
+    const open: { way: Spot; place: Spot }[] = [];
+    for (const way of ways) {
+      const place = { x: x + way.x * far, z: z + way.z * far };
+      if (home && !world.inside(place.x, place.z)) continue;
+      yield;
+      if (!world.touches(place.x, y + MIDDLE, place.z, WIDE_BALL)) open.push({ way, place });
+    }
+    for (const { place } of open) if (yield* column(world, place.x, place.z, y)) return place;
+    ways = open.map(({ way }) => way);
   }
   return undefined;
 }
 
-/** One step towards a free place, slowly down to just above the roofs, never up. */
-function driftDown(chute: Chute, world: GlideWorld): Chute {
+/** Goes on with the search as far as this picture lets it. */
+function searchOn(search: ChuteSearch): Spot | undefined {
+  while (search.ways) {
+    const { done, value } = search.ways.next();
+    if (done) {
+      search.ways = undefined;
+      return value;
+    }
+    if (!search.more()) break;
+  }
+  return undefined;
+}
+
+/**
+ * One step towards a free place, slowly down to just above the roofs, never up. While it is still
+ * searched for, the figure hangs where it is.
+ */
+function driftDown(chute: Chute, world: GlideWorld, search: ChuteSearch): Chute {
   const { x, y, z } = chute;
   let { target } = chute;
   // Somebody can step onto the place, and a house can show only when the figure is near.
   const isGood = (place: Spot) =>
     Math.hypot(place.x - x, place.z - z) > THERE && world.canStand(place.x, place.z);
-  if (target ? !isGood(target) : chute.steps % LOOK_AGAIN === 1) target = freeWay(chute, world);
+  if (target ? !isGood(target) : chute.steps % LOOK_AGAIN === 1)
+    search.ways ??= freeWay(chute, world);
+  if (search.ways) target = searchOn(search);
   if (!target) return { ...chute, target };
   const gap = Math.hypot(target.x - x, target.z - z);
   const share = Math.min(1, (DRIFT * STEP) / gap);
@@ -279,15 +261,20 @@ function driftDown(chute: Chute, world: GlideWorld): Chute {
   return { ...face(chute, course), x: nx, y: height, z: nz, target };
 }
 
-/** One fixed step of the steered parachute (REQ-071, CR-15); `landed` once the figure stands. */
+/**
+ * One fixed step; `landed` once the figure stands. Without a `search` of the caller a search ends in
+ * the same step. With one, `world` is the same object in every step.
+ */
 export function steerChute(
   chute: Chute,
   { strafe, forward, yaw }: ChuteInput,
   world: GlideWorld,
+  search: ChuteSearch = { more: () => true },
 ): { chute: Chute; landed: boolean } {
   const now = { ...chute, steps: chute.steps + 1 };
   if (now.steps >= LONGEST_STEPS) return setDown(now, world);
   const next = glide(face(now, yaw - clamp(strafe, 1) * SWING), forward, world);
-  if (!next) return { chute: driftDown(now, world), landed: false };
+  if (!next) return { chute: driftDown(now, world, search), landed: false };
+  search.ways = undefined;
   return { chute: next, landed: next.y <= world.groundAt(next.x, next.z) };
 }

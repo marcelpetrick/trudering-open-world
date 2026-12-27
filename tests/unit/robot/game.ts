@@ -48,12 +48,10 @@ import { parseTrees } from "../../../src/game/trees";
 import { stepAside, swapProblem } from "../../../src/game/vehicleChoice";
 import {
   blendWalker,
-  desiredVelocity,
   RADIUS,
   spawnWalker,
   STEP,
   stepWalker,
-  WALK_SPEED,
   type MoveInput,
 } from "../../../src/game/walker";
 import { createWalkerWorld, standWalker } from "../../../src/game/walkerPlace";
@@ -78,7 +76,13 @@ import {
   updatePlaneCamera,
   type PlaneCamera,
 } from "../../../src/plane/camera";
-import { exitPlane, stepChute, type Chute, type ChuteWorld } from "../../../src/plane/chute";
+import {
+  exitPlane,
+  steerChute,
+  type Chute,
+  type ChuteSearch,
+  type GlideWorld,
+} from "../../../src/plane/chute";
 import { launchPlane, stepPlane, type Plane, type PlaneWorld } from "../../../src/plane/flight";
 import { createSolids } from "../../../src/plane/solids";
 import { IDLE_PICNIC } from "../../../src/picnic/state";
@@ -212,6 +216,9 @@ export function createGame(map: GameMap, seed: number) {
   let pogo: PogoState | undefined;
   let flight: { plane: Plane; view: PlaneCamera } | undefined;
   let chute: Chute | undefined;
+  // A count and not the clock, so that each run is the same.
+  let tests = 0;
+  const search: ChuteSearch = { more: () => --tests > 0 };
   let house: House | undefined;
   let chase: ChaseCameraState | undefined;
   const figure = createCharacter();
@@ -478,13 +485,13 @@ export function createGame(map: GameMap, seed: number) {
     if (pogo) walker = spawnWalker(pogo.x, pogo.z, pogo.heading, walkerWorld);
     pogo = undefined;
   }
-  const exitWorld = (): ChuteWorld => {
-    const fits = figureFits(bodiesNow);
-    return {
-      groundAt,
-      touches: (x, y, z, radius) => solids.touch(x, y, z, radius) > 0,
-      canStand: (x, z) => canStand(x, z) && fits(x, z),
-    };
+  let fits = figureFits(bodiesNow);
+  const airWorld: GlideWorld = {
+    groundAt,
+    touches: (x, y, z, radius) => solids.touch(x, y, z, radius) > 0,
+    canStand: (x, z) => canStand(x, z) && fits(x, z),
+    topAt: (x, z) => Math.max(solids.roofTop(x, z, RADIUS), solids.treeTop(x, z)),
+    inside: area.contains,
   };
   const waits = () => custody.busy || chute !== undefined || house !== undefined;
   const keys = {
@@ -517,9 +524,11 @@ export function createGame(map: GameMap, seed: number) {
       flight = pogo = undefined;
       ground = "walk";
       solids.prepare(plane.x, plane.z);
+      fits = figureFits(bodiesNow);
       const { x, z } = area.clampFlyTarget(plane.x, plane.z, 0);
-      const exit = exitPlane({ x, y: plane.y, z, heading: plane.heading }, exitWorld());
+      const exit = exitPlane({ x, y: plane.y, z, heading: plane.heading }, airWorld);
       if (exit.chute) {
+        search.ways = undefined;
         chute = exit.chute;
         seen.chutes++;
       } else stand(exit.spot?.x ?? homeX, exit.spot?.z ?? homeZ, plane.heading);
@@ -635,12 +644,10 @@ export function createGame(map: GameMap, seed: number) {
       house.update({ ...orbit, yaw }, 0.5, STEP);
     } else if (chute) {
       solids.prepare(chute.x, chute.z);
-      const wish = desiredVelocity({ ...input, run: false }, orbit.yaw);
-      const next = stepChute(
-        chute,
-        { x: wish.x / WALK_SPEED, z: wish.z / WALK_SPEED },
-        exitWorld(),
-      );
+      fits = figureFits(bodiesNow);
+      tests = 200;
+      const { strafe, forward } = input;
+      const next = steerChute(chute, { strafe, forward, yaw: orbit.yaw }, airWorld, search);
       ({ chute } = next);
       if (next.landed) {
         const { x, z, heading } = next.chute;

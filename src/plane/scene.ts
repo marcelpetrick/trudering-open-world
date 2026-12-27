@@ -4,15 +4,24 @@
  * parachute. The rules are in flight.ts and chute.ts. The keys stay outside: `fly` and `glide` get
  * what the player wants.
  */
+import { createFigurePose, type FigurePose } from "../character/pose";
 import type { CarEffects } from "../fx";
 import { figureFits, type BodiesNow } from "../game/bodies";
 import type { Moment } from "../game/frame";
 import { planeStart, pressFly, type Mode, type ModeState } from "../game/mode";
 import type { Flight, Play } from "../game/play";
-import { desiredVelocity, STEP, WALK_SPEED, type MoveInput } from "../game/walker";
+import { RADIUS, STEP, type MoveInput } from "../game/walker";
 import type { readWorldArea } from "../game/worldArea";
 import { newPlaneCamera, showsPlane, updatePlaneCamera } from "./camera";
-import { exitPlane, stepChute, type Chute, type ChuteWorld } from "./chute";
+import { LANDING, LIES_ASIDE } from "./canopy";
+import {
+  exitPlane,
+  SEARCH_MS,
+  steerChute,
+  type Chute,
+  type ChuteSearch,
+  type GlideWorld,
+} from "./chute";
 import type { createChuteModel } from "./chuteModel";
 import { blendPlane, bumpStrength, launchPlane, stepPlane, type PlaneWorld } from "./flight";
 import type { createPlaneModel } from "./model";
@@ -49,7 +58,7 @@ export interface PlaneGame {
 export interface PlaneOptions {
   /** Both are in the scene, hidden, from the start. */
   readonly model: Pick<ReturnType<typeof createPlaneModel>, "group" | "update">;
-  readonly chute: Pick<ReturnType<typeof createChuteModel>, "group">;
+  readonly chute: Pick<ReturnType<typeof createChuteModel>, "group" | "hang" | "fall">;
   readonly canStand: (x: number, z: number) => boolean;
   /** Where the player goes when no place beside the airplane is free. */
   readonly home: Spot;
@@ -66,6 +75,14 @@ export function createPlaneScene(game: PlaneGame, options: PlaneOptions) {
   const { model, chute: canopy, canStand } = options;
   /** The pogo stick went up in the airplane and comes back on the ground (REQ-047). */
   let pogoInBag = false;
+  /**
+   * After the touch: the steps since then, the side where the canopy falls (1 is the left), how much
+   * higher the ground is there, and whether the figure stands on its own feet again.
+   */
+  let landed: { steps: number; side: 1 | -1; rise: number; stands: boolean } | undefined;
+  const airPose = createFigurePose();
+  /** They load after the first picture. Without them the figure hangs and lands as it stands. */
+  let poses: typeof import("./landingPose") | undefined;
   const planeWorld: PlaneWorld = {
     solids,
     limit(spot) {
@@ -79,31 +96,67 @@ export function createPlaneScene(game: PlaneGame, options: PlaneOptions) {
     return { plane, pose: { ...plane.last }, view: newPlaneCamera(heading) };
   }
 
+  /** Where the figure fits beside the vehicles and people of this picture. */
+  let fits = figureFits(game.bodiesNow);
   /** What a figure in the air must not come down on, and what it must not glide through. */
-  function exitWorld(): ChuteWorld {
-    const fits = figureFits(game.bodiesNow);
-    return {
-      groundAt: world.heightAt,
-      touches: (x, y, z, radius) => solids.touch(x, y, z, radius) > 0,
-      canStand: (x, z) => canStand(x, z) && fits(x, z),
-    };
-  }
+  const airWorld: GlideWorld = {
+    groundAt: world.heightAt,
+    touches: (x, y, z, radius) => solids.touch(x, y, z, radius) > 0,
+    canStand: (x, z) => canStand(x, z) && fits(x, z),
+    topAt: (x, z) => Math.max(solids.roofTop(x, z, RADIUS), solids.treeTop(x, z)),
+    inside: world.area.contains,
+  };
+  /** The search for a free place goes on over some pictures (REQ-073). */
+  let until = 0;
+  const search: ChuteSearch = { more: () => performance.now() < until };
 
   /** The figure on its own feet at a place, looking ahead. */
   function standAt(spot: Spot, heading: number) {
     game.placeWalker(spot, heading);
     play.orbit = { ...play.orbit, yaw: heading };
-    if (!pogoInBag) return;
-    pogoInBag = false;
-    options.mountPogo();
+    unpack();
+  }
+  function unpack() {
+    if (pogoInBag) options.mountPogo();
   }
 
   /** The walker keeps its place under the parachute, so that everything sees the player there. */
-  function hang({ x, y, z, heading }: Chute) {
+  function hang({ x, y, z, heading, lean }: Chute) {
     game.placeWalker({ x, z }, heading, y);
     canopy.group.position.set(x, y, z);
     canopy.group.rotation.y = heading;
-    canopy.group.visible = true;
+    canopy.hang(lean, y - world.heightAt(x, z));
+  }
+
+  /** The feet touch the ground: the canopy falls to a free side. */
+  function touchDown({ x, z, heading }: Chute) {
+    game.placeWalker({ x, z }, heading);
+    const beside = (side: number) =>
+      [
+        x + side * LIES_ASIDE * Math.cos(heading),
+        z - side * LIES_ASIDE * Math.sin(heading),
+      ] as const;
+    const side = canStand(...beside(1)) ? 1 : -1;
+    const rise = world.heightAt(...beside(side)) - world.heightAt(x, z);
+    landed = { steps: 0, side, rise, stands: false };
+  }
+
+  const isLanding = () => landed?.stands === false;
+
+  /** The figure walks again, or is back on its pogo stick. The canopy goes on falling. */
+  function stand() {
+    if (!landed || landed.stands) return;
+    landed.stands = true;
+    unpack();
+  }
+
+  function stepLanding(steps: number) {
+    if (!landed) return;
+    landed.steps += steps;
+    const at = landed.steps * STEP;
+    canopy.fall(at, landed.side, landed.rise);
+    if (at >= LANDING.walks) stand();
+    if (at >= LANDING.gone) landed = undefined;
   }
 
   /** REQ-071: out of the airplane, on foot; the vehicle stays where it was left. */
@@ -111,12 +164,14 @@ export function createPlaneScene(game: PlaneGame, options: PlaneOptions) {
     pogoInBag = play.pogo !== undefined;
     options.leavePogo();
     solids.prepare(plane.x, plane.z);
+    fits = figureFits(game.bodiesNow);
     const { x, z } = world.area.clampFlyTarget(plane.x, plane.z, 0);
-    const exit = exitPlane({ x, y: plane.y, z, heading: plane.heading }, exitWorld());
+    const exit = exitPlane({ x, y: plane.y, z, heading: plane.heading }, airWorld);
     if (!exit.chute) {
       standAt(exit.spot ?? options.home, plane.heading);
       return;
     }
+    search.ways = undefined;
     play.chute = exit.chute;
     hang(play.chute);
     play.orbit = { ...play.orbit, yaw: plane.heading };
@@ -126,6 +181,7 @@ export function createPlaneScene(game: PlaneGame, options: PlaneOptions) {
     /** V or the touch Fly button (REQ-057): the airplane takes off here, or the player leaves it. */
     toggle() {
       if (play.chute || options.refuses()) return;
+      stand();
       const next = pressFly(play.mode);
       if (next.flying) {
         const driving = play.mode.ground === "car";
@@ -136,8 +192,12 @@ export function createPlaneScene(game: PlaneGame, options: PlaneOptions) {
       }
       game.setMode(next);
     },
-    /** Another view: the airplane is there only in its own. */
+    /** Another view: the airplane is there only in its own, and the canopy only on foot. */
     show(view: Mode) {
+      if (landed && view !== "walk") {
+        landed = undefined;
+        canopy.group.visible = false;
+      }
       if (view !== "fly") play.flight = undefined;
       model.group.visible = play.flight !== undefined;
     },
@@ -162,31 +222,54 @@ export function createPlaneScene(game: PlaneGame, options: PlaneOptions) {
       model.group.visible = showsPlane(view);
       game.watch(view);
     },
+    /** True from the touch until the figure walks again. */
+    get landing() {
+      return isLanding();
+    },
+    /** Something else begins: the landing is over at once. */
+    stand,
+    /** Loads the poses of the figure under the parachute (REQ-080). */
+    async loadPoses() {
+      poses = await import("./landingPose");
+    },
+    /** The figure at the lines or landing; undefined when it is not in the air. */
+    pose(base: FigurePose): FigurePose | undefined {
+      const { chute } = play;
+      if (chute) {
+        return poses?.hangingPose(
+          base,
+          chute.lean,
+          chute.y - world.heightAt(chute.x, chute.z),
+          airPose,
+        );
+      }
+      if (!landed || landed.stands) return undefined;
+      return poses?.landingPose(base, landed.steps * STEP, airPose);
+    },
     /**
-     * Fixed steps under the parachute: it sinks and drifts, steered a little (REQ-071). False when
-     * the player is not in the air.
+     * Fixed steps under the parachute and of the landing (REQ-071): it glides ahead, sinks and is
+     * steered a little. False when the figure walks.
      */
     glide(steps: number, input: MoveInput): boolean {
-      if (!play.chute) return false;
-      const bodies = exitWorld();
+      stepLanding(steps);
+      if (!play.chute) {
+        if (!isLanding()) return false;
+        for (let step = 0; step < steps; step++) options.stepErrands();
+        return true;
+      }
+      fits = figureFits(game.bodiesNow);
+      until = performance.now() + SEARCH_MS;
+      const { strafe, forward } = input;
       for (let step = 0; step < steps && play.chute; step++) {
         solids.prepare(play.chute.x, play.chute.z);
         const { yaw } = play.orbit;
-        const wish = desiredVelocity({ ...input, run: false }, yaw);
-        const next = stepChute(
-          play.chute,
-          { x: wish.x / WALK_SPEED, z: wish.z / WALK_SPEED },
-          bodies,
-        );
+        const next = steerChute(play.chute, { strafe, forward, yaw }, airWorld, search);
         play.chute = next.chute;
         hang(play.chute);
         options.stepErrands();
         if (!next.landed) continue;
         play.chute = undefined;
-        canopy.group.visible = false;
-        standAt(next.chute, next.chute.heading);
-        // The view stays where the player turned it.
-        play.orbit = { ...play.orbit, yaw };
+        touchDown(next.chute);
       }
       return true;
     },

@@ -2,14 +2,17 @@
 // REQ-057, REQ-071: the airplane in the game: who may take off and from where, where the player gets
 // out, and what hangs under the parachute.
 import { Group } from "three";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { BodySources } from "../../../src/game/bodies";
 import { currentMode, planeStart, START_MODE } from "../../../src/game/mode";
 import type { Moment } from "../../../src/game/frame";
 import type { Play } from "../../../src/game/play";
 import { spawnWalker, STEP } from "../../../src/game/walker";
 import { redHatchback } from "../../../src/car/spec";
 import { newPlaneCamera, turnPlaneCamera } from "../../../src/plane/camera";
+import { createFigurePose } from "../../../src/character/pose";
 import { BESIDE, GROUND_EXIT_HEIGHT } from "../../../src/plane/chute";
+import { createChuteModel } from "../../../src/plane/chuteModel";
 import { newPlane } from "../../../src/plane/flight";
 import {
   createPlaneScene,
@@ -17,6 +20,8 @@ import {
   type PlaneOptions,
   type PlaneScene,
 } from "../../../src/plane/scene";
+import { LANDING } from "../../../src/plane/canopy";
+import { hangingPose } from "../../../src/plane/landingPose";
 import { mountPogo } from "../../../src/pogo/physics";
 import { flatGame, GROUND, heightAt } from "../game/flatGame";
 import { house, solidsOf } from "./fixtures";
@@ -35,13 +40,17 @@ interface Setup {
   /** The flight begins this high above the ground. */
   readonly height?: number;
   readonly options?: Partial<PlaneOptions>;
+  readonly bodies?: Partial<BodySources>;
 }
 
-function setup({ start, canStand = () => true, houses = [], height, options }: Setup = {}) {
+function setup({ start, canStand = () => true, houses = [], height, options, bodies }: Setup = {}) {
   const plane =
     height === undefined ? undefined : newPlane(AT.x, GROUND + height, AT.z, AT.heading);
   const flight = plane && { plane, pose: { ...plane.last }, view: newPlaneCamera(AT.heading) };
-  const game = flatGame({}, { ...(flight && { flight, mode: FLYING }), ...start });
+  const game = flatGame(
+    { ...(bodies && { bodies }) },
+    { ...(flight && { flight, mode: FLYING }), ...start },
+  );
   const { play } = game;
   const clampFlyTarget = vi.fn((x: number, z: number, margin: number) => ({
     x: Math.min(100 + margin, x),
@@ -51,8 +60,9 @@ function setup({ start, canStand = () => true, houses = [], height, options }: S
   const warmUp = vi.fn();
   const solids = { ...solidsOf({ houses: houses.map(house), groundAt: heightAt }), warmUp };
   const model = { group: new Group(), update: vi.fn() };
-  const canopy = { group: new Group() };
+  const canopy = createChuteModel();
   canopy.group.visible = false;
+  const fallen = vi.spyOn(canopy, "fall");
   const parts = {
     mountPogo: vi.fn(() => {
       play.pogo = mountPogo(play.walker, game.walkerWorld);
@@ -83,7 +93,7 @@ function setup({ start, canStand = () => true, houses = [], height, options }: S
     },
   );
   const spies = { clampFlyTarget, placeWalker, setMode, warmUp };
-  return { ...game, ...parts, ...spies, scene, solids, model, canopy };
+  return { ...game, ...parts, ...spies, scene, solids, model, canopy, fallen };
 }
 
 const moment = (more: Partial<Moment> = {}) =>
@@ -274,6 +284,180 @@ describe("the way out near the ground (REQ-071)", () => {
   });
 });
 
+/** The steps until the figure walks again, and until the canopy is gone. */
+const LANDED = Math.ceil(LANDING.walks / STEP);
+const GONE = Math.ceil(LANDING.gone / STEP);
+
+describe("the landing (REQ-071, CR-15)", () => {
+  /** The figure has just touched the ground under its parachute. */
+  function touched(more: Setup = {}, pogo = false) {
+    const all = setup({ height: 10, ...more });
+    all.play.pogo = pogo ? mountPogo(all.play.walker, all.walkerWorld) : undefined;
+    all.scene.toggle();
+    comeDown(all);
+    all.stepErrands.mockClear();
+    return all;
+  }
+
+  it("keeps the figure in place until it stands, while the errands go on", () => {
+    const { scene, play, stepErrands } = touched();
+    const { walker } = play;
+    expect(scene.landing).toBe(true);
+    expect(scene.glide(LANDED - 1, { ...NO_KEYS, forward: 1 })).toBe(true);
+    expect(stepErrands).toHaveBeenCalledTimes(LANDED - 1);
+    expect(play.walker).toBe(walker);
+    // Then the walk goes on.
+    expect(scene.glide(1, NO_KEYS)).toBe(false);
+    expect(scene.landing).toBe(false);
+    expect(stepErrands).toHaveBeenCalledTimes(LANDED - 1);
+  });
+
+  it("lets the canopy fall where the figure stands, until it is gone", () => {
+    const { scene, canopy, fallen, play } = touched();
+    expect(canopy.group.visible).toBe(true);
+    scene.glide(6, NO_KEYS);
+    expect(fallen).toHaveBeenCalledExactlyOnceWith(6 * STEP, 1, 0);
+    const { x, z } = play.walker;
+    expect([canopy.group.position.x, canopy.group.position.z]).toEqual([x, z]);
+    scene.glide(GONE - 7, NO_KEYS);
+    expect(canopy.group.visible).toBe(true);
+    scene.glide(1, NO_KEYS);
+    expect(canopy.group.visible).toBe(false);
+    scene.glide(1, NO_KEYS);
+    expect(fallen).toHaveBeenCalledTimes(3);
+  });
+
+  it("lets it fall to the free side, onto the ground there", () => {
+    // The figure looks south, so its left is +x.
+    const land = (canStand: PlaneOptions["canStand"]) => {
+      const all = setup({ height: 10, options: { canStand } });
+      all.scene.toggle();
+      Object.assign(all.play, {
+        orbit: { ...all.play.orbit, yaw: 0 },
+        chute: { ...all.play.chute, x: 5, z: 6, heading: 0 },
+      });
+      comeDown(all, { ...NO_KEYS, forward: -1 });
+      all.scene.glide(1, NO_KEYS);
+      return all.fallen.mock.calls[0];
+    };
+    expect(land(() => true)).toEqual([STEP, 1, 0]);
+    expect(land((x) => x < 6)).toEqual([STEP, -1, 0]);
+  });
+
+  it("bends the knees of the figure, once", async () => {
+    const { scene } = touched();
+    await scene.loadPoses();
+    const base = createFigurePose();
+    const hips = () => scene.pose(base)?.pelvis.y ?? base.pelvis.y;
+    scene.glide(Math.round(LANDING.bent / STEP), NO_KEYS);
+    expect(base.pelvis.y - hips()).toBeGreaterThan(0.2);
+    scene.glide(LANDED, NO_KEYS);
+    expect(scene.pose(base)).toBeUndefined();
+  });
+
+  it("shows the figure at the lines in the air, as soon as its poses are there", async () => {
+    const { scene, play } = setup({ height: 30 });
+    const base = createFigurePose();
+    expect(scene.pose(base)).toBeUndefined();
+    scene.toggle();
+    expect(scene.pose(base)).toBeUndefined();
+    await scene.loadPoses();
+    play.chute = { ...(play.chute as NonNullable<Play["chute"]>), lean: 0.2 };
+    expect(scene.pose(base)).toEqual(hangingPose(base, 0.2, 30, createFigurePose()));
+  });
+
+  it("ends at once when the player does something else, and the canopy goes on falling", () => {
+    const { scene, play, mountPogo: mount, canopy } = touched({}, true);
+    scene.glide(3, NO_KEYS);
+    expect(play.pogo).toBeUndefined();
+    scene.stand();
+    expect(scene.landing).toBe(false);
+    expect(mount).toHaveBeenCalledOnce();
+    expect(scene.glide(3, NO_KEYS)).toBe(false);
+    expect(canopy.group.visible).toBe(true);
+    scene.stand();
+    scene.glide(GONE, NO_KEYS);
+    expect(mount).toHaveBeenCalledOnce();
+  });
+
+  it("ends with V: the next flight begins there, without the canopy", () => {
+    const { scene, play, canopy, mountPogo: mount, fallen } = touched({}, true);
+    scene.glide(3, NO_KEYS);
+    scene.toggle();
+    expect(mount).toHaveBeenCalledOnce();
+    expect(play.flight?.plane).toMatchObject({ x: play.walker.x, z: play.walker.z });
+    expect(canopy.group.visible).toBe(false);
+    fallen.mockClear();
+    scene.glide(1, NO_KEYS);
+    expect(fallen).not.toHaveBeenCalled();
+  });
+});
+
+describe("REQ-073 the search for a free place under the parachute", () => {
+  /** Nobody can stand nearer than 25 m. */
+  const closed = {
+    height: 12,
+    houses: [{ x0: -40, x1: 40, z0: -10, z1: 10, top: GROUND + 6 }],
+    canStand: (_x: number, z: number) => Math.abs(z) > 25,
+  };
+
+  // Each look at the clock is 0.01 ms later than the last, so 2 ms are 200 tests on any machine.
+  beforeEach(() => {
+    let now = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => (now += 0.01));
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("takes at most 2 ms of a picture, and then one test in each other step", () => {
+    const all = setup(closed);
+    const touch = vi.spyOn(all.solids, "touch");
+    all.scene.toggle();
+    touch.mockClear();
+    all.scene.glide(30, NO_KEYS);
+    expect(touch.mock.calls.length).toBeLessThanOrEqual(200 + 30);
+    expect(touch.mock.calls.length).toBeGreaterThan(200 + 30 - 5);
+    expect(all.play.chute).toMatchObject({ x: AT.x, y: GROUND + 12, z: AT.z, target: undefined });
+    let pictures = 1;
+    while (!all.play.chute?.target && pictures < 50) {
+      all.scene.glide(1, NO_KEYS);
+      pictures++;
+    }
+    expect(pictures).toBeGreaterThan(2);
+    expect(Math.abs(all.play.chute?.target?.z ?? 0)).toBeGreaterThan(25);
+  });
+
+  it("asks where people are now, not where they were when it began", () => {
+    let shut = true;
+    const crowd = { x: 0, z: 0, heading: 0, halfLength: 200, halfWidth: 200, speed: 0 };
+    const all = setup({ ...closed, bodies: { traffic: () => (shut ? [crowd] : []) } });
+    all.scene.toggle();
+    all.scene.glide(1, NO_KEYS);
+    shut = false;
+    for (let i = 0; i < 50 && !all.play.chute?.target; i++) all.scene.glide(1, NO_KEYS);
+    expect(all.play.chute?.target).toBeDefined();
+  });
+
+  it("begins anew with the next jump", () => {
+    const { scene, play } = setup(closed);
+    scene.toggle();
+    scene.glide(1, NO_KEYS);
+    // Somewhere else, as after a teleport.
+    play.chute = undefined;
+    scene.toggle();
+    Object.assign(play.flight?.plane ?? {}, { x: -20, y: GROUND + 12, z: AT.z });
+    scene.toggle();
+    const target = () => play.chute?.target;
+    for (let i = 0; i < 50 && !target(); i++) scene.glide(1, NO_KEYS);
+    // It leads to the nearest side, straight ahead of the figure there and not of the first one.
+    const { x, heading } = play.chute as unknown as NonNullable<Play["chute"]>;
+    expect(x).toBeLessThan(-10);
+    expect(Math.abs((target()?.x ?? NaN) + 20)).toBeLessThan(25 * Math.abs(Math.tan(heading)) + 20);
+    expect(target()?.x).toBeLessThan(0);
+  });
+});
+
 describe("the parachute (REQ-071)", () => {
   it("opens where the airplane was, with the figure and the view the same way", () => {
     const { scene, play, canopy, setMode } = setup({ height: 30 });
@@ -306,12 +490,28 @@ describe("the parachute (REQ-071)", () => {
 
   it("comes down on the ground, with the view where the player turned it", () => {
     const all = setup({ height: 10 });
-    const { scene, play, canopy } = all;
+    const { scene, play } = all;
     scene.toggle();
     play.orbit = { ...play.orbit, yaw: 2 };
     comeDown(all);
-    expect([play.chute, canopy.group.visible, play.orbit.yaw]).toEqual([undefined, false, 2]);
+    scene.glide(LANDED, NO_KEYS);
+    expect([play.chute, play.orbit.yaw]).toEqual([undefined, 2]);
     expect(play.walker.y).toBe(GROUND);
+  });
+
+  it("glides ahead of the view, and leans into a turn with its canopy (CR-15)", () => {
+    const all = setup({ height: 30 });
+    const { scene, play, canopy } = all;
+    scene.toggle();
+    play.orbit = { ...play.orbit, yaw: AT.heading };
+    scene.glide(60, NO_KEYS);
+    const { x, z } = play.chute as NonNullable<Play["chute"]>;
+    expect((x - AT.x) / Math.sin(1)).toBeCloseTo(2.5, 6);
+    expect((z - AT.z) / Math.cos(1)).toBeCloseTo(2.5, 6);
+    scene.glide(30, { ...NO_KEYS, strafe: 1 });
+    const { lean } = play.chute as NonNullable<Play["chute"]>;
+    expect(lean).toBeGreaterThan(0.1);
+    expect(canopy.group.rotation.z).toBeCloseTo(lean, 9);
   });
 
   it("does not go on after the landing in the middle of a picture", () => {
@@ -332,6 +532,8 @@ describe("the parachute (REQ-071)", () => {
     scene.toggle();
     expect(play.pogo).toBeUndefined();
     comeDown(all);
+    expect(mount).not.toHaveBeenCalled();
+    scene.glide(LANDED, NO_KEYS);
     expect(mount).toHaveBeenCalledOnce();
   });
 

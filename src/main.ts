@@ -1264,6 +1264,7 @@ async function start() {
   }
   /** Off the pogo stick: the walker stands where the stick is (REQ-047). */
   function dismount() {
+    air.stand();
     if (!play.pogo) return;
     placeWalker(play.pogo, play.pogo.heading);
     leavePogo();
@@ -1273,6 +1274,7 @@ async function start() {
   function togglePogo() {
     if (police.busy || play.chute) return;
     if (porch?.refuse()) return;
+    air.stand();
     const on = pressPogo(
       play.pogo !== undefined,
       currentMode(play.mode),
@@ -1334,7 +1336,10 @@ async function start() {
         canEnterCar(play.walker, play.car, play.vehicle.spec) && play.session.wreck === undefined,
         false,
       );
-      if (next !== play.mode) leavePogo();
+      if (next !== play.mode) {
+        air.stand();
+        leavePogo();
+      }
       setMode(next);
       return;
     }
@@ -1892,7 +1897,7 @@ async function start() {
     const { steps, rest } = now;
     setFov(CHASE_BASE_FOV);
     if (air.glide(steps, wish)) {
-      // Under the parachute the errands go on with it.
+      // Under the parachute and while it lands, the errands go on with it.
     } else if (play.pogo) {
       bounce(now, { ...wish, jump: jumpHeld(keys, touch) });
     } else {
@@ -2132,8 +2137,9 @@ async function start() {
   }
 
   function poseFigure(view: Mode) {
-    if (police.arrested) {
-      poseCharacter(character, police.arrested.pose);
+    const aloft = police.arrested?.pose ?? air.pose(walkerFrame.pose);
+    if (aloft) {
+      poseCharacter(character, aloft);
     } else if (view === "walk" && play.picnic.phase !== "idle") {
       const { posture, pour } = picnicMotion(play.picnic);
       const knees = picnicPose(walkerFrame.pose, posture, pour, seatedPose);
@@ -2208,7 +2214,12 @@ async function start() {
       },
       nearDoor: {
         run({ view }) {
-          const free = !play.pogo && !play.chute && !police.busy && play.picnic.phase === "idle";
+          const free =
+            !play.pogo &&
+            !play.chute &&
+            !air.landing &&
+            !police.busy &&
+            play.picnic.phase === "idle";
           strolls = view === "walk" && free;
           porch?.look(strolls ? play.walker : undefined);
         },
@@ -2381,6 +2392,7 @@ async function start() {
     guard.missing(`A late part (${name}) does not load: ${messageOf(error)}`);
   });
   late.add("menus", () => menus.ahead());
+  late.add("parachute poses", () => air.loadPoses());
   late.add("torn bark", () => world.loadTreeWounds().catch(barkMissing));
   // Beside the dial, so it goes with the dial when that one fails.
   frame.give("picture", "gauges", {

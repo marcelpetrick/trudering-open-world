@@ -330,20 +330,17 @@ test("REQ-015 no touch button covers another button or the HUD in any mode, map 
   // The buttons to tap to reach each mode from the one before, and a button only it shows.
   const modes = [
     { mode: "walk", taps: [], shows: "Get in the car" },
-    { mode: "pogo", taps: ["Pogo stick"], shows: "Hold to charge a big jump" },
-    { mode: "fly", taps: ["Get off the pogo stick", "Start the toy airplane"], shows: "Fly up" },
+    { mode: "car", taps: ["Get in the car"], shows: "Hold to repair the car" },
     {
-      mode: "car",
-      taps: ["Land the toy airplane", "Get in the car"],
-      shows: "Hold to repair the car",
+      mode: "pogo",
+      taps: ["Get out of the car", "Pogo stick"],
+      shows: "Hold to charge a big jump",
     },
+    // The last one: the parachute glides ahead, away from the car (REQ-071).
+    { mode: "fly", taps: ["Get off the pogo stick", "Start the toy airplane"], shows: "Fly up" },
   ] as const;
   for (const { mode, taps, shows } of modes) {
-    for (const name of taps) {
-      await press(name);
-      // Out of the airplane the figure may still hang under its parachute (REQ-071).
-      await page.waitForFunction(() => window.__game?.chute === undefined);
-    }
+    for (const name of taps) await press(name);
     await expect(page.getByRole("button", { name: shows, exact: true })).toBeVisible();
     // The offer of an errand (REQ-050) ends in the fly view, which takes its button away.
     await expect(page.locator('[data-touch-button="errand"]')).toBeVisible({

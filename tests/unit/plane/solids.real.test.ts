@@ -18,6 +18,7 @@ import {
   steerChute,
   type Chute,
   type ChuteInput,
+  type ChuteSearch,
   type GlideWorld,
 } from "../../../src/plane/chute";
 import {
@@ -247,6 +248,10 @@ describe("REQ-057 the plane in the shipped world", () => {
     };
     const stuck: string[] = [];
     let drifted = 0;
+    // REQ-073: a long search goes on in the next steps, as in the game.
+    let waited = 0;
+    let left = 0;
+    const search: ChuteSearch = { more: () => --left > 0 };
     for (let drop = 0; drop < 900;) {
       const x = (random() - 0.5) * 1600;
       const z = (random() - 0.5) * 1600;
@@ -264,7 +269,9 @@ describe("REQ-057 the plane in the shipped world", () => {
       let [rose, crossed, landed, drifts] = [0, 0, false, false];
       while (!landed) {
         solids.prepare(chute.x, chute.z);
-        const next = steerChute(chute, input, world);
+        left = 200;
+        const next = steerChute(chute, input, world, search);
+        if (search.ways) waited++;
         landed = next.landed;
         if (next.chute.steps === LONGEST_STEPS) {
           stuck.push(label);
@@ -284,6 +291,7 @@ describe("REQ-057 the plane in the shipped world", () => {
       if (landed) expect(world.canStand(chute.x, chute.z), label).toBe(true);
     }
     expect(drifted).toBeGreaterThan(300);
+    expect(waited).toBeGreaterThan(100);
     expect(stuck).toEqual([]);
   }, 180_000);
 });

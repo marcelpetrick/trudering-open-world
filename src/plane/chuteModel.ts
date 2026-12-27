@@ -13,7 +13,7 @@ import {
   SphereGeometry,
   Vector3,
 } from "three";
-import { canopyAt, hangingBody, LANDING, LIES_ASIDE, RIM } from "./landingPose";
+import { canopyAt, hangingBody, LANDING, LIES_ASIDE, RIM } from "./canopy";
 
 const RADIUS = 1.3;
 /** The canopy is a flat cap: this share of a ball from the top, then squashed. */
@@ -78,7 +78,6 @@ export function createChuteModel() {
     canopy.rotation.z = lines.rotation.z = 0;
   }
 
-  // The game does not call these two yet (REQ-071, CR-15): they wait for the module of the flight.
   return {
     group,
     canopy,

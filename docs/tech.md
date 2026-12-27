@@ -168,7 +168,7 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 | `character/`, `character.ts`, `picnic/`, `pogo/` | the player figure, its walk, the picnic and the pogo stick |
 | `cats/` | the two cats that follow, and the grey one for the bicycle, which is not in the game yet ([B10](#b10-the-cats-walking-companions)) |
 | `car/`, `fx/` | the red car, the buggy and the tank: physics, damage, repair; sparks, smoke and explosion ([B9](#b9-vehicles)). Not in the game yet: the rules of the boost ([boost.ts](../src/car/boost.ts), REQ-085), the [school bus](#school-bus-req-090) and the [bicycle](#riding-the-bicycle-req-093) |
-| `plane/` | the toy airplane ([B42](#b42-toy-airplane-req-057)) and the parachute ([B47](#b47-leaving-the-airplane-and-calling-the-car-req-071)). Not in the game yet: the parachute that turns, and the landing with bent knees |
+| `plane/` | the toy airplane ([B42](#b42-toy-airplane-req-057)) and the parachute with its landing ([B47](#b47-leaving-the-airplane-and-calling-the-car-req-071)) |
 | `throws/` | water balloons and paint shots: flight, first contact, burst, reload, marks and the drawn balloons ([B59](#b59-balloons-and-marks-of-paint-req-096-and-req-097)); not in the game yet |
 | `wildlife/` | the shapes and poses of the fawns and wolves in the woods ([B58](#b58-the-animals-of-the-woods-req-092)); not in the game yet |
 | `cars/` | what the traffic, the parked cars and the police cars share: bodies ([B54](#b54-bodies-of-the-traffic-cars-req-077)), damage ([B55](#b55-cars-that-crumple-and-get-pressed-flat-req-082)), flight after a crash ([B31](#b31-thrown-traffic-cars-req-039)); and the contact of boxes, which the vehicles and the people use too |
@@ -792,6 +792,7 @@ flowchart TB
 - **To add a part:** put its name into a list, then give its work under this name to `createFrame` in [main.ts](../src/main.ts). The type check fails until both are there. Give it a guard if the game can go on without it ([B51](#b51-the-game-does-not-crash-req-080)).
 - **To add a feature:** write it in files of its own and add one line to `FEATURES` in [features.ts](../src/game/features.ts) ([D-045](decisions.md#decisions)). It gets the whole game as one object, `Game`. `frame.give` fills an open slot of the frame, also late, and returns a function that empties it. `view.add` adds a value to `window.__game`. `late.add` loads a part after the first picture, and `join` adds a mesh when its shaders are built.
 - **Late parts** load one after the other, each in an idle turn of its own. A part that fails does not stop the next one, and one that hangs holds it for 10 s at most ([test](../tests/unit/game/late.test.ts)).
+- **Parts of the game with a file of their own:** the people and their listeners ([npc/scene.ts](../src/npc/scene.ts)), the chase and the arrest ([police/scene.ts](../src/police/scene.ts)), paint and change of the vehicle ([car/change.ts](../src/car/change.ts)), what each event of the car does ([car/events.ts](../src/car/events.ts)), the posts that are knocked over ([game/postScene.ts](../src/game/postScene.ts)) and the flight ([plane/scene.ts](../src/plane/scene.ts)). A late part attaches to the people with `onPeople`, which calls it for each new layer.
 - **Inside the driving** the order is not in the lists: `moveCar` in [main.ts](../src/main.ts) plays the car, the things that break, the tracks, the police and the errands in each fixed step of 1/60 s. On foot, `walk` plays the errands.
 - **Check it:** run `npx vitest run tests/unit/game/frame.test.ts`. All tests pass.
 
@@ -2167,7 +2168,7 @@ Four hits within 30 s start a police chase ([REQ-051](requirements.md#requiremen
 | [tools/cut_siren_loop.py](../tools/cut_siren_loop.py) | Cuts the loop out of the decoded recording. |
 | [src/ui/policeBanner.ts](../src/ui/policeBanner.ts) | The banner: "Polizei: Bitte anhalten!" during the chase, "Polizei: Angehalten!" during the hold. |
 | [index.html](../index.html) | The place of the banner: first in the lane of the notices ([B57](#b57-the-calm-display-req-079)). |
-| [src/main.ts](../src/main.ts) | Reports the hits, steps the chase, holds the car and passes the police car to the traffic, the map and the sound. |
+| [src/police/scene.ts](../src/police/scene.ts) | Reports the hits, steps the chase, holds the car and passes the police car to the traffic, the map and the sound. |
 
 The rules:
 
@@ -2470,7 +2471,9 @@ Where the time of an entry comes from:
 | [src/plane/camera.ts](../src/plane/camera.ts) | The view behind the airplane. It stops in front of walls, crowns and the ground. |
 | [src/plane/landing.ts](../src/plane/landing.ts) | The free place nearest to a point. |
 | [src/plane/chute.ts](../src/plane/chute.ts) | Out of the airplane: beside it, or down with the parachute. |
-| [src/plane/landingPose.ts](../src/plane/landingPose.ts) | The figure under the parachute, the landing and the falling canopy over time. Not in the game yet. |
+| [src/plane/landingPose.ts](../src/plane/landingPose.ts) | The figure under the parachute, the landing and the falling canopy over time. |
+| [src/plane/canopy.ts](../src/plane/canopy.ts) | The shape and the times of the canopy. The poses load after the first picture. |
+| [src/plane/scene.ts](../src/plane/scene.ts) | The flight, the parachute and the landing in the game. |
 | [src/plane/model.ts](../src/plane/model.ts) | The model, made in code: hull, wings, pilot, wheels and propeller. |
 | [src/audio/propeller.ts](../src/audio/propeller.ts) | The hum of the propeller, made in code. It rises with the power. |
 
@@ -2659,9 +2662,7 @@ To add something that is drawn in many copies: use `createPacking` or `createSlo
 
 **Leaving.** **V** in flight always ends on foot ([REQ-071](requirements.md#requirements), [A-70](requirements.md#assumptions-to-confirm)). `pressFly` in [mode.ts](../src/game/mode.ts) sets the ground mode to walking at the take-off, so no flight of the game can lead back into a vehicle. The fly camera of the scene tests has no take-off; **V** returns it to the vehicle below it. `exitPlane` in [chute.ts](../src/plane/chute.ts) then decides: up to 3 m above the ground the figure stands beside the airplane, higher up a parachute opens.
 
-**Parachute.** `stepChute` moves it in fixed 60 Hz steps. A place is open when the figure can stand there and nothing is between it and the height of the figure. Over an open place it sinks and steers. Else it moves to the nearest open place, and rises where a wall or a crown is in the way. So it never goes through a house. The walker moves with it, so the streets, the map and the camera see the player there. `playerPlace` calls this state `chute`: the police cannot catch it and no checkpoint counts.
-
-**The next parachute.** Built, not in the game yet ([CR-15](change-requests-2026-12-26.md)): `steerChute` in [chute.ts](../src/plane/chute.ts) glides ahead, turns with the keys and never rises; the numbers are in [A-70](requirements.md#assumptions-to-confirm). [landingPose.ts](../src/plane/landingPose.ts) bends the knees at the ground and lets the canopy fall beside the figure ([D-047](decisions.md#decisions)). `steerChute` takes the place of `stepChute` when the flight has a module of its own.
+**Parachute.** `steerChute` in [chute.ts](../src/plane/chute.ts) glides ahead at 2.5 m/s, sinks at 4 m/s and turns gently with the keys. It never rises. A place is open when the figure can stand there and nothing is between it and the height of the figure. Over a closed place the parachute drifts to the nearest open one, so it never goes through a house. The search takes about 2 ms per picture and goes on in the next one; the figure hangs still until then. [landingPose.ts](../src/plane/landingPose.ts) bends the knees at the ground and lets the canopy fall beside the figure ([D-047](decisions.md#decisions)): the landing takes 0.9 s, and the canopy is gone after 2.9 s. **F**, **J**, **P**, **V** or an arrest end the landing at once. The numbers are in [A-70](requirements.md#assumptions-to-confirm). The walker moves with the parachute, so the streets, the map and the camera see the player there. `playerPlace` calls this state `chute`: the police cannot catch it and no checkpoint counts.
 
 **Call.** The keys go through [doubleTap.ts](../src/game/doubleTap.ts); the second tap calls. `callProblem` in [call.ts](../src/game/call.ts) says why the car does not come. `createCarCaller` looks for a lane beside the player, follows the lanes backwards from there for 25 to 75 m and takes a way whose start the camera does not see and along which the vehicle fits (`isBlocked`, houses, area). The car then moves along this way by itself, not through the physics of driving, so it breaks nothing and takes no damage. Without such a way, or after 12 s, it takes the nearest free place. Scene mode has no call.
 

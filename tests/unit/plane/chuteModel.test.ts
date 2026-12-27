@@ -2,7 +2,7 @@
 import { Box3 } from "three";
 import { describe, expect, it } from "vitest";
 import { createChuteModel } from "../../../src/plane/chuteModel";
-import { LANDING } from "../../../src/plane/landingPose";
+import { LANDING } from "../../../src/plane/canopy";
 
 describe("the parachute model (REQ-071)", () => {
   it("is a canopy over the head with lines down to the shoulders, in two draw calls", () => {

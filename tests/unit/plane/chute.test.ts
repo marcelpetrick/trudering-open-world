@@ -8,11 +8,10 @@ import {
   GROUND_EXIT_HEIGHT,
   LONGEST_STEPS,
   SINK,
-  STEER,
   steerChute,
-  stepChute,
   type Chute,
   type ChuteInput,
+  type ChuteSearch,
   type ChuteWorld,
   type GlideWorld,
 } from "../../../src/plane/chute";
@@ -30,20 +29,6 @@ function worldOf(
     touches: (x, y, z, radius) =>
       inside(x, z, radius).some(([, , height]) => y - radius < 10 + height),
   };
-}
-
-const still = { x: 0, z: 0 };
-const east = { x: 1, z: 0 };
-
-/** Steps until the figure stands, and every place it passed. */
-function glide(chute: Chute, world: ChuteWorld, wish = still) {
-  const path = [chute];
-  for (let step = 0; step <= LONGEST_STEPS; step++) {
-    const next = stepChute(path.at(-1) as Chute, wish, world);
-    path.push(next.chute);
-    if (next.landed) return { path, landed: next.chute };
-  }
-  throw new Error("never landed");
 }
 
 const jump = (x: number, height: number, world: ChuteWorld) => {
@@ -80,100 +65,6 @@ describe("leaving the airplane on the ground", () => {
     expect(exitPlane({ x: 3, y, z: 4, heading: 1 }, worldOf())).toEqual({
       chute: { x: 3, y, z: 4, heading: 1, lean: 0, steps: 0, target: undefined },
     });
-  });
-});
-
-describe("the parachute", () => {
-  it("sinks straight down and stands on the ground", () => {
-    const world = worldOf();
-    const { landed, path } = glide(jump(0, 20, world), world);
-    expect([landed.x, landed.y, landed.z]).toEqual([0, 10, 0]);
-    // One step more than the division gives, from rounding.
-    expect(path.length - 1).toBe(Math.ceil(20 / (SINK * STEP)) + 1);
-    expect((path[0] as Chute).y - (path[1] as Chute).y).toBeCloseTo(SINK * STEP, 9);
-  });
-
-  it("steers a little, and faces where it goes", () => {
-    const world = worldOf();
-    const { chute } = stepChute(jump(0, 20, world), east, world);
-    expect(chute.x).toBeCloseTo(STEER * STEP, 9);
-    expect(chute.heading).toBeCloseTo(Math.PI / 2, 9);
-  });
-
-  it("cannot be steered over a house, and keeps sinking beside it", () => {
-    const world = worldOf([[1, 9, 6]]);
-    const { landed } = glide(jump(0, 20, world), world, east);
-    expect(landed.x).toBeLessThan(0.7);
-    expect(landed.y).toBe(10);
-  });
-
-  it("drifts off a roof by itself and never passes through the house", () => {
-    const world = worldOf([[-4, 4, 6]]);
-    const { landed, path } = glide(jump(1, 12, world), world);
-    expect(world.canStand(landed.x, landed.z)).toBe(true);
-    for (const { x, y, z } of path) expect(world.touches(x, y + 1, z, 0.4)).toBe(false);
-  });
-
-  it("floats up over a higher house on the way to the free spot", () => {
-    // Over a low house with a tower to its east; the nearest free spot is beyond the tower.
-    const world = worldOf(
-      [
-        [-20, 2, 3],
-        [2, 4, 9],
-      ],
-      (x) => x < -20 || Math.abs(x) > 40,
-    );
-    const { landed, path } = glide(jump(1, 6, world), world);
-    expect(landed.x).toBeGreaterThan(4);
-    expect(Math.max(...path.map(({ y }) => y))).toBeGreaterThan(18);
-    for (const { x, y, z } of path) expect(world.touches(x, y + 1, z, 0.4)).toBe(false);
-  });
-
-  it("holds still when the way is closed sideways and above", () => {
-    const world: ChuteWorld = { ...worldOf(), touches: (x) => x > 4 };
-    const chute = jump(5, 20, world);
-    const next = stepChute(chute, still, world).chute;
-    expect([next.x, next.y, next.z]).toEqual([5, 30, 0]);
-    expect(next.target).toBeDefined();
-  });
-
-  it("looks for another spot when somebody walks under it", () => {
-    let someone = false;
-    const world = worldOf([[-3, 3, 4]], (x, z) => someone && Math.hypot(x - 4, z) < 3);
-    let chute = jump(0, 30, world);
-    chute = stepChute(chute, still, world).chute;
-    const first = chute.target;
-    someone = true;
-    chute = stepChute(chute, still, world).chute;
-    expect(first).toBeDefined();
-    expect(chute.target).not.toEqual(first);
-  });
-
-  it("waits where it is while no spot is free, and ends after the longest time", () => {
-    const world = worldOf([], () => true);
-    const chute = jump(5, 20, world);
-    expect(stepChute(chute, still, world).chute).toEqual({ ...chute, steps: 1 });
-    const { landed, path } = glide(chute, world);
-    expect(path.length - 1).toBe(LONGEST_STEPS);
-    expect([landed.x, landed.y, landed.z]).toEqual([5, 10, 0]);
-  });
-
-  it("ends where it is when nothing in reach is free after the longest time", () => {
-    const world = worldOf();
-    const chute = { ...jump(5, 20, world), steps: LONGEST_STEPS - 1 };
-    const { landed } = glide(
-      chute,
-      worldOf([], () => true),
-    );
-    expect([landed.x, landed.y, landed.z]).toEqual([5, 10, 0]);
-  });
-
-  it("ends on the nearest free spot after the longest time", () => {
-    // A crown over everything: the figure can neither sink nor move.
-    const open = worldOf();
-    const world: ChuteWorld = { ...open, touches: () => true };
-    const { landed } = glide({ ...jump(5, 20, open), steps: LONGEST_STEPS - 1 }, world);
-    expect([landed.x, landed.y, landed.z]).toEqual([5, 10, 0]);
   });
 });
 
@@ -422,6 +313,13 @@ describe("REQ-071 CR-15 the steered parachute", () => {
     expect(next.z).toBeCloseTo(5 * STEP, 9);
   });
 
+  it("ends where it is when nothing in reach is free after the longest time", () => {
+    const world = airOf([], () => true);
+    const chute = { ...jump(5, 20, world), steps: LONGEST_STEPS - 1 };
+    const next = steerChute(chute, neutral, world);
+    expect([next.chute.x, next.chute.y, next.chute.z, next.landed]).toEqual([5, 10, 0, true]);
+  });
+
   it("waits over a closed court and stands on the nearest free place in the end", () => {
     // Walls all round higher than the figure, and nobody can stand in the court.
     const court = airOf([], (x, z) => Math.hypot(x, z) < 6);
@@ -434,5 +332,82 @@ describe("REQ-071 CR-15 the steered parachute", () => {
     expect(trip.path.length - 1).toBe(LONGEST_STEPS);
     expect(Math.hypot(trip.landed.x, trip.landed.z)).toBeGreaterThanOrEqual(6);
     expect(Math.max(...trip.path.map(({ y }) => y))).toBe(20);
+  });
+});
+
+describe("REQ-073 a long search for a free place", () => {
+  /** A long roof; nobody can stand nearer than 25 m, so the search takes many tests. */
+  function far() {
+    const base = airOf([[-30, 30, 6]], (_x, z) => Math.abs(z) < 25);
+    const counted = { tests: 0 };
+    const world: GlideWorld = {
+      ...base,
+      touches: (...ball) => (counted.tests++, base.touches(...ball)),
+    };
+    return { world, counted, start: { ...jump(0, 12, world), heading: 0 } };
+  }
+
+  /** The tests of one picture. */
+  const SHARE = 200;
+  /** A search with a share of tests, given by `refill` for each picture. */
+  function shared() {
+    let left = SHARE;
+    const search: ChuteSearch = { more: () => --left > 0 };
+    return { search, refill: () => (left = SHARE) };
+  }
+
+  it("goes on in the next pictures, hangs still for so long, and finds the same place", () => {
+    const { world, counted, start } = far();
+    const { target } = steerChute(start, neutral, world).chute;
+    expect(target?.z).toBeGreaterThanOrEqual(25);
+    const whole = counted.tests;
+    expect(whole).toBeGreaterThan(3 * SHARE);
+
+    const { search, refill } = shared();
+    let chute: Chute = start;
+    let pictures = 0;
+    do {
+      refill();
+      counted.tests = 0;
+      chute = steerChute(chute, neutral, world, search).chute;
+      pictures++;
+      // The last step also tests its own way.
+      expect(counted.tests).toBeLessThanOrEqual(SHARE + 2);
+      if (!chute.target) expect(chute).toEqual({ ...start, steps: pictures });
+    } while (!chute.target && pictures < 100);
+    expect(chute.target).toEqual(target);
+    expect(pictures).toBe(Math.ceil(whole / SHARE));
+    expect(search.ways).toBeUndefined();
+  });
+
+  it("makes one test in the other steps of a slow picture", () => {
+    const { world, counted, start } = far();
+    const { search } = shared();
+    const first = steerChute(start, neutral, world, search).chute;
+    counted.tests = 0;
+    const second = steerChute(first, neutral, world, search).chute;
+    expect(counted.tests).toBe(1);
+    expect(second).toEqual({ ...first, steps: 2 });
+  });
+
+  it("comes to its end on a machine that never has time", () => {
+    const { world, start } = far();
+    const { target } = steerChute(start, neutral, world).chute;
+    const search: ChuteSearch = { more: () => false };
+    let chute: Chute = start;
+    while (!chute.target && chute.steps < 2000) {
+      chute = steerChute(chute, neutral, world, search).chute;
+    }
+    expect(chute.target).toEqual(target);
+  });
+
+  it("ends when the figure can come down where it is", () => {
+    const { world, start } = far();
+    const { search } = shared();
+    const { chute } = steerChute(start, neutral, world, search);
+    expect(search.ways).toBeDefined();
+    const next = steerChute(chute, neutral, airOf(), search).chute;
+    expect(next.y).toBeCloseTo(chute.y - SINK * STEP, 9);
+    expect(search.ways).toBeUndefined();
   });
 });

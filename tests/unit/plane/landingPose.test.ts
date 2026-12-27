@@ -5,14 +5,8 @@ import { createCharacter, poseCharacter } from "../../../src/character";
 import { ANKLE_HEIGHT } from "../../../src/character/dimensions";
 import { gaitPose, spawnGait } from "../../../src/character/gait";
 import { createFigurePose, type FigurePose } from "../../../src/character/pose";
-import {
-  canopyAt,
-  hangingBody,
-  hangingPose,
-  LANDING,
-  landingPose,
-  RIM,
-} from "../../../src/plane/landingPose";
+import { canopyAt, hangingBody, LANDING, RIM } from "../../../src/plane/canopy";
+import { hangingPose, landingPose } from "../../../src/plane/landingPose";
 import { measureJoints } from "../character/joints";
 
 /** The walker at rest: the pose before and after the landing. */
