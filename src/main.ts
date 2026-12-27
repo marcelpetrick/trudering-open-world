@@ -1400,6 +1400,7 @@ async function start() {
       onDecal(id) {
         garage.decal(play.vehicle, id);
       },
+      finish: () => garage.finish(play.vehicle),
       attribution: world.attribution,
     }),
     letGo() {

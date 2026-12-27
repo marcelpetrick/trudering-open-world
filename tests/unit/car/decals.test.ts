@@ -305,6 +305,28 @@ describe.each(VEHICLES)("the decals of the $id (REQ-083)", ({ id }) => {
   });
 });
 
+it("runs two stripes over the bonnet, the roof, the tail and both bumpers, with paint between (CR-11)", () => {
+  const triangles = planTriangles(...paintedOf(createVehicleModel("hatchback")));
+  const [middle, half] = DECAL_PLACES.hatchback.stripe;
+  const places = [
+    ["bonnet", "top", 1.2],
+    ["roof", "roof", -0.5],
+    ["tail", "rear", 0.75],
+    ["front bumper", "front", 0.33],
+    ["rear bumper", "rear", 0.6],
+  ] as const;
+  const onPaint = (across: number, face: (typeof places)[number][1], up: number) =>
+    triangles.some((one) => covers(one, new Vector2(...planOf(face, across, up))));
+  const wide = [-middle - half, -middle, -middle + half, middle - half, middle, middle + half];
+  const bare = places.filter(
+    ([, face, up]) => !wide.every((across) => onPaint(across * 0.98, face, up)),
+  );
+  expect(bare).toEqual([]);
+  // The gap is wide enough to be seen from the camera behind the car.
+  expect(2 * (middle - half)).toBeGreaterThanOrEqual(0.15);
+  expect(2 * half).toBeGreaterThan(0.2);
+});
+
 it("ends the stripes of the red car at its windows (REQ-083)", () => {
   // The body goes on under the glass; seen through a window it is the inside.
   const model = createVehicleModel("hatchback");

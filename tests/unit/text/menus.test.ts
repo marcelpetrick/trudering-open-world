@@ -162,7 +162,7 @@ describe("a dialog with choices in another language (REQ-084)", () => {
     const { dialog, others } = inMarked((container) => {
       paint = renderPaint(container, colour, decal);
       choose(paint as unknown as TestElement, "car-colour", "blue");
-      paint.showDecal("hearts");
+      paint.showDecal("hearts", true);
       return paint;
     });
     expect(others).toEqual([]);
@@ -170,6 +170,16 @@ describe("a dialog with choices in another language (REQ-084)", () => {
       ["blue"],
       ["hearts"],
     ]);
+    // The picture of the blue finish (CR-11) stays with the new words, too.
+    const swatch = () => {
+      const [line] = all(dialog, "label").filter((one) =>
+        all(one, "input").some(({ attributes }) => attributes.get("value") === "blue"),
+      );
+      return line && all(line, "span")[0]?.attributes.get("style");
+    };
+    expect(swatch()).toMatch(/^background: url\("data:image/);
+    paint?.showDecal("hearts", false);
+    expect(swatch()).toBe("background: #1746c8");
     paint?.showColour("green");
     expect(marked(dialog, "car-colour")).toEqual(["green"]);
   });

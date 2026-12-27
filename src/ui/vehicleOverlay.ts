@@ -5,7 +5,13 @@ import type { VehicleId, VehicleSpec } from "../car/spec";
 import type { VehicleProblem } from "../game/vehicleChoice";
 import { say } from "../text/language";
 import { sayMenu } from "../text/sayMenu";
-import { colourChoice, decalChoice, type ColourModel, type DecalModel } from "./colourChoice";
+import {
+  colourChoice,
+  decalChoice,
+  showChoices,
+  type ColourModel,
+  type DecalModel,
+} from "./colourChoice";
 import { choiceInput, maker, mountDialog } from "./dialog";
 import type { PaintDialog } from "./paintOverlay";
 
@@ -72,5 +78,5 @@ export function renderVehicles(container: HTMLElement, model: VehicleMenuModel):
     };
   });
   dialog.addEventListener("close", () => tell(undefined));
-  return Object.assign(dialog, { showColour: colours.show, showDecal: decals.show });
+  return Object.assign(dialog, showChoices(colours, decals));
 }

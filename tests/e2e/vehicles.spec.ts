@@ -151,14 +151,22 @@ test("REQ-083 each vehicle keeps its own decal, chosen by key or mouse, also aft
   await expect(decals.getByRole("radio", { name: "None" })).toBeChecked();
   const before = await programs();
 
-  // By keyboard: blue paint, then the stripes.
+  // CR-11: blue paint brings the red car its white stripes, and another colour takes them away.
   await radio(page, blue.name).focus();
   await page.keyboard.press("Space");
-  await page.keyboard.press("Tab");
-  await expect(decals.getByRole("radio", { name: "None" })).toBeFocused();
-  await page.keyboard.press("ArrowDown");
   await expect(decals.getByRole("radio", { name: "Stripes" })).toBeChecked();
   expect((await game(page)).car).toMatchObject({ colour: blue.hex, decal: "stripes" });
+  await radio(page, yellow.name).click();
+  await expect(decals.getByRole("radio", { name: "None" })).toBeChecked();
+  expect((await game(page)).car).toMatchObject({ colour: yellow.hex, decal: "none" });
+  await radio(page, blue.name).click();
+  // By keyboard: they can be taken off and put on again.
+  await decals.getByRole("radio", { name: "Stripes" }).focus();
+  await page.keyboard.press("ArrowUp");
+  await expect(decals.getByRole("radio", { name: "None" })).toBeChecked();
+  expect((await game(page)).car.decal).toBe("none");
+  await page.keyboard.press("ArrowDown");
+  await expect(decals.getByRole("radio", { name: "Stripes" })).toBeChecked();
   await drawnSince(page, (await ticks(page)) + 1);
   // No shader is compiled for it.
   expect(await programs()).toBe(before);

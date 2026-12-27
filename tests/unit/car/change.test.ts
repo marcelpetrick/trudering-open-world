@@ -73,6 +73,7 @@ describe("REQ-058 the garage", () => {
     garage.colour(first, "green");
     garage.decal(first, "hearts");
     expect(shown(first)).toEqual({ paint: 0, decal: "none" });
+    expect(garage.finish(first)).toBe(false);
     expect(garage.swap(first, tank).spec).toBe(tank);
   });
 
@@ -105,6 +106,30 @@ describe("REQ-058 the garage", () => {
     const next = garage.swap(garage.first, buggy);
     expect(shown(next).decal).toBe("none");
     expect(shown(garage.swap(next, redHatchback)).decal).toBe("stripes");
+  });
+
+  it("gives the red car in blue its white stripes, and only that one (CR-11)", () => {
+    const hearts = { [`${DECAL_STORAGE_KEY}.hatchback`]: "hearts" };
+    const { garage, storage } = garageOf(store(hearts));
+    const { first } = garage;
+    expect([shown(first).decal, garage.finish(first)]).toEqual(["hearts", true]);
+    garage.colour(first, "blue");
+    expect(shown(first).decal).toBe("stripes");
+    garage.decal(first, "none");
+    expect([shown(first).decal, garage.finish(first)]).toEqual(["none", false]);
+    garage.colour(first, "yellow");
+    expect(shown(first).decal).toBe("hearts");
+    garage.colour(first, "blue");
+    const next = garage.swap(first, buggy);
+    expect([shown(next), garage.finish(next)]).toEqual([
+      { paint: colour("blue"), decal: "none" },
+      false,
+    ]);
+    // The next visit begins as this one ended.
+    storage.kept.set(VEHICLE_STORAGE_KEY, "hatchback");
+    expect(shown(garageOf(storage).garage.first).decal).toBe("none");
+    storage.kept.delete(`${DECAL_STORAGE_KEY}.hatchback.blue`);
+    expect(shown(garageOf(storage).garage.first).decal).toBe("stripes");
   });
 
   it("has one vehicle in the scene, and its sound", () => {

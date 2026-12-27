@@ -105,7 +105,7 @@ describe("the decals beside the colours (REQ-083)", () => {
     all(decals, "input")[1]?.listeners.get("change")?.();
     expect(onDecal).toHaveBeenCalledExactlyOnceWith("stripes");
     expect(onChoose).not.toHaveBeenCalled();
-    paint.showDecal("number");
+    paint.showDecal("number", false);
     expect(marked(decals)).toEqual(["number"]);
     expect(marked(colours)).toEqual(["red"]);
     expect(onDecal).toHaveBeenCalledOnce();

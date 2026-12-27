@@ -135,7 +135,7 @@ describe("the vehicle menu (REQ-058)", () => {
     expect(marked(decals)).toEqual(["none"]);
     inputs[2]?.listeners.get("change")?.();
     expect(onDecal).toHaveBeenCalledExactlyOnceWith("hearts");
-    dialog.showDecal("stripes");
+    dialog.showDecal("stripes", false);
     expect([marked(decals), marked(colours)]).toEqual([["stripes"], ["red"]]);
   });
 });

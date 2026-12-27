@@ -45,7 +45,7 @@ export interface GarageOptions {
 export function createGarage(options: GarageOptions) {
   const { storage, build, compile } = options;
   const paint = storage && createCarPaint(storage);
-  const decals = storage && createDecalChoice(storage);
+  const decals = storage && createDecalChoice(storage, () => paint?.current.id);
   const choice = storage && createVehicleChoice(storage);
   const group = new Group();
   const models = createBuildAhead(
@@ -91,11 +91,14 @@ export function createGarage(options: GarageOptions) {
       group.remove(before.root);
       return show(next);
     },
-    /** The paint shop (REQ-050). */
+    /** The paint shop (REQ-050). The red car in blue brings a decal of its own (CR-11). */
     colour(model: VehicleModel, id: string) {
       paint?.set(id);
       paintIt(model);
+      decorate(model);
     },
+    /** True when this vehicle would have white stripes in blue. */
+    finish: ({ spec }: VehicleModel) => decals?.finish(spec.id) ?? false,
     decal(model: VehicleModel, id: string) {
       decals?.set(model.spec.id, id);
       decorate(model);

@@ -34,6 +34,8 @@ export interface DialogsModel {
   /** REQ-083: the ID of the decal that the vehicle has now; each vehicle has its own. */
   readonly decal: () => string;
   readonly onDecal: (id: string) => void;
+  /** CR-11: whether the vehicle of now has white stripes in blue. */
+  readonly finish: () => boolean;
   readonly attribution: readonly SourceEntry[];
 }
 
@@ -57,6 +59,8 @@ export function createDialogs(model: DialogsModel) {
       onColour(id);
       paint.showColour(id);
       menu.showColour(id);
+      // The red car in blue has a decal of its own.
+      showDecal();
     },
   };
   const decal = {
@@ -67,9 +71,9 @@ export function createDialogs(model: DialogsModel) {
     },
   };
   function showDecal() {
-    const id = model.decal();
-    paint.showDecal(id);
-    menu.showDecal(id);
+    const [id, finish] = [model.decal(), model.finish()];
+    paint.showDecal(id, finish);
+    menu.showDecal(id, finish);
   }
   const help = renderHelp(containers.help, model.open);
   const about = renderAbout(container("about"), {
@@ -93,6 +97,7 @@ export function createDialogs(model: DialogsModel) {
     colour,
     decal,
   });
+  showDecal();
   const sources = renderSources(containers.sources, collectSources({ attribution }));
   return { help, about, options: optionsMenu, changelog, paint, vehicles: menu, sources };
 }

@@ -37,15 +37,21 @@ function mount() {
     ...{ onSources: vi.fn(), onAbout: vi.fn(), onOptions: vi.fn() },
     ...{ onChangelog: vi.fn(), onVehicles: vi.fn(), onMap: vi.fn() },
   };
-  const onColour = vi.fn();
-  const own: Record<string, string> = { tank: "hearts", buggy: "none", hatchback: "stripes" };
+  let paint = "green";
+  const onColour = vi.fn((id: string) => void (paint = id));
+  const own: Record<string, string> = {
+    ...{ tank: "hearts", buggy: "none", hatchback: "stripes" },
+    "buggy blue": "stripes",
+  };
   let vehicle = "tank";
   const onVehicle = vi.fn((id: string) => {
     if (id === "hatchback") return "crowded" as const;
     vehicle = id;
     return undefined;
   });
-  const onDecal = vi.fn((id: string) => void (own[vehicle] = id));
+  const onDecal = vi.fn((id: string) => {
+    own[paint === "blue" && vehicle === "buggy" ? "buggy blue" : vehicle] = id;
+  });
   const dialogs = createDialogs({
     containers: { help: page(help), sources: page(sources) },
     version: newest.version,
@@ -59,7 +65,9 @@ function mount() {
     chosen: { vehicle: "tank", colour: "green" },
     colours: CAR_COLOURS,
     ...{ onVehicle, onColour, onDecal },
-    decal: () => own[vehicle] ?? "",
+    // The rule of the game (decalChoice.ts): blue has a decal of its own on one vehicle.
+    decal: () => own[`${vehicle} ${paint}`] ?? own[vehicle] ?? "",
+    finish: () => vehicle === "buggy" && own["buggy blue"] === "stripes",
     attribution: [{ what: "Bäume 🌳", text: "Stadt", licence: "CC0", url: "https://example.org" }],
   });
   const at = (name: keyof typeof dialogs) => dialogs[name] as unknown as TestElement;
@@ -147,4 +155,29 @@ it("marks the decal of the vehicle that the player has, in both dialogs (REQ-083
   choose("vehicles", "vehicle", "tank");
   expect(both()).toEqual([["number"], ["number"]]);
   expect(onColour).not.toHaveBeenCalled();
+});
+
+it("marks the stripes at once when blue brings them, and shows them on the blue swatch (CR-11)", () => {
+  const { marked, choose, at } = mount();
+  const both = () => [marked("paint", "car-decal"), marked("vehicles", "vehicle-decal")];
+  /** The background of the small picture before a colour, in both dialogs. */
+  const swatch = (name: string) =>
+    (["paint", "vehicles"] as const).map((dialog) => {
+      const label = all(at(dialog), "label").find((one) => textOf(one) === name);
+      return label && all(label, "span")[0]?.attributes.get("style");
+    });
+  const [plain, striped] = ["background: #1746c8", /^background: url\("data:image\/svg\+xml,/];
+  expect(swatch("Blue")).toEqual([plain, plain]);
+  choose("vehicles", "vehicle", "buggy");
+  expect(both()).toEqual([["none"], ["none"]]);
+  // The swatch shows what blue would bring, before it is chosen.
+  expect(swatch("Blue")).toEqual([expect.stringMatching(striped), expect.stringMatching(striped)]);
+  expect(swatch("Green")).toEqual(["background: #2f7d46", "background: #2f7d46"]);
+  choose("paint", "car-colour", "blue");
+  expect(both()).toEqual([["stripes"], ["stripes"]]);
+  choose("vehicles", "vehicle-decal", "none");
+  expect(both()).toEqual([["none"], ["none"]]);
+  expect(swatch("Blue")).toEqual([plain, plain]);
+  choose("vehicles", "vehicle-colour", "green");
+  expect(both()).toEqual([["none"], ["none"]]);
 });

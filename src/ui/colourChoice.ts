@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The colours and the decals of the vehicle as radio buttons (REQ-050, REQ-058, REQ-083): the paint
 // shop and the vehicle menu show the same ones, and a choice in one of them shows in the other.
-import { DECAL_IDS, type DecalId } from "../car/decalChoice";
+import { DECAL_IDS, STRIPED_COLOUR, type DecalId } from "../car/decalChoice";
 import type { CarColour } from "../missions/paint";
 import { sayMenu } from "../text/sayMenu";
 import { choiceInput, type Make } from "./dialog";
@@ -37,6 +37,9 @@ function choicesOf(
 ) {
   let current = model.chosen;
   let inputs: readonly HTMLInputElement[] = [];
+  const swatches = new Map<string, HTMLElement>();
+  /** The pictures that are not those of the list now. */
+  const pictures = new Map<string, string>();
   return {
     /** The group with the choice of now. The radio buttons stand outside the form of the dialog. */
     build(make: Make) {
@@ -49,7 +52,8 @@ function choicesOf(
           model.onChoose(id);
         });
         const swatch = make("span");
-        swatch.setAttribute("style", `background: ${picture}`);
+        swatch.setAttribute("style", `background: ${pictures.get(id) ?? picture}`);
+        swatches.set(id, swatch);
         const line = make("label");
         line.append(input, swatch, make("span", names[id]));
         group.append(line);
@@ -62,17 +66,29 @@ function choicesOf(
       current = id;
       inputs.forEach((input, index) => (input.checked = choices[index]?.id === id));
     },
+    /** Gives a choice another small picture, also in the next language. */
+    picture(id: string, picture: string) {
+      pictures.set(id, picture);
+      swatches.get(id)?.setAttribute("style", `background: ${picture}`);
+    },
   };
 }
 
 export function colourChoice(name: string, model: ColourModel) {
-  const colours = model.colours.map(({ id, hex }) => ({
-    ...{ id, picture: `#${hex.toString(16).padStart(6, "0")}` },
-  }));
-  return choicesOf(name, colours, model, () => {
+  const plain = (hex: number) => `#${hex.toString(16).padStart(6, "0")}`;
+  const colours = model.colours.map(({ id, hex }) => ({ id, picture: plain(hex) }));
+  const choices = choicesOf(name, colours, model, () => {
     const { colour, colours: names } = sayMenu().paint;
     return { legend: colour, names };
   });
+  const [striped] = colours.filter(({ id }) => id === STRIPED_COLOUR);
+  return {
+    ...choices,
+    /** CR-11: whether the vehicle of now gets white stripes with the blue paint. */
+    finish(on: boolean) {
+      if (striped) choices.picture(striped.id, on ? PICTURES.stripes : striped.picture);
+    },
+  };
 }
 
 /** A small picture of 24 × 24 on blue paint. */
@@ -99,3 +115,15 @@ export function decalChoice(name: string, model: DecalModel) {
     return { legend: decal, names };
   });
 }
+
+/** How a dialog with both groups learns of a choice that was made elsewhere. */
+export const showChoices = (
+  colours: ReturnType<typeof colourChoice>,
+  decals: ReturnType<typeof decalChoice>,
+) => ({
+  showColour: colours.show,
+  showDecal(id: string, finish: boolean) {
+    decals.show(id);
+    colours.finish(finish);
+  },
+});
