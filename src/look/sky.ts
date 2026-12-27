@@ -13,7 +13,7 @@ import {
   type Vector3,
   type WebGLRenderer,
 } from "three";
-import { Sky } from "three/addons/objects/Sky.js";
+import { Sky } from "./vendor/skyDome";
 import { horizonFog } from "./atmosphere";
 import { createRehearsal, unlessLost } from "./rehearsal";
 

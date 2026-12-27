@@ -116,7 +116,7 @@ it("uploads the textures that are drawn, one in each step and each once", () => 
   hidden.visible = false;
   hidden.add(mesh(texture("hidden")));
   const drawnByCard = texture("drawn by the graphics card");
-  drawnByCard.isRenderTargetTexture = true;
+  Object.assign(drawnByCard, { isRenderTargetTexture: true });
   const empty = new DataTexture(null, 1, 1);
   Object.assign(empty, { image: null, needsUpdate: true });
   const scene = new Scene();

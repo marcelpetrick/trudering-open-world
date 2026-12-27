@@ -103,8 +103,18 @@ purl = "pkg:generic/generate-uuid"
 homepage = "https://stackoverflow.com/a/21963136"
 text = "src/ui/licences/uuid.txt"
 
+[embedded."src/look/vendor/skyDome.ts"]
+name = "three.js-sky"
+supplier = "Organization: three.js authors"
+note = "the sky of an older three.js, with its shaders unchanged"
+licence = "MIT"
+version = 'The sky of three.js (\d[\d.]*\d)'
+purl = "pkg:npm/three"
+homepage = "https://github.com/mrdoob/three.js"
+text = "src/ui/licences/three.txt"
+
 # The comment names the paper. The code is that of a page below it, "More references".
-[embedded."node_modules/three/examples/jsm/objects/Sky.js: https://www.researchgate.net/publication/220720443_A_Practical_Analytic_Model_for_Daylight"]
+[embedded."src/look/vendor/skyDome.ts: https://www.researchgate.net/publication/220720443_A_Practical_Analytic_Model_for_Daylight"]
 name = "atmospheric-scattering"
 supplier = "Person: Simon Wallner"
 note = "the colour of the sky by the paper of Preetham and others; the shader of his kocmoc-demo, rewritten for three.js, which names no version"

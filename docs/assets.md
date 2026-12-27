@@ -149,7 +149,7 @@ The game ships no font. It uses the font of your system (`system-ui`). The symbo
 
 | Library | Used for | Licence |
 |---|---|---|
-| [three](https://github.com/mrdoob/three.js/blob/r187/LICENSE) (three.js) | 3D graphics, with its add-ons for the sky, unpacking, shapes and scratches | MIT |
+| [three](https://github.com/mrdoob/three.js/blob/r188/LICENSE) (three.js) | 3D graphics, with its add-ons for unpacking, shapes and scratches | MIT |
 | [meshoptimizer](https://github.com/zeux/meshoptimizer/blob/master/LICENSE.md) | packs the building file; the unpacking part comes with three.js | MIT |
 | [earcut](https://github.com/mapbox/earcut/blob/v3.0.2/LICENSE) 3.0.2 | cuts flat shapes into triangles; copied into three.js | ISC |
 | [quickhull3d](https://github.com/mauriciopoppe/quickhull3d/blob/master/LICENSE) | finds the hull around points; rewritten for three.js | MIT |
@@ -157,6 +157,7 @@ The game ships no font. It uses the font of your system (`system-ui`). The symbo
 | [GeometricTools](https://github.com/pmjoniak/GeometricTools) | finds the distance of a ray and a line; rewritten for three.js | BSL-1.0 |
 | [CubicPoly](https://stackoverflow.com/a/23980479) by cfh | a smooth curve through points; rewritten for three.js | CC BY-SA 3.0 |
 | [generateUUID](https://stackoverflow.com/a/21963136) by Jeff Ward | random names of objects; changed for three.js | CC BY-SA 4.0 |
+| [three.js-sky](https://github.com/mrdoob/three.js/blob/r187/examples/jsm/objects/Sky.js) 0.187.0 | the sky, copied into [skyDome.ts](../src/look/vendor/skyDome.ts) | MIT |
 | [atmospheric-scattering](https://github.com/SimonWallner/kocmoc-demo) by Simon Wallner | the colour of the sky; rewritten for three.js | MIT |
 | [Vite](https://github.com/vitejs/vite/blob/main/LICENSE) | builds the game; its small helpers that load the parts of the game are in the bundle | MIT |
 

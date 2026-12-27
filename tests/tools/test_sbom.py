@@ -25,7 +25,7 @@ WORLD = "world/turnerschule/"
 PUBLIC = sbom.ROOT / "web/public"
 DECODER = "node_modules/three/examples/jsm/libs/meshopt_decoder.module.js"
 CORE = "node_modules/three/build/three.core.js"
-SKY = "node_modules/three/examples/jsm/objects/Sky.js"
+SKY = "src/look/vendor/skyDome.ts"
 DAYLIGHT = (
     "https://www.researchgate.net/publication/220720443_A_Practical_Analytic_Model_for_Daylight"
 )
@@ -37,10 +37,11 @@ INSIDE_THREE = [
     "GeometricTools",
     "CubicPoly",
     "generateUUID",
-    "atmospheric-scattering",
 ]
-# The code in three.js that names no version of its source.
-NO_VERSION = set(INSIDE_THREE) - {"meshoptimizer", "earcut"}
+# The code of others in our own folder for it.
+OUR_COPIES = ["three.js-sky", "atmospheric-scattering"]
+# The code that names no version of its source.
+NO_VERSION = {*INSIDE_THREE, "atmospheric-scattering"} - {"meshoptimizer", "earcut"}
 
 
 @pytest.fixture(scope="session")
@@ -89,9 +90,10 @@ def write(path: Path, document: dict[str, Any]) -> Path:
 
 
 def count_of(bundle: dict[str, Any]) -> int:
-    """The game, three.js, Vite, the code in three.js, and each credit that is not for code."""
+    """The game, three.js, Vite, the copied code, and each credit that is not for code."""
     code = {"Trudering Open World", "three.js", "meshoptimizer"}
-    return 3 + len(INSIDE_THREE) + sum(credit["what"] not in code for credit in bundle["credits"])
+    copied = len(INSIDE_THREE) + len(OUR_COPIES)
+    return 3 + copied + sum(credit["what"] not in code for credit in bundle["credits"])
 
 
 def spdx_rows(document: dict[str, Any]) -> dict[str, tuple[str, ...]]:
@@ -470,6 +472,28 @@ def test_a_comment_about_copied_code_needs_an_entry(
     assert sbom.foreign_code([module, "ours.js"]) == ({f"{module}: {name}"} if name else set())
 
 
+def test_code_in_our_own_folder_for_copies_needs_an_entry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    module = "src/look/vendor/copy.ts"
+    (tmp_path / module).parent.mkdir(parents=True)
+    (tmp_path / module).write_text("// based on https://example.org/x", encoding="utf-8")
+    monkeypatch.setattr(sbom, "ROOT", tmp_path)
+    assert sbom.foreign_code([module]) == {module, f"{module}: https://example.org/x"}
+
+
+def test_the_copy_of_the_sky_is_a_part_of_the_game(
+    documents: tuple[dict[str, Any], dict[str, Any]],
+) -> None:
+    rows = cyclonedx_rows(documents[1])
+    assert rows["pkg:npm/three@0.187.0"][:4] == (
+        "three.js-sky",
+        "0.187.0",
+        "MIT",
+        "three.js authors",
+    )
+
+
 def test_copied_code_that_the_game_starts_to_use_stops_the_tool(
     bundle: dict[str, Any], listed: dict[str, Any], shipped: list[str]
 ) -> None:
@@ -553,6 +577,7 @@ def test_an_entry_for_code_that_is_gone_stops_the_tool(
         f"{DECODER}: has an entry, but is not in the bundle",
         "node_modules/three/examples/jsm/math/ConvexHull.js: quickhull3d:"
         " has an entry, but is not in the bundle",
+        f"{SKY}: has an entry, but is not in the bundle",
         f"{SKY}: {DAYLIGHT}: has an entry, but is not in the bundle",
         "vite: has an entry, but is not in the bundle",
     )
@@ -650,7 +675,7 @@ def test_the_spdx_check_finds_a_wrong_reference_and_a_wrong_time(
     assert any("22:26:01.371Z" in problem for problem in sbom.spdx_problems(write(path, document)))
 
 
-TEXTS = ", ".join(["three.js", "Vite", *INSIDE_THREE])
+TEXTS = ", ".join(["three.js", "Vite", *INSIDE_THREE, *OUR_COPIES])
 
 
 def zipped(folder: Path, names: list[str], notices: str = TEXTS) -> Path:

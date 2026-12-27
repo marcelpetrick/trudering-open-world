@@ -102,10 +102,38 @@ export const SUN_LIT = `
 #endif
 `;
 
+/** From 0.188.0 on three.js mirrors the light of the hemisphere in every surface, also in shadow. */
+const MIRRORED = [
+  [
+    "vec3 radiance = getIndirectLightRadiance( reflect( - geometryViewDir, radianceNormal ), radianceNormal, material.roughness );",
+    "vec3 radiance = vec3( 0.0 );",
+  ],
+  [
+    "clearcoatRadiance += getIndirectLightRadiance( reflect( - geometryViewDir, geometryClearcoatNormal ), geometryClearcoatNormal, material.clearcoatRoughness );",
+    "",
+  ],
+] as const;
+
+/**
+ * The light of the hemisphere without its mirror image, as in 0.187.0: with it dark windows turn grey
+ * and shadows pale. High has the light of the sky and the cars their own reflections for that.
+ */
+export function patchSkyMirror(chunk: string): string {
+  return MIRRORED.reduce((source, [mirrored, plain]) => {
+    const [before, after, ...more] = source.split(mirrored);
+    if (after === undefined || more.length > 0) {
+      throw new Error("lights_fragment_begin has changed: update the patch of the sky light");
+    }
+    return `${before}${plain}${after}`;
+  }, chunk);
+}
+
 /** Patches three.js' shader source once; call it before the first material compiles. */
 export function installShadowPatch(): void {
   if (ShaderChunk.shadowmap_pars_fragment.includes(SUN_LIT)) return;
-  ShaderChunk.lights_fragment_begin = patchLightLoop(ShaderChunk.lights_fragment_begin);
+  ShaderChunk.lights_fragment_begin = patchSkyMirror(
+    patchLightLoop(ShaderChunk.lights_fragment_begin),
+  );
   ShaderChunk.shadowmap_pars_fragment += SUN_LIT;
 }
 

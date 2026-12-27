@@ -144,10 +144,11 @@ def package_of(module: str) -> str:
 
 
 def foreign_code(modules: Iterable[str]) -> set[str]:
-    """The code of others inside the packages: the file, or the file and the name in a comment."""
+    """The code of others in the packages and in our own folders for it: the file, or the file and
+    the name in a comment."""
     found = set()
     for module in modules:
-        if not package_of(module):
+        if not package_of(module) and not FOREIGN.search(module):
             continue
         if FOREIGN.search(module):
             found.add(module)
@@ -265,7 +266,7 @@ def embedded(code: str, entry: Mapping[str, str]) -> Component:
         ),
         note=entry["note"],
         code=True,
-        within=package_of(module),
+        within=package_of(module) or NAME,
     )
 
 

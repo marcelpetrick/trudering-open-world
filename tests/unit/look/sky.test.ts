@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-073, REQ-080: the colour of the horizon, also when the graphics card goes away meanwhile.
-import { Vector3, type WebGLRenderer } from "three";
+import { BackSide, Vector3, type WebGLRenderer } from "three";
 import { describe, expect, it, vi } from "vitest";
 import { USUAL_HORIZON, clearSky, horizonColor } from "../../../src/look/sky";
 
@@ -17,6 +17,19 @@ function rendererWith(read: Read, lost: () => boolean) {
 }
 const sky = clearSky(new Vector3(0, 1, 0));
 const never = () => new Promise<never>(() => undefined);
+
+it("REQ-079 the sky has the uniforms that its shaders ask for, and is drawn behind everything", () => {
+  const { uniforms, vertexShader, fragmentShader, side, depthWrite } = clearSky(
+    new Vector3(0, 1, 0),
+  ).material;
+  const asked = [...`${vertexShader}${fragmentShader}`.matchAll(/uniform \w+ (\w+);/g)].map(
+    ([, name]) => name,
+  );
+  expect(asked.sort()).toEqual(Object.keys(uniforms).sort());
+  expect([side, depthWrite]).toEqual([BackSide, false]);
+  // The text that src/look/sky.ts replaces to get white clouds.
+  expect(fragmentShader.split("0.22 * 0.04")).toHaveLength(2);
+});
 
 describe("REQ-073, REQ-080 the colour of the horizon", () => {
   it("is the average of all pictures around", async () => {

@@ -77,7 +77,7 @@ These are general, well-known techniques. We observed them in the public game an
 
 | Concern | Decision | Why |
 |---|---|---|
-| Rendering | Pin **Three.js r187** (MIT) in the npm lockfile. Bundle with Vite and use the WebGL2 `WebGLRenderer`. | Supports glTF, compressed textures and instancing. |
+| Rendering | Pin **Three.js r188** (MIT) in the npm lockfile. Bundle with Vite and use the WebGL2 `WebGLRenderer`. | Supports glTF, compressed textures and instancing. |
 | Language / modules | **TypeScript + Three.js, built by Vite** (decision D-001, [B19](#b19-runtime-technology-decision-d-001-w-12)). | TypeScript checks types before runtime. Vite serves the client during development and builds static files with hashed names for GitHub Pages. GLSL supplies WebGL shaders. |
 | Offline pipeline | **Python 3.14** (not earlier), with numpy, shapely (polygons and roof triangulation), rasterio (GeoTIFF and CRS transforms) and Pillow (WebP). CityGML is read with the standard library XML parser, and the GLB writer is our own code. Exact versions are in `requirements-pipeline.txt`. | Declared project language; geodata tooling lives in Python; Kudowa did the same |
 | Hand-made models | **Made in code** in the game client. Blender was the plan at first; nothing uses it. | The vehicles, the traffic cars, the people and the cats need no model file |
@@ -789,7 +789,7 @@ Decode with `createImageBitmap`. Upload at most one texture per frame. Run `comp
    - one tree file in our own compact binary format;
    - one collision file (building footprints and tree trunks);
    - one roads JSON (for spawn points and the minimap only; the roads are already visible in the orthophoto).
-2. **Runtime (TypeScript + Three.js r187, built by Vite):** one scene, sky, sun with shadows, fog, and `InstancedMesh` trees (two species: conifer and broadleaf).
+2. **Runtime (TypeScript + Three.js r188, built by Vite):** one scene, sky, sun with shadows, fog, and `InstancedMesh` trees (two species: conifer and broadleaf).
 3. **Walking mode:**
    - third-person camera, WASD and mouse;
    - capsule (radius 0.3 m) pushed out of building footprints;
@@ -1047,7 +1047,7 @@ Sources: the [three.js](https://github.com/mrdoob/three.js/releases/tag/r187), [
 
 | Area | Choice |
 |---|---|
-| Game client | **TypeScript + Three.js r187 `WebGLRenderer`**, built by Vite (static output for GitHub Pages). TypeScript checks types at build time. Vite gives fast reloads and hashed file names. |
+| Game client | **TypeScript + Three.js r188 `WebGLRenderer`**, built by Vite (static output for GitHub Pages). TypeScript checks types at build time. Vite gives fast reloads and hashed file names. |
 | Physics | Own kinematic walking and car code with `three-mesh-bvh` (MIT). (Today: with our own collision grid; the package is not used.) **Rapier** (`@dimforge/rapier3d-compat`, Apache-2.0, about 1.2 MB gzip (est.), no threads needed) only if real collisions or suspension are wanted. |
 | Assets | Meshopt and KTX2 through `gltf-transform` (MIT) in the pipeline. (Today: KTX2 and `gltf-transform` are not used.) |
 | Pipeline | **Python 3.14** (unchanged). |
@@ -1345,7 +1345,7 @@ Set quality with `?quality=low` or `?quality=high`. The browser stores the choic
 
 | | low | high |
 |---|---|---|
-| Sky | flat colour | three.js `Sky` with the sun of [light.ts](../src/look/light.ts), drawn darker than the light that it gives, so it is blue |
+| Sky | flat colour | the `Sky` of three.js 0.187.0 with the sun of [light.ts](../src/look/light.ts), drawn darker than the light that it gives, so it is blue |
 | Light | hemisphere 1.65 + sun 2.1 | sun 4.0 + hemisphere 1.6 + sky light from a PMREM environment (0.05) |
 | Contact with the ground | none | a soft dark patch below people, cats, the player's vehicle, trees, houses and hedges ([contact.ts](../src/look/contact.ts)) |
 | Fog | exp2, fixed colour; less of it from above | the same, in the sky's horizon colour (aerial perspective). The sky dome blends to the same colour after tone mapping, as three.js does with fog, so the horizon and the mist meet without a seam. |

@@ -22,6 +22,7 @@ import {
   installShadowPatch,
   markMovers,
   patchLightLoop,
+  patchSkyMirror,
   shadowCells,
 } from "../../src/shadows";
 
@@ -125,10 +126,27 @@ describe("the shader of the sun", () => {
     );
   });
 
+  it("REQ-079 leaves out the mirror image of the sky light, which makes dark windows grey", () => {
+    const patched = patchSkyMirror(original);
+    expect(original.match(/getIndirectLightRadiance/g)).toHaveLength(3);
+    // The one that stays is for cloth that throws light back; the game has none.
+    expect(patched.match(/getIndirectLightRadiance/g)).toHaveLength(1);
+    // Everything else stays: the light itself and the reflections of the environment.
+    expect(patched).toContain("vec3 radiance = vec3( 0.0 );");
+    expect(patched).toContain("getHemisphereLightIrradiance");
+    expect(patched.split("\n")).toHaveLength(original.split("\n").length);
+  });
+
+  it("refuses a chunk without the mirror image, or with two", () => {
+    for (const chunk of ["void main() {}", original + original]) {
+      expect(() => patchSkyMirror(chunk)).toThrow("update the patch of the sky light");
+    }
+  });
+
   it("installs the patches once", () => {
     installShadowPatch();
     const once = [ShaderChunk.lights_fragment_begin, ShaderChunk.shadowmap_pars_fragment];
-    expect(once).toEqual([patchLightLoop(original), originalPars + SUN_LIT]);
+    expect(once).toEqual([patchSkyMirror(patchLightLoop(original)), originalPars + SUN_LIT]);
     installShadowPatch();
     expect([ShaderChunk.lights_fragment_begin, ShaderChunk.shadowmap_pars_fragment]).toEqual(once);
   });

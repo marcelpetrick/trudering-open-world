@@ -55,6 +55,8 @@ const HALF_TRACK = redHatchback.track / 2;
 const HALF_WHEELBASE = redHatchback.wheelBase / 2;
 /** Height of the point about which the body pitches and rolls. */
 const PIVOT_HEIGHT = 0.45;
+/** Corners closer than this (m) count as one when the edges are rounded. */
+const WELD = 0.01;
 /** The painted body is a little narrower than the collision box; mirrors and lips fill the rest. */
 const BODY_WIDTH = CAR_WIDTH - 0.04;
 /** Wheel arch: radius about the axle, the sill height there and the matching angle and reach. */
@@ -191,7 +193,7 @@ function shape(
     const { min, max } = flat.boundingBox as Box3;
     flat.scale(size.width / (max.x - min.x), 1, size.length / (max.z - min.z));
   }
-  return toCreasedNormals(flat, 0.6);
+  return toCreasedNormals(flat, 0.6, WELD);
 }
 
 function extrudeProfile(
@@ -394,7 +396,7 @@ function lampGeometry(width: number, height: number, depth: number): BufferGeome
     bevelSegments: 2,
     curveSegments: 4,
   });
-  return toCreasedNormals(geometry.translate(0, 0, -depth / 2), 0.6);
+  return toCreasedNormals(geometry.translate(0, 0, -depth / 2), 0.6, WELD);
 }
 
 /** A tyre with round shoulders, built as a surface of revolution about the x axis. */

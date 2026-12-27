@@ -187,6 +187,24 @@ describe("red hatchback model", () => {
     }
   });
 
+  it("counts corners closer than 1 cm as one when it rounds the shoulder of the body", () => {
+    const paint = meshesOf(createCarModel()).find(({ name }) => name === "paint") as Mesh;
+    const [at, normals] = [
+      paint.geometry.getAttribute("position"),
+      paint.geometry.getAttribute("normal"),
+    ];
+    const [corner, normal] = [new Vector3(), new Vector3()];
+    const shoulder = new Vector3(0.8281, 0.8643, -1.519);
+    let nearest = Infinity;
+    for (let i = 0; i < at.count; i++) {
+      if (corner.fromBufferAttribute(at, i).distanceTo(shoulder) > 0.0005) continue;
+      normal.fromBufferAttribute(normals, i);
+      nearest = Math.min(nearest, normal.angleTo(new Vector3(0.8946, 0.4406, -0.0749)));
+    }
+    // Without the 1 cm, the nearest normal there is 0.37 away.
+    expect(nearest).toBeLessThan(0.01);
+  });
+
   it("poses the chassis and independently steers and rolls the wheels", () => {
     const model = createCarModel();
     const state = { x: 8, z: -6, heading: 1.5, speed: 3.2, steerAngle: -0.25 };

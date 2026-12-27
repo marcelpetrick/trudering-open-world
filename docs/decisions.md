@@ -136,7 +136,7 @@ refreshes.
 
 Decided on 2026-12-15 after the owner said "the result is quite ugly. make it pretty with textures and shaders, and stuff".
 
-The client uses the pinned Three.js 0.187.0 package (MIT). `Sky` puts its sun in the direction of the D-012 shadow light. `PMREMGenerator` bakes the cloudless sky once for reflections and fill light. The visible horizon and fog share a colour sampled from the sky, with the brightest channel capped to prevent distant surfaces from clipping. Both quality settings draw with WebGL multisampling and sRGB output. The tone curve was AgX until [D-035](#d-035-the-light-of-a-summer-day).
+The client uses the pinned Three.js 0.188.0 package (MIT). The sky is a copy of the one of 0.187.0 ([skyDome.ts](../src/look/vendor/skyDome.ts)), and the mirrored sky light of 0.188.0 is left out ([MD-008](maintenance-deferrals.md)), so the picture stays the same. `Sky` puts its sun in the direction of the D-012 shadow light. `PMREMGenerator` bakes the cloudless sky once for reflections and fill light. The visible horizon and fog share a colour sampled from the sky, with the brightest channel capped to prevent distant surfaces from clipping. Both quality settings draw with WebGL multisampling and sRGB output. The tone curve was AgX until [D-035](#d-035-the-light-of-a-summer-day).
 
 | Rendering option | Result |
 |---|---|

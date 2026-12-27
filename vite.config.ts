@@ -74,6 +74,13 @@ const licenceTexts = {
       licence: readText("./src/ui/licences/uuid.txt"),
     },
     {
+      // The sky of an older three.js, src/look/vendor/skyDome.ts.
+      name: "three.js-sky",
+      version: "0.187.0",
+      url: "https://github.com/mrdoob/three.js",
+      licence: readText("./src/ui/licences/three.txt"),
+    },
+    {
       // Rewritten for three.js: the colour of the sky.
       name: "atmospheric-scattering",
       url: "https://github.com/SimonWallner/kocmoc-demo",

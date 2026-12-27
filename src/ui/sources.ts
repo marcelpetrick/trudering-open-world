@@ -31,7 +31,7 @@ const codeAndAssetCredits: readonly SourceEntry[] = [
     what: "three.js",
     text: "three.js authors",
     licence: "MIT",
-    url: "https://github.com/mrdoob/three.js/blob/r187/LICENSE",
+    url: "https://github.com/mrdoob/three.js/blob/r188/LICENSE",
     licenceUrl: `./${NOTICES_FILE}`,
   },
   {
