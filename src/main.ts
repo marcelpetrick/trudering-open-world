@@ -1194,7 +1194,7 @@ async function start() {
   }
   // REQ-070: the crows of the sports ground. Their code and sounds load within 250 m of it. Scene
   // mode has none, so its reference pictures stay the same.
-  const pitches = readPitches(streetObjects.goals);
+  const pitches = readPitches(streetObjects.goals, world.sportsMiddle);
   const hearCrows = createCrowHearing();
   const crowPart = guard.part("crows", {
     off() {

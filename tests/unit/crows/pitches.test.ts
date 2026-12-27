@@ -25,6 +25,30 @@ describe("the pitches of the sports ground (REQ-070)", () => {
     expect(readPitches([GOALS[0]])).toEqual([]);
   });
 
+  it("stay on the sports ground: big goals on a meadow far from its middle do not count", () => {
+    const middle = { x: 100, z: 0 };
+    const meadow = [
+      [100, 300, 0, 7.32],
+      [180, 300, Math.PI, 7.32],
+    ] as const;
+    expect(readPitches([...GOALS, ...meadow], middle)).toEqual(pitches);
+    // One goal alone in front of the others does not mix up the pairs either.
+    expect(readPitches([meadow[0], ...GOALS], middle)).toEqual(pitches);
+    // The manifest of an old world does not name the middle.
+    expect(readPitches([...GOALS, ...meadow], undefined)).toHaveLength(3);
+  });
+
+  it.each([
+    ["250 m from the middle", 250, 1],
+    ["farther away", 250.1, 0],
+  ])("count goals up to 250 m away: %s", (_, z, count) => {
+    const pair = [
+      [0, z, 0, 7.32],
+      [0, -z, 0, 7.32],
+    ] as const;
+    expect(readPitches(pair, { x: 0, z: 0 })).toHaveLength(count);
+  });
+
   it.each([
     ["in the middle", 0, 0, true],
     ["20 m behind the goal", 69.9, 0, true],

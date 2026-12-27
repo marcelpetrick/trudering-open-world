@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * REQ-070: where the sports ground is. The goals of the street data (REQ-069) say it: two big goals
- * in a row are the ends of one pitch. So a new map moves the crows too.
+ * in a row are the ends of one pitch. So a new map moves the crows too. Big goals farther away, as
+ * on the meadow of a school, make no pitch.
  */
 import { goalSize, type GoalSite } from "../street/furniture";
 
@@ -28,8 +29,16 @@ const GRASS = 0.9;
 /** Only the goals of real pitches are so high (m); the others stand in school yards and parks. */
 const BIG = goalSize(7.32).height;
 
-export function readPitches(goals: readonly GoalSite[]): Pitch[] {
-  const big = goals.filter(([, , , width]) => goalSize(width).height === BIG);
+/** The goals of the sports ground stand up to so far from its middle (m). */
+const GROUND_REACH = 250;
+
+/** `ground` is the middle of the sports ground; without it, all big goals count. */
+export function readPitches(goals: readonly GoalSite[], ground?: Spot): Pitch[] {
+  const big = goals.filter(
+    ([x, z, , width]) =>
+      goalSize(width).height === BIG &&
+      (!ground || Math.hypot(x - ground.x, z - ground.z) <= GROUND_REACH),
+  );
   const pitches: Pitch[] = [];
   for (let i = 0; i + 1 < big.length; i += 2) {
     const [[x0, z0], [x1, z1]] = [big[i] as GoalSite, big[i + 1] as GoalSite];

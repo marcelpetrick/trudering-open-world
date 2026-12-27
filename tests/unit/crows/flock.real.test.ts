@@ -16,17 +16,17 @@ import type { OrientedSite } from "../../../src/street/furniture";
 import { createTouch } from "../../../src/crows/obstacles";
 import { CROWS, openCrows, type OpenedCrows } from "../../../src/crows/open";
 import { thingPerches, treePerches } from "../../../src/crows/perches";
-import { onSportsGround, readPitches, type Pitch } from "../../../src/crows/pitches";
+import { onSportsGround, readPitches, type Pitch, type Spot } from "../../../src/crows/pitches";
 import type { Neighbours } from "../../../src/crows/scares";
 import { worldFile, worldJson, worldTerrain } from "../worldFile";
 
-const manifest = worldJson("manifest.json") as { terrain: TerrainGrid };
+const manifest = worldJson("manifest.json") as { terrain: TerrainGrid; sports: Spot };
 const field = parseTerrain(manifest.terrain, worldTerrain(manifest.terrain));
 const groundAt = (x: number, z: number) => heightAt(field, x, z);
 const trees = parseTrees(repackTrees(worldFile("trees.bin"), worldFile("tree-landclass.bin")));
 const collider = createCollider(parseCollision(worldFile("collision.bin.gz")), trees);
 const street = parseStreetLife(worldJson("streetlife.json"));
-const pitches = readPitches(street.goals);
+const pitches = readPitches(street.goals, manifest.sports);
 const STEP = 1 / 60;
 
 describe("REQ-070 the crows in the shipped world", () => {
@@ -78,6 +78,14 @@ describe("REQ-070 the crows in the shipped world", () => {
     // On the running track, and at the start of the game.
     expect(onSportsGround(pitches, -2068, -387)).toBe(true);
     expect(onSportsGround(pitches, 0, 0)).toBe(false);
+  });
+
+  it("keep off the goals on the meadow of the school beside it", () => {
+    const meadow = [
+      [-2080.1, -677, 0.36, 7.32],
+      [-2004.2, -648.4, -2.78, 7.32],
+    ] as const;
+    expect(readPitches([...street.goals, ...meadow], manifest.sports)).toEqual(pitches);
   });
 
   it("have goals, masts and trees to sit on", () => {

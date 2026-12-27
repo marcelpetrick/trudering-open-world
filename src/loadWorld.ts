@@ -128,6 +128,8 @@ export async function loadWorld(
       },
     },
     streetLife,
+    /** The middle of the sports ground (REQ-069), for the crows (src/crows/pitches.ts). */
+    sportsMiddle: manifest.sports,
     manifestUrl,
     files,
     /** Fetches one of the files and refuses one that belongs to another release (REQ-080). */
