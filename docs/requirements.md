@@ -437,7 +437,7 @@ Status on 2026-12-27: v0.31.0 is released, and the world has three circles of 1 
   - *Crash:* the bicycle counts too, from 5 km/h, without a push. Contacts with a car are one crash up to 8 s after the last one, and as long as its driver is outside. The cigarette comes in 1 of 5 crashes.
   - *Witness:* within 35 m, with no house between, and up to 100° to each side of where they look. 6 s pass between two witnesses; who spoke in the last 20 s comes last. Breaks up to 3 s and 25 m after the last one are one incident.
   - *On foot:* the player on the pogo stick breaks hedges and bins, so "on foot" has a case. Paint and water make nobody scold.
-  - *Order:* one long line at a time, then 0.5 s of silence. First a yell, then a witness, the dent and the cigarette, the afterthought, other complaints. A yell cuts a lower voice off. A witness waits at most 2 s for the floor. One speaker in six is Polish.
+  - *Order:* one long line at a time, then 0.5 s of silence. First a yell, then a witness, the dent and the cigarette, the afterthought, other complaints. A yell cuts a lower voice off. A yell and a witness wait at most 6 s for the floor. A witness who is cut off says the same line again, in full. One speaker in six is Polish.
   - *Voice:* no recording of the dialect line exists. A made sound like a voice and the subtitle stand in, and there is a place for a file.
   - To be confirmed.
 - **A-89** REQ-089, schools: these choices are first guesses. To be confirmed by somebody who knows the places.
@@ -472,8 +472,7 @@ Status on 2026-12-27: v0.31.0 is released, and the world has three circles of 1 
   - To be confirmed.
 - **A-95** REQ-095, the tank: These choices are first guesses. The owner can judge on Pages.
   - Standing means at most 0.5 m of way in 2.0 s. The officer comes from within 13 m. A pause of 1.9 s changes nothing. The officer needs 0.5 s at the door, runs at 3 m/s and goes back at 5 m/s. They stay 4.8 m away from a tank that turns faster than 0.3 rad/s. Their car waits at most 5 s for them on the way back.
-  - While the police chase a tank, the old rule (slow and within 8.8 m of the middle of the tank) does not count at first, whether or not an officer can come. When the tank has stood for 10 s with a police car that near, the old rule catches it, also when an officer is on the way.
-  - **Open question for the owner:** the rules as built catch no tank that creeps and never rests for 2 s; today a tank below 10 km/h is caught. Settle this before the rules join the game.
+  - While the police chase a tank, the old rule (slow and within 8.8 m of the middle of the tank) does not count at first, whether or not an officer can come. When the tank has been slower than 10 km/h over the ground for 10 s with a police car that near, the old rule catches it, also when an officer is on the way. So a tank that creeps or rocks to and fro does not get away.
   - To be confirmed.
 - **A-96** REQ-096, balloons: These choices are first guesses. The owner can judge on Pages.
   - X chooses water or paint, T drops. Water dries in 12 s. Paint stays 120 s and fades until 130 s, the newest 64 marks; on a person it stays 60 s.

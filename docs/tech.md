@@ -1256,7 +1256,7 @@ The pure rules of who speaks about what the player does. The game does not use t
 - **Near miss.** Somebody jumped away from the player's vehicle at 15 km/h or more, its back passes them within 3.5 s, and the gap was at most 2.2 m. A player who gets as slow as 3.6 km/h before that has missed nobody.
 - **One incident.** Near misses up to 2 s after the last one belong together, and so do breaks up to 3 s after the last one and 25 m from it. The person with the smallest gap speaks; a line about damage fits the greatest one. Contacts with a car are one crash up to 8 s after the last one, and as long as its driver is outside. The log keeps 32 incidents. Water, paint and hits on police cars never enter it.
 - **Witness.** They see 35 m far and 100° to each side, with no house between. At most eight people are tested, the nearest first. There are 6 s between two witnesses, and somebody who spoke in the last 20 s comes last.
-- **Voices.** The order is: a yell; a witness; the dent and the cigarette; the afterthought; other complaints. A yell waits without limit and cuts a lower voice off. The line of the cigarette waits without limit too, a witness 2 s, the dent 3 s, the afterthought 4 s, other complaints 2 s; then the line is dropped. A line lasts 2 to 5 s by its length, then there is 0.5 s of silence. No line comes again before all lines of its list were used. One speaker in six is Polish; the line of the cigarette is always German.
+- **Voices.** The order is: a yell; a witness; the dent and the cigarette; the afterthought; other complaints. A yell waits 6 s and cuts a lower voice off. The line of the cigarette waits without limit, a witness 6 s, the dent 3 s, the afterthought 4 s, other complaints 2 s; then the line is dropped. A witness who is cut off says the same line again after the yell. A line lasts 2 to 5 s by its length, then there is 0.5 s of silence. No line comes again before all lines of its list were used. One speaker in six is Polish; the line of the cigarette is always German.
 
 **Check it.** Run `npx vitest run tests/unit/npc/street`. All tests pass.
 
@@ -2208,7 +2208,7 @@ Police cars cannot stop a tank, so an officer gets out and pulls the player out 
 - **Never inside a vehicle.** The officer looks 1.2 s ahead and steps aside from every vehicle that moves, at 5 m/s. When there is no room on both sides, a vehicle pushes them ahead of it.
 - **The car waits.** `holds` names the police car that must wait for its officer, on the way back for at most 5 s. Without its car the officer goes when nobody has seen them for 1 s, or 60 m from the tank.
 - **The plain rule.** While `step` returns `"on"`, the rule "slow and near a police car" must not catch. After the tank has stood for 8.5 s with a police car within 8.8 m, that rule counts again and catches at 10 s, also while an officer is on the way.
-- **Open.** A tank that creeps and never rests keeps `step` at `"on"`, so neither rule catches it. Settle this before the rules join the game.
+- **Creeping.** A tank that creeps or rocks beside a police car never stands, so no officer comes. The 10 s count by the way over the ground (below 10 km/h), not by `still`, and then the old rule catches it.
 - **Cost.** The search for a way tries one pair of a door and a place at the hull per step, and rests 0.5 s after a round without success.
 
 **Check it.** Run `npx vitest run tests/unit/police/standstill.test.ts tests/unit/police/officerOnFoot.test.ts tests/unit/police/grab.test.ts`. All tests pass.
@@ -3046,7 +3046,7 @@ How it works:
 | [src/wildlife/model.ts](../src/wildlife/model.ts) | The mesh, and what of it is drawn. |
 
 - **One mesh.** One instanced mesh holds all fawns and wolves: one draw call while one is in view, and 432 triangles per animal. Each corner knows its animal, and the shader folds the other one to a point. The backs are 0.68 m and 0.75 m high. Animals farther than 250 m are not drawn. They cast no shadow into the shadow map.
-- **Poses.** `gaitOf` gives four numbers for a pose: phase, swing, head and lift. `limbsOf` makes the angles from them. Mix swing, head and lift to go softly from one pose to another. Do not mix the phases of walk and run: their strides have different lengths, so the legs would jump.
+- **Poses.** `gaitOf` gives four numbers for a pose: swing, head, lift and stride. `mixGaits` goes softly from one pose to another. Each animal keeps one phase, its place in the step, and `nextPhase` takes it on with the way. `limbsOf` makes the angles from the phase and the gait.
 - **Moves.** A walking foot does not slide, because the step length follows from the leg. The fawn flees in bounds of 2.2 m, 0.35 m high; pass 0.1 m for reduced motion. The wolf trots.
 - **Use.** `update` draws only the first animals of the list, as many as the mesh was made for. Compile the mesh before it joins the scene ([B46](#b46-work-only-for-what-changes-req-073)).
 

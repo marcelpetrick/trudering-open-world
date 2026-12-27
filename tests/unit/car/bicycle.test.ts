@@ -15,7 +15,7 @@ import { BICYCLE_DECALS, MOST_STEER, createBicycleModel } from "../../../src/car
 import { bicycle } from "../../../src/car/bicycleSpec";
 import { FULL_HEALTH } from "../../../src/car/damage";
 import type { CarState } from "../../../src/car/physics";
-import { createCatModel } from "../../../src/cats/model";
+import { WHITE, createCatModel } from "../../../src/cats/model";
 
 // REQ-093. A loaded machine needs more than the usual 5 s for a model.
 vi.setConfig({ testTimeout: 30_000 });
@@ -249,7 +249,7 @@ describe("the places of the rider", () => {
 describe("the seat of the cat", () => {
   const withCat = () => {
     const model = placed();
-    const { mesh: cat, pose } = createCatModel("white");
+    const { mesh: cat, pose } = createCatModel(WHITE);
     pose(0, false);
     model.cat.add(cat);
     model.root.updateMatrixWorld(true);
