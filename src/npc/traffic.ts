@@ -10,6 +10,7 @@ import { CAR_SHAPES, type CarShape } from "../cars/carShapes";
 import { boxGap, type Box } from "../cars/collision";
 import { lanePose, nearestOnLane, type Lane, type Pose, type RoadGraph } from "./graph";
 import { IDM, idmAcceleration } from "./idm";
+import { SMALL, createTrafficGrid } from "./trafficGrid";
 
 /** What a traffic car does (REQ-028). */
 export type CarState = "drive" | "follow" | "wait" | "pass" | "honk";
@@ -432,12 +433,14 @@ function noWayOut(
     if (lane.junction) continue;
     if (lane.length >= standLength(car)) return fullLink(graph, cars, car, at, index);
     const holder = cars.find((other) => {
-      if (other === car || drivesAhead(graph, car, other, index)) return false;
-      if (queuesBehind(graph, car, other, at)) return false;
-      if (car.waited > patienceOf(car) && getsPast(graph, cars, car, other)) return false;
+      if (other === car) return false;
       const { junction, node } = laneAt(graph, other.lane);
       const inside = other.lane === at || (junction && node === lane.node);
-      return inside || holds(graph, other, lane.node);
+      // Most cars are elsewhere, so this comes before the questions that cost more.
+      if (!inside && !holds(graph, other, lane.node)) return false;
+      if (drivesAhead(graph, car, other, index) || queuesBehind(graph, car, other, at))
+        return false;
+      return car.waited <= patienceOf(car) || !getsPast(graph, cars, car, other);
     });
     if (holder) return holder;
   }
@@ -490,15 +493,19 @@ function heldBy(
   const { node } = laneAt(graph, index);
   const patient = car.waited <= patienceOf(car);
   const holder = cars.find((other) => {
-    if (other === car || (!patient && getsPast(graph, cars, car, other))) return false;
-    // First come, first served: another car has claimed this junction. A crashed car that
-    // holds its claim is passed once the waiting car has run out of patience.
-    const passes = queuesBehind(graph, car, other, index) || drivesAhead(graph, car, other, index);
-    const claimed = holds(graph, other, node) && !passes;
-    if (claimed && (other.stalled === 0 || patient)) return true;
+    if (other === car) return false;
     // A car crossing the junction from another approach keeps it busy.
     const at = laneAt(graph, other.lane);
-    return at.junction && at.node === node && at.from !== index;
+    const crosses = at.junction && at.node === node && at.from !== index;
+    // First come, first served: another car has claimed this junction. A crashed car that
+    // holds its claim is passed once the waiting car has run out of patience.
+    const claims =
+      !crosses &&
+      holds(graph, other, node) &&
+      (other.stalled === 0 || patient) &&
+      !queuesBehind(graph, car, other, index) &&
+      !drivesAhead(graph, car, other, index);
+    return (crosses || claims) && (patient || !getsPast(graph, cars, car, other));
   });
   return holder ?? noWayOut(graph, cars, car, index);
 }
@@ -673,53 +680,94 @@ function inTheWay(
   return side <= sideReach(obstacle, lanePose(lane, hit.s).heading);
 }
 
-/** Bumper gap to the nearest obstacle, and to the first obstacle that limits forward travel. */
+/** REQ-091: the people of this step. Each step fills it again. */
+const grid = createTrafficGrid(LANE_HALF_WIDTH);
+
+/** What the car found on its way so far. */
+interface Found {
+  gap: number;
+  contactGap: number;
+  obstacle?: Obstacle;
+  /** Of two at the same distance the first one in the list counts. */
+  index: number;
+}
+
+/** Notes the obstacle when it is in the way on this stretch. Returns true when it needs no other one. */
+function meet(
+  car: TrafficCar,
+  { lane, bounds, start }: Stretch,
+  obstacle: Obstacle,
+  index: number,
+  found: Found,
+): boolean {
+  // Most people are on a sidewalk away from the route: a cheap test spares the exact one.
+  if (clearOf(bounds, obstacle, car.shift)) return false;
+  const hit = nearestOnLane(lane, obstacle.x, obstacle.z);
+  if (!inTheWay(lane, hit, obstacle, car.shift)) return false;
+  const distance = start + hit.s;
+  if (distance <= 0) return false;
+  const carFront = distance - halfLength(car);
+  let free = carFront - obstacle.radius;
+  if (obstacle.stopAtContact) {
+    const lanePoint = lanePose(lane, hit.s);
+    const { heading } = lanePoint;
+    const along =
+      (obstacle.x - lanePoint.x) * Math.sin(heading) +
+      (obstacle.z - lanePoint.z) * Math.cos(heading);
+    const reach = sideReach(obstacle, heading + Math.PI / 2);
+    // A projection clamped to a lane endpoint may be far from the cloth.
+    if (Math.abs(along) > reach) return false;
+    free = carFront + along - reach;
+    // A car already over the cloth when it unfolds can clear it.
+    if (free < -1e-8) return true;
+    found.contactGap = Math.min(found.contactGap, Math.max(0, free));
+  }
+  if (free < found.gap || (free === found.gap && index < found.index)) {
+    found.gap = free;
+    found.obstacle = obstacle;
+    found.index = index;
+  }
+  return true;
+}
+
+/**
+ * Bumper gap to the nearest obstacle, and to the first obstacle that limits forward travel. Something
+ * else stops the car after `enough` m, so an obstacle farther away does not matter and may be left out.
+ */
 function obstacleGap(
   car: TrafficCar,
   pose: Pose,
   path: readonly Stretch[],
   obstacles: readonly Obstacle[],
-  shift = car.shift,
-) {
-  let gap = Infinity;
-  let contactGap = Infinity;
-  let nearest: Obstacle | undefined;
-  for (const obstacle of obstacles) {
-    if (obstacle.owner === car.id) continue;
-    const dx = obstacle.x - pose.x;
-    const dz = obstacle.z - pose.z;
-    if (dx * dx + dz * dz > LOOKAHEAD * LOOKAHEAD) continue;
-    for (const { lane, bounds, start } of path) {
-      // Most people are on a sidewalk away from the route: a cheap test spares the exact one.
-      if (clearOf(bounds, obstacle, shift)) continue;
-      const hit = nearestOnLane(lane, obstacle.x, obstacle.z);
-      if (!inTheWay(lane, hit, obstacle, shift)) continue;
-      const distance = start + hit.s;
-      if (distance <= 0) continue;
-      const carFront = distance - halfLength(car);
-      let free = carFront - obstacle.radius;
-      if (obstacle.stopAtContact) {
-        const lanePoint = lanePose(lane, hit.s);
-        const { heading } = lanePoint;
-        const along =
-          (obstacle.x - lanePoint.x) * Math.sin(heading) +
-          (obstacle.z - lanePoint.z) * Math.cos(heading);
-        const reach = sideReach(obstacle, heading + Math.PI / 2);
-        // A projection clamped to a lane endpoint may be far from the cloth.
-        if (Math.abs(along) > reach) continue;
-        free = carFront + along - reach;
-        // A car already over the cloth when it unfolds can clear it.
-        if (free < -1e-8) break;
-        contactGap = Math.min(contactGap, Math.max(0, free));
-      }
-      if (free < gap) {
-        gap = free;
-        nearest = obstacle;
-      }
-      break;
+  enough: number,
+): Found {
+  const found: Found = { gap: Infinity, contactGap: Infinity, index: Infinity };
+  const half = halfLength(car);
+  /** Something of this radius on a stretch that starts `start` m ahead can still be the nearest. */
+  const matters = (start: number, radius: number) =>
+    start - half - radius <= Math.min(found.gap, enough);
+  const counts = ({ x, z, owner }: Obstacle) =>
+    owner !== car.id && (x - pose.x) ** 2 + (z - pose.z) ** 2 <= LOOKAHEAD * LOOKAHEAD;
+  // The grid knows the lanes, but not the way of a car beside its lane.
+  const inLane = car.shift === 0;
+  for (const index of inLane ? grid.wide : obstacles.keys()) {
+    const obstacle = obstacles[index] as Obstacle;
+    if (!counts(obstacle)) continue;
+    for (const stretch of path) {
+      if (!obstacle.stopAtContact && !matters(stretch.start, obstacle.radius)) break;
+      if (meet(car, stretch, obstacle, index, found)) break;
     }
   }
-  return { gap, obstacle: nearest, contactGap };
+  if (!inLane) return found;
+  // The stretches come in their order, so somebody on a later one is never nearer than on this one.
+  for (const stretch of path) {
+    if (!matters(stretch.start, SMALL)) break;
+    for (const index of grid.near(stretch.lane, pose, LOOKAHEAD)) {
+      const obstacle = obstacles[index] as Obstacle;
+      if (counts(obstacle)) meet(car, stretch, obstacle, index, found);
+    }
+  }
+  return found;
 }
 
 /** The distance to the opposite lane centre of each lane (undefined: none), per graph. */
@@ -1172,6 +1220,7 @@ export function stepTraffic(
   const placed = cars.map((car) => ({ car, pose: carPose(graph, car) }));
   const passing = passObstacles(graph, placed);
   const obstacles = passing.length > 0 ? [...input.obstacles, ...passing] : input.obstacles;
+  grid.fill(obstacles);
   const kept: TrafficCar[] = [];
   for (const [index, car] of cars.entries()) {
     car.honking = Math.max(0, car.honking - dt);
@@ -1190,7 +1239,8 @@ export function stepTraffic(
     const stop = hold.end - halfLength(car);
     let waitsFor = ahead.car?.id;
     // The car has not moved yet in this step, so its pose is the one placed above.
-    const blocked = obstacleGap(car, (placed[index] as Placed).pose, path, obstacles);
+    const { pose } = placed[index] as Placed;
+    const blocked = obstacleGap(car, pose, path, obstacles, Math.min(limit.gap, stop));
     if (stop < limit.gap && stop <= blocked.gap) {
       limit = { gap: stop };
       closing = car.speed;
