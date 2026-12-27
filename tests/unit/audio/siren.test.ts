@@ -46,7 +46,7 @@ describe("the level of the siren (REQ-051)", () => {
 function fakeContext() {
   const log: string[] = [];
   const tones: { onended: (() => void) | undefined }[] = [];
-  const loops: { buffer: unknown; loop: boolean }[] = [];
+  const loops: { buffer: unknown; loop: boolean; playbackRate: { value: number } }[] = [];
   const gains: { value: number }[] = [];
   /** A parameter with the value that a new node has in the browser. */
   const param = (name: string, value: number) => ({
@@ -90,7 +90,11 @@ function fakeContext() {
         onended: undefined as (() => void) | undefined,
         buffer: undefined,
         loop: false,
-        start: () => log.push(`start at level ${gains.at(-1)?.value}`),
+        playbackRate: { value: 1 },
+        start: (_?: number, offset?: number) =>
+          log.push(
+            `start at level ${gains.at(-1)?.value}${offset ? ` from ${offset.toFixed(3)}` : ""}`,
+          ),
         stop: (at: number) => log.push(`stop @${at}`),
       });
       loops.push(loop);
@@ -209,6 +213,86 @@ describe("the recorded siren (REQ-051)", () => {
     siren.play(undefined);
     siren.play(10);
     expect(siren.voice).toBe("recording");
+  });
+});
+
+describe("the sirens of two police cars (REQ-051)", () => {
+  const master = { name: "master" } as unknown as AudioNode;
+  const buffer = { name: "decoded", duration: 1.5 } as unknown as AudioBuffer;
+  const levels = (log: string[]) =>
+    log.filter((line) => line.startsWith("level")).map((line) => Number(line.split(" ")[1]));
+
+  it("plays the second one quieter and a little lower, 0.7 s behind in its tones", () => {
+    const { log, loops, context, audio } = fakeContext();
+    const siren = createSiren(audio, master, { buffer });
+    siren.play(150);
+    log.length = 0;
+    // 1 s into the loop of the first one: 1.7 s are 0.2 s into the next turn.
+    context.currentTime = 11;
+    siren.play(150, 200);
+    expect(loops.map(({ playbackRate }) => playbackRate.value)).toEqual([1, 0.97]);
+    expect(log.filter((line) => line.startsWith("start"))).toEqual(["start at level 0 from 0.200"]);
+    expect(levels(log)).toEqual([
+      Number((RECORDING_LEVEL * sirenGain(150)).toFixed(3)),
+      Number((RECORDING_LEVEL * 0.6 * sirenGain(200)).toFixed(3)),
+    ]);
+    expect(siren.voice).toBe("recording");
+  });
+
+  it("is together at most 1.3 times as loud as one car, and the nearest one stays as it is", () => {
+    const { log, audio } = fakeContext();
+    const siren = createSiren(audio, master, { buffer });
+    siren.play(10, 20);
+    // 0.6 of the full level would be too much beside the first one.
+    expect(levels(log)).toEqual([RECORDING_LEVEL, 0.3 * RECORDING_LEVEL]);
+    log.length = 0;
+    // Just below the limit: 0.7 of the first one leaves room for all of the second one.
+    siren.play(100, 100);
+    const near = sirenGain(100);
+    expect(near + 0.6 * near).toBeLessThan(1.3);
+    expect(levels(log)).toEqual([
+      Number((RECORDING_LEVEL * near).toFixed(3)),
+      Number((RECORDING_LEVEL * 0.6 * near).toFixed(3)),
+    ]);
+  });
+
+  it("generates tones that do not go together when there is no recording", () => {
+    const { log, context, audio } = fakeContext();
+    const siren = createSiren(audio, master);
+    siren.play(10, 20);
+    const pitches = () =>
+      log.filter((line) => line.startsWith("hz")).map((line) => Number(line.split(" ")[1]));
+    // Both begin low; 0.1 s later the second one is at 0.7 + 0.097 s, in its high tone.
+    expect(pitches()).toEqual([440, 0.97 * 440]);
+    log.length = 0;
+    context.currentTime = 10.1;
+    siren.play(10, 20);
+    expect(pitches()).toEqual([440, Number((0.97 * 585).toFixed(3))]);
+  });
+
+  it("ends the second one when only one car is left, and both with the chase", () => {
+    const { log, loops, audio } = fakeContext();
+    const siren = createSiren(audio, master, { buffer });
+    siren.play(10, 20);
+    log.length = 0;
+    siren.play(10);
+    expect(levels(log)).toEqual([RECORDING_LEVEL, 0]);
+    expect(log.filter((line) => line.startsWith("stop"))).toEqual(["stop @10.4"]);
+    log.length = 0;
+    siren.play(10, 1000);
+    expect(levels(log)).toEqual([RECORDING_LEVEL]);
+    siren.play(10, 20);
+    expect(loops).toHaveLength(3);
+    log.length = 0;
+    siren.play();
+    expect(levels(log)).toEqual([0, 0]);
+    expect(siren.voice).toBeUndefined();
+  });
+
+  it("hears a third car no more", () => {
+    const { loops, audio } = fakeContext();
+    createSiren(audio, master, { buffer }).play(10, 20, 30);
+    expect(loops).toHaveLength(2);
   });
 });
 
