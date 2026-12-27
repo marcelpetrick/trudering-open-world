@@ -2978,7 +2978,8 @@ async function start() {
       for (const { visible, position } of arrestStage.officers)
         if (visible) contact.person(position);
     if (cats.group.visible) for (const { position } of cats.group.children) contact.cat(position);
-    const people = npc?.object3d.getObjectByName("NPC people");
+    // New people join the scene when their shaders are ready; until then they have no shade (REQ-080).
+    const people = npc?.object3d.parent && npc.object3d.getObjectByName("NPC people");
     if (people instanceof InstancedMesh) {
       contact.crowd(people.instanceMatrix.array, people.count);
     }
@@ -3091,6 +3092,8 @@ async function start() {
       people: { run: stepPeople },
       lineInside: {
         run() {
+          // Nobody moves the horns in a house, so they stop at the door (REQ-078).
+          moveHorns(audio, hornEar, () => undefined);
           healthBar.set(session.damage.health, false);
           if (modeLabel.textContent !== "Inside") modeLabel.textContent = "Inside";
         },
