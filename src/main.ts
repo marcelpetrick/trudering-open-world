@@ -335,7 +335,7 @@ const sounds = browserAudio(
     car: carRecordings,
     crows: crowRecordings,
     warn: (error) => {
-      guard.missing(`The horns do not load: ${messageOf(error)}`);
+      guard.missing(`Some sounds do not load: ${messageOf(error)}`);
     },
   },
   (muted) => muteViews.set(muted),
@@ -1812,6 +1812,8 @@ async function start() {
             graph: lanes,
             streets: streets.lines,
             places,
+            stops: streetData?.busStops ?? [],
+            calm: () => matchMedia("(prefers-reduced-motion: reduce)").matches,
             now: () => performance.now(),
           }
         : undefined,
