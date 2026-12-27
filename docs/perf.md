@@ -796,7 +796,23 @@ Counted in the scenes, where the load of the computer changes nothing:
 
 - **Not slower.** The new light with its second shadow map costs no more than the hidden fences, hedges and far trees save.
 - **No new shader starts during play** in these four scenes; before, there were up to two.
-- **Only a comparison.** The absolute times are far longer than on an idle computer (about 9 ms at the start), because of the load. The times of whole drives were measured, too, but they contradict each other under this load, so they are not listed. Measure them again when the computer is idle.
+- **Only a comparison.** The absolute times are far longer than on an idle computer (about 9 ms at the start), because of the load. The next table has the times of whole drives.
+
+The whole drives were measured after the release, on 2026-12-27, with the graphics card and both versions **at the same time** (load average 13 to 24, a build of another project ran beside it). Times are ms per picture, v0.30.0 → v0.31.0. The processor time is the work for one picture. The interval is the time from one picture to the next.
+
+| Scene | Processor, mean | Processor, 95 % | Interval, mean | Intervals over 33 ms |
+|---|---|---|---|---|
+| start | 5.8 → 6.0 | 8.1 → 7.6 | 18.6 → 17.3 | 11.3 → 3.9 % |
+| junction | 7.0 → 6.0 | 16.5 → 8.3 | 20.7 → 18.4 | 20.7 → 9.1 % |
+| police | 8.1 → 7.7 | 12.4 → 11.7 | 19.1 → 18.1 | 13.1 → 7.6 % |
+| drive50, first run | 13.3 → 14.4 | 25.6 → 30.0 | 21.4 → 22.3 | 8.5 → 8.9 % |
+| drive50, second run | 10.1 → 10.4 | 19.4 → 19.0 | 19.9 → 19.3 | 9.8 → 8.0 % |
+| drive50, third run | 10.5 → 10.5 | 25.4 → 24.7 | 20.6 → 19.7 | 10.2 → 7.3 % |
+| drive50, fourth run | 11.8 → 11.3 | 22.6 → 22.0 | 23.1 → 21.6 | 22.6 → 16.9 % |
+| drive50, fifth run | 7.6 → 7.2 | 13.0 → 11.8 | 18.6 → 17.6 | 8.6 → 4.0 % |
+
+- **The pictures come a little faster** in seven of the eight runs. The first drive50 run was 4 % slower, so the drive at 50 km/h was repeated four times.
+- **Measure both versions at the same time.** Three more pairs, one version after the other, gave −41 to +86 % for the same drive, because the load of the computer changed in between. They say nothing and are not listed.
 
 #### Before v0.30.0: compared with v0.29.0
 
