@@ -1,15 +1,19 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Acceptance checks on the shipped world data (REQ-002, REQ-004, REQ-049, REQ-067, REQ-069)."""
+"""Acceptance checks on the shipped world data.
+
+REQ-002, REQ-004, REQ-018, REQ-049, REQ-059, REQ-067 and REQ-069.
+"""
 
 import gzip
 import json
+import math
 import struct
 from pathlib import Path
 
 import numpy as np
 import pytest
 from PIL import Image
-from shapely import LineString, Polygon
+from shapely import LineString, Point, Polygon, STRtree, polygons
 
 from pipeline.rasters import unpack_terrain
 from pipeline.roads import POSITION_SCALE, Ground, SurfaceHeight, decode
@@ -252,14 +256,17 @@ CIRCLE_LIFE = {
     "parkedCars": (23, 34),  # 26, 38
     "markings": (1_980, 3_400),  # 2,207, 3,803 points
     "hedges": (225, 265),  # 252, 297 points
-    "fences": (43, 127),  # 48, 142 points
+    # With the two ends of each net in the school yards: two nets and four nets.
+    "fences": (47, 134),  # 52, 150 points
     "signals": (46, 184),  # 52, 205
     "busStops": (27, 27),  # 30, 31
-    # The sports ground and the school yard; two goals stand near the edge of the second circle.
-    "goals": (2, 16),
+    # The sports ground and the school yards; two goals of the sports ground stand near the edge of
+    # the second circle.
+    "goals": (4, 18),
     "floodlights": (0, 8),
-    "hoops": (0, 5),
+    "hoops": (6, 5),
     "tables": (0, 3),
+    "play": (4, 5),
 }
 
 
@@ -331,3 +338,225 @@ def test_the_sports_ground_is_shipped_with_its_surfaces_and_lines(manifest):
     middle = manifest["sports"]
     assert np.linalg.norm(points - (middle["x"], middle["z"]), axis=1).max() < 300
     assert only_in(manifest, points, 2) + only_in(manifest, points, 1) == len(points)
+
+
+# What the photo (DOP40 of 2024-08-24) and the map show in the three school yards: x, z, heading,
+# and the width of a goal or the kind of the play equipment. These numbers come from the survey and
+# not from pipeline/yards.py, so a mistake there shows here.
+SURVEYED_GOALS = [
+    # Feldbergschule, west of the houses: corrected after the photo.
+    (-2139.5, -608.5, 1.94, 3),
+    (-2150.3, -581.0, -1.20, 3),
+    # Turnerschule, the meadow.
+    (97.2, 107.6, 2.44, 5),
+    (49.5, 147.7, -0.70, 5),
+    # Markgrafenschule, the handball court.
+    (-1445.6, 325.5, 0.889, 3),
+    (-1420.4, 356.5, -2.253, 3),
+    # Feldbergschule, the meadow.
+    (-2080.1, -677.0, 0.36, 7.32),
+    (-2004.2, -648.4, -2.78, 7.32),
+]
+SURVEYED_HOOPS = [
+    # Feldbergschule: corrected after the photo.
+    (-2133.6, -620.5, 1.93),
+    # Markgrafenschule, the large and the second court.
+    (-1422.5, 333.5, 2.46),
+    (-1444.5, 349.0, -0.68),
+    (-1451.5, 324.0, -2.25),
+    (-1470.0, 301.5, 0.89),
+    (-1378.0, 383.5, 2.34),
+    (-1395.5, 401.5, -0.80),
+]
+# The photo does not show how a round frame is turned.
+SURVEYED_PLAY = [
+    # Turnerschule.
+    (11.2, 44.7, None, "frame"),
+    (9.0, 39.0, 2.46, "beam"),
+    (-64.4, 10.0, None, "frame"),
+    (-52.5, 13.0, 0.86, "beam"),
+    # Markgrafenschule.
+    (-1379.0, 483.5, 0.30, "tower"),
+    (-1423.0, 295.0, 0.87, "tower"),
+    (-1412.0, 313.0, None, "frame"),
+    (-1407.5, 314.5, None, "frame"),
+    # Feldbergschule.
+    (-2111.0, -340.0, 2.01, "matBlue"),
+    (-2076.0, -332.0, 2.01, "matWhite"),
+    (-1997.0, -644.0, None, "frame"),
+    (-2063.5, -521.5, None, "frame"),
+    (-2047.9, -514.2, 0.71, "beam"),
+]
+SURVEYED_NETS = [
+    ((64.5, 95.5), (83.6, 79.6)),
+    ((-1475.2, 304.9), (-1463.4, 295.8)),
+    ((-1391.0, 410.0), (-1370.0, 390.0)),
+    ((-2146.7, -611.6), (-2130.0, -605.1)),
+    ((-2158.5, -580.8), (-2142.0, -574.4)),
+    # These two hang between masts. The mast in the west stands behind the mapped fence, so the
+    # net ends before that fence.
+    ((-2174.8, -438.8), (-2111.3, -415.0)),
+    ((-2212.0, -346.5), (-2148.2, -322.9)),
+]
+NETS_TO_A_FENCE = SURVEYED_NETS[5:]
+# The records of the map and of the sports ground stand before those of the schools.
+OLD_FENCES = 105
+
+
+@pytest.fixture(scope="module")
+def life(manifest):
+    return json.loads(shipped(manifest, "streetlife"))
+
+
+def assert_surveyed(records, survey):
+    """Each record stands within 5 cm of the survey and faces the same way."""
+    assert len(records) == len(survey)
+    for (x, z, heading, *more), (at_x, at_z, toward, *rest) in zip(records, survey, strict=True):
+        assert math.dist((x, z), (at_x, at_z)) <= 0.05, (x, z)
+        assert toward is None or abs(heading - toward) <= 0.01, (x, z)
+        assert more == rest, (x, z)
+
+
+def test_the_equipment_of_the_school_yards_is_shipped_as_surveyed(life):
+    """REQ-018: 24 goals, 11 hoops and 13 pieces to play on."""
+    assert_surveyed(life["goals"][16:], SURVEYED_GOALS)
+    assert_surveyed(life["hoops"][4:], SURVEYED_HOOPS)
+    assert_surveyed(life["play"], SURVEYED_PLAY)
+
+
+def test_the_nets_of_the_school_yards_are_shipped_as_surveyed(life):
+    """REQ-018: seven nets of 4 m, each with a gap to every other fence."""
+    others = STRtree([LineString(fence["p"]) for fence in life["fences"][:OLD_FENCES]])
+    nets = life["fences"][OLD_FENCES:]
+    assert len(nets) == len(SURVEYED_NETS)
+    for net, (start, end) in zip(nets, SURVEYED_NETS, strict=True):
+        first, last = net["p"]
+        assert net == {"p": [first, last], "h": 4, "look": "mesh"}
+        assert math.dist(last, end) <= 0.05
+        if (start, end) in NETS_TO_A_FENCE:
+            assert LineString((start, end)).distance(Point(first)) <= 0.05
+            assert 0.5 < math.dist(first, start) < 1.5
+        else:
+            assert math.dist(first, start) <= 0.05
+        _, gaps = others.query_nearest(LineString(net["p"]), return_distance=True)
+        assert gaps.min() > 0.1
+
+
+def test_the_older_records_keep_their_numbers(life):
+    """REQ-059: names such as goal:3 and the look of a fence count on the order of the lists."""
+    assert life["goals"][0] == [-2180.13, -328.04, 1.9496, 7.32]
+    assert life["goals"][15] == [-2208.2, -164.5, 0.0174, 5]
+    assert life["hoops"][3] == [-2118.74, -288.76, -2.7402]
+    assert len(life["hedges"]) == 598
+    assert life["hedges"][597]["p"][0] == [-1231.5, -866.1]
+    fences = life["fences"]
+    assert fences[0]["p"][0] == [-1578.29, 1203.91]
+    assert [k for k, fence in enumerate(fences) if fence.get("rail")] == [92, 93]
+    assert fences[OLD_FENCES - 1]["p"] == [[-2181.99, -227.3], [-2247.54, -253.18]]
+
+
+# The gates of the map (barrier=gate, extract of 2026-12-14) within 0.5 m of a mapped fence: x, z,
+# the mapped width or 3 m, and the numbers of these fences. Two fences meet at two of the gates.
+MAPPED_GATES = {
+    266521125: (-1606.28, 1189.43, 3.0, [0]),
+    266521126: (-1577.13, 1199.78, 3.0, [0]),
+    2297694383: (-66.74, -89.35, 2.0, [33]),
+    2297694386: (-54.97, -99.03, 3.6, [33]),
+    3849024060: (-2828.06, -948.95, 6.5, [83]),
+    3849024088: (-2676.27, -1017.17, 3.0, [77]),
+    3849024112: (-2779.41, -1062.45, 6.5, [82]),
+    5626476992: (-1068.62, -62.97, 3.0, [13]),
+    7096113435: (-189.8, 457.53, 3.0, [15]),
+    7096113448: (-205.98, 438.75, 3.0, [4]),
+    7391608886: (-1535.98, 253.51, 3.0, [6]),
+    7391608887: (-1439.54, 379.17, 3.0, [7]),
+    7464671017: (-1221.45, -354.58, 3.0, [18]),
+    7611064010: (-1250.54, -222.62, 3.0, [8]),
+    7611064011: (-1233.63, -237.82, 3.0, [8]),
+    7611064012: (-1235.8, -261.36, 3.0, [8]),
+    8510969298: (-1754.88, -1327.35, 3.0, [89]),
+    11017821626: (451.62, -472.37, 1.8, [56, 59]),
+    11180624478: (-528.69, 213.77, 3.0, [9]),
+    11180624498: (-521.05, 199.58, 3.0, [9]),
+    11180624499: (-341.31, 70.18, 3.0, [10]),
+    11181036277: (-135.93, 112.86, 3.0, [16]),
+    11181689678: (395.7, -503.58, 3.0, [57, 58]),
+    12368689241: (-420.33, 96.2, 3.0, [10]),
+    12795236736: (22.69, -66.11, 3.0, [39]),
+    12795236744: (78.58, 192.74, 4.0, [31]),
+    12802489095: (-32.51, -123.55, 3.0, [37]),
+}
+# This gate has locked=yes.
+LOCKED_GATE = (-133.54, 128.14)
+# A street without a mapped gate crosses fence 83 here.
+STREET_THROUGH_A_FENCE = (-2733.77, -1038.03)
+
+
+def test_the_fences_are_open_at_every_mapped_gate(life):
+    """REQ-059: 29 openings at gates and one at a street, in 23 fences."""
+    lines = [LineString(fence["p"]) for fence in life["fences"]]
+    openings = [
+        (number, lines[number].interpolate(along), width)
+        for number, fence in enumerate(life["fences"])
+        for along, width, _ in fence.get("gates", [])
+    ]
+    for identifier, (x, z, width, fences) in MAPPED_GATES.items():
+        # The point of the gate lies up to 0.5 m beside the line; the opening lies on it.
+        found = [(number, wide) for number, at, wide in openings if at.distance(Point(x, z)) <= 0.5]
+        assert found == [(number, width) for number in fences], identifier
+    assert sum(len(fences) for *_, fences in MAPPED_GATES.values()) == 29
+    [street] = [(k, w) for k, at, w in openings if at.distance(Point(STREET_THROUGH_A_FENCE)) < 0.1]
+    assert street == (83, 3)
+    assert (len(openings), len({number for number, *_ in openings})) == (30, 23)
+    assert not any(at.distance(Point(LOCKED_GATE)) < 2 for _, at, _ in openings)
+
+
+def test_no_hedge_stands_in_the_way_through_an_open_gate(life):
+    """REQ-059: three hedges end beside a gate of a fence."""
+    cut = {
+        number: hedge["gates"] for number, hedge in enumerate(life["hedges"]) if "gates" in hedge
+    }
+    assert {number: len(gates) for number, gates in cut.items()} == {88: 1, 237: 1, 242: 2}
+    assert all(side == 0 and width < 0.7 for gates in cut.values() for _, width, side in gates)
+
+
+# Square metres in the file of each yard, by the outlines in the map and on the photo.
+YARD_AREAS = {
+    # The tartan court; the running lane; the long jump of 52, the playgrounds of 407 and 12.
+    "yardTurner": {"court": 1092, "track": 387, "sand": 52 + 407 + 12},
+    # Two courts; run-up and sprint lanes; the long jump, the playgrounds of the school and the
+    # park. The lines are 5 cm wide: 200 m on the handball court and five of 67 m on the lanes.
+    "yardMarkgraf": {
+        "court": 3247 + 579,
+        "track": 24 + 329,
+        "sand": 53 + 214 + 248 + 218,
+        "paint": 27,
+    },
+    # The sand with the climbing rock and the two play areas, less 1 m² beside a house.
+    "yardFeldberg": {"sand": 89 + 41 + 71 - 1},
+}
+
+
+def test_the_yards_are_shipped_with_their_surfaces(manifest):
+    """REQ-018: each surface has its size, and none reaches into a house."""
+    houses = STRtree([Polygon(ring) for ring in rings(shipped(manifest, "collision"))])
+    assert manifest["yards"].keys() == YARD_AREAS.keys()
+    sands = []
+    for key, areas in YARD_AREAS.items():
+        _, meshes, _ = decode(shipped(manifest, key))
+        triangles = {}
+        for mesh in meshes:
+            corners = (np.asarray(mesh.tile) + mesh.positions / POSITION_SCALE)[mesh.indices]
+            triangles.setdefault(mesh.material, []).extend(polygons(corners))
+        found = {name: sum(part.area for part in parts) for name, parts in triangles.items()}
+        assert found == pytest.approx(areas, abs=1.5)
+        every = [part for parts in triangles.values() for part in parts]
+        # 0.3 m, and the corners are rounded to the centimetre.
+        assert houses.query_nearest(every, return_distance=True)[1].min() > 0.28
+        # The game loads the file near this place.
+        middle = Point(manifest["yards"][key]["x"], manifest["yards"][key]["z"])
+        assert max(middle.hausdorff_distance(part) for part in every) < 160
+        sands += triangles["sand"]
+    # The equipment stands in the sand, but for the mats and the beam in the bare soil.
+    dry = [(x, z) for x, z, *_ in SURVEYED_PLAY if not any(p.covers(Point(x, z)) for p in sands)]
+    assert dry == [(-52.5, 13), (-2111, -340), (-2076, -332)]

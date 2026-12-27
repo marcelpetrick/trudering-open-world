@@ -72,8 +72,11 @@ describe("REQ-059 the shipped map", () => {
           .sort()
           .map((name) => [name, names.filter((other) => other === name).length]),
       );
+    // The 105 mapped fences have 347 straight pieces. One end of fence 18 is so short that it goes
+    // with its gate. Each of the seven nets is one piece. Of the 30 openings 27 have leaves: 24 have
+    // two, the two narrow ones and the one at the end of fence 18 have one.
     expect(count(barrierPieces(world.street).map(({ kind }) => kind))).toEqual({
-      fence: 347,
+      fence: 347 - 1 + 7 + (24 * 2 + 3),
       hedge: 1410,
     });
     expect(count(collectThings(world.street).map(({ kind }) => kind))).toEqual({
@@ -83,8 +86,11 @@ describe("REQ-059 the shipped map", () => {
       busShelter: 42,
       camera: 2,
       floodlight: 8,
-      goal: 18,
-      hoop: 5,
+      // The sports ground has 18 goals and 5 hoops, the three school yards have the others.
+      goal: 18 + 6,
+      hoop: 5 + 6,
+      mat: 2,
+      play: 11,
       postBox: 19,
       table: 3,
     });
@@ -115,6 +121,46 @@ describe("REQ-059 the shipped map", () => {
       });
       expect(opened).toBe(true);
     }
+  });
+
+  /**
+   * The gates of the Turnerschule and the Markgrafenschule for a car: the fence, the place, the width
+   * and how far (m) east of the middle the car drives. Beside three gates a surveyed tree stands, so
+   * the car keeps to the west there. The gate of 2 m at (-66.74, -89.35) is for people: a mapped
+   * fence stands 4 m in front of it.
+   */
+  const SCHOOL_GATES = [
+    [31, 78.58, 192.74, 4, -0.5],
+    [33, -54.97, -99.03, 3.6, 0],
+    [37, -32.51, -123.55, 3, -0.45],
+    [39, 22.69, -66.11, 3, -0.45],
+    [6, -1535.98, 253.51, 3, 0],
+    [7, -1439.54, 379.17, 3, 0],
+  ] as const;
+
+  it.each(SCHOOL_GATES)("fence %d has an open gate at (%d, %d)", (line, x, z, width, east) => {
+    // The ends of the fence beside the gate, from west to east.
+    const posts = barrierPieces(world.street)
+      .filter((piece) => piece.line === world.street.hedges.length + line)
+      .flatMap(({ a, b }) => [a, b])
+      .filter((p) => Math.abs(Math.hypot(p[0] - x, p[1] - z) - width / 2) < 0.06)
+      .sort((p, q) => p[0] - q[0]);
+    const [a, b] = [posts[0], posts.at(-1)];
+    if (!a || !b) throw new Error("The gate needs two posts");
+    const gap = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    expect(gap).toBeCloseTo(width, 1);
+    const heading = Math.atan2(b[1] - a[1], a[0] - b[0]);
+    /** A slow car, so many metres east of the middle of the gate. */
+    const drive = (along: number, way = heading) => {
+      const share = 0.5 + along / gap;
+      return run(a[0] + (b[0] - a[0]) * share, a[1] + (b[1] - a[1]) * share, way, 10);
+    };
+    expect(drive(east).result.contact).toBeUndefined();
+    expect(drive(east, heading + Math.PI).result.contact).toBeUndefined();
+    // At the post it does not get through.
+    const { result, done } = drive(-width / 2);
+    expect(result.contact?.kind).toBe("fence");
+    expect(done).toBeUndefined();
   });
 
   it("fells a real tree: the car, the police and the walker pass where it stood", () => {

@@ -15,6 +15,9 @@ export function parsersOf(
   return {
     [files.roads as string]: parseRoads,
     [files.sports as string]: parseRoads,
+    [files.yardTurner as string]: parseRoads,
+    [files.yardMarkgraf as string]: parseRoads,
+    [files.yardFeldberg as string]: parseRoads,
     [files.streetlife as string]: (bytes) => parseStreetLife(json(bytes)),
     "signs.json": (bytes) => parseSigns(json(bytes)),
     "shops.json": (bytes) => parseShops(json(bytes)),

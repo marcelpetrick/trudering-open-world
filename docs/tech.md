@@ -505,7 +505,7 @@ Every obstacle of the car that is no house and no ground gives way when it is hi
 
 | Obstacle | What breaks it (red car) | Count | In the car grid | Drawn as |
 |---|---|---:|---|---|
-| Fence | a hit from 15 km/h; not at an [open gate](#fences-and-hedges-that-look-real-req-059) | 105 lines, 347 straight pieces, 10.0 km | thin box per stretch | one box per piece in the street mesh, [boards, pickets or wires](#fences-and-hedges-that-look-real-req-059) |
+| Fence | a hit from 15 km/h; not at an [open gate](#fences-and-hedges-that-look-real-req-059) | 112 lines, 404 straight pieces, 10.2 km | thin box per stretch | one box per piece in the street mesh, [boards, pickets or wires](#fences-and-hedges-that-look-real-req-059) |
 | Hedge | a hit from 6 km/h; not at an open gate | 598 lines, 1,410 straight pieces, 14.3 km | 0.8 m wide box per stretch | one box per piece in the street mesh, [with leaves](#fences-and-hedges-that-look-real-req-059) |
 | Tree, 9 m or higher | a hit from 50 km/h, or [slower hits that add up](#trees-with-wounds-in-the-bark-req-076) | 23,017 | trunk circle | instance |
 | Tree below 9 m | a hit from 35 km/h, or slower hits that add up | 8,085 | trunk circle | instance |
@@ -1824,8 +1824,9 @@ Check the [placement fixtures](../tests/pipeline/test_streetlife.py) and the
 [shipped counts](../tests/e2e/streetlife-world.spec.ts). Fence and hedge
 counts are rendered fragments after clipping. The world of three circles
 (counted in `streetlife.json`, 2026-12-25) has 3,090 lamps, 234 benches, 103 bins,
-74 bicycle stands, 19 post boxes, 80 bus stops, 105 fence fragments,
-598 hedge fragments and 84 parked cars. The first circle alone had
+74 bicycle stands, 19 post boxes, 80 bus stops, 112 fence fragments,
+598 hedge fragments, 84 parked cars, 24 goals, 11 hoops, 11 pieces of play equipment and 2 mats
+(2026-12-27). 23 fences and 3 hedges have open gates. The first circle alone had
 1,190 lamps, 63 benches, 31 bins, 10 bicycle stands, 7 post boxes,
 19 bus stops, 58 fence fragments (5,540.66 m) and 427 hedge fragments
 (9,768.38 m) and 20 parked cars. Most residential streets have no `width` tag and take the

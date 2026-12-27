@@ -20,7 +20,8 @@ describe("REQ-080 the files that the game needs", () => {
     const named = await readManifest(() => Promise.resolve(manifest));
     // The address of each file names its release.
     const all = [...Object.values(named.files), ...(named.groundTiles?.files ?? [])];
-    expect(all).toHaveLength(14 + 59);
+    // 13 files of the whole map, the sports ground, three school yards, and the ground tiles.
+    expect(all).toHaveLength(17 + 59);
     for (const name of all) expect(name).toMatch(/^[\w/-]+(\.[a-z]+)+\?v=[0-9a-f]{8}$/);
     expect({ ...named, files, groundTiles: manifest.groundTiles }).toEqual(manifest);
     const { terrain: grid } = manifest;

@@ -51,7 +51,10 @@
     "roads": "roads.bin.gz",
     "streetlife": "streetlife.json",
     "sports": "sports.bin",
-    "shops": "shops.json"
+    "shops": "shops.json",
+    "yardTurner": "yard-turner.bin",
+    "yardMarkgraf": "yard-markgraf.bin",
+    "yardFeldberg": "yard-feldberg.bin"
   },
   "buildingAppearance": {
     "profiles": {
@@ -526,8 +529,8 @@
       "sha256": "bf1fccffb66f15e6eb17c9b71b974c2756744d9ebeb0ab166607147038080c55"
     },
     "streetlife.json": {
-      "bytes": 451344,
-      "sha256": "94589e4bb7141e34159c1d93a26685ec8ba4df5ce65e0de7a085bd59cb65ab7d"
+      "bytes": 453686,
+      "sha256": "2a443e0ba4f08d1871f289013bd8ae4a62758000f21e67f69d1e3b2baaa5626a"
     },
     "terrain.bin.gz": {
       "bytes": 1941702,
@@ -541,6 +544,32 @@
     "trees.bin": {
       "bytes": 186612,
       "sha256": "1ced57c356d7ec0105bf92d4fe9dfcaf50d82c3df8d43ec49b003354dd35b473"
+    },
+    "yard-feldberg.bin": {
+      "bytes": 524,
+      "sha256": "7f03c82fd0bde9c357f8d686b5f0631b892048488f925437ef44e2ccadae3c8a"
+    },
+    "yard-markgraf.bin": {
+      "bytes": 43720,
+      "sha256": "920b2d8abb9ac278c5b1d06e011dde9f2cc1c329678b9e5c2361d5a80bcc2b04"
+    },
+    "yard-turner.bin": {
+      "bytes": 948,
+      "sha256": "3d6322e8067660002fa3935e6d9c00278e5ae3618c3efe391bd24919229c1f10"
+    }
+  },
+  "yards": {
+    "yardTurner": {
+      "x": 15,
+      "z": 52
+    },
+    "yardMarkgraf": {
+      "x": -1406,
+      "z": 388
+    },
+    "yardFeldberg": {
+      "x": -2029,
+      "z": -579
     }
   }
 }

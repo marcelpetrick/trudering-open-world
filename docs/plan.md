@@ -332,7 +332,7 @@ State on 2026-12-27. *Built* means: committed with its tests on a work branch; o
 | CR-06 · Language selection and complete localization | REQ-084 | 1 | open | – | – | B1, B3, B6, B7 | v0.32.0 |
 | CR-07 · Pedestrians walking dogs | REQ-087, REQ-026 | 2, 3 | open | – | – | P4, P5, P8, P9 | v0.34.0 |
 | CR-08 · Near-miss heckles, angry motorists and witnesses to damage | REQ-088, REQ-028, REQ-031 | 1, 2, 3 | part built, not yet in the game | P1, AU0 | – | P2, P3, P6, P7, P8, P9 | v0.34.0 |
-| CR-09 · Recheck aerial and map features around all three schools | REQ-089, REQ-018, REQ-049, REQ-069, REQ-070 | 1 | part built | SC2 to SC7 | – | SC1, SC8, SC9 | v0.32.0 |
+| CR-09 · Recheck aerial and map features around all three schools | REQ-089, REQ-018, REQ-049, REQ-069, REQ-070 | 1 | in the game, the documents follow | SC2 to SC8 | – | SC1, SC9 | v0.32.0 |
 | CR-10 · A horn for every vehicle type | REQ-086 | 1, 2, 3 | part built, not yet in the game | S1 | – | S3, S7 | v0.33.0; S7 in v0.34.0, or not at all |
 | CR-11 · Blue regular car with twin white stripes | REQ-083 | 2 | open | – | – | S4 | v0.33.0 |
 | CR-12 · Tap S on foot to summon the car | REQ-071, REQ-006, REQ-030 | 1 | open | – | – | B8 | v0.32.0 |
