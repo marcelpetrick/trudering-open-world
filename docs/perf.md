@@ -773,6 +773,43 @@ Measured on 2026-12-25 with `--gpu` on the owner's laptop (Iris Xe, 1280 × 720,
 - Seven views in high and low quality were compared before and after: at most 0.001 % of the pixels differ by more than 8 of 255.
 - Not measured: the time between a key and its picture. By the numbers above it does not grow on this laptop, because the pictures follow each other twice as fast.
 
+#### Yards without a stop
+
+Measured on 2026-12-27 on the laptop of the tables above, while other programs kept the processor busy. The scene is planeLow, one run for each version, with the profile on. The school yards came with 0.31.62; the repair is in 0.31.70.
+
+| Version | Longest frame, processor (ms) | Longest time between two pictures (ms) |
+|---|---:|---:|
+| v0.31.0, without yards | 52 | 52 |
+| first version of the yards | 136 | 552 |
+| now (0.31.70) | 40 | 167 |
+
+- **The cause.** The page itself laid a ground on the terrain, in one block of up to 0.6 s beside the frames. Then the first picture with the ground waited for its shaders.
+- **The repair.** The road worker lays the grounds, and a ground shows only when its shaders are built ([how](tech.md#b34a-the-sports-ground-and-the-school-req-069)). The block of 0.6 s is gone.
+- **What is left.** Now and then 150 to 490 ms pass between two pictures in this flight. The page does no work in that time, and v0.31.0 has such gaps too (150 to 247 ms).
+
+**Compared with v0.31.0.** Three pairs of runs with the graphics card, also on a busy computer, between 19:45 and 20:05. The repair is newer: it was built at 20:15, so these runs do not have it. The numbers are the middle one of the three medians, v0.31.0 → candidate, in ms per picture.
+
+| Scene | Processor | Graphics card |
+|---|---|---|
+| start | 14.0 → 13.9 | 12.3 → 11.5 |
+| drive50 | 14.0 → 13.6 | 12.0 → 11.3 |
+| junction | 8.4 → 8.6 | 14.9 → 16.3 |
+| planeLow | 9.0 → 9.5 | 17.9 → 18.3 |
+| crash | 11.4 → 11.9 | 11.5 → 11.9 |
+| tank | 14.9 → 15.3 | 17.5 → 17.0 |
+
+- **The processor needs the same time,** within 0.7 ms in all six scenes.
+- **The junction** cost the graphics card 0.4 to 2.0 ms more in these three pairs. Six more pairs did not confirm it.
+
+**Six more pairs, with the repair** (0.31.71, 20:47 to 21:01, the same busy computer). Middle values of the six runs in ms, v0.31.0 → candidate.
+
+| Scene | Processor | Graphics card | Longest frame, processor |
+|---|---|---|---|
+| junction | 6.1 → 6.1 | 15.9 → 14.4 | 40.1 → 43.0 |
+| planeLow | 6.5 → 6.7 | 17.1 → 17.6 | 94.3 → 78.9 |
+
+The airplane flies 22 % farther in the same minute, so the scene draws more new ground than before. The longest block of the page in it is 52 to 130 ms (v0.31.0: 76 to 124 ms).
+
 #### Before v0.31.0: compared with v0.30.0
 
 Measured on 2026-12-27 on the laptop of the tables above, with its graphics card, while other programs kept the processor very busy (load average 62 to 73 on 20 threads). One browser drew the same picture with both versions in turn, 150 times in each view; the first 9 do not count. A time runs from the start of the picture until the card has finished it. Times are ms, v0.30.0 → v0.31.0.

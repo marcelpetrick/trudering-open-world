@@ -33,18 +33,19 @@
 - 📸 **Two speed traps.** Pass a camera above 50 km/h and the screen flashes red. The [“Blitzer” banner](docs/img/readme-blitzer.png) shows your speed.
 - 🐈 **Two cats on foot.** A chubby ginger cat and a skinny white cat follow you past street lamps, bus stops, benches, bins, hedges and fences.
 - 🐦‍⬛ **Feed the crows.** Walk to the sports ground beside the Feldbergschule and press **E** to throw peanuts. The crows fly down one after another, peck, squabble and call. Feed them often and they come closer, until one or two walk with you.
+- 🏫 **Explore the school yards.** The gates of the three schools stand open, for you and for a car. Inside are courts with goals and hoops, sand, slides, climbing frames and high-jump mats, placed after the [aerial photo and the map](docs/schools.md).
 - 🌲 **Thirteen kinds of trees.** Spruce, blue spruce, fir, pine, larch and thuja stand in gardens and the forest, beside beech, oak, lime, birch, maple, chestnut and fruit trees.
 - 🌅 **Trudering under an open sky.** Look for sky light on the windows, texture on roofs and ground, and haze beyond the trees. Every house, tree and street matches Trudering today. The world covers 1 km around each of three schools: Turnerschule, Markgrafenschule and Feldbergschule with its sports ground.
-- 🛩️ **Toy airplane.** Press **V** and take off in a small yellow plane. Bank between the houses and skim the tree tops; walls, crowns and the ground stop you softly. Press **V** again to leave it: on foot beside it, or down with a small parachute. Far from your car, tap **S** twice and it drives up to you.
+- 🛩️ **Toy airplane.** Press **V** and take off in a small yellow plane. Bank between the houses and skim the tree tops, at 79 km/h, or at up to 200 km/h with **Shift**; walls, crowns and the ground stop you softly. Press **V** again to leave it: on foot beside it, or down with a small parachute. Far from your car, tap **S** twice and it drives up to you.
 - 💥 **Send traffic flying.** Ram a traffic car from the side and it takes off, rolls over and lands on its roof, with sparks, glass and panels. A rear hit at a red light piles up the queue. Hold **R** to repair your car.
 - 🪧 **Knock over street furniture.** Hit a street sign, traffic light, lamp or bollard: the first hit bends it, the second knocks it flat with sparks, and each hit dents the car. A knocked-out traffic light goes dark.
-- 🌳 **Only houses hold.** Drive through fences and hedges, flatten benches and bus shelters, or fell any tree at 50 km/h. Slower hits tear its bark until it falls. The gaps stay open until you reload the page.
+- 🌳 **Only houses hold.** Drive through fences, and through hedges even at 10 km/h. Flatten benches and bus shelters, or fell any tree at 50 km/h. Slower hits tear its bark until it falls. The gaps stay open until you reload the page.
 - 🚗 **Six gears, up to 200 km/h.** Crashes can crumple the bonnet, bend wheels until they dangle, shatter windows and send doors flying off the [red hatchback](docs/img/car-damage.png). A loose bumper drags a trail of sparks over the asphalt. Hold **R** to repair it.
-- ⏱️ **A speedometer like in a car.** Watch the needle, the gear, the engine ring and the odometer while you drive; the 50 km/h mark is red. The airplane has a scale of its own. Press **O** to turn it off.
+- ⏱️ **A speedometer like in a car.** Watch the needle, the gear, the engine ring and the odometer while you drive; the 50 km/h mark is red. The airplane has a scale of its own, up to 220 km/h. Press **O** to turn it off.
 - 🛻 **Buggy or tank instead.** Press **G** to swap the red car for an offroad buggy that jumps over kerbs and climbs banks, or for a 60 t tank that turns on the spot, rolls over trees and fences and presses cars flat. Pick one of ten colours for it, and stripes, hearts or a racing number.
-- 🛹 **Jump.** Find the ten wooden ramps on the open ground around the town. Take a run, fly 30 m at 100 km/h, and beat your longest jump.
+- 🛹 **Jump.** Find the ten wooden ramps on the open ground around the town; one has a slope of earth before it. Take a run, fly about 40 m at 100 km/h, and beat your longest jump.
 - 🔊 **Tyres and engine sound.** Feel the car lean in bends and dip under braking. Pull the handbrake with **Space** in a bend, then hold the drift with gas and steering against the slide. Hear a recorded engine pull through the gears, with a real gear lever at each shift, and the tyres change tone as you leave the asphalt. Drive over a lawn and look back: the red car, the buggy and the tank each leave their own tracks, which fade within a minute.
-- 🗺️ **Find your way.** The [map in the corner](#controls) turns with you, so the way ahead is up, with an arrow for you and a red mark for your car. Press **N** to hide it. Press **M** for the big map: click a place on it, and both maps show the shortest way there.
+- 🗺️ **Find your way.** The [map in the corner](#controls) turns with you, so the way ahead is up, with an arrow for you and a red mark for your car. Press **N** to hide it. Press **M** for the big map: click a place on it, and both maps show the shortest way there. Each kind of place has a shape of its own, and the bus stops are on it.
 - 📱 **Play on a phone.** Steer with the virtual stick, drag to look and pinch to zoom. Use the **Sound** box in touch settings to hear the street or mute it.
 
 ![Walking on Turnerstraße behind the red hatchback, a white cat and a ginger cat after you](docs/img/readme-walk.png)
@@ -55,7 +56,7 @@ Eight types of cars drive through the streets, from the small car to the deliver
 
 ![On the pogo stick above Turnerstraße, both cats bounding after it](docs/img/readme-pogo.png)
 
-![The yellow toy airplane banking over the trees and roofs around Turnerstraße](docs/img/readme-plane.png)
+![The yellow toy airplane banking at 77 km/h over the trees and roofs around Turnerstraße, with its dial up to 220 km/h](docs/img/readme-plane.png)
 
 ![Under a red and white parachute after leaving the airplane high above the houses of Trudering](docs/img/readme-parachute.png)
 
@@ -133,7 +134,7 @@ Eight types of cars drive through the streets, from the small car to the deliver
 
 Press **N** to show or hide the map. On a phone it starts hidden: tap **Map** at the top. Press **M**, or tap the map, for the big map with the route to your goal.
 
-![The big map on M: streets with their names, houses, shops and traffic lights, and the green route to a goal 530 m away](docs/img/big-map.png)
+![The big map on M: streets with their names, houses, marks with a shape for shops, the school, traffic lights and bus stops, and the green route to a goal 530 m away](docs/img/big-map.png)
 
 Press **O** to open the options. On a phone, tap **⚙**, then **Game options**. Clear the **Car damage** box and crashes no longer harm your car. Clear the **Police chases** box and no police come. Clear the **Arrest scene** box and a catch only holds you for 5 seconds. Clear the **Map turns with me** box and north stays up on the map. Clear the **Speedometer** box and the dial goes; the text at the top then shows the speed. All five are on at first, and the browser remembers your choice.
 
@@ -174,7 +175,7 @@ The **Sources** button lists every dataset, sound and code credit. The box at th
 
 ## Current state
 
-**v0.31 playable preview.** Explore the areas around the Turnerschule, the Markgrafenschule and the Feldbergschule, 1 km around each, built from Bavarian survey data and OpenStreetMap. See the [roadmap](docs/plan.md), [older screenshots](docs/timeline.md) and [clips](docs/media/README.md).
+**v0.32 playable preview.** Explore the areas around the Turnerschule, the Markgrafenschule and the Feldbergschule, 1 km around each, built from Bavarian survey data and OpenStreetMap. See the [roadmap](docs/plan.md), [older screenshots](docs/timeline.md) and [clips](docs/media/README.md).
 
 ![The first circle: 1 km around the Turnerschule](docs/img/turnerschule-slice-map.png)
 
@@ -220,7 +221,7 @@ You need Bash 5.1 or later, Python 3.14, Node 24.2 or newer ([.nvmrc](.nvmrc) na
    npm run dev
    ```
 
-   Open the address it prints, for example <http://localhost:5173/>. It works when the Turnerschule world appears and the version label (for example `v0.31.0`) shows in the corner. Traffic is on by default. Browser tests start without traffic and switch it on with `?npc=1`.
+   Open the address it prints, for example <http://localhost:5173/>. It works when the Turnerschule world appears and the version label (for example `v0.32.0`) shows in the corner. Traffic is on by default. Browser tests start without traffic and switch it on with `?npc=1`.
 3. Find the screenshot of the last end-to-end run in `test-results/` (`scene.png`).
 
 GitHub Actions run the same script on every push to a branch and every pull request ([ci.yml](.github/workflows/ci.yml)), split into ten parallel jobs. A run takes about 15 minutes, and longer on a slow runner; a job stops after 45 minutes. A release runs the same ten jobs. To run only one part locally, set `PIPELINE_PART=checks` (everything except the browser tests), `PIPELINE_PART=drive` (the full-game tests about vehicles and the police), `PIPELINE_PART=touch` (the browser tests on phones and a tablet, and the driving and movement scenes), `PIPELINE_PART=scenes` (the scenes, except driving and movement) or `PIPELINE_PART=e2e` (the other browser tests), and optionally `PW_SHARD=1/3` for a share of the browser tests. The tests are shared by their time ([how](docs/testing.md#share-the-tests-between-the-ci-jobs)). You can see it worked when the last line reads `localPipeline: PASS`.

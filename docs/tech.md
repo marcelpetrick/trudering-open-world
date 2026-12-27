@@ -164,20 +164,20 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 | Module | What it does |
 |---|---|
 | `main.ts`, `loadWorld.ts`, `world.ts`, `terrain.ts`, `shadows.ts`, `viewport.ts`, `version.ts`, `unpack.ts`, `worldPositions.ts`, `uploadSlots.ts`, `cullSquares.ts`, `deltas.ts`, `takeAway.ts`, `rng.ts` | start, loading and building the world, reading packed numbers, uploading only what changed, squares of the map for what is in view, freeing what goes, random numbers from a seed |
-| `game/` | the order of the parts in a step of 1/60 s and in a picture ([frame.ts](../src/game/frame.ts), [B11a](#b11a-architecture-c4)), keys, modes (on foot, driving, flying), walker, collision, everything solid that moves, camera, options, choice of the vehicle, calling the car ([B47](#b47-leaving-the-airplane-and-calling-the-car-req-071)) |
+| `game/` | the order of the parts in a step of 1/60 s and in a picture ([frame.ts](../src/game/frame.ts), [B11a](#b11a-architecture-c4)), keys, modes (on foot, driving, flying), walker, collision, everything solid that moves, camera, options, choice of the vehicle, calling the car ([B47](#b47-leaving-the-airplane-and-calling-the-car-req-071)). [play.ts](../src/game/play.ts) holds the state that all parts share, [debug.ts](../src/game/debug.ts) the test view `window.__game`, [late.ts](../src/game/late.ts) what loads after the first picture, and [features.ts](../src/game/features.ts) the list of the features, which is still empty ([B11a](#b11a-architecture-c4)). [dangers.ts](../src/game/dangers.ts) lists what animals run away from; nobody asks for it yet |
 | `character/`, `character.ts`, `picnic/`, `pogo/` | the player figure, its walk, the picnic and the pogo stick |
 | `cats/` | the two cats that follow, and the grey one for the bicycle, which is not in the game yet ([B10](#b10-the-cats-walking-companions)) |
 | `car/`, `fx/` | the red car, the buggy and the tank: physics, damage, repair; sparks, smoke and explosion ([B9](#b9-vehicles)). Not in the game yet: the rules of the boost ([boost.ts](../src/car/boost.ts), REQ-085), the [school bus](#school-bus-req-090) and the [bicycle](#riding-the-bicycle-req-093) |
-| `plane/` | the toy airplane ([B42](#b42-toy-airplane-req-057)) and the parachute ([B47](#b47-leaving-the-airplane-and-calling-the-car-req-071)) |
+| `plane/` | the toy airplane ([B42](#b42-toy-airplane-req-057)) and the parachute ([B47](#b47-leaving-the-airplane-and-calling-the-car-req-071)). Not in the game yet: the parachute that turns, and the landing with bent knees |
 | `throws/` | water balloons and paint shots: flight, first contact, burst, reload, marks and the drawn balloons ([B59](#b59-balloons-and-marks-of-paint-req-096-and-req-097)); not in the game yet |
 | `wildlife/` | the shapes and poses of the fawns and wolves in the woods ([B58](#b58-the-animals-of-the-woods-req-092)); not in the game yet |
 | `cars/` | what the traffic, the parked cars and the police cars share: bodies ([B54](#b54-bodies-of-the-traffic-cars-req-077)), damage ([B55](#b55-cars-that-crumple-and-get-pressed-flat-req-082)), flight after a crash ([B31](#b31-thrown-traffic-cars-req-039)); and the contact of boxes, which the vehicles and the people use too |
-| `npc/` | traffic cars and pedestrians ([B23](#b23-npc-reactions-small-state-machines-req-028-2026-12-16)), and why drivers honk ([B56](#b56-horns-with-a-reason-req-078)). `npc/street/` has the rules of who speaks about a near miss, a crash or damage ([B23](#reactions-in-the-street-req-088)); not in the game yet |
-| `police/` | the chase ([B39](#b39-police-chase-req-051)), and the officer who runs to a standing tank ([rules](#an-officer-at-a-standing-tank-req-095)), not in the game yet |
+| `npc/` | traffic cars and pedestrians ([B23](#b23-npc-reactions-small-state-machines-req-028-2026-12-16)), and why drivers honk ([B56](#b56-horns-with-a-reason-req-078)). `npc/street/` has the rules of who speaks about a near miss, a crash or damage ([B23](#reactions-in-the-street-req-088)) and, with `dogWalkers.ts`, the [dogs on a leash](#dogs-on-a-leash-req-087); not in the game yet |
+| `police/` | the chase ([B39](#b39-police-chase-req-051)). Not in the game yet: the officer who runs to a standing tank ([rules](#an-officer-at-a-standing-tank-req-095)), and in `police/checks/` the places of the speed checks (REQ-094) |
 | `missions/` | errands, points, paint shops ([B40](#b40-missions-places-and-rules-req-050)) |
 | `inside/` | doors, and the rooms behind them ([B48](#b48-walk-in-houses-req-065)) |
 | `riders/` | who waits at the bus stops, boards the school bus and gets off ([B60](#b60-guests-of-the-school-bus-req-090)); not in the game yet |
-| `sport/` | the sports ground of the Feldbergschule and the yards of the three schools ([B34a](#b34a-the-sports-ground-and-the-school-req-069)) |
+| `sport/` | the sports ground of the Feldbergschule and the yards of the three schools; the road worker lays them on the terrain ([B34a](#b34a-the-sports-ground-and-the-school-req-069)) |
 | `crows/` | the crows there, and the peanuts ([B49](#b49-the-crows-of-the-sports-ground-req-070)) |
 | `guard/` | keeps an error inside one part of the game ([B51](#b51-the-game-does-not-crash-req-080)) |
 | `map/` | the shortest way over the streets, and the pictures, marks and names of the big map ([B44](#b44-big-map-and-route-req-063)) |
@@ -515,12 +515,12 @@ Every obstacle of the car that is no house and no ground gives way when it is hi
 | Bicycle stand | a hit from 25 km/h | 74 | box | instance |
 | Post box | a hit from 25 km/h | 19 | box | instance |
 | Speed camera | a hit from 35 km/h | 2 | circle | instance |
-| Goal | a hit from 25 km/h | 18 | box | instance |
+| Goal | a hit from 25 km/h | 24 | box | instance |
 | Floodlight mast | a hit from 50 km/h | 8 | circle | instance |
-| Basketball hoop | a hit from 35 km/h | 5 | circle | instance |
+| Basketball hoop | a hit from 35 km/h | 11 | circle | instance |
 | Table tennis table | a hit from 35 km/h | 3 | box | instance |
-| Play equipment (tower with slide, climbing frame, beam) | a hit from 35 km/h | 0: the shipped world files have none yet | box; climbing frame: circle | instance |
-| High-jump mat | a hit from 10 km/h | 0: the shipped world files have none yet | box | instance |
+| Play equipment (tower with slide, climbing frame, beam) | a hit from 35 km/h | 11 | box; climbing frame: circle | instance |
+| High-jump mat | a hit from 10 km/h | 2 | box | instance |
 | Posts (lamps, signs, signals, name posts, bollards) | two hits from 15 km/h or one from 70 km/h ([REQ-041](#posts-that-can-be-knocked-over-req-041)) | 4,396 | circle | [rules of REQ-041](#posts-that-can-be-knocked-over-req-041) |
 | Parked car | shoved and dented from 25 km/h | 84 | box | instance; a mesh of its own while it is one of the [nearest damaged ones](#b55-cars-that-crumple-and-get-pressed-flat-req-082); the tank presses it flat |
 | Railing of a bridge | a hit from 15 km/h: it is a fence | in the fences | thin box per stretch | a fence of wire mesh |
@@ -599,8 +599,8 @@ Every piece of a fence or hedge is still one box in the one mesh of the street f
 - **Which kind.** The map gives the line and the height, and for some fences the kind: `mesh`, `pickets`, `boards` or `bars` (pickets of metal, in a colour of the wire). For the others, [barrierLook.ts](../src/street/barrierLook.ts) makes a number from 0 to 1 out of the first point of the mapped line. Below 0.4 the fence has boards, below 0.75 pickets, else wire mesh. The same number picks one of three colours, or the green of a hedge between fresh and dark. So a line looks the same after each load.
 - **What the shader draws.** Boards, pickets and wires with real gaps, posts and rails; wood with grain; hedges with two layers of leaves, an uneven top and darker gaps between the leaves. It counts in metres along the piece and up from the ground, from the vertex attribute `barrier`. Far away the pattern fades into its mean cover, so that it does not flicker. The gaps use the multisampling of the canvas (`alphaToCoverage`), so the material stays opaque and needs no sorting.
 - **Torn ends.** An end that was torn shows broken boards and pickets with fresh wood, rods of uneven length, or a ragged edge of leaves with the dark inside of the hedge. An end of the mapped line stays clean. [barrierMesh.ts](../src/street/barrierMesh.ts) writes a torn piece with the same function as a whole one.
-- **Open gates (REQ-018).** A line can have openings, each with its middle along the line, its width and the side of its open leaves. [barriers.ts](../src/street/barriers.ts) leaves them out of the drawn pieces and of the car grid, so a vehicle drives through. A gate up to 2.5 m wide has one leaf, a wider one two; they stand open at 90°. A rest shorter than 0.5 m beside a gate goes too. The rules that find the gates are in [gates.py](../pipeline/gates.py) and [yards.py](../pipeline/yards.py). The shipped world files have no gates yet.
-- **Limit.** A piece follows the ground only between its two ends, and its foot goes 0.3 m into the ground. That hides the rest at all but 9 of the 1,448 pieces, which float by up to 0.52 m over a dip. Over a rise a piece can sink: two fences near (240, -700) and (248, -698) vanish in the middle. Splitting each piece that leaves the ground line by more than 0.25 m would add at least 2.1 % more boxes, so it is not done.
+- **Open gates (REQ-018).** A line can have openings, each with its middle along the line, its width and the side of its open leaves. [barriers.ts](../src/street/barriers.ts) leaves them out of the drawn pieces and of the car grid, so a vehicle drives through. A gate up to 2.5 m wide has one leaf, a wider one two; they stand open at 90°. A rest shorter than 0.5 m beside a gate goes too. The rules that find the gates are in [gates.py](../pipeline/gates.py) and [yards.py](../pipeline/yards.py). The shipped world has 30 openings in 23 fences and 4 in 3 hedges.
+- **Limit.** A piece follows the ground only between its two ends, and its foot goes 0.3 m into the ground. In the measurement of an older world with 1,448 pieces, that hid the rest at all but 9, which float by up to 0.52 m over a dip. Over a rise a piece can sink: two fences near (240, -700) and (248, -698) vanish in the middle. Splitting each piece that leaves the ground line by more than 0.25 m would add at least 2.1 % more boxes, so it is not done.
 
 ##### Trees with wounds in the bark (REQ-076)
 
@@ -642,17 +642,8 @@ Read `window.__game.broken.trees` for the records. The [scene](../tests/e2e/scen
   walking and sitting poses. The cat sits within 4.5 cm of its slot. At more than 15 m
   from the player or after 120 blocked ticks, it moves directly to a clear slot if one
   is available.
-- [Models](../src/cats/model.ts) use one vertex-coloured skinned mesh per cat, in three coats: red, white and grey.
-  The red cat's torso is 1.5 times as wide as the white cat's. The legs and tail swing
-  as the cat moves and fold into a sit pose when it arrives. `perk` turns the ears, the
-  tail and the nose on top of the pose; the two cats that follow do not use it.
-- [The grey cat](../src/cats/rider.ts) is for the rear rack of the bicycle (REQ-093); the game does
-  not use it yet. `createRiderCat()` gives its mesh: add it to the `cat` seat of the bicycle,
-  which has the size 0.6. It sits and looks ahead past the rider, with its tail around the left side.
-  When the bicycle leans, its paws stay in their places and its back leans half as far. The tail
-  bobs over bumps as a spring of 3 Hz. At a ring of the bell the ears go up in 0.08 s, stay up for
-  0.9 s and sink in 0.35 s. In a bump the cat ducks in 0.1 s and gets up in 0.4 s. Give `ring` only
-  in the step in which the bell rings, and `lift: 0` with reduced motion.
+- [Models](../src/cats/model.ts) use one vertex-coloured skinned mesh per cat, in three coats: red, white and grey. The red cat's torso is 1.5 times as wide as the white cat's. The legs and tail swing as the cat moves and fold into a sit pose when it arrives. `perk` turns the ears, the tail and the nose on top of the pose; the two cats that follow do not use it.
+- [The grey cat](../src/cats/rider.ts) is for the rear rack of the bicycle (REQ-093); the game does not use it yet. `createRiderCat()` gives its mesh: add it to the `cat` seat of the bicycle, which has the size 0.6. It sits and looks ahead past the rider, with its tail around the left side. When the bicycle leans, its paws stay in their places and its back leans half as far. The tail bobs over bumps as a spring of 3 Hz. At a ring of the bell the ears go up in 0.08 s, stay up for 0.9 s and sink in 0.35 s. In a bump the cat ducks in 0.1 s and gets up in 0.4 s. Give `ring` only in the step in which the bell rings, and `lift: 0` with reduced motion.
 - Create the [companion group](../src/cats/index.ts) with `createCats(scene, world.collider,
   world.heightAt, MAX_FRAME)`. Call `update(seconds, walkerFrame, view)` once per frame
   with the elapsed frame time in seconds, the current walker frame and the current mode.
@@ -773,12 +764,18 @@ flowchart TB
     core["<b>Core parts</b><br/>[Components: game/, car/, cars/, look/, roads/, street/, trees/]<br/>Walking, driving, crashes, ground, picture"]
     optional["<b>Optional parts</b><br/>[Components: npc/, police/, missions/, cats/, crows/, inside/, audio/, fx/, ui/]<br/>People, errands, sound, maps"]
     menus["<b>Menus and maps</b><br/>[Component: ui/menus.ts]<br/>One dialog at a time"]
+    play["<b>Shared state</b><br/>[Component: game/play.ts]<br/>Mode, vehicle, walker, flight"]
+    late["<b>Late parts</b><br/>[Component: game/late.ts]<br/>What loads after the first picture, one after the other"]
+    features["<b>Features</b><br/>[Component: game/features.ts]<br/>The list is still empty"]
     hooks["<b>Hooks of the tests</b><br/>[Component: perf/hooks.ts]<br/>Scenes and profile run"]
   end
   browser -->|"calls the loop once per picture"| frame
   main -->|"gives the work for each name"| frame
   main -->|"passes the choices and the answers"| menus
   main -->|"passes what a scene may read and set"| hooks
+  main -->|"makes, and reads and changes"| play
+  main -->|"adds the menus and the torn bark to"| late
+  main -->|"gives the whole game as one object to"| features
   frame -->|"runs with no guard"| core
   frame -->|"runs through"| guard
   guard -->|"runs, logs an error, starts again or leaves out"| optional
@@ -786,14 +783,40 @@ flowchart TB
   hooks -->|"runs single steps and pictures of"| frame
   classDef component fill:#85bbf0,stroke:#5d82a8,color:#000
   classDef external fill:#686868,stroke:#4d4d4d,color:#fff
-  class main,frame,guard,core,optional,menus,hooks component
+  class main,frame,guard,core,optional,menus,hooks,play,late,features component
   class browser external
 ```
 
 - **The order stands in one place:** the lists `BEGIN`, `STEP_ORDER` and `PICTURE_ORDER` in [frame.ts](../src/game/frame.ts). A comment there gives the reason where the order matters. Each entry also says when its part runs: outside or in a house, in which view, and whether the scenes of the tests have it.
 - **To add a part:** put its name into a list, then give its work under this name to `createFrame` in [main.ts](../src/main.ts). The type check fails until both are there. Give it a guard if the game can go on without it ([B51](#b51-the-game-does-not-crash-req-080)).
+- **To add a feature:** write it in files of its own and add one line to `FEATURES` in [features.ts](../src/game/features.ts) ([D-045](decisions.md#decisions)). It gets the whole game as one object, `Game`. `frame.give` fills an open slot of the frame, also late, and returns a function that empties it. `view.add` adds a value to `window.__game`. `late.add` loads a part after the first picture, and `join` adds a mesh when its shaders are built.
+- **Late parts** load one after the other, each in an idle turn of its own. A part that fails does not stop the next one, and one that hangs holds it for 10 s at most ([test](../tests/unit/game/late.test.ts)).
 - **Inside the driving** the order is not in the lists: `moveCar` in [main.ts](../src/main.ts) plays the car, the things that break, the tracks, the police and the errands in each fixed step of 1/60 s. On foot, `walk` plays the errands.
 - **Check it:** run `npx vitest run tests/unit/game/frame.test.ts`. All tests pass.
+
+**Components of a ground.** Level 3; scope: the part of the game client that brings the sports ground and the school yards into the picture. Purpose: show why the page does not stop when the player comes near one.
+
+```mermaid
+flowchart TB
+  world[("<b>World files</b><br/>[Container]<br/>sports.bin and three yard files")]
+  subgraph near["Game client [Container]"]
+    ground["<b>Grounds</b><br/>[Component: sport/ground.ts]<br/>Loads within 750 m, shows within 600 m"]
+    load["<b>Load a ground</b><br/>[Component: roads/load.ts]<br/>Starts a worker for one file and ends it"]
+    worker["<b>Road worker</b><br/>[Component: roads/roadViewWorker.ts]<br/>Lays the shapes on the terrain, beside the page"]
+    shaders["<b>Renderer</b><br/>[Component: Three.js]<br/>Builds the shaders and draws the scene"]
+  end
+  ground -->|"reads one file at a time from"| world
+  ground -->|"asks for the shapes of a ground"| load
+  load -->|"sends the file and the heights to"| worker
+  worker -->|"sends the finished shapes back to"| load
+  ground -->|"adds the shapes only when the shaders are built by"| shaders
+  classDef component fill:#85bbf0,stroke:#5d82a8,color:#000
+  classDef container fill:#23699f,stroke:#174a72,color:#fff
+  class ground,load,worker,shaders component
+  class world container
+```
+
+The rules and the check are in [B34a](#b34a-the-sports-ground-and-the-school-req-069), the times in [perf.md](perf.md#yards-without-a-stop).
 
 The diagrams are Mermaid flowcharts with the C4 level in the text above and the kind of each element in brackets. The C4 syntax of Mermaid put labels over the boxes on GitHub. After each change, look at them on GitHub: every label must be readable. Update them whenever the architecture changes.
 
@@ -1318,6 +1341,23 @@ The pure rules of who speaks about what the player does. The game does not use t
 
 **Check it.** Run `npx vitest run tests/unit/npc/street`. All tests pass.
 
+#### Dogs on a leash (REQ-087)
+
+The rules and the look of the dogs. The game does not use them yet: nobody has a dog until `createNpcLayer` gets `fenceBetween`. The numbers are first guesses ([A-87](requirements.md#assumptions-to-confirm)).
+
+| File | Job |
+|---|---|
+| [dogWalkers.ts](../src/npc/dogWalkers.ts) | Who has a dog, and when they walk, jog and pause. |
+| [fenceBetween.ts](../src/street/fenceBetween.ts) | Is a fence or a hedge between two places? It knows the torn openings. |
+| [dogs.ts](../src/npc/street/dogs.ts) | The way and the pace of each dog, and the leash. |
+| [dogModel.ts](../src/npc/street/dogModel.ts) | The three breeds and the leash in one mesh: German shepherd, poodle and Chihuahua. |
+
+- **The dog follows the trail of its walker** ([D-046](decisions.md#decisions)). It keeps 0.45 m to the left and 0.35 m behind. The leash is 1.4 m long and goes round the walker.
+- **No fence between the two.** A walker with a dog takes no path that a fence crosses. A dog that a fence cuts off is off the leash until it is back. After 10 s it returns when nobody looks.
+- **People stay the same.** A dog pushes nobody, stops no car and draws no random number.
+
+**Check it.** Run `npx vitest run tests/unit/npc tests/unit/street/fenceBetween.test.ts`. All tests pass.
+
 ### B24. Road surfaces and ground contact (REQ-017, REQ-032)
 
 [The road builder](../pipeline/roads.py) reads the [two ALKIS district ZIPs](research.md#152-official-street-areas-alkis-tatsächliche-nutzung)
@@ -1820,18 +1860,7 @@ traffic ([B54](#b54-bodies-of-the-traffic-cars-req-077)).
 Their aligned bodies feed the swept collision grid, so impacts can damage
 the player's car and stop thrown wrecks.
 
-Check the [placement fixtures](../tests/pipeline/test_streetlife.py) and the
-[shipped counts](../tests/e2e/streetlife-world.spec.ts). Fence and hedge
-counts are rendered fragments after clipping. The world of three circles
-(counted in `streetlife.json`, 2026-12-25) has 3,090 lamps, 234 benches, 103 bins,
-74 bicycle stands, 19 post boxes, 80 bus stops, 112 fence fragments,
-598 hedge fragments, 84 parked cars, 24 goals, 11 hoops, 11 pieces of play equipment and 2 mats
-(2026-12-27). 23 fences and 3 hedges have open gates. The first circle alone had
-1,190 lamps, 63 benches, 31 bins, 10 bicycle stands, 7 post boxes,
-19 bus stops, 58 fence fragments (5,540.66 m) and 427 hedge fragments
-(9,768.38 m) and 20 parked cars. Most residential streets have no `width` tag and take the
-5.4 m default, which is too narrow for a parked row beside two traffic lanes. The independent live count
-remains unverified.
+Check the [placement fixtures](../tests/pipeline/test_streetlife.py) and the [shipped counts](../tests/e2e/streetlife-world.spec.ts). Fence and hedge counts are rendered fragments after clipping. The world of three circles (counted in `streetlife.json`, 2026-12-27) has 3,090 lamps, 234 benches, 103 bins, 74 bicycle stands, 19 post boxes, 80 bus stops, 112 fence fragments, 598 hedge fragments, 84 parked cars, 24 goals, 11 hoops, 11 pieces of play equipment and 2 mats. 23 fences and 3 hedges have open gates. The first circle alone had 1,190 lamps, 63 benches, 31 bins, 10 bicycle stands, 7 post boxes, 19 bus stops, 58 fence fragments (5,540.66 m) and 427 hedge fragments (9,768.38 m) and 20 parked cars. Most residential streets have no `width` tag and take the 5.4 m default, which is too narrow for a parked row beside two traffic lanes. The independent live count remains unverified.
 
 Open the screenshot checks for the [bicycle stands](../tests/e2e/golden/richcity-bicycle-stands.png),
 [post box](../tests/e2e/golden/richcity-post-box.png) and
@@ -1905,10 +1934,7 @@ The checked-in build uses the existing OSM extract. The
 
 ### B34a. The sports ground and the school (REQ-069)
 
-The [sports builder](../pipeline/sports.py) makes the Bezirkssportanlage at Feldbergstraße 65 and the
-yard of the Feldbergschule. OpenStreetMap gives the outlines of the pitches, the running track, the sand
-and one fence. It does not tell where lines, goals, masts and tables are. The builder adds them
-with the rules of [A-69](requirements.md#assumptions-to-confirm).
+The [sports builder](../pipeline/sports.py) makes the Bezirkssportanlage at Feldbergstraße 65 and the yard of the Feldbergschule. OpenStreetMap gives the outlines of the pitches, the running track, the sand and one fence. It does not tell where lines, goals, masts and tables are. The builder adds them with the rules of [A-69](requirements.md#assumptions-to-confirm).
 
 | Part | From | In the game |
 |---|---|---|
@@ -1917,34 +1943,23 @@ with the rules of [A-69](requirements.md#assumptions-to-confirm).
 | Court of 40 × 20 m | outline of the map | red tartan, handball lines of 5 cm, 2 goals, 4 hoops |
 | Park pitches and the asphalt pitches beside the school | outlines of the map | the photo stays; 6 goals and 1 hoop |
 | 8 floodlight masts, 3 table tennis tables | the aerial photo, by hand | instances of the street furniture |
+| Yards of the three schools | the map and the aerial photo ([schools.md](schools.md)) | courts and sand, 6 goals, 6 hoops, 11 pieces of play equipment, 2 high-jump mats, nets of 4 m and open gates |
 | High mesh fence around the artificial turf | rule | 4 m high behind the goals, 2 m at the sides; open gates of 4 m |
 
-- **`sports.bin`** has the format of `roads.bin` with other materials (turf, lawn, track, court, sand,
-  paint). [ground.ts](../src/sport/ground.ts) loads it when the player is within 750 m of the middle
-  (`manifest.sports`) and draws it within 600 m. It lies on the terrain with the same code as the roads. At
-  the start of the game it costs no download and no draw call.
-- **The school yards (REQ-018).** `createGrounds` in the same file makes one ground for `sports.bin` and one for
-  each yard that the manifest names in `files` and `yards`: `yardTurner`, `yardMarkgraf` and `yardFeldberg`. They
-  hold courts and sand. Each ground loads and fails alone. The files have 948, 43,720 and 524 bytes. [schools.md](schools.md) compares
-  each yard with the photo and the map.
-- **Goals, masts, hoops, tables, benches and fences** are records in `streetlife.json`. The
-  street furniture draws them, stops the car at them and breaks them ([table](#only-houses-hold-req-059)).
-- **The mast at the east gate.** On the photo one mast stands in the way through the open east gate of the
-  artificial turf. The builder puts it 1.5 m further north, beside the bench, so the way is free.
-- **Only the sports records.** `python -m pipeline sports --raw <raw folder> --out web/public/world/turnerschule`
-  builds again: the records of the sports ground and the yards in `streetlife.json`, the gates of the
-  mapped fences and hedges, the looks of the fences, and the three yard files. All other records and `sports.bin` stay as they are.
-- **The school.** Its name sign, its place on the errand list and its spot for visitors come from the
-  [shop builder](../pipeline/shops.py), its entrance from the [entrance builder](../pipeline/house_fronts.py).
+- **`sports.bin`** has the format of `roads.bin` with other materials (turf, lawn, track, court, sand, paint). [ground.ts](../src/sport/ground.ts) loads it when the player is within 750 m of the middle (`manifest.sports`) and draws it within 600 m. It lies on the terrain with the same code as the roads. At the start of the game it costs no download and no draw call.
+- **The school yards (REQ-018).** `createGrounds` in the same file makes one ground for `sports.bin` and one for each yard that the manifest names in `files` and `yards`: `yardTurner`, `yardMarkgraf` and `yardFeldberg`. They hold courts and sand. Each ground loads and fails alone. The yard of the Turnerschule is near the start, so its small file loads at the start. The files have 948, 43,720 and 524 bytes. [schools.md](schools.md) compares each yard with the photo and the map.
+- **Goals, masts, hoops, tables, benches and fences** are records in `streetlife.json`. The street furniture draws them, stops the car at them and breaks them ([table](#only-houses-hold-req-059)).
+- **The mast at the east gate.** On the photo one mast stands in the way through the open east gate of the artificial turf. The builder puts it 1.5 m further north, beside the bench, so the way is free.
+- **Only the sports records.** `python -m pipeline sports --raw <raw folder> --out web/public/world/turnerschule` builds again: the records of the sports ground and the yards in `streetlife.json`, the gates of the mapped fences and hedges, the looks of the fences, and the three yard files. All other records and `sports.bin` stay as they are.
+- **The school.** Its name sign, its place on the errand list and its spot for visitors come from the [shop builder](../pipeline/shops.py), its entrance from the [entrance builder](../pipeline/house_fronts.py).
 
-The road worker lays a ground on the terrain: that took up to 0.6 s in the page. The mesh joins the picture only when its shaders are built ([REQ-073](requirements.md#requirements)).
+**No stop near a ground.** `loadGround` in [load.ts](../src/roads/load.ts) starts a road worker for each file, which lays the ground on the terrain beside the page and ends. In the page that took up to 0.6 s. The mesh joins the picture only when its shaders are built ([REQ-073](requirements.md#requirements), [numbers](perf.md#yards-without-a-stop)).
 
 **Check it.**
 
 1. Run `python -m pytest tests/pipeline/test_sports.py tests/pipeline/test_third_circle.py`. All tests pass.
 2. Run `npx vitest run tests/unit/sport`. All tests pass.
-3. Run `npx playwright test --project=scenes tests/e2e/scenes/school.spec.ts`. The walker and the car get in
-   through the gate, and the fence beside it stops the slow car.
+3. Run `npx playwright test --project=scenes tests/e2e/scenes/school.spec.ts tests/e2e/scenes/gates.spec.ts`. The walker and the car get in through the gates of the artificial turf and of the Turnerschule, and the fence beside them stops the slow car.
 4. Open the game with `?view=-2060,60,-250,-2160,8,-380`. The three green pitches, the red track and the masts show.
 
 ### B34b. Bridges and pits below the streets (REQ-067, REQ-069)
@@ -2215,7 +2230,7 @@ In the game:
 - **No crash among them.** Each car plans round the others as round traffic. The cars step one after the other, so the later one sees where the earlier one is now.
 - **Shared work.** All cars share the lane data and the way field to the player. Only one car at a time searches a way of its own.
 - **Nearest car.** The rules, the siren and the escape look at the car nearest to the player.
-- **Second siren.** Built, not yet in the game: [siren.ts](../src/audio/siren.ts) can play the two nearest cars. Pass both distances to `audio.siren`, the nearest first. The second one has 0.6 of the level, is 3 % lower and slower, and runs 0.7 s behind, so the two never go together. The game passes only the nearest distance.
+- **Second siren.** Built, not in the game yet: [siren.ts](../src/audio/siren.ts) can play the two nearest cars. Pass both distances to `audio.siren`, the nearest first. The second one has 0.6 of the level, is 3 % lower and slower, and runs 0.7 s behind, so the two never go together. The game passes only the nearest distance.
 - **Measured (2026-12-23).** 40 seeded chases each on the real map with a player who follows the lanes, brakes in bends and steers round a single police car at walking pace ([pursuit.ts](../tests/unit/police/pursuit.ts)). "Caught" and "away" (farther than 250 m for 15 s) give the count and the median time. In all other chases the player got away when the 120 s ran out. No player was caught before 30 s, and no two police cars overlapped.
 
   | Player | 1 car | 2 cars | 3 cars | 4 cars |
@@ -2442,7 +2457,7 @@ Where the time of an entry comes from:
 
 ### B42. Toy airplane (REQ-057)
 
-**V** starts a yellow toy airplane and leaves it again, on foot ([B47](#b47-leaving-the-airplane-and-calling-the-car-req-071), [REQ-057](requirements.md#requirements), [A-56](requirements.md#assumptions-to-confirm)). It is a toy: it hovers without input, never stalls and never breaks.
+**V** starts a yellow toy airplane and leaves it again, on foot ([B47](#b47-leaving-the-airplane-and-calling-the-car-req-071), [REQ-057](requirements.md#requirements), [A-56](requirements.md#assumptions-to-confirm)). It is a toy: it hovers without input, never stalls and never breaks. It flies 22 m/s (79 km/h), and 200 km/h while **Shift** is held.
 
 | File | Job |
 |---|---|
@@ -2453,6 +2468,7 @@ Where the time of an entry comes from:
 | [src/plane/camera.ts](../src/plane/camera.ts) | The view behind the airplane. It stops in front of walls, crowns and the ground. |
 | [src/plane/landing.ts](../src/plane/landing.ts) | The free place nearest to a point. |
 | [src/plane/chute.ts](../src/plane/chute.ts) | Out of the airplane: beside it, or down with the parachute. |
+| [src/plane/landingPose.ts](../src/plane/landingPose.ts) | The figure under the parachute, the landing and the falling canopy over time. Not in the game yet. |
 | [src/plane/model.ts](../src/plane/model.ts) | The model, made in code: hull, wings, pilot, wheels and propeller. |
 | [src/audio/propeller.ts](../src/audio/propeller.ts) | The hum of the propeller, made in code. It rises with the power. |
 
@@ -2550,7 +2566,7 @@ How it works:
 - **Names.** Each scale has fixed places for the names, so no name jumps while the map moves. Long streets have their name more than once. The names of the shops show from 0.8 pixels per metre on, and they get their room first: below, above, right or left of the mark. A street name that has no room slides along its street by up to 120 pixels. No name covers a shop or a bus stop.
 - **Marks.** Each role has a form of its own, with a light and a dark edge; a traffic light has the dark one alone. The marks have their base size up to 0.25 pixels per metre and grow by at most 30 % above that. The minimap still draws its smaller marks with [mapInk.ts](../src/ui/mapInk.ts), so the police and the own goal have other colours there.
 - **Room.** Shops that lie close together push each other apart, but not over the edge of the world. From 4 pixels on a line shows the true place. Below 0.5 pixels per metre, traffic lights closer than 10 pixels share one mark. The places depend only on the scale, so no mark moves while the map is dragged; after a zoom the marks glide to their new places.
-- **Bus stops.** Built, not yet in the game: the map draws the places that it gets in `stops`, always at their true place, and leaves out one without room. [main.ts](../src/main.ts) does not pass them yet.
+- **Bus stops.** The map gets the 80 bus stops of the world and shows them at their true place. It leaves out one without room. [main.ts](../src/main.ts) passes them in `stops`.
 - **Tap.** A tap on a shop sets the goal at its door, and a second one takes it away.
 - **Closed.** While the big map is closed, nothing of it is drawn. Without the minimap too, the route waits.
 - **For the tests.** `window.__map` holds the view, the goal, the route and the text, read only.
@@ -2643,6 +2659,8 @@ To add something that is drawn in many copies: use `createPacking` or `createSlo
 
 **Parachute.** `stepChute` moves it in fixed 60 Hz steps. A place is open when the figure can stand there and nothing is between it and the height of the figure. Over an open place it sinks and steers. Else it moves to the nearest open place, and rises where a wall or a crown is in the way. So it never goes through a house. The walker moves with it, so the streets, the map and the camera see the player there. `playerPlace` calls this state `chute`: the police cannot catch it and no checkpoint counts.
 
+**The next parachute.** Built, not in the game yet ([CR-15](change-requests-2026-12-26.md)): `steerChute` in [chute.ts](../src/plane/chute.ts) glides ahead, turns with the keys and never rises; the numbers are in [A-70](requirements.md#assumptions-to-confirm). [landingPose.ts](../src/plane/landingPose.ts) bends the knees at the ground and lets the canopy fall beside the figure ([D-047](decisions.md#decisions)). `steerChute` takes the place of `stepChute` when the flight has a module of its own.
+
 **Call.** The keys go through [doubleTap.ts](../src/game/doubleTap.ts); the second tap calls. `callProblem` in [call.ts](../src/game/call.ts) says why the car does not come. `createCarCaller` looks for a lane beside the player, follows the lanes backwards from there for 25 to 75 m and takes a way whose start the camera does not see and along which the vehicle fits (`isBlocked`, houses, area). The car then moves along this way by itself, not through the physics of driving, so it breaks nothing and takes no damage. Without such a way, or after 12 s, it takes the nearest free place. Scene mode has no call.
 
 **The search in parts.** The lanes are sorted while the game loads. One picture makes at most 100 tries (`CALL.tries`); a try is one place of the car. Nearly every call has its answer at once. In a narrow place the search goes on in the next pictures, with the place of the player at the call. Until it ends the car stays where it is, and a second call says that it is on its way. If no place is free, the hint comes at the end of the search. A way that is found is checked once more: its start must still be out of view and free. After 12 s without an arrival the car stands still while the nearest free place is searched in the same way.
@@ -2650,6 +2668,7 @@ To add something that is drawn in many copies: use `createPacking` or `createSlo
 | File | Job |
 |---|---|
 | [src/plane/chute.ts](../src/plane/chute.ts) | The exit and the parachute. |
+| [src/plane/landingPose.ts](../src/plane/landingPose.ts) | The landing and the falling canopy over time. Not in the game yet. |
 | [src/plane/chuteModel.ts](../src/plane/chuteModel.ts) | The canopy and its lines, made in code. |
 | [src/game/call.ts](../src/game/call.ts) | The hints, the way up the street, the drive and the free place. |
 | [src/game/doubleTap.ts](../src/game/doubleTap.ts) | The double tap, and which elements take text. |
@@ -3165,5 +3184,7 @@ Pure rules; the game does not use them yet.
 | [places.ts](../src/riders/places.ts) | Up to 6 places to wait, the way to a door and the way back to the paths. |
 | [waves.ts](../src/riders/waves.ts) | Who waits at a stop, and when the next people come. An empty stop gets a new chance after 90 s. |
 | [service.ts](../src/riders/service.ts) | One visit of the bus: driving, opening, out, pause, boarding, closing, served. The doors shut when nobody reaches them for 15 s. |
+
+A stop without a way back to the paths has no guests: `wayOut` is false there, and the doors stay shut. On the map of today these are 7 of 80 stops.
 
 Check: `npx vitest run tests/unit/riders`.
