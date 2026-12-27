@@ -229,7 +229,8 @@ export function stepCarSession(
     previous,
     proposal,
     spec,
-    withPush(options.breaks, session.push, spec),
+    // The bicycle breaks nothing, however fast it comes (REQ-093).
+    withPush(spec.soft ? undefined : options.breaks, session.push, spec),
   );
   const { car: found, contact, obstacle } = result;
   const push = stepPush(session.push, result, input, spec);

@@ -287,6 +287,7 @@ async function changeOf(
       play.session = step.session;
     },
     placeCar: () => order.push("place"),
+    changed: () => order.push(`now ${play.vehicle.spec.id}`),
     ...more,
   });
   return { ...game, ...late, garage, change, order, applied };
@@ -305,7 +306,7 @@ describe("REQ-058 another vehicle in place of the old one", () => {
     expect(play.session.damage.health).toBe(100);
     expect(play.chase).toBeUndefined();
     // The dressed model gets its place only after the new session.
-    expect(order).toEqual(["cancel", "reset", "apply", "place"]);
+    expect(order).toEqual(["cancel", "reset", "apply", "place", "now buggy"]);
     expect(placeWalker).not.toHaveBeenCalled();
   });
 
@@ -341,6 +342,27 @@ describe("REQ-058 another vehicle in place of the old one", () => {
       expect(play.session.damage.health).toBe(health);
     },
   );
+
+  it("hurts no bicycle during a chase, but the next vehicle takes the damage over again (REQ-093)", async () => {
+    const fresh = newCarSession({ x: 0, z: 0, heading: 0 });
+    const session = { ...fresh, damage: { ...fresh.damage, health: 40 } };
+    const patrol = { flashing: true };
+    const police = { busy: false, patrol } as ChangeOptions["police"];
+    const { change, play } = await changeOf({ session }, { police });
+    const health = async (id: VehicleId) => {
+      await change(id);
+      return play.session.damage.health;
+    };
+    expect(await health("bicycle")).toBe(100);
+    expect(await health("buggy")).toBe(40);
+    expect(await health("tank")).toBe(40);
+    // The chase ends while the player rides: nothing is owed any more.
+    expect(await health("bicycle")).toBe(100);
+    patrol.flashing = false;
+    expect(await health("buggy")).toBe(100);
+    patrol.flashing = true;
+    expect(await health("tank")).toBe(100);
+  });
 
   it("is refused where a wreck burns, and where something stands in the way", async () => {
     const burning = { ...newCarSession({ x: 0, z: 0, heading: 0 }), wreck: { seconds: 1 } };
@@ -491,7 +513,7 @@ describe("a change to a vehicle that has not loaded yet (REQ-073)", () => {
     play.vehicle.repair();
     expect(play.vehicle.spec).toBe(redHatchback);
     expect(garage.group.children).toEqual([play.vehicle.root]);
-    expect(order).toEqual(["reset", "apply", "place"]);
+    expect(order).toEqual(["reset", "apply", "place", "now hatchback"]);
     expect(storage.kept.get(VEHICLE_STORAGE_KEY)).toBe("bus");
     expect(await change("bus")).toBe("notLoaded");
   });

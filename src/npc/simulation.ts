@@ -288,7 +288,7 @@ export interface NpcContact<T> {
 }
 
 /** What the traffic needs to know of the player's vehicle (REQ-058). */
-export type PlayerVehicle = Pick<VehicleSpec, "length" | "width" | "mass" | "crushes">;
+export type PlayerVehicle = Pick<VehicleSpec, "length" | "width" | "mass" | "crushes" | "soft">;
 
 /** Longest simulation step in s; longer frames are split. */
 const MAX_STEP = 1 / 30;

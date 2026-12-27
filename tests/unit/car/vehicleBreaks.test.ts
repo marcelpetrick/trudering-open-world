@@ -318,6 +318,20 @@ describe("the bicycle (REQ-093)", () => {
   });
 });
 
+describe("a bicycle that is faster than its rider can pedal (REQ-093)", () => {
+  // Down a hill it comes to the speed at which a hedge gives way to its small mass (A-78).
+  it.each<[string, Parameters<typeof world>[0], number]>([
+    ["hedge", { street: { hedges: [across(-20, 20)] } }, 40],
+    ["bin", { street: { bins: [[0, AT]] } }, 90],
+  ])("still does not break a %s", (_, scene, kmh) => {
+    const field = world(scene);
+    const { car, health } = drive(field, bicycle, kmh, 240);
+    expect(field.breaks).toEqual([]);
+    expect(car.z).toBeLessThan(AT);
+    expect(health).toBe(100);
+  });
+});
+
 describe("what the tank crushes", () => {
   it("gives a new grid, so that the police see the way at once", () => {
     const grid = withPosts(withParkedCars(createCarCollisionGrid([]), [[0, AT, 0]]), [

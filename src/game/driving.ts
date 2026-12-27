@@ -4,7 +4,7 @@
  * sounds, the repair and the camera behind it. The rules are in src/car/. The called car (REQ-071)
  * takes the steps of the vehicle while it drives by itself; what it does is in `call`.
  */
-import { trackSpeed } from "../audio/bridge";
+import { rollingNoise, trackSpeed } from "../audio/bridge";
 import type { GameAudio } from "../audio/facade";
 import { createPressing } from "../audio/pressing";
 import { updateChaseCamera } from "../car/camera";
@@ -55,7 +55,7 @@ export interface DrivingGame extends EventGame {
   readonly npcs: Pick<PeopleScene, "now" | "of">;
   /** The sound of now: after an error there is a new one. */
   readonly audio: EventGame["audio"] &
-    Pick<GameAudio, "crash" | "update" | "scrape" | "propeller" | "tracks" | "squeal">;
+    Pick<GameAudio, "crash" | "update" | "scrape" | "propeller" | "tracks" | "squeal" | "rolling">;
   readonly player: () => PlayerPlace;
 }
 
@@ -209,34 +209,43 @@ export function createDriving(game: DrivingGame, options: DrivingOptions) {
   /** The keys while the player sits at the wheel and the police do not hold them. */
   const input = (atWheel: boolean) =>
     atWheel && !police.patrol?.held ? carInput(keys, play.car.speed, touch) : DRIVERLESS;
+  /** Nothing hurts the bicycle (REQ-093), so it has no health to show or to repair. */
+  const canBreak = () => play.vehicle.spec.damageShare > 0;
 
   /** The step of the vehicle with what it runs into on the map. */
   function stepSession(atWheel: boolean) {
-    const { spec } = play.vehicle;
+    const { vehicle } = play;
+    const { spec } = vehicle;
+    const asked = input(atWheel);
     events.mark();
     events.apply(
-      stepCarSession(play.session, input(atWheel), breakables.grid, {
-        breaks: events.breaks,
-        spawn: options.carSpawn,
-        // The new car appears only when the player does not stand on its spot.
-        canRespawn: distanceToCar(play.walker, options.carSpawn, spec) > RADIUS,
-        observe: options.observe,
-        // Half the drive force off the asphalt carriageway (REQ-027).
-        surfaceAt: world.roads?.surfaceAt,
-        road: world.roads,
-        contains,
-        damage: game.gameOptions.current.carDamage,
-        spec,
-        roofs: () => [
-          ...breakables.roofs(),
-          ...npcs.of((people) => people.simulation.roofs()),
-          ...(police.patrol?.boxes ?? []).map((box, id) => ({
-            ...box,
-            kind: "police" as const,
-            id,
-          })),
-        ],
-      }),
+      stepCarSession(
+        play.session,
+        vehicle.wish?.(asked, play.car.speed) ?? asked,
+        breakables.grid,
+        {
+          breaks: events.breaks,
+          spawn: options.carSpawn,
+          // The new car appears only when the player does not stand on its spot.
+          canRespawn: distanceToCar(play.walker, options.carSpawn, spec) > RADIUS,
+          observe: options.observe,
+          // Half the drive force off the asphalt carriageway (REQ-027).
+          surfaceAt: world.roads?.surfaceAt,
+          road: world.roads,
+          contains,
+          damage: game.gameOptions.current.carDamage,
+          spec,
+          roofs: () => [
+            ...breakables.roofs(),
+            ...npcs.of((people) => people.simulation.roofs()),
+            ...(police.patrol?.boxes ?? []).map((box, id) => ({
+              ...box,
+              kind: "police" as const,
+              id,
+            })),
+          ],
+        },
+      ),
     );
   }
 
@@ -347,6 +356,7 @@ export function createDriving(game: DrivingGame, options: DrivingOptions) {
     get repairing() {
       return repairing;
     },
+    canBreak,
 
     /** The chase view widens with speed; the walk and fly views use the base view. */
     chase: ({ seconds }: Pick<Moment, "seconds">) => {
@@ -371,9 +381,9 @@ export function createDriving(game: DrivingGame, options: DrivingOptions) {
       driving = player().state === "car";
       audio.propeller(play.flight?.plane.power);
       if (steps === 0) return;
+      const surface = driving ? world.roads?.surfaceAt(play.car.x, play.car.z) : undefined;
       if (driving) {
         const now = input(view === "car");
-        const surface = world.roads?.surfaceAt(play.car.x, play.car.z);
         const telemetry = carTelemetry(play.car, now, spec, surface);
         audio.update({ ...telemetry, handbrake: now.handbrake }, steps * STEP);
       }
@@ -381,6 +391,7 @@ export function createDriving(game: DrivingGame, options: DrivingOptions) {
       const [dragging] = scraping;
       audio.scrape(scrapeVoice(dragging ? play.car.speed : 0, dragging?.surface ?? "other"));
       audio.tracks(driving ? trackSpeed(spec, play.car) : undefined);
+      audio.rolling(driving ? rollingNoise(spec, play.car, surface) : undefined);
       audio.squeal(driving && options.effectsPart.on ? stunts?.slide : undefined);
     },
 
@@ -388,6 +399,7 @@ export function createDriving(game: DrivingGame, options: DrivingOptions) {
     repair: ({ seconds, view }: Pick<Moment, "seconds" | "view">) => {
       repairing =
         repairPressed(keys, touch) &&
+        canBreak() &&
         !police.busy &&
         !play.chute &&
         canRepair(

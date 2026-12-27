@@ -2,12 +2,13 @@
 /** What the game does with the model of any vehicle (REQ-058); one of them is drawn at a time. */
 import type { Group, MeshStandardMaterial } from "three";
 import { MeshPhysicalMaterial } from "three";
+import type { Character } from "../character";
 import type { BodyMotion } from "./bodyMotion";
 import type { RiderColours } from "./bus";
 import type { CarCollisionGrid } from "./collision";
 import type { CrashEvent, DamageState } from "./damage";
 import { setCarBurn, type Wear } from "./model";
-import type { CarState } from "./physics";
+import type { CarInput, CarState } from "./physics";
 import type { VehicleSpec } from "./spec";
 import type { Separation } from "./surfaceDamage";
 
@@ -28,7 +29,12 @@ export interface VehicleModel {
   readonly wear: Wear;
   /** True when its bumpers and panels come loose, drag and fly off (REQ-036, REQ-038). */
   readonly panelsComeOff: boolean;
-  /** One fixed step of the car, before place draws it; only for a vehicle that jumps (REQ-056). */
+  /**
+   * What the rider of the bicycle does with the wish of the player, before the step that starts at
+   * this speed (REQ-093). Without it the vehicle does what the player wishes.
+   */
+  wish?(input: CarInput, speed: number): CarInput;
+  /** One fixed step of the car, before place draws it (REQ-056, REQ-093). */
   ride?(car: CarState, groundAt: (x: number, z: number) => number): void;
   /** Puts it on the ground at the pose, with springs and wheels moved by dt seconds. */
   place(car: CarState, groundAt: (x: number, z: number) => number, dt: number): void;
@@ -42,6 +48,10 @@ export interface VehicleModel {
   doors?(front: number, rear?: number): void;
   /** Who sits on which seat of the bus (REQ-090). */
   riders?(people: readonly (RiderColours | undefined)[]): void;
+  /** Puts the figure of the player on it, after place; a vehicle without it hides them (REQ-093). */
+  mount?(figure: Character): void;
+  /** The bell at the handlebar rings: its lever moves, and the cat listens (REQ-093). */
+  ring?(): void;
   showDamage(damage: DamageState, dt: number, separation?: Separation): void;
   dent(car: Pose, crash: Pick<CrashEvent, "point" | "normal" | "impactSpeed">): void;
   /** Moves the dents back by a share, as the repair does. */

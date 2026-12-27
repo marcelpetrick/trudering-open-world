@@ -10,6 +10,7 @@
 import type { Camera, Object3D, Scene } from "three";
 import type { GameAudio } from "../audio/facade";
 import { installRampCheers } from "../car/cheers";
+import { bell } from "../car/bell";
 import type { CarCollisionGrid } from "../car/collision";
 import type { CarEffects } from "../fx";
 import type { createGuard } from "../guard";
@@ -133,6 +134,7 @@ export const FEATURES: readonly Feature[] = [
   streetLife,
   policeFeature,
   installThrows,
+  bell,
 ];
 
 export function installFeatures(game: Game, features: readonly Feature[] = FEATURES) {

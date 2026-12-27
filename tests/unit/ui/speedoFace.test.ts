@@ -73,6 +73,18 @@ describe("the smaller forms (REQ-064)", () => {
   });
 });
 
+it("has the way of the bicycle on it, and no gear, engine and red mark (REQ-093)", () => {
+  const face = faceMarkup("full", vehicleScale("bicycle"));
+  expect(LIVE_PARTS.filter((part) => has(face, part))).toEqual([
+    "needle",
+    "speed",
+    "total",
+    "trip",
+  ]);
+  expect(face).not.toContain("airspeed");
+  expect(face).not.toContain("limit");
+});
+
 describe("the airplane (REQ-064)", () => {
   it("has no gear, engine, odometer and red mark, but the word airspeed", () => {
     const face = faceMarkup("full", PLANE_SCALE);

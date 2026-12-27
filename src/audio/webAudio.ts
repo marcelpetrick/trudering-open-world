@@ -334,6 +334,8 @@ export function createAudio(
   };
 
   let mode: AudioMode = "walk";
+  /** The tyres of the bicycle are heard. */
+  let rolls = false;
   let memory = QUIET;
   // Its own voice, so it also sounds on foot (REQ-051).
   options.siren?.decode(ctx);
@@ -543,6 +545,13 @@ export function createAudio(
     siren: (...distances) => siren.play(...distances),
     propeller: (power) => propeller.play(power),
     tracks: (speed) => rattle.play(speed),
+    rolling(noise) {
+      // An engine brings its tyres along (update), and on foot there is nothing to end.
+      if (mode === "car" || (!noise && !rolls)) return;
+      rolls = noise !== undefined;
+      if (noise) set(tyreFilter.frequency, noise.cutoffHz);
+      set(tyreGain.gain, noise?.gain ?? 0);
+    },
     squeal(slide) {
       skidLeft = skidShare(slide);
       squealing.play(slide);

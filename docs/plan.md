@@ -358,7 +358,7 @@ State on 2026-12-28, version 0.32.44. *Built* means: committed with its tests. *
 | CR-20 · Add pedestrians and civilian traffic when performance allows | REQ-091, REQ-026 | 0, 1, 3, 4 | twice the people and cars on high quality since 0.32.31; cars use gaps between people since 0.32.8; the rest is open | N0, G1 | – | G2 to G6, LC | v0.33.0, v0.34.0 |
 | CR-21 · Frequent fawns and occasional wolves in wooded areas | REQ-092 | 1, 2 | in the game since 0.32.33, a coat that stands out from the leaves since 0.32.46 | W1 to W5, AU1 | W6 | – | v0.33.0 |
 | CR-22 · Higher ramps and applause for each new ramp jump | REQ-067 | 1, 2 | in the game: the ramps in v0.32.0, the crowd since 0.32.30 | T5, T6, T7 | – | – | v0.33.0 |
-| CR-23 · Kids’ bicycle with a cat on the rear rack | REQ-093, REQ-058, REQ-068 | 1, 3 | in the game since 0.32.48; its checks in work | R2, AU3, R4 | – | R7, R8 | v0.34.0 |
+| CR-23 · Kids’ bicycle with a cat on the rear rack | REQ-093, REQ-058, REQ-068 | 1, 3 | in the game since 0.32.48; the rider and the cat since 0.32.51 | R2, AU3, R4 | – | R7, R8 | v0.34.0 |
 
 All of wave 1 is built. v0.32.0 did not have all of it; since then came B1, B3 to B8 (texts, actions, notes and gauges, languages, subtitles, the tap of S) and the cuts C5, C6 and C9 to C12. Of wave 2 the boost (T3), the horns (S3) and the bus as a vehicle (R5) are open. These parts are built, and the game does not use them yet: PO1 (ten police cars), PO3 (the officer at the tank), R1 (stops), T2 (boost), R3 (bus), R4 and the riding rules of R2 (bicycle), and the sounds S1 (horns) and AU3 (bus, bell). Of AU2 (two sirens) the game uses only the first siren. A7 and A8 (balloons) are in the game, but only the tests can throw one: the keys and buttons are not joined to them yet.
 

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-051: the chase as the game sees it: hits, the police car, the hold and the solid body.
+import { bicycle } from "../../../src/car/bicycleSpec";
 import { tank } from "../../../src/car/spec";
 import { describe, expect, it, vi } from "vitest";
 import { outOfBodies } from "../../../src/game/bodies";
@@ -453,6 +454,16 @@ describe("a hit on a police car (REQ-082)", () => {
     expect(knock?.dent).toEqual([expect.closeTo(0, 9), 0, expect.closeTo(1, 9)]);
     expect(knock?.z).toBeCloseTo(2.95, 1);
     expect(patrol.takeKnocks()).toEqual([]);
+  });
+
+  it("the bicycle is stopped by it and leaves no dent (REQ-093)", () => {
+    const { patrol, view, start } = setup();
+    start();
+    patrol.step(view);
+    const bike = { x: 0, z: 2.3, heading: 0, speed: 10 };
+    expect(patrol.stopCar(bike, bicycle)?.z).toBeCloseTo(2.95 - bicycle.length / 2, 5);
+    expect(patrol.takeKnocks()).toEqual([]);
+    expect(patrol.incidents).toBe(0);
   });
 });
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-045: the one list of the features, which main.ts goes through once.
 import { expect, it, vi } from "vitest";
+import { bell } from "../../../src/car/bell";
 import { installRampCheers } from "../../../src/car/cheers";
 import { FEATURES, installFeatures, type Game } from "../../../src/game/features";
 import { wildlife } from "../../../src/wildlife/near";
@@ -21,7 +22,15 @@ it("gives the same game to each feature, once and in the order of the list", () 
 });
 
 it("takes the list of the game when it gets no other, each feature once", () => {
-  const all = [installRampCheers, wildlife, subtitles, streetLife, policeFeature, installThrows];
+  const all = [
+    installRampCheers,
+    wildlife,
+    subtitles,
+    streetLife,
+    policeFeature,
+    installThrows,
+    bell,
+  ];
   expect(FEATURES).toEqual(expect.arrayContaining(all));
   expect(FEATURES).toHaveLength(all.length);
   expect(new Set(FEATURES).size).toBe(FEATURES.length);

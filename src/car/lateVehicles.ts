@@ -19,7 +19,7 @@ export type LateCode = Readonly<Record<LateVehicleId, () => Promise<Build>>>;
 
 const CODE: LateCode = {
   bus: async () => (await import("./busRide")).buildBusRide,
-  bicycle: async () => (await import("./bicycle")).buildBicycle,
+  bicycle: async () => (await import("./bicycleRide")).buildBicycleRide,
 };
 
 /** The names of the guards. */

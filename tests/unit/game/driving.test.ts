@@ -8,6 +8,7 @@ import { createCarCollisionGrid } from "../../../src/car/collision";
 import { CLEAN_WEAR, FULL_HEALTH, type WearState } from "../../../src/car/damage";
 import { scrapeVoice } from "../../../src/car/scrape";
 import { newCarSession, WRECK_SECONDS, type CarSession } from "../../../src/car/session";
+import { bicycle } from "../../../src/car/bicycleSpec";
 import { redHatchback, tank, type VehicleSpec } from "../../../src/car/spec";
 import { createDriving, type DrivingGame, type DrivingOptions } from "../../../src/game/driving";
 import type { Mode } from "../../../src/game/mode";
@@ -116,6 +117,7 @@ function setup(from: Setup = {}) {
   const audio = {
     ...base.audio,
     ...{ update: vi.fn(), scrape: vi.fn(), propeller: vi.fn(), tracks: vi.fn(), squeal: vi.fn() },
+    rolling: vi.fn(),
   };
   const game = {
     ...base,
@@ -634,6 +636,37 @@ describe("the sounds of the vehicle", () => {
     const bare = setup({ options: { stunts: undefined } });
     bare.driving.sound({ steps: 1, view: "car" });
     expect(bare.audio.squeal).toHaveBeenCalledExactlyOnceWith(undefined);
+  });
+});
+
+describe("the bicycle (REQ-093)", () => {
+  it("rolls with the sound of its tyres and no engine; a car has none of its own", () => {
+    const bike = setup({ spec: bicycle, speed: 5, surface: "carriageway" });
+    bike.driving.sound({ steps: 1, view: "car" });
+    const [[noise]] = bike.audio.rolling.mock.calls as [[{ gain: number }]];
+    expect(noise.gain).toBeGreaterThan(0);
+    const car = setup({ speed: 5, surface: "carriageway" });
+    car.driving.sound({ steps: 1, view: "car" });
+    expect(car.audio.rolling).toHaveBeenCalledExactlyOnceWith(undefined);
+    const out = setup({ spec: bicycle, start: { mode: { ground: "walk", flying: false } } });
+    out.driving.sound({ steps: 1, view: "walk" });
+    expect(out.audio.rolling).toHaveBeenCalledExactlyOnceWith(undefined);
+  });
+
+  it("drives as the vehicle makes of the keys", () => {
+    const wish = vi.fn((input: object) => ({ ...input, throttle: 0 }));
+    const { move, play } = setup({ keys: ["KeyW"], vehicle: { wish } });
+    move(10);
+    expect(wish.mock.calls[0]).toEqual([expect.objectContaining({ throttle: 1 }), 0]);
+    expect(play.car.speed).toBe(0);
+  });
+
+  it("takes no harm, so there is nothing to repair", () => {
+    const session = { damage: { ...FULL_HEALTH, health: 50 } };
+    const { driving } = setup({ spec: bicycle, session, keys: ["KeyR"] });
+    driving.repair({ seconds: 1, view: "car" });
+    expect([driving.canBreak(), driving.repairing]).toEqual([false, false]);
+    expect(setup().driving.canBreak()).toBe(true);
   });
 });
 

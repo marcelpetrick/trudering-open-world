@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-058: the stored vehicle, and when it can be changed.
 import { describe, expect, it } from "vitest";
+import { bicycle } from "../../../src/car/bicycleSpec";
 import { createCarCollisionGrid, isBlocked } from "../../../src/car/collision";
 import { buggy, redHatchback, tank, type VehicleSpec } from "../../../src/car/spec";
+import { distanceToCar } from "../../../src/game/mode";
 import {
   VEHICLE_STORAGE_KEY,
   createVehicleChoice,
@@ -109,6 +111,15 @@ describe("stepAside", () => {
     const spot = stepAside(walker, car, tank, 0.35, everywhere);
     expect(spot?.x).toBeCloseTo(2.4, 9); // half the width, the player and a gap of 0.2 m
     expect(spot?.z).toBeCloseTo(0.4, 9);
+  });
+
+  it("brings a player beside a bicycle that is out of reach, when it is asked to", () => {
+    const walker = { x: 0, z: -3.75 }; // 3 m behind the bicycle
+    expect(stepAside(walker, car, bicycle, 0.35, everywhere, 3)).toBe(walker);
+    const far = { x: 0, z: -3.76 };
+    expect(stepAside(far, car, bicycle, 0.35, everywhere)).toBe(far);
+    const spot = stepAside(far, car, bicycle, 0.35, everywhere, 3);
+    expect(distanceToCar(spot ?? far, car, bicycle)).toBeCloseTo(0.55, 9);
   });
 
   it("finds no place where every side is blocked", () => {

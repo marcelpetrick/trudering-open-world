@@ -149,7 +149,7 @@ export function createPoliceScene(game: PoliceGame, { squad, model, stage, banne
       if (stage) stage.group.visible = false;
       figure.visible = figureOut(play);
       // The arrest scene stops the engine of the car that the player sits in.
-      game.audio.setMode(soundMode(player()));
+      game.audio.setMode(soundMode(player(), play.vehicle.spec));
     },
     restart: add,
   });

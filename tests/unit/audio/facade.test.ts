@@ -29,6 +29,7 @@ function fakeApi() {
     siren: (...args) => void calls.push(["siren", ...args]),
     propeller: (...args) => void calls.push(["propeller", ...args]),
     tracks: (...args) => void calls.push(["tracks", ...args]),
+    rolling: (...args) => void calls.push(["rolling", ...args]),
     squeal: (...args) => void calls.push(["squeal", ...args]),
     crows: (...args) => void calls.push(["crows", ...args]),
     vehicle: (...args) => void calls.push(["vehicle", ...args]),
@@ -927,4 +928,18 @@ describe("the sounds that load after the start", () => {
     expect(audio.stats).toMatchObject({ sirens: 0, sirenLevel: 0 });
     expect(fake.calls.at(-1)).toEqual(["siren", undefined]);
   });
+});
+
+it("passes the tyres of the bicycle on only while the player can hear them (REQ-093)", () => {
+  const fake = fakeApi();
+  const audio = createGameAudio(fake.start, false);
+  const noise = { gain: 0.002, cutoffHz: 850 };
+  audio.rolling(noise);
+  expect(fake.calls).toEqual([]);
+  audio.unlock();
+  fake.calls.length = 0;
+  audio.rolling(noise);
+  audio.mute(true);
+  audio.rolling(noise);
+  expect(fake.calls.filter(([name]) => name === "rolling")).toEqual([["rolling", noise]]);
 });

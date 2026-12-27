@@ -9,8 +9,12 @@ import {
   groundSurface,
   honkGain,
   landings,
+  rollingNoise,
   soundMode,
 } from "../../../src/audio/bridge";
+import type { CarState } from "../../../src/car/physics";
+import { TYRE_SURFACES } from "../../../src/audio/car";
+import { bicycle } from "../../../src/car/bicycleSpec";
 import { buggy, redHatchback, tank } from "../../../src/car/spec";
 
 /** Two feet in the figure frame: the left 0.1 m to the side and 0.3 m ahead, the right behind. */
@@ -74,13 +78,38 @@ describe("honkGain", () => {
 describe("soundMode", () => {
   it("runs the vehicle only while its driver sits in it, not from the airplane (REQ-057)", () => {
     const states = ["foot", "pogo", "picnic", "car", "plane"] as const;
-    expect(states.map((state) => [state, soundMode({ state })])).toEqual([
+    expect(states.map((state) => [state, soundMode({ state }, redHatchback)])).toEqual([
       ["foot", "walk"],
       ["pogo", "walk"],
       ["picnic", "walk"],
       ["car", "car"],
       ["plane", "walk"],
     ]);
+  });
+});
+
+describe("the bicycle, which has no engine (REQ-093)", () => {
+  it("sounds as on foot, also while the player rides", () => {
+    expect(soundMode({ state: "car" }, bicycle)).toBe("walk");
+  });
+  it("has 0.3 of the tyre noise of a car, by the ground and the speed", () => {
+    const noise = (speed: number, surface?: "sidewalk") =>
+      rollingNoise(bicycle, { speed }, surface);
+    const { carriageway, sidewalk } = TYRE_SURFACES;
+    expect(noise(6)).toEqual({
+      gain: expect.closeTo(0.3 * carriageway.gain * (6 / 40), 12) as number,
+      cutoffHz: carriageway.cutoffHz,
+    });
+    expect(noise(-6, "sidewalk")).toEqual({
+      gain: expect.closeTo(0.3 * sidewalk.gain * (6 / 40), 12) as number,
+      cutoffHz: sidewalk.cutoffHz,
+    });
+    expect(noise(0)?.gain).toBe(0);
+  });
+  it("is silent in the air, and an engine brings its own noise", () => {
+    const flight = { y: 1, climb: 0, above: 1 } as NonNullable<CarState["flight"]>;
+    expect(rollingNoise(bicycle, { speed: 6, flight }, undefined)?.gain).toBe(0);
+    expect(rollingNoise(redHatchback, { speed: 6 }, undefined)).toBeUndefined();
   });
 });
 

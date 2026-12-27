@@ -38,7 +38,7 @@ describe("the scales (REQ-064)", () => {
   });
 
   it("has one of its own for the airplane, without a town limit and an engine", () => {
-    expect(PLANE_SCALE).toEqual({ max: 220, step: 20 });
+    expect(PLANE_SCALE).toEqual({ max: 220, step: 20, air: true });
     // The fastest climb at full speed.
     expect(Math.hypot(FAST_SPEED, 18) * 3.6).toBeLessThan(PLANE_SCALE.max);
   });

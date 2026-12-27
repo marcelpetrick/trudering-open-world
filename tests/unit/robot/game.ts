@@ -366,7 +366,7 @@ export function createGame(map: GameMap, seed: number) {
     car = session.car;
     vehicle.repair();
   }
-  function stepCar(input: CarInput) {
+  function stepCar(asked: CarInput) {
     if (caller.searching) moveCalled(caller.search());
     if (caller.coming && !caller.searching) {
       moveCalled(caller.step(walker));
@@ -374,8 +374,9 @@ export function createGame(map: GameMap, seed: number) {
     }
     const start = car;
     const atWheel = ground === "car" && !flight && !patrol.held;
+    const wanted = atWheel ? asked : DRIVERLESS;
     apply(
-      stepCarSession(session, atWheel ? input : DRIVERLESS, breakables.grid, {
+      stepCarSession(session, vehicle.wish?.(wanted, car.speed) ?? wanted, breakables.grid, {
         breaks: breaking.breaks,
         spawn: carSpawn,
         canRespawn: distanceToCar(walker, carSpawn, spec) > RADIUS,

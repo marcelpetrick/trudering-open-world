@@ -78,6 +78,7 @@ import { startLanguage } from "./text/choice";
 import { createTextScale } from "./ui/textSize";
 import { worldText } from "./ui/worldText";
 import {
+  ENTER_DISTANCE,
   START_MODE,
   canEnterCar,
   currentMode,
@@ -799,8 +800,9 @@ async function start() {
     observe: contacts?.player,
   });
   const [spawnX, , spawnZ, heading] = world.spawn;
-  // A stored tank is so long that the player starts beside it.
-  const start = stepAside({ x: spawnX, z: spawnZ }, carSpawn, garage.first.spec, RADIUS, canStand);
+  // A stored tank is so long, and a bicycle so short, that the player starts beside it.
+  const [place, { spec: first }] = [{ x: spawnX, z: spawnZ }, garage.first];
+  const start = stepAside(place, carSpawn, first, RADIUS, canStand, ENTER_DISTANCE);
   const newcomer = spawnWalker(start?.x ?? spawnX, start?.z ?? spawnZ, heading, walkerWorld);
   // The parts above read it from their first step on, which comes later.
   const play = createPlay({
@@ -943,6 +945,7 @@ async function start() {
     },
     ...{ resetCar: driving.reset, placeCar: driving.place },
     applySession: carEvents.apply,
+    changed: showPlayer,
   });
 
   // REQ-065: the houses behind the doors. Their code loads when the first door is near. Scene mode
@@ -1110,10 +1113,13 @@ async function start() {
     const view = currentMode(play.mode);
     if (view !== "walk") play.picnic = endPicnic(play.picnic);
     air.show(view);
-    audio.setMode(soundMode(playerNow()));
-    // The player sits in the plane.
-    character.group.visible = figureOut(play);
+    showPlayer();
     play.chase = undefined;
+  }
+  /** The engine runs, and the figure shows, as the seat of the player asks for. */
+  function showPlayer() {
+    audio.setMode(soundMode(playerNow(), play.vehicle.spec));
+    character.group.visible = figureOut(play);
   }
   /** E or the touch Errand button (REQ-050). In the arrest scene no such button does anything. */
   function pressErrand() {
@@ -1550,7 +1556,10 @@ async function start() {
     });
     undialed.seconds += steps * STEP;
     if (driving.driving) undialed.driven += Math.abs(play.car.speed) * steps * STEP;
-    healthBar.set(play.session.damage.health, view === "car" || driving.repairing);
+    healthBar.set(
+      play.session.damage.health,
+      (view === "car" && driving.canBreak()) || driving.repairing,
+    );
   }
 
   function stepCats({ seconds, view }: Moment) {
@@ -1704,6 +1713,8 @@ async function start() {
       const { posture, pour } = picnicMotion(play.picnic);
       const knees = picnicPose(walkerFrame.pose, posture, pour, seatedPose);
       poseCharacter(character, seatedPose, knees);
+    } else if (view === "car" && play.vehicle.mount) {
+      play.vehicle.mount(character);
     } else if (play.pogo) {
       poseCharacter(character, pogoPose(pogoFrame.spring, riderPose));
     } else {
@@ -1807,7 +1818,7 @@ async function start() {
       figure: {
         run() {
           character.group.position.set(walkerFrame.x, walkerFrame.y, walkerFrame.z);
-          character.group.rotation.y = walkerFrame.heading;
+          character.group.rotation.set(0, walkerFrame.heading, 0);
           placeStick();
         },
       },

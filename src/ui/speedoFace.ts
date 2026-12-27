@@ -93,7 +93,7 @@ function engineRing({ max, red }: NonNullable<DialScale["engine"]>): string {
 function dial(style: Style, scale: DialScale): string {
   const { numbers, total, trip } = style;
   const marks = dialMarks(scale, numbers?.every ?? 1, numbers?.room ?? 0);
-  const { engine } = scale;
+  const { engine, air } = scale;
   const face = [
     '<circle class="glass" cx="100" cy="100" r="99"/>',
     engine ? engineRing(engine) : "",
@@ -117,9 +117,9 @@ function dial(style: Style, scale: DialScale): string {
     engine ? text("gear", MIDDLE, style.gear, "", "gear") : "",
     text("speed", MIDDLE, style.speed, "", "speed"),
     text("unit", MIDDLE, style.unit, say().dial.unit),
-    total && !engine ? text("note", MIDDLE, total, say().dial.airspeed) : "",
-    total && engine ? text("total", MIDDLE, total, "", "total") : "",
-    trip && engine ? text("trip", MIDDLE, trip, "", "trip") : "",
+    total && air ? text("note", MIDDLE, total, say().dial.airspeed) : "",
+    total && !air ? text("total", MIDDLE, total, "", "total") : "",
+    trip && !air ? text("trip", MIDDLE, trip, "", "trip") : "",
   ];
   const needle = `<path d="M100 11L103 16V${100 - style.needle}H97V16Z"/>`;
   // The needle turns in a layer of its own, so the face is not drawn again. It passes below the

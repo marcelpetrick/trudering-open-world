@@ -25,6 +25,7 @@ import type { Breakables } from "../street/breakables";
 import type { Breaks } from "./breakThrough";
 import { createBuildAhead } from "./buildAhead";
 import { isBlocked } from "./collision";
+import type { DamageState } from "./damage";
 import { createDecalChoice } from "./decalChoice";
 import { createLateVehicles, type LateOptions } from "./lateVehicles";
 import type { CarPose, stepCarSession } from "./session";
@@ -156,6 +157,8 @@ export interface ChangeOptions {
   readonly resetCar: (pose: CarPose) => void;
   readonly applySession: (step: ReturnType<typeof stepCarSession>) => void;
   readonly placeCar: (seconds: number) => void;
+  /** Another vehicle stands there now: its sound, and whether the figure is seen on it. */
+  readonly changed: () => void;
 }
 
 /**
@@ -167,16 +170,21 @@ export function createVehicleChange(
   { garage, police, breakables, breaking, canStand, ...car }: ChangeOptions,
 ) {
   let wish: VehicleSpec | undefined;
+  /** The damage that the next vehicle takes over in a chase, as nothing hurts the bicycle. */
+  let owed: DamageState | undefined;
 
   /** The new vehicle, whole, where the old one stands. */
   function stand(vehicle: VehicleModel, health: "whole" | "same") {
     play.vehicle = vehicle;
-    const { damage } = play.session;
+    const damage = owed ?? play.session.damage;
+    owed = undefined;
     car.resetCar(play.car);
-    if (health === "same") play.session = keepDamage(play.session, damage);
+    if (health === "same" && vehicle.spec.damageShare === 0) owed = damage;
+    else if (health === "same") play.session = keepDamage(play.session, damage);
     car.applySession(settle(play.session, breakables.grid, vehicle.spec, breaking.breaks));
     car.placeCar(0);
     play.chase = undefined;
+    car.changed();
   }
   garage.onLost((id) => {
     if (play.vehicle.spec.id === id) stand(garage.replace(play.vehicle, redHatchback), "whole");

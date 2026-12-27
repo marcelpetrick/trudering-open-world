@@ -9,8 +9,9 @@ import type { VehicleSpec } from "../car/spec";
 import type { PlayerPlace } from "../game/playerPlace";
 import type { RoadSurface } from "../roads/height";
 import type { Part } from "../guard/parts";
+import { tyreSound } from "./car";
 import type { EngineSpec } from "./engine";
-import type { AudioApi, AudioMode } from "./facade";
+import type { AudioApi, AudioMode, RollingNoise } from "./facade";
 import type { Surface } from "./footsteps";
 import type { HornEar, HornPlace } from "./horn";
 
@@ -87,9 +88,29 @@ export function hornPlaces(
   };
 }
 
-/** The engine runs only while the player drives: a vehicle that waits for the airplane is off. */
-export function soundMode({ state }: Pick<PlayerPlace, "state">): AudioMode {
-  return state === "car" ? "car" : "walk";
+/**
+ * The engine runs only while the player drives: a vehicle that waits for the airplane is off. The
+ * bicycle has none (REQ-093).
+ */
+export function soundMode(
+  { state }: Pick<PlayerPlace, "state">,
+  { cylinders }: Pick<VehicleSpec, "cylinders">,
+): AudioMode {
+  return state === "car" && cylinders > 0 ? "car" : "walk";
+}
+
+/** The thin tyres of the bicycle are this loud, as a share of those of a car. */
+const THIN_TYRES = 0.3;
+
+/** REQ-093: the tyres of a vehicle without an engine; one with an engine brings their noise along. */
+export function rollingNoise(
+  { cylinders }: Pick<VehicleSpec, "cylinders">,
+  { speed, flight }: Pick<CarState, "speed" | "flight">,
+  surface: RoadSurface | undefined,
+): RollingNoise | undefined {
+  if (cylinders > 0) return undefined;
+  const { gain, cutoffHz } = tyreSound({ speed, surface, airborne: flight !== undefined });
+  return { gain: THIN_TYRES * gain, cutoffHz };
 }
 
 /** The engine, the brakes and the gearbox of a vehicle, for its sound. */

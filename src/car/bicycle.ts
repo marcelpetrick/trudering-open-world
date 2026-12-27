@@ -370,6 +370,9 @@ export interface Pedalling {
 }
 
 export interface BicycleModel extends VehicleModel {
+  readonly motion: { readonly body: BodyMotion & Partial<Pick<GroundMotion, "heaveRate">> };
+  /** Leans and hops with everything on it; the pose of the rider is in its axes. */
+  readonly frame: Object3D;
   readonly wheels: { readonly front: Object3D; readonly rear: Object3D };
   /** Turns with the handlebar. */
   readonly bars: Object3D;
@@ -482,7 +485,7 @@ export function* buildBicycle(): Generator<undefined, BicycleModel> {
 
   // The one motion of the frame: its height, its pitch on a slope and its way through the air.
   let ground: GroundMotion | undefined;
-  const motion: { body: BodyMotion } = { body: restingBody };
+  const motion: { body: BicycleModel["motion"]["body"] } = { body: restingBody };
   let rung = 0;
   // The steering of the last place, and the turn of the last pose, which wins.
   let steering = 0;
@@ -499,6 +502,7 @@ export function* buildBicycle(): Generator<undefined, BicycleModel> {
       looks: looksOf([paint, own.material]),
     },
     panelsComeOff: false,
+    frame: body,
     wheels: { front, rear },
     bars,
     saddle: spot(body, "saddle", SADDLE),

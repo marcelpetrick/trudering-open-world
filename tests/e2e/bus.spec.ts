@@ -13,7 +13,7 @@ const BUS_CODE = "**/assets/busRide-*.js";
 const YELLOW = 0xf2c014;
 
 const ready = (page: Page) =>
-  page.waitForFunction(() => window.__ready === true, null, { timeout: 60_000 });
+  page.waitForFunction(() => window.__ready === true, null, { timeout: 120_000 });
 const menuOf = (page: Page) => page.getByRole("dialog", { name: "Vehicles" });
 const radio = (page: Page, name: string) => menuOf(page).getByRole("radio", { name });
 

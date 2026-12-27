@@ -85,17 +85,27 @@ export interface BrakeSound {
   readonly absDepth: number;
 }
 
-interface TyreSound {
+export interface TyreSound {
   readonly gain: number;
   readonly cutoffHz: number;
   readonly toneHz: number;
 }
 
-const TYRE_SURFACES = {
+export const TYRE_SURFACES = {
   carriageway: { gain: 0.044, cutoffHz: 850, toneHz: 1050 },
   sidewalk: { gain: 0.068, cutoffHz: 540, toneHz: 780 },
   other: { gain: 0.092, cutoffHz: 320, toneHz: 550 },
 } satisfies Record<RoadSurface, TyreSound>;
+
+/** The tyres roll louder with the speed, full from 40 m/s, and in the air not at all. */
+export function tyreSound({
+  speed,
+  surface,
+  airborne,
+}: Pick<AudioCarState, "speed" | "surface" | "airborne">): TyreSound {
+  const tyre = TYRE_SURFACES[surface ?? "carriageway"];
+  return { ...tyre, gain: airborne ? 0 : tyre.gain * clamp(Math.abs(speed) / 40, 0, 1) };
+}
 
 export type ImpactSound = "crash" | "glass" | "debris";
 
@@ -290,7 +300,6 @@ export function stepCarSound(
   const overrun = load < LIFTED ? memory.overrun + dt : 0;
   const speed = Math.abs(state.speed);
   const decel = dt > 0 && state.brake > 0 ? Math.max(0, (Math.abs(memory.speed) - speed) / dt) : 0;
-  const tyre = TYRE_SURFACES[state.surface ?? "carriageway"];
   const brakeLoad = state.brake > 0 ? (state.brakeSlip ?? decel / maxBrakeDecel) : 0;
   return {
     memory: {
@@ -315,7 +324,7 @@ export function stepCarSound(
     engineLevel: memory.running ? engineLevel(engineTime) : 0,
     starter: memory.running ? starterLevel(engineTime) : 0,
     brake: brakeSound(brakeLoad * maxBrakeDecel, speed, maxBrakeDecel),
-    tyres: { ...tyre, gain: state.airborne ? 0 : tyre.gain * clamp(speed / 40, 0, 1) },
+    tyres: tyreSound(state),
     skid: skidGain(state.slip, speed),
     wind: wind(speed),
     whine: reverseWhine(state.gear, rpm, speed),

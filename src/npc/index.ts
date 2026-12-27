@@ -639,7 +639,8 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
      * CRASH_SPEED or more) throws the hit traffic car off its lane (REQ-039) or pushes the hit
      * wreck again, and goes to onCrash once. The player's car keeps the part of its speed that
      * the push leaves; any touch of a wreck pushes it. A traffic car that the player only presses
-     * against gives way too, after PRESS_SECONDS (REQ-068). Call it once in each step.
+     * against gives way too, after PRESS_SECONDS (REQ-068). A soft one (the bicycle) only stops
+     * there. Call it once in each step.
      */
     collideCar<T extends MovingCar & Flying>(car: T, vehicle: PlayerVehicle = redHatchback): T {
       if (vehicle.crushes) return rollOver(car, vehicle);
@@ -658,6 +659,11 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
       const [aside, ahead] = wayOf(car);
       const { point, normal, impact } = result;
       const [vx, vz] = [car.speed * aside, car.speed * ahead];
+      // REQ-093: the bicycle moves nothing and hurts nobody; from 5 km/h the driver gets out.
+      if (vehicle.soft) {
+        if (fresh && result.hit) simulation.bump(result.hit, { point, vx, vz }, impact);
+        return result.car;
+      }
       const hit: Hit = { point, normal, mass: vehicle.mass, vx, vz };
       ramming = true;
       const struck = result.wreck

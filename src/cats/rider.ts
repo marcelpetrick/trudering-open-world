@@ -2,7 +2,7 @@
 /**
  * The grey cat on the rear rack of the bicycle (REQ-093): it sits, looks ahead past the rider, bobs
  * its tail over bumps and perks up its ears at a ring of the bell. It never leaves the rack.
- * Not used by the game yet: the model of the bicycle (REQ-093) adds it.
+ * bicycleRide.ts puts it there.
  */
 import {
   Bone,

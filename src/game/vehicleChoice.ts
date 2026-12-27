@@ -55,7 +55,8 @@ export interface Surroundings {
 
 /**
  * Where the player on foot stands next to a new vehicle: where they are, or beside it when it is
- * so big that it would stand on them. Undefined when every side is blocked.
+ * so big that it would stand on them, or farther away than `reach` (m). Undefined when every side
+ * is blocked.
  */
 export function stepAside(
   walker: Point,
@@ -63,8 +64,10 @@ export function stepAside(
   spec: VehicleSpec,
   radius: number,
   isFree: (x: number, z: number) => boolean,
+  reach = Infinity,
 ): Point | undefined {
-  if (distanceToCar(walker, car, spec) >= radius) return walker;
+  const away = distanceToCar(walker, car, spec);
+  if (away >= radius && away <= reach) return walker;
   return exitPlacement(car, radius, isFree, spec);
 }
 

@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * Riding the bicycle (REQ-093), as pure rules: the crank, the lean, the feet, the bump that nobody
- * falls from, and the pose of the rider for src/character/ik.ts.
- * Not used by the game yet: the model and the vehicle of the bicycle (REQ-093) follow.
+ * falls from, and the pose of the rider for src/character/ik.ts. bicycleRide.ts uses them.
  */
 import {
   ANKLE_HEIGHT,

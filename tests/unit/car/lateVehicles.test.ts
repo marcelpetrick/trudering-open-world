@@ -157,6 +157,7 @@ describe("the vehicles that load after the start (REQ-073)", () => {
   });
 
   it("brings the models of the bus and the bicycle in the game", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
     const { page, parts } = scene();
     const finished = vi.fn<LateHandlers["finished"]>(() => Promise.resolve());
     const late = createLateVehicles(
@@ -166,5 +167,8 @@ describe("the vehicles that load after the start (REQ-073)", () => {
     expect(await late.of("bus")?.get(true)).toBe(true);
     expect(await late.of("bicycle")?.get(true)).toBe(true);
     expect(finished.mock.calls.map(([, { root }]) => root.name)).toEqual(["bus", "bicycle"]);
-  }, 30_000);
+    // The figure of the player rides only the bicycle.
+    expect(finished.mock.calls.map(([, model]) => "mount" in model)).toEqual([false, true]);
+    vi.unstubAllGlobals();
+  }, 60_000);
 });

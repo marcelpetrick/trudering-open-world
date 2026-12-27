@@ -14,6 +14,8 @@ export interface DialScale {
   readonly limit?: number;
   /** The scale of the engine speed and the start of its red zone, in rpm. */
   readonly engine?: { readonly max: number; readonly red: number };
+  /** The speed is the one through the air, so the dial counts no way on the ground. */
+  readonly air?: true;
 }
 
 /** The speed limit in a German town, in km/h. */
@@ -40,7 +42,7 @@ const SCALES: Readonly<Record<VehicleId, DialScale>> = {
 export const vehicleScale = (id: VehicleId): DialScale => SCALES[id];
 
 /** The airplane reaches 210 km/h: 200 ahead and 18 m/s up. */
-export const PLANE_SCALE: DialScale = { max: 220, step: 20 };
+export const PLANE_SCALE: DialScale = { max: 220, step: 20, air: true };
 
 /** The scale covers this part of the circle, in degrees; the gap is at the bottom. */
 export const SWEEP = 270;

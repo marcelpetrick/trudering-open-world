@@ -4,7 +4,7 @@
  * (browser autoplay rules) and never while muted, so muted test runs open no audio device.
  */
 import type { VehicleSound } from "./bridge";
-import type { AudioCarState, ImpactSound } from "./car";
+import type { AudioCarState, ImpactSound, TyreSound } from "./car";
 import { louderHit, type CrashKind, type HitVoice } from "./crash";
 import type { CrowSound } from "./crowCalls";
 import { squealLevel, type Slide } from "./drift";
@@ -22,8 +22,11 @@ import type { scrapeVoice } from "../car/scrape";
 
 export type ScrapeVoice = ReturnType<typeof scrapeVoice>;
 
-/** "car" while the player drives; the engine is off on foot and in the airplane (soundMode). */
+/** "car" while an engine runs; it is off on foot, in the airplane and on the bicycle (soundMode). */
 export type AudioMode = "walk" | "car";
+
+/** REQ-093: the tyres of the bicycle. */
+export type RollingNoise = Pick<TyreSound, "gain" | "cutoffHz">;
 
 export interface AudioApi {
   update(state: AudioCarState, dt: number): void;
@@ -76,6 +79,8 @@ export interface AudioApi {
   vehicle(sound: VehicleSound): void;
   /** REQ-058: speed of the tank tracks in m/s, or undefined without them; once per frame. */
   tracks(speed: number | undefined): void;
+  /** REQ-093: the tyres of a vehicle without an engine, or undefined; once per frame. */
+  rolling(noise: RollingNoise | undefined): void;
   /** REQ-066: the slide of the tail in a drift, or undefined without one; once per frame. */
   squeal(slide: Slide | undefined): void;
   /** REQ-070: the crows as the player hears them, or undefined far away; once per frame. */
@@ -368,6 +373,9 @@ export function createGameAudio(
     siren,
     propeller,
     tracks,
+    rolling(noise) {
+      heard()?.rolling(noise);
+    },
     squeal,
     crows,
     vehicle(sound) {

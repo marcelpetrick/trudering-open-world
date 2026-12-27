@@ -33,10 +33,18 @@ it("is one object that all parts change, and not the one that it was made from",
 
 it("shows the figure on foot only, not in a vehicle and not in the airplane", () => {
   const flight = {} as Play["flight"];
+  const vehicle = {} as Play["vehicle"];
   const mode = (ground: "walk" | "car") => ({ ground, flying: false });
-  expect(figureOut({ mode: mode("walk"), flight: undefined })).toBe(true);
-  expect(figureOut({ mode: mode("car"), flight: undefined })).toBe(false);
-  expect(figureOut({ mode: mode("walk"), flight })).toBe(false);
+  expect(figureOut({ mode: mode("walk"), flight: undefined, vehicle })).toBe(true);
+  expect(figureOut({ mode: mode("car"), flight: undefined, vehicle })).toBe(false);
+  expect(figureOut({ mode: mode("walk"), flight, vehicle })).toBe(false);
+});
+
+it("shows the figure on a vehicle that has a saddle for it, but not from the airplane (REQ-093)", () => {
+  const vehicle = { mount: () => undefined } as unknown as Play["vehicle"];
+  const mode = { ground: "car", flying: false } as const;
+  expect(figureOut({ mode, flight: undefined, vehicle })).toBe(true);
+  expect(figureOut({ mode, flight: {} as Play["flight"], vehicle })).toBe(false);
 });
 
 it("names the seat of the player by one word", () => {

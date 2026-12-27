@@ -313,7 +313,7 @@ export function createPatrol(
      */
     stopCar<T extends MovingCar & Flying>(
       car: T,
-      { length, width }: Pick<VehicleSpec, "length" | "width"> = redHatchback,
+      { length, width, soft }: Pick<VehicleSpec, "length" | "width" | "soft"> = redHatchback,
     ): T | undefined {
       const solid = everyPlace().flatMap((pose, index) =>
         pose && !isOver(car, bodyOf(pose)) ? [{ ...bodyOf(pose), index, pose }] : [],
@@ -322,6 +322,8 @@ export function createPatrol(
       const { car: freed, hit, impact: speed, normal, point } = result;
       const target = solid[hit];
       if (!target) return undefined;
+      // A bicycle that runs into a police car hurts nobody (REQ-093).
+      if (soft) return freed;
       const [towardsX, towardsZ] = travelOf(car);
       const own = -Math.abs(car.speed) * (towardsX * normal[0] + towardsZ * normal[1]);
       if (strike(target.index, target.pose, speed, own)) return undefined;
