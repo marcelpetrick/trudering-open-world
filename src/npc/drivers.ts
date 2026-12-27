@@ -127,10 +127,11 @@ const WORDS = {
   "driver.bro": "Bro, mein Auto!",
 } as const;
 export type DriverLineId = keyof typeof WORDS;
-export const driverWords = (id: DriverLineId): string => WORDS[id];
+export type DriverLine = (typeof WORDS)[DriverLineId];
+export const driverWords = (id: DriverLineId): DriverLine => WORDS[id];
 /** All IDs and their words, in the order of the rows of the speech bubbles. */
 export const DRIVER_LINE_IDS = Object.keys(WORDS) as DriverLineId[];
-export const DRIVER_LINES: readonly string[] = DRIVER_LINE_IDS.map(driverWords);
+export const DRIVER_LINES: readonly DriverLine[] = DRIVER_LINE_IDS.map(driverWords);
 
 /** Radius (m) that stays free around a driver. */
 export const DRIVER_RADIUS = 0.35;
