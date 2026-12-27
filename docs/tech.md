@@ -176,6 +176,7 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 | `police/` | the chase ([B39](#b39-police-chase-req-051)), and the officer who runs to a standing tank ([rules](#an-officer-at-a-standing-tank-req-095)), not in the game yet |
 | `missions/` | errands, points, paint shops ([B40](#b40-missions-places-and-rules-req-050)) |
 | `inside/` | doors, and the rooms behind them ([B48](#b48-walk-in-houses-req-065)) |
+| `riders/` | who waits at the bus stops, boards the school bus and gets off ([B60](#b60-guests-of-the-school-bus-req-090)); not in the game yet |
 | `sport/` | the sports ground of the Feldbergschule ([B34a](#b34a-the-sports-ground-and-the-school-req-069)) |
 | `crows/` | the crows there, and the peanuts ([B49](#b49-the-crows-of-the-sports-ground-req-070)) |
 | `guard/` | keeps an error inside one part of the game ([B51](#b51-the-game-does-not-crash-req-080)) |
@@ -2214,6 +2215,8 @@ Police cars cannot stop a tank, so an officer gets out and pulls the player out 
 
 **Check it.** Run `npx vitest run tests/unit/police/standstill.test.ts tests/unit/police/officerOnFoot.test.ts tests/unit/police/grab.test.ts`. All tests pass.
 
+[checks/sites.ts](../src/police/checks/sites.ts) chooses the places of the speed checks (REQ-094): beside a straight lane with a limit of 30 or 50, at least 30 m from a bus stop and 15 m from a crossing. The game does not use it yet. Check: `npx vitest run tests/unit/police/checks`.
+
 ### B40. Missions: places and rules (REQ-050)
 
 The missions are timed errands to real shops ([REQ-050](requirements.md#requirements)). This section covers the data, the rules and how they show in the game. They add no library and no download from another site.
@@ -3077,3 +3080,16 @@ How it works:
 **Use it.** Pass `bodies` without the own vehicle, the people, the walker and the picnic blanket. For a shot, read `muzzle()` first, then call `kick()`. Send each burst through `markOf`.
 
 **Check it.** Run `npx vitest run tests/unit/throws tests/unit/car/turret.test.ts`. All tests pass.
+
+### B60. Guests of the school bus (REQ-090)
+
+Pure rules; the game does not use them yet.
+
+| File | Job |
+|---|---|
+| [stops.ts](../src/riders/stops.ts) | The lane and the zone of each bus stop. |
+| [places.ts](../src/riders/places.ts) | Up to 6 places to wait, the way to a door and the way back to the paths. |
+| [waves.ts](../src/riders/waves.ts) | Who waits at a stop, and when the next people come. An empty stop gets a new chance after 90 s. |
+| [service.ts](../src/riders/service.ts) | One visit of the bus: driving, opening, out, pause, boarding, closing, served. The doors shut when nobody reaches them for 15 s. |
+
+Check: `npx vitest run tests/unit/riders`.
