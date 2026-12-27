@@ -123,7 +123,7 @@ GitHub Pages deploys only from a release. To release and deploy:
 4. Tag the commit `v<version>` and push the tag.
 5. The release workflow runs the same jobs as CI and builds once. When all are green, it publishes the GitHub release with its assets and deploys the same build to Pages. Expect 15 to 25 minutes. If a job is red, use "Re-run failed jobs"; you need no new tag ([how](docs/workflow.md#when-a-release-job-fails)).
 
-The release is complete when the release page lists the zip, `SHA256SUMS`, the SBOM and the changelog, and the Pages URL shows the new version in the HUD.
+The release is complete when the release page lists the zip, `SHA256SUMS`, the SBOM and the changelog, and the Pages URL shows the new version in the small line at the foot of a desktop window, beside the credit.
 
 ## Progress timeline (this project)
 

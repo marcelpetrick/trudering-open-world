@@ -43,9 +43,9 @@ class PageElement extends TestElement {
 }
 
 function setup({ withMaps = true, refuses = false, workshop = true } = {}) {
-  const [help, sources, button, header] = ["div", "div", "button", "header"].map(
+  const [help, sources, button, header, anchor] = ["div", "div", "button", "header", "p"].map(
     (tag) => new PageElement(tag),
-  ) as [PageElement, PageElement, PageElement, PageElement];
+  ) as [PageElement, PageElement, PageElement, PageElement, PageElement];
   button.hidden = true;
   const dialogs = Object.fromEntries(
     NAMES.map((name) => [name, new FakeDialog("dialog")]),
@@ -72,7 +72,7 @@ function setup({ withMaps = true, refuses = false, workshop = true } = {}) {
   const menus = createMenus({
     ...{ page, letGo, hint, missing, part: (name, how) => parts.part(name, how) },
     containers: { help: element(help), sources: element(sources) },
-    ...{ sourcesButton: element(button), header: element(header) },
+    ...{ sourcesButton: element(button), header: element(header), anchor: element(anchor) },
     dialogs: () => ({ version: "1.2.3" }) as ReturnType<MenusOptions["dialogs"]>,
     mayChangeVehicle: () => !state.refuses,
     atWorkshop: () => state.workshop,
@@ -90,7 +90,7 @@ function setup({ withMaps = true, refuses = false, workshop = true } = {}) {
   ];
   return {
     ...{ menus, dialogs, map, maps, minimap, page, parts, removed, state, key, open },
-    ...{ help, sources, button, header, letGo, hint, missing },
+    ...{ help, sources, button, header, anchor, letGo, hint, missing },
   };
 }
 
@@ -240,9 +240,9 @@ describe("the keys of the menus", () => {
 
 describe("the maps", () => {
   it("are made at once, in their places on the page", () => {
-    const { header, button, help, minimap } = setup();
+    const { header, anchor, help, minimap } = setup();
     expect(vi.mocked(createMinimap).mock.lastCall?.[0]).toMatchObject({
-      ...{ container: header, anchor: button, shown: true },
+      ...{ container: header, anchor, shown: true },
     });
     const [box] = help.next;
     expect(box?.id).toBe("map");

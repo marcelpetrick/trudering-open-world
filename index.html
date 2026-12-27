@@ -11,9 +11,16 @@
     <style>
       :root {
         color-scheme: dark;
-        font-family: system-ui, sans-serif;
+        /* Letters of a normal width come first: the default font of some Linux systems is so wide that
+           the texts would reach into the middle of the picture (REQ-079). */
+        --letters: "Noto Sans", "Segoe UI", Roboto, "Liberation Sans", system-ui, sans-serif;
+        font-family: var(--letters);
         color: #f5f4ed;
         background: #172327;
+        /* REQ-079: the boxes over the picture are one family. */
+        --glass: rgb(18 27 30 / 80%);
+        --edge: rgb(255 255 255 / 24%);
+        --radius: 0.5rem;
       }
       body {
         margin: 0;
@@ -31,32 +38,98 @@
         inset: 0;
       }
       .hud {
+        --pad: clamp(0.75rem, 3vw, 1.75rem);
+        /* From the margin to the middle third of the window, which belongs to the picture (A-82). */
+        --side: calc(100vw / 3 - var(--pad));
+        --errand: clamp(9rem, min(50vw - 11.5rem, var(--side)), 21rem);
+        --map: min(12.5rem, var(--side));
         position: fixed;
         inset: 0;
         display: flex;
         flex-direction: column;
         align-items: flex-start;
-        justify-content: space-between;
-        gap: 1rem;
-        padding: clamp(0.75rem, 3vw, 1.75rem);
+        gap: 0.5rem;
+        padding: var(--pad);
         pointer-events: none;
       }
-      header,
-      footer {
-        background: rgb(18 27 30 / 88%);
-        border: 1px solid rgb(255 255 255 / 24%);
-        border-radius: 0.5rem;
-        padding: 0.65rem 0.85rem;
-      }
-      h1 {
-        font-size: 1.05rem;
-        font-weight: 650;
+      :is(h1, footer, #mode, #car-health, #mission, #mission-result, #key-hint, #notices > *) {
+        box-sizing: border-box;
         margin: 0;
+        background: var(--glass);
+        border: 1px solid var(--edge);
+        border-radius: var(--radius);
+      }
+      /* What hangs from the top left: the street, the errand and what matters now. */
+      header {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.5rem;
+        max-width: var(--errand);
+        margin-bottom: auto;
+      }
+      /* What loads now, below the title. */
+      #status {
+        margin: 0 0 auto;
+      }
+      header:has(~ #status:not([hidden])) {
+        margin-bottom: 0;
       }
       .details {
-        margin: 0.35rem 0 0;
-        font-size: 0.95rem;
-        line-height: 1.75;
+        display: contents;
+      }
+      h1,
+      #mode {
+        padding: 0.25rem 0.65rem;
+        font-size: 0.85rem;
+        font-weight: 650;
+      }
+      #car-health {
+        align-items: center;
+        gap: 0.5rem;
+        max-width: 100%;
+        padding: 0.25rem 0.65rem;
+        font-size: 0.8rem;
+        /* The bar gets shorter instead, so the text stays on one line. */
+        white-space: nowrap;
+      }
+      /* The street as on its sign at the corner (REQ-016). */
+      #street {
+        order: -1;
+        box-sizing: border-box;
+        max-width: 100%;
+        margin: 0;
+        padding: 0.2rem 0.75rem;
+        background: #232c64;
+        color: #ffffff;
+        border: 0.125rem solid #232c64;
+        border-radius: 0.3rem;
+        box-shadow: inset 0 0 0 1.5px #ffffff;
+        /* As the plates in src/signs. */
+        font-family:
+          "DIN 1451 Mittelschrift", "DIN 1451", "D-DIN Condensed", "D-DIN", Bahnschrift,
+          "DIN Condensed", "Roboto Condensed", "Arial Narrow", "Nimbus Sans Narrow",
+          "Liberation Sans Narrow", sans-serif-condensed, "Liberation Sans", sans-serif;
+        font-size: 1.1rem;
+        font-stretch: condensed;
+        font-weight: 600;
+        line-height: 1.25;
+        overflow-wrap: anywhere;
+      }
+      /* The capitals in the middle of the sign: each font leaves another space below its letters. */
+      @supports (text-box: trim-both cap alphabetic) {
+        #street {
+          padding-block: 0.4rem;
+          text-box: trim-both cap alphabetic;
+        }
+      }
+      /* It keeps its place, so the errand does not jump. */
+      #street:empty {
+        visibility: hidden;
+      }
+      #street:empty::before {
+        content: "\200b";
       }
       /* REQ-072: the keys as key caps. */
       kbd {
@@ -74,310 +147,156 @@
         text-align: center;
         white-space: nowrap;
       }
-      /* A touch screen has no key help and less room. */
-      body.touch-active .details {
-        font-size: 0.8rem;
-        line-height: 1.5;
-      }
-      #status {
-        margin-bottom: auto;
-      }
-      footer {
-        font-size: 0.75rem;
-      }
       a {
         color: inherit;
         pointer-events: auto;
       }
-      #mode {
-        font-weight: 650;
+      /* The first time in each state (A-82): the most important keys, above the hint of the help. */
+      #key-hint {
+        padding: 0.3rem 0.7rem;
+        font-size: 0.85rem;
+        line-height: 1.75;
+        transition:
+          opacity 0.6s,
+          visibility 0.6s;
       }
-      #sources-button,
-      #minimap-button {
-        pointer-events: auto;
-        margin-top: 0.45rem;
-        font: inherit;
-        font-size: 0.8rem;
+      #key-hint.gone {
+        opacity: 0;
+        visibility: hidden;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #key-hint {
+          transition: none;
+        }
+      }
+      /* The licences of the map data ask for this credit, so it always shows (REQ-009). */
+      footer {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0 0.9rem;
+        max-width: 100%;
+        padding: 0.25rem 0.65rem;
+        color: #d3ddd8;
+        font-size: 0.7rem;
+        line-height: 1.5;
+      }
+      footer p {
+        margin: 0;
+      }
+      .quiet {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0 0.9rem;
+      }
+      #sources-button {
+        padding: 0;
+        background: none;
+        border: 0;
         color: inherit;
-        background: rgb(255 255 255 / 12%);
-        border: 1px solid rgb(255 255 255 / 30%);
-        border-radius: 0.35rem;
-        padding: 0.2rem 0.6rem;
+        font: inherit;
+        text-decoration: underline;
         cursor: pointer;
+        pointer-events: auto;
+      }
+      body:not(.touch-active) .hud:has(#minimap) :is(footer, #key-hint) {
+        max-width: calc(100% - var(--map) - 1rem);
       }
       /* The minimap (REQ-054) stands in the lower right corner. It is in the page only while it
-         is shown; the footer then keeps clear of it. */
+         is shown. */
       #minimap {
-        --map-size: 12.5rem;
-        inset: auto clamp(0.75rem, 3vw, 1.75rem) clamp(0.75rem, 3vw, 1.75rem) auto;
+        inset: auto var(--pad) var(--pad) auto;
         box-sizing: border-box;
-        width: var(--map-size);
-        height: var(--map-size);
-        background: rgb(18 27 30 / 82%);
-        border-radius: 0.5rem;
-        box-shadow: 0 0 0 1px rgb(255 255 255 / 24%);
+        width: var(--map);
+        height: var(--map);
+        background: var(--glass);
+        border-radius: var(--radius);
+        box-shadow: 0 0 0 1px var(--edge);
         pointer-events: none;
-      }
-      body:not(.touch-active) .hud:has(#minimap) footer {
-        max-width: calc(100% - 12.5rem - 3.5rem);
       }
       #minimap-button {
         display: none;
       }
-      /* On touch screens the map stands in the HUD box beside the text, so the stick and the
-         buttons keep clear of it. The Map button takes taps in a 48 px square around it. */
-      body.touch-active header:has(#minimap) {
-        position: relative;
-        box-sizing: border-box;
-        max-width: min(22rem, 100%);
-        min-height: calc(7.5rem + 1.3rem);
-        padding-right: calc(7.5rem + 1.5rem);
+      /* All short notices share one lane at the top, between the errand and the right corner. They
+         stand below each other, so none covers another one (REQ-022, REQ-051, REQ-065, REQ-067,
+         REQ-071). */
+      #notices {
+        position: fixed;
+        z-index: 31;
+        top: var(--pad);
+        left: 50%;
+        transform: translateX(-50%);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 0.5rem;
+        width: max(10rem, min(36rem, calc(100vw - 2 * (var(--pad) + var(--errand) + 0.5rem))));
+        text-align: center;
       }
-      /* A street name with a long word breaks inside it, so it stays left of the map (REQ-015). */
-      body.touch-active header .details {
-        overflow-wrap: anywhere;
+      #notices > * {
+        max-width: 100%;
+        padding: 0.35em 0.8em;
+        font-size: 0.95rem;
+        line-height: 1.3;
       }
-      /* The title makes room, so the buttons below the HUD stay clear of the pedals. */
-      body.touch-active header:has(#minimap) h1 {
+      /* A low window has room for two notices above the middle. The police are the first one; a third
+         one is only for screen readers until another one goes. */
+      @container game (max-height: 36rem) {
+        #notices {
+          gap: 0.25rem;
+        }
+        .hud #notices > * {
+          padding-block: 0.2em;
+        }
+        .hud #notices > :nth-child(n + 3 of :not(:empty, [hidden], [style*="none"])) {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          padding: 0;
+          border: 0;
+          overflow: hidden;
+          clip-path: inset(50%);
+          white-space: nowrap;
+        }
+      }
+      /* It stays in the page for screen readers. */
+      .hud #notices > :empty {
+        position: absolute;
+        padding: 0;
+        border: 0;
+      }
+      #notices > [hidden] {
         display: none;
       }
-      body.touch-active #minimap {
-        /* A tap opens the big map (REQ-063). */
-        pointer-events: auto;
-        cursor: pointer;
-        --map-size: 7.5rem;
-        position: absolute;
-        inset: 0.65rem 0.65rem auto auto;
-      }
-      body.touch-active #minimap-button {
-        position: relative;
-        display: inline-block;
-        margin-left: 1rem;
-        min-width: max(44px, 3rem);
-      }
-      #minimap-button::after {
-        content: "";
-        position: absolute;
-        inset: -0.8rem 0;
-      }
-      #minimap-button[aria-pressed="true"] {
-        background: rgb(255 255 255 / 32%);
-      }
-      /* The banner of a police chase (REQ-051), below the notice of the speed trap and, in a low
-         window, below the HUD box. It is always in the page for screen readers; without a text it
-         shows nothing. */
       #police-banner {
-        position: fixed;
-        top: max(calc(18% + 3.75rem), calc(var(--hud-bottom, 0px) + 0.5rem));
-        left: 50%;
-        transform: translateX(-50%);
-        z-index: 31;
-        border-radius: 0.375rem;
         background: rgb(11 79 168 / 90%);
         color: #ffffff;
-        font:
-          bold 1.25rem system-ui,
-          sans-serif;
-        /* REQ-072: a large text wraps in a narrow window. */
-        width: max-content;
-        max-width: calc(100vw - 1rem);
-        box-sizing: border-box;
-        text-align: center;
-        pointer-events: none;
+        font-size: 1.1rem;
+        font-weight: 700;
       }
-      #police-banner:not(:empty) {
-        padding: 0.6em 1em;
-      }
-      /* Why the called car does not come (REQ-071): below the figure, for a few seconds. */
-      #call-hint {
-        position: fixed;
-        bottom: 30%;
-        left: 50%;
-        transform: translateX(-50%);
-        z-index: 31;
-        box-sizing: border-box;
-        width: max-content;
-        max-width: 90vw;
-        border-radius: 0.375rem;
-        background: rgb(18 27 30 / 90%);
+      #speed-trap-notice {
+        background: rgb(150 0 0 / 85%);
         color: #ffffff;
-        font:
-          1rem system-ui,
-          sans-serif;
-        text-align: center;
-        pointer-events: none;
+        font-size: 1.1rem;
+        font-weight: 700;
       }
-      #call-hint:not(:empty) {
-        padding: 0.5em 0.9em;
+      #door-hint {
+        color: #ffdc72;
+        font-weight: 650;
       }
-      /* On a phone it takes the free space: left below the header, or below the round buttons. */
-      @container game (orientation: landscape) and (max-height: 30rem) {
-        body.touch-active #police-banner {
-          top: calc(var(--touch-header-bottom) + 0.5rem);
-          left: max(0.75rem, env(safe-area-inset-left));
-          transform: none;
-        }
-      }
-      /* A tablet with large text: the banner ends left of the note of a called car, which starts at
-         49 % (66 % less half of 34). A lower window has no room for a second line. */
-      @container game (orientation: landscape) and (min-height: 24rem) and (max-height: 30rem) {
-        body.touch-active #police-banner {
-          max-width: calc(48vw - max(0.75rem, env(safe-area-inset-left)));
-        }
-      }
-      /* An upright tablet has the round buttons in the middle too. */
-      @media (orientation: portrait) {
-        body.touch-active #police-banner {
-          top: max(calc(18% + 3.75rem), calc(var(--touch-column-top) + 3.25rem));
-        }
-      }
-      @container game (orientation: portrait) and (max-width: 40rem) {
-        body.touch-active #police-banner {
-          top: calc(var(--touch-column-top) + 3.25rem);
-          font-size: 1.0625rem;
-        }
-        body.touch-active #police-banner:not(:empty) {
-          padding: 0.35em 1em;
-        }
-      }
-      /* REQ-072: a window that is low for its text size gives the HUD less room. */
-      @container game (max-height: 28rem) {
-        body:not(.touch-active) h1 {
-          display: none;
-        }
-        body:not(.touch-active) .details {
-          margin: 0;
-          line-height: 1.5;
-        }
-        body:not(.touch-active) footer {
-          font-size: 0.65rem;
-        }
-        body:not(.touch-active) #minimap {
-          --map-size: min(12.5rem, 35dvh);
-        }
-        body:not(.touch-active) .hud:has(#minimap) footer {
-          max-width: calc(100% - min(12.5rem, 35dvh) - 3.5rem);
-        }
-        body:not(.touch-active) #mission {
-          font-size: 0.75rem;
-        }
-        body:not(.touch-active) #mission p + p {
-          font-size: 0.7rem;
-        }
-      }
-      @container game (max-height: 32rem) {
-        body:not(.touch-active) #police-banner {
-          font-size: 1rem;
-        }
-        body:not(.touch-active) #call-hint {
-          bottom: 20%;
-          max-width: 48vw;
-          font-size: 0.8rem;
-        }
-      }
-      /* REQ-072: the credit and the minimap grow with the text size. At any size but 100 %, where
-         the page has a font size of its own, the note stands above the one and left of the other. */
-      :root[style*="font-size"] body:not(.touch-active) #call-hint {
-        --edge: clamp(0.75rem, 3vw, 1.75rem);
-        --map: 12.5rem;
-        --widest: 90vw;
-        max-width: max(
-          10rem,
-          min(var(--widest), calc(100vw - 2 * (var(--edge) + var(--map) + 0.25rem)))
-        );
-      }
-      @container game (max-height: 32rem) {
-        :root[style*="font-size"] body:not(.touch-active) #call-hint {
-          --widest: 48vw;
-          bottom: max(20%, calc(var(--edge) + 4.65rem));
-        }
-      }
-      /* A little higher and narrow: the banner has its full size, so the note stays small. */
-      @container game (max-height: 34.5rem) and (max-width: 43rem) {
-        :root[style*="font-size"] body:not(.touch-active) #call-hint {
-          --widest: 48vw;
-          bottom: max(20%, calc(var(--edge) + 4.65rem));
-          font-size: 0.8rem;
-        }
-      }
-      /* The credit is smaller here, and the minimap too. */
-      @container game (max-height: 28rem) {
-        :root[style*="font-size"] body:not(.touch-active) #call-hint {
-          --map: min(12.5rem, 35dvh);
-          --widest: 46vw;
-          bottom: calc(var(--edge) + 3.25rem);
-        }
-      }
-      /* In a narrow window it has a third line. */
-      @container game (max-height: 28rem) and
-        ((max-width: 38rem) or ((max-width: 40rem) and (min-height: 25rem))) {
-        :root[style*="font-size"] body:not(.touch-active) #call-hint {
-          bottom: calc(var(--edge) + 4.3rem);
-        }
-      }
-      /* REQ-072: on a touch screen the note of a called car keeps clear of the banner and the
-         buttons: at the foot of a sideways screen, right of the middle when it is low for its text
-         size, low on an upright one. */
-      @media (orientation: landscape) {
-        body.touch-active #call-hint {
-          bottom: max(0.5rem, env(safe-area-inset-bottom));
-          left: 36%;
-          max-width: 28vw;
-        }
-      }
-      @container game (orientation: landscape) and (max-height: 30rem) {
-        body.touch-active #call-hint {
-          top: 54%;
-          bottom: auto;
-          left: 66%;
-          max-width: 34vw;
-        }
-      }
-      @container game (orientation: landscape) and (max-height: 24rem) and (max-width: 42rem) {
-        body.touch-active #call-hint {
-          top: 50%;
-          font-size: 0.85rem;
-        }
-      }
-      /* Upright it stands below the police banner and the box of the frame rate. */
-      @media (orientation: portrait) {
-        body.touch-active #call-hint {
-          /* Never up in the HUD box, also where the round buttons stand at the top. */
-          top: max(calc(var(--touch-column-top) + 10rem), calc(18% + 9rem));
-          bottom: auto;
-        }
-        /* And below the hint to turn an iPhone. */
-        body.touch-active:has(.touch-rotate:not([hidden])) #call-hint {
-          top: calc(var(--touch-column-top) + 13.5rem);
-        }
-      }
-      /* A short phone held upright has the box of the frame rate as one line. */
-      @container game (orientation: portrait) and (max-height: 41rem) and (max-width: 26rem) {
-        body.touch-active #call-hint,
-        body.touch-active:has(.touch-rotate:not([hidden])) #call-hint {
-          top: calc(var(--touch-column-top) + 8.25rem);
-          font-size: 0.85rem;
-        }
-      }
-      /* The errand (REQ-050): a box of its own below the HUD box. It gets narrower with the window,
-         so it stays left of the banners: the half of a banner and the margin take 11.5rem. On a
-         touch screen it stands in the HUD box, so the buttons keep clear of it. */
-      header {
-        position: relative;
-      }
+      /* The errand (REQ-050): a box of its own below the street. It gets narrower with the window,
+         so the notices have room beside it. On a touch screen it stands in the header, so the
+         buttons keep clear of it. */
       #mission {
         position: absolute;
         top: calc(100% + 0.5rem);
         left: 0;
-        box-sizing: border-box;
         width: max-content;
-        max-width: clamp(9rem, calc(50vw - 11.5rem), 21rem);
-        padding: 0.5rem 0.85rem;
-        background: rgb(18 27 30 / 88%);
-        border: 1px solid rgb(255 255 255 / 24%);
+        max-width: var(--errand);
+        padding: 0.4rem 0.75rem;
         border-left: 0.25rem solid #b45cff;
-        border-radius: 0.5rem;
-        font-size: 0.9rem;
+        font-size: 0.85rem;
       }
       #mission p {
         margin: 0;
@@ -388,66 +307,30 @@
         font-weight: 650;
       }
       #mission p + p {
-        margin-top: 0.15rem;
+        margin-top: 0.1rem;
         font-size: 0.8rem;
         color: #ffdc72;
       }
       /* On a touch screen, the question whether to stop. The hidden texts keep the height of the box,
          so the button stays under the finger for the second tap. */
-      body.touch-active #mission:has(.ask:not([hidden])) {
-        position: relative;
-        inset: auto;
-      }
       #mission:has(.ask:not([hidden])) p:not(.ask) {
         visibility: hidden;
       }
       #mission p.ask {
         position: absolute;
-        top: 0;
+        top: 0.3rem;
         margin: 0;
       }
-      /* Only screen readers get this text. */
-      #mission-news {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        overflow: hidden;
-        clip-path: inset(50%);
-        white-space: nowrap;
-      }
-      body.touch-active #mission {
-        position: static;
-        width: 0;
-        min-width: 100%;
-        max-width: none;
-        margin-top: 0.45rem;
-        padding: 0 0 0 0.5rem;
-        border-width: 0 0 0 0.1875rem;
-        border-radius: 0;
-        background: none;
-        font-size: 0.8rem;
-      }
-      /* The bar gets shorter instead, so the text stays on one line beside the map. */
-      body.touch-active #car-health span {
-        white-space: nowrap;
-      }
-      body.touch-active header:has(#mission:not([hidden])) h1 {
-        display: none;
-      }
       /* The result of an errand stands above the credit in the lower left corner. On a touch
-         screen it takes the place of the HUD text until it closes. */
+         screen it takes the place of the header until it closes. */
       #mission-result {
         position: fixed;
         z-index: 25;
-        left: clamp(0.75rem, 3vw, 1.75rem);
-        bottom: calc(clamp(0.75rem, 3vw, 1.75rem) + 4.5rem);
-        box-sizing: border-box;
+        left: var(--pad);
+        bottom: calc(var(--pad) + 4.5rem);
         width: min(21rem, calc(100vw - 1.5rem));
         padding: 0.75rem 1rem;
-        background: rgb(18 27 30 / 94%);
-        border: 1px solid rgb(255 255 255 / 24%);
         border-left: 0.25rem solid #b45cff;
-        border-radius: 0.5rem;
         font-size: 0.85rem;
       }
       #mission-result > div:first-child {
@@ -503,12 +386,151 @@
         font-weight: 650;
         color: #ffdc72;
       }
+      .hud:has(#mission-result:not([hidden])) #key-hint {
+        display: none;
+      }
+      /* Only screen readers get these texts: the keys, the mode without news, and what is on the
+         screen in another form. The title shows while the game loads, and with the technical
+         details (REQ-079). */
+      .key-help,
+      #mission-news,
+      .hud:has(#status[hidden]):not(:has(#fps:not([hidden]))) h1,
+      body.touch-active .hud:has(#status[hidden]) h1,
+      #mode:not(:has(.mode-speed, .mode-note)),
+      body.speedometer-shown #mode:not(:has(.mode-note)),
+      body.speedometer-shown .mode-speed,
+      .hud #car-health.whole,
+      #sound:not([data-muted="true"]),
+      body.touch-active #sound {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        border: 0;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      /* REQ-072: a window that is low for its text size gives the HUD less room. */
+      @container game (max-height: 28rem) {
+        .hud {
+          --map: min(12.5rem, var(--side), 35dvh);
+        }
+        body:not(.touch-active) h1 {
+          display: none;
+        }
+        body:not(.touch-active) footer {
+          font-size: 0.65rem;
+        }
+        body:not(.touch-active) :is(#mission, #mission p + p) {
+          font-size: 0.75rem;
+        }
+        /* One low line, below the middle. */
+        body:not(.touch-active) #key-hint {
+          padding-block: 0.15rem;
+          font-size: 0.75rem;
+          line-height: 1.6;
+        }
+        #notices > * {
+          font-size: 0.85rem;
+        }
+      }
+      /* Touch controls (REQ-015): no keys, and the credit is one strip at the foot of the screen. The
+         stick and the buttons stand above it and below the header (src/touch). */
+      body.touch-active .hud {
+        --pad: max(0.75rem, env(safe-area-inset-left));
+        --map: 7rem;
+        padding: max(0.75rem, env(safe-area-inset-top)) max(0.75rem, env(safe-area-inset-right))
+          max(0.25rem, env(safe-area-inset-bottom)) var(--pad);
+      }
+      body.touch-active :is(.key-help, .help-hint, #sources-button, #key-hint) {
+        display: none;
+      }
+      body.touch-active footer {
+        display: block;
+        max-width: 100%;
+        padding: 0.125rem 0.5rem;
+        font-size: 0.65rem;
+        line-height: 1.25;
+      }
+      /* The thumbs work here: a tap plays on. Help > Sources has the same links (A-82). */
+      body.touch-active footer a {
+        pointer-events: none;
+      }
+      body.touch-active footer :is(p, span) {
+        display: inline;
+      }
+      body.touch-active #version::after {
+        content: " ·";
+      }
+      body.touch-active header {
+        flex-flow: row wrap;
+        align-items: center;
+        gap: 0.375rem;
+        max-width: min(22rem, 100%);
+      }
+      body.touch-active #minimap-button {
+        order: -1;
+      }
+      /* The map stands beside the texts. */
+      body.touch-active header:has(#minimap) {
+        box-sizing: border-box;
+        align-content: flex-start;
+        min-height: var(--map);
+        padding-right: calc(var(--map) + 0.5rem);
+      }
+      body.touch-active #minimap {
+        /* A tap opens the big map (REQ-063). */
+        pointer-events: auto;
+        cursor: pointer;
+        position: absolute;
+        inset: 0 0 auto auto;
+      }
+      /* It takes taps in a 48 px square. */
+      body.touch-active #minimap-button {
+        position: relative;
+        display: inline-block;
+        min-width: max(44px, 3rem);
+        padding: 0.2rem 0.6rem;
+        background: var(--glass);
+        border: 1px solid var(--edge);
+        border-radius: var(--radius);
+        color: inherit;
+        font: inherit;
+        font-size: 0.8rem;
+        cursor: pointer;
+        pointer-events: auto;
+      }
+      #minimap-button::after {
+        content: "";
+        position: absolute;
+        inset: -0.8rem 0;
+      }
+      body.touch-active #minimap-button[aria-pressed="true"] {
+        background: rgb(74 91 96 / 90%);
+      }
+      body.touch-active #mission {
+        position: relative;
+        inset: auto;
+        flex: 1 0 100%;
+        width: auto;
+        max-width: 100%;
+        padding: 0.3rem 0.6rem;
+        font-size: 0.8rem;
+      }
+      body.touch-active #mission p + p {
+        font-size: 0.75rem;
+      }
+      body.touch-active #car-health {
+        flex: 0 1 15rem;
+        min-width: 0;
+      }
       body.touch-active #mission-result {
         position: static;
+        flex: 1 0 100%;
+        min-width: 0;
         width: auto;
-        padding: 0;
-        background: none;
-        border: 0;
+        padding: 0.5rem 0.75rem;
         font-size: 0.8rem;
         line-height: 1.2;
       }
@@ -522,45 +544,124 @@
         width: 20rem;
         max-width: 100%;
         min-height: 0;
-        box-sizing: border-box;
-        padding-right: 0.85rem;
+        padding-right: 0;
       }
       body.touch-active
         header:has(#mission-result:not([hidden]))
         > :not(#mission-result, #mission-news) {
         display: none;
       }
-      /* Touch controls (REQ-015): no key help, and the credit moves up under the header, so
-         the stick and the buttons never cover HUD text. */
-      body.touch-active .key-help {
-        display: none;
+      /* The notices stand at the left edge, beside the figure and never on it. */
+      body.touch-active #notices {
+        top: calc(var(--touch-header-bottom, 0px) + 0.5rem);
+        left: var(--pad);
+        transform: none;
+        align-items: flex-start;
+        width: var(--side);
       }
-      body.touch-active .hud {
-        justify-content: flex-start;
-        padding: max(0.75rem, env(safe-area-inset-top)) max(0.75rem, env(safe-area-inset-right))
-          max(0.75rem, env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left));
+      /* Upright they stand below the round buttons too. */
+      @media (orientation: portrait) {
+        body.touch-active #notices {
+          top: max(
+            calc(var(--touch-header-bottom, 0px) + 0.5rem),
+            calc(var(--touch-column-top, 0px) + 3.5rem)
+          );
+        }
       }
-      body.touch-active #status {
-        margin-bottom: 0;
+      @container game (max-width: 42rem) {
+        body.touch-active #notices > :not(:empty) {
+          padding: 0.35em 0.6em;
+          font-size: 0.8rem;
+        }
       }
-      body.touch-active footer {
-        font-size: 0.65rem;
-      }
-      /* A phone held sideways is short: the credit stands beside the header. */
+      /* Sideways the health is below the errand and as narrow as the side of the picture, and the map
+         ends above the middle. */
       @media (orientation: landscape) {
         body.touch-active .hud {
-          flex-direction: row;
+          --map: min(7rem, 100dvh / 3 - 0.75rem);
         }
-        body.touch-active footer {
-          max-width: 34vw;
+        body.touch-active #car-health {
+          order: 1;
+          max-width: var(--side);
+        }
+        body.touch-active header:has(#minimap) #mission {
+          max-width: var(--side);
         }
       }
-      /* REQ-072: a low sideways screen keeps the credit short, so the buttons below it keep clear
-         of the pedals. */
-      @container game (orientation: landscape) and (max-height: 30rem) {
-        body.touch-active footer {
-          padding-block: 0.25rem;
+      /* A small screen held sideways: the round buttons and the errand button stand beside it. */
+      @container game (orientation: landscape) and (max-width: 43.75rem) {
+        body.touch-active header {
+          max-width: min(22rem, 100% - 16.25rem);
+        }
+        /* Beside the map, the longest name takes one line. The longest errand takes two or three, and
+           the notices still end above the credit. */
+        body.touch-active header:has(#minimap) #street {
+          font-size: 0.8rem;
+        }
+        body.touch-active #mission {
+          padding-block: 0.1rem;
+          font-size: 0.75rem;
           line-height: 1.25;
+        }
+        body.touch-active #mission p + p {
+          margin: 0;
+          font-size: 0.7rem;
+        }
+      }
+      /* A short phone held upright: the header and the round buttons end above the middle. */
+      @container game (orientation: portrait) and (max-height: 47rem) {
+        body.touch-active header {
+          gap: 0.25rem;
+          margin-top: -0.25rem;
+        }
+        body.touch-active #car-health {
+          flex: 1 1 8rem;
+          max-width: 15rem;
+          padding-block: 0.1rem;
+        }
+        /* Beside the map, the longest name still takes one line, and the health stands behind the Map
+           button. */
+        body.touch-active header:has(#minimap) #street {
+          order: -2;
+          font-size: 0.8rem;
+        }
+        body.touch-active #mission {
+          padding-block: 0.1rem;
+          font-size: 0.75rem;
+          line-height: 1.25;
+        }
+        body.touch-active #mission p + p {
+          margin: 0;
+          font-size: 0.7rem;
+        }
+      }
+      /* A narrow one with a large text: the errand stands below the map. */
+      @container game (orientation: portrait) and (max-width: 21rem) {
+        body.touch-active .hud {
+          --map: 6rem;
+        }
+        body.touch-active header:has(#minimap) {
+          display: grid;
+          grid-template-columns: auto minmax(0, 1fr) var(--map);
+          padding-right: 0;
+        }
+        body.touch-active header #minimap {
+          position: relative;
+          inset: auto;
+          grid-area: 1 / 3 / 3;
+        }
+        body.touch-active header:has(#minimap) #street {
+          grid-column: 1 / 3;
+          justify-self: start;
+        }
+        body.touch-active header:has(#minimap) :is(#mission, #mission-result) {
+          grid-column: 1 / -1;
+        }
+      }
+      /* On the narrowest screens the credit needs the whole strip; the version is in the options. */
+      @container game (max-width: 26.25rem) {
+        body.touch-active #version {
+          display: none;
         }
       }
       dialog {
@@ -998,13 +1099,14 @@
     </script>
   </head>
   <body>
-    <!-- First in the page: after H and Esc the next Tab then reaches the Sources button. -->
+    <!-- First in the page: after H and Esc the next Tab then reaches the Sources button, the first
+         control of the HUD. -->
     <div id="help"></div>
     <div class="hud">
       <header>
         <h1>Trudering open world – early preview</h1>
         <p class="details">
-          <span id="version"></span> · <span id="mode">Walk</span
+          <span id="mode">Walk</span
           ><span class="key-help">
             ·
             <span id="controls"
@@ -1012,20 +1114,27 @@
             ></span
           >
         </p>
-        <button id="sources-button" type="button" hidden>Sources</button>
       </header>
+      <div id="notices"></div>
       <p id="status" role="status">Loading Turnerschule…</p>
-      <footer id="credit" lang="de">
-        Datenquelle: Bayerische Vermessungsverwaltung –
-        <a href="https://www.geodaten.bayern.de/" target="_blank" rel="noopener"
-          >www.geodaten.bayern.de</a
-        >,
-        <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener"
-          >CC BY 4.0</a
-        >, verändert ·
-        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener"
-          >© OpenStreetMap contributors (ODbL)</a
-        >
+      <footer>
+        <p class="quiet">
+          <span class="help-hint"><kbd>H</kbd> help</span>
+          <button id="sources-button" type="button" hidden>Sources</button>
+          <span id="version"></span>
+        </p>
+        <p id="credit" lang="de">
+          Datenquelle: Bayerische Vermessungsverwaltung –
+          <a href="https://www.geodaten.bayern.de/" target="_blank" rel="noopener"
+            >www.geodaten.bayern.de</a
+          >,
+          <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener"
+            >CC BY 4.0</a
+          >, verändert ·
+          <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener"
+            >© OpenStreetMap contributors (ODbL)</a
+          >
+        </p>
       </footer>
     </div>
     <div id="sources"></div>

@@ -14,6 +14,13 @@ const health = (page: Page) => page.evaluate(() => window.__game?.car.health ?? 
 // Without a graphics card one picture can take 5 s, and the first number needs four of them.
 const FIRST_NUMBER = { timeout: 60_000 };
 
+// The box is a technical detail, so it is off at first (REQ-079).
+test.beforeEach(({ page }) =>
+  page.addInitScript(() => {
+    window.localStorage.setItem("trudering-open-world.fps-box", "large");
+  }),
+);
+
 test("the HUD shows frames per second that change over time", async ({ page }) => {
   test.setTimeout(240_000);
   await page.goto("./");

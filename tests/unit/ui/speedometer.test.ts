@@ -369,7 +369,7 @@ describe("measureSpace (REQ-064)", () => {
   const box = ([left, top, right, bottom]: Rect) =>
     expect.objectContaining({ left, top, right, bottom }) as unknown;
 
-  it("takes the shown parts of a desktop and room for the banner while it is empty", () => {
+  it("takes the shown parts of a desktop and room for the notices while there is none", () => {
     const { document } = page({
       rects: {
         header: [28, 28, 817, 178],
@@ -377,8 +377,8 @@ describe("measureSpace (REQ-064)", () => {
         "#mission": [29, 185, 365, 262],
         "#minimap": [1052, 492, 1252, 692],
         "#mission-result": [0, 0, 0, 0],
-        "#speed-trap-notice": [540, 130, 740, 180],
-        "#police-banner": [640, 190, 640, 190],
+        // The lane of the notices is as wide as they can get.
+        "#notices": [372, 28, 908, 28],
         ".touch-top": [0, 0, 0, 0],
       },
     });
@@ -386,28 +386,24 @@ describe("measureSpace (REQ-064)", () => {
       width: 1280,
       height: 720,
       pad: { top: 28, right: 27, bottom: 26, left: 25 },
-      above: [
-        box([28, 28, 817, 178]),
-        box([29, 185, 365, 262]),
-        box([540, 130, 740, 180]),
-        box([490, 190, 790, 242]),
-      ],
+      above: [box([28, 28, 817, 178]), box([29, 185, 365, 262]), box([372, 28, 908, 100])],
       below: [box([28, 652, 841, 692]), box([1052, 492, 1252, 692])],
     });
   });
 
-  it("keeps the same room for the banner of a chase and of an arrest while it shows", () => {
-    // The boxes of "Polizei: Bitte anhalten!" and "Polizei: Angehalten!" (REQ-051, REQ-061).
-    for (const [left, right] of [
-      [508, 772],
-      [521, 759],
+  it("keeps the same room for one and for two notices, and more for high ones", () => {
+    for (const [bottom, room] of [
+      [64, 100],
+      // Two notices in a low window.
+      [96, 100],
+      [131, 131],
     ] as const) {
       const { document } = page({
-        rects: { header: [28, 28, 817, 178], "#police-banner": [left, 190, right, 241] },
+        rects: { header: [28, 28, 817, 178], "#notices": [372, 28, 908, bottom] },
       });
       expect(measureSpace(document)?.above).toEqual([
         box([28, 28, 817, 178]),
-        box([490, 190, 790, 242]),
+        box([372, 28, 908, room]),
       ]);
     }
   });
@@ -419,22 +415,22 @@ describe("measureSpace (REQ-064)", () => {
     expect(measureSpace(open.document)).toBeUndefined();
   });
 
-  it("takes the buttons and the pedals of a touch screen; the banner is at the left edge", () => {
+  it("takes the buttons and the pedals of a touch screen, with the notices at the left edge and the credit at the foot", () => {
     const { document } = page({
       touch: true,
       size: [750, 340],
       rects: {
         header: [12, 12, 364, 221],
-        footer: [380, 12, 664, 77],
+        footer: [12, 318, 700, 336],
         "#minimap": [233, 23, 353, 143],
-        "#police-banner": [12, 229, 12, 229],
+        "#notices": [12, 229, 250, 229],
         ".touch-top": [490, 89, 738, 137],
         ".touch-arc:not([hidden])": [487, 188, 738, 328],
       },
     });
     expect(measureSpace(document)).toMatchObject({
-      above: [box([12, 12, 364, 221]), box([12, 229, 312, 281]), box([380, 12, 664, 77])],
-      below: [],
+      above: [box([12, 12, 364, 221]), box([12, 229, 250, 301])],
+      below: [box([12, 318, 700, 336])],
       buttons: box([490, 89, 738, 137]),
       pedals: box([487, 188, 738, 328]),
     });
@@ -445,18 +441,19 @@ describe("the speedometer and the text size (REQ-072)", () => {
   it("grows with the text, placed as on a window that much smaller", () => {
     const { speedometer, element } = page({ rects: {}, textScale: () => 2 });
     speedometer.update(frame(gauge(50)));
+    // As in a window of 640 x 360, beside the middle third of it (REQ-079).
     expect(element.style).toEqual({
-      left: "852px",
-      top: "294px",
-      width: "400px",
-      height: "400px",
+      left: "870px",
+      top: "312px",
+      width: "382px",
+      height: "382px",
     });
     expect(speedometer.state.place).toEqual({
       kind: "full",
-      left: 852,
-      top: 294,
-      width: 400,
-      height: 400,
+      left: 870,
+      top: 312,
+      width: 382,
+      height: 382,
     });
   });
 
@@ -464,7 +461,7 @@ describe("the speedometer and the text size (REQ-072)", () => {
     const rects = {
       header: [28, 28, 600, 180],
       "#fps": [1000, 28, 1252, 180],
-      "#police-banner": [440, 200, 840, 260],
+      "#notices": [340, 200, 940, 260],
     } as const;
     const { document } = page({ rects });
     const box = (left: number, top: number, right: number, bottom: number) =>
@@ -475,11 +472,11 @@ describe("the speedometer and the text size (REQ-072)", () => {
       height: 360,
       pad: { top: 14, right: 13.5, bottom: 13, left: 12.5 },
     });
-    // The banner keeps room for its text at this size, too: 300 by 52 units.
+    // The notices keep room for their text at this size, too: 72 units.
     expect(space?.above).toEqual([
       box(14, 14, 300, 90),
       box(500, 14, 626, 90),
-      box(170, 100, 470, 152),
+      box(170, 100, 470, 172),
     ]);
   });
 });

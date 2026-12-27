@@ -16,7 +16,9 @@ async function fields(page: Page) {
   await draws(page, true);
   await goesOn(page, 2);
   const png = await page.screenshot({
-    style: "body > :not(canvas) { visibility: hidden !important; }",
+    // A part that fades would still show without the second rule.
+    style:
+      "body > :not(canvas) { visibility: hidden !important; } * { transition: none !important; }",
     ...SLOW,
   });
   await draws(page, false);

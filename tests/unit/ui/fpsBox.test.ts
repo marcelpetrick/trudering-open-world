@@ -115,11 +115,14 @@ describe("createFpsBox (REQ-072)", () => {
   });
 
   it("can be small or large, or off", () => {
-    const { box, element, attributes } = mount();
+    const { box, element, value, attributes } = mount();
     box.setSize("small");
     expect([element.hidden, attributes()["data-size"]]).toEqual([false, "small"]);
     box.setSize("off");
     expect(element.hidden).toBe(true);
+    // Off is the default (REQ-079), and a box that nobody sees costs nothing.
+    box.show({ fps: 42, ms: 23.8 }, columns({ 98: 84 }));
+    expect([textOf(value), attributes()["data-level"]]).toEqual(["–fps", undefined]);
     box.setSize("large");
     expect([element.hidden, attributes()["data-size"]]).toEqual([false, "large"]);
   });

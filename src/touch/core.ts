@@ -170,12 +170,16 @@ export interface LayoutInput {
   arc: Box;
   /** Box of the speedometer (REQ-064). It follows the buttons, so only the stick gives way. */
   dial?: Box | undefined;
+  /** Box of the credit at the foot of the screen (REQ-009). */
+  foot?: Box | undefined;
 }
 
 export interface TouchLayout {
   portrait: boolean;
   /** Top of the top-right button row. */
   columnTop: number;
+  /** How far the bottom-right buttons move up to stand above the credit. */
+  lift: number;
   /** Where the centre of the floating stick may stand, so it covers neither HUD nor buttons. */
   stickZone: Box;
 }
@@ -192,12 +196,14 @@ function hudBottom(hud: readonly Box[], left: number, right: number): number {
 
 /** Places the touch controls clear of the HUD text and the safe-area edges (REQ-015, A-27). */
 export function layoutTouch(input: LayoutInput): TouchLayout {
-  const { width, height, safe, hud, column, arc, dial } = input;
+  const { width, height, safe, hud, column, arc, dial, foot } = input;
   const columnRight = width - safe.right;
   const moveRight = width * MOVE_SHARE;
   const left = safe.left + STICK_RADIUS;
   const right = Math.max(left, Math.min(moveRight, arc.left - GAP) - STICK_RADIUS);
-  const bottom = height - safe.bottom - STICK_RADIUS;
+  const floor = height - safe.bottom;
+  const aboveFoot = Math.min(floor, foot ? foot.top - GAP : floor);
+  const bottom = aboveFoot - STICK_RADIUS;
   const top = Math.min(
     bottom,
     Math.max(safe.top, hudBottom(dial ? [...hud, dial] : hud, safe.left, moveRight)) + STICK_RADIUS,
@@ -205,6 +211,7 @@ export function layoutTouch(input: LayoutInput): TouchLayout {
   return {
     portrait: height > width,
     columnTop: Math.max(safe.top, hudBottom(hud, columnRight - column, columnRight)),
+    lift: foot && foot.right + GAP > arc.left ? floor - aboveFoot : 0,
     stickZone: { left, top, right, bottom },
   };
 }

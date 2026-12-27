@@ -22,6 +22,7 @@ function render(options: GameOptions = DEFAULT_OPTIONS, display = DEFAULT_DISPLA
   const looks: [keyof DisplayOptions, unknown][] = [];
   let note: ((text: string) => void) | undefined;
   const dialog = renderOptions(container as unknown as HTMLElement, {
+    version: "1.2.3",
     options,
     onChange: (name, on) => calls.push([name, on]),
     display: {
@@ -233,26 +234,26 @@ describe("the choices about the looks (REQ-072)", () => {
     });
   });
 
-  it("offers the FPS box off, small or large after the checkboxes", () => {
+  it("offers the technical details off, small or large after the checkboxes, and names the version (REQ-079)", () => {
     const { element } = render();
-    const set = group(element, "Frame rate box");
+    const set = group(element, "Show technical details");
     expect(element.children.at(-1)).toBe(set);
     expect(radios(set)).toEqual([
-      ["off", "Off", false],
+      ["off", "Off", true],
       ["small", "Small", false],
-      ["large", "Large", true],
+      ["large", "Large", false],
     ]);
     expect(all(set, "p").map((note) => note.textContent)).toEqual([
-      "Frames per second at the top right, with a graph of the last 10 s. A narrow or low window shows it small.",
+      "Frames per second at the top right, with a graph of the last 10 s, and the title of the game. A narrow or low window shows the frame rate small. A low window and a touch screen leave out the title. This is version 1.2.3.",
     ]);
   });
 
   it("shows the stored choices and reports a new one with its value", () => {
-    const { element, looks } = render(DEFAULT_OPTIONS, { textSize: 150, fpsBox: "off" });
+    const { element, looks } = render(DEFAULT_OPTIONS, { textSize: 150, fpsBox: "large" });
     const size = group(element, "Text size");
-    const box = group(element, "Frame rate box");
+    const box = group(element, "Show technical details");
     expect(radios(size).filter(([, , checked]) => checked)).toEqual([["150", "150 %", true]]);
-    expect(radios(box).filter(([, , checked]) => checked)).toEqual([["off", "Off", true]]);
+    expect(radios(box).filter(([, , checked]) => checked)).toEqual([["large", "Large", true]]);
     const inputs = all(size, "input");
     inputs[0]?.listeners.get("change")?.();
     inputs[7]?.listeners.get("change")?.();

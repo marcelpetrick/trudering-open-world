@@ -31,5 +31,6 @@ test("REQ-073 the loading screen names each step and moves until the game is rea
     { text: "Preparing the first picture…", moving: true },
   ]);
   await expect(page.locator("#status")).toBeHidden();
-  expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+  // The first keys fade in for a moment; after that nothing on the page moves by itself.
+  await expect.poll(() => page.evaluate(() => document.getAnimations().length)).toBe(0);
 });

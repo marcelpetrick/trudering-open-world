@@ -72,6 +72,8 @@ export interface TouchOptions {
   hud(): readonly Element[];
   /** The speedometer (REQ-064); the stick keeps clear of it. */
   dial?(): Element | null;
+  /** The credit at the foot of the screen (REQ-009); the stick and the buttons stand above it. */
+  foot?(): Element;
 }
 
 export interface TouchControls {
@@ -260,6 +262,7 @@ export function mountTouchControls(
     const safe = getComputedStyle(safeProbe);
     const hud = options.hud().map(box);
     const dial = options.dial?.();
+    const foot = options.foot?.();
     const result = layoutTouch({
       width: window.innerWidth,
       height: window.innerHeight,
@@ -273,9 +276,11 @@ export function mountTouchControls(
       column: top.getBoundingClientRect().width,
       arc: arc ? box(arc) : { left: window.innerWidth, top: 0, right: 0, bottom: 0 },
       dial: dial ? box(dial) : undefined,
+      foot: foot && box(foot),
     });
     stickZone = result.stickZone;
-    // On the root, so the banner of a police chase follows them too.
+    // On the root, so the notices follow them too.
+    root.style.setProperty("--touch-lift", `${result.lift}px`);
     root.style.setProperty("--touch-column-top", `${result.columnTop}px`);
     root.style.setProperty("--touch-header-bottom", `${hud[0]?.bottom ?? 0}px`);
     rotate.hidden = !rotateHint(result.portrait, iphone, rotateDismissed);
@@ -460,6 +465,8 @@ export function mountTouchControls(
   window.addEventListener("orientationchange", syncDisplay, { signal });
   const hudObserver = new ResizeObserver(syncDisplay);
   for (const element of options.hud()) hudObserver.observe(element);
+  const foot = options.foot?.();
+  if (foot) hudObserver.observe(foot);
   signal.addEventListener("abort", () => hudObserver.disconnect());
   window.addEventListener(
     "pointerdown",

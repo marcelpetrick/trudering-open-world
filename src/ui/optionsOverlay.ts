@@ -5,6 +5,8 @@ import { DISPLAY_CHOICES, type DisplayOptions, type GameOptions } from "../game/
 import { POLICE } from "../police/rules";
 
 export interface OptionsModel {
+  /** The version without its "v". */
+  readonly version: string;
   /** The choices to show when the dialog is mounted. */
   readonly options: GameOptions;
   /** Called at once when the player changes a checkbox. */
@@ -54,8 +56,8 @@ const WORDS: Readonly<Record<string, string>> = {
   large: "Large",
 };
 
-const FPS_NOTE =
-  "Frames per second at the top right, with a graph of the last 10 s. A narrow or low window shows it small.";
+const DETAILS_NOTE =
+  "Frames per second at the top right, with a graph of the last 10 s, and the title of the game. A narrow or low window shows the frame rate small. A low window and a touch screen leave out the title. This is version ";
 
 /**
  * Mount a closed Options dialog in its container. Open it with showModal(): the dialog then
@@ -127,8 +129,8 @@ export function renderOptions(container: HTMLElement, model: OptionsModel): HTML
   model.display.watchNote((text) => {
     size.hint.textContent = text;
   });
-  const box = segments("fpsBox", "Frame rate box", DISPLAY_CHOICES.fpsBox);
-  box.hint.textContent = FPS_NOTE;
+  const box = segments("fpsBox", "Show technical details", DISPLAY_CHOICES.fpsBox);
+  box.hint.textContent = `${DETAILS_NOTE}${model.version}.`;
 
   dialog.append(form, size.set, ...rows, box.set);
   container.replaceChildren(dialog);

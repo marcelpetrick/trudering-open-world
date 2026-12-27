@@ -10,7 +10,7 @@ export interface OverlayElement {
 
 /**
  * A red full-screen layer for the camera flash and a notice with the measured speed.
- * Pass `() => document.createElement("div")` and `(element) => document.body.append(element)`.
+ * Pass `() => document.createElement("div")` and what puts each into the page, by its id.
  */
 export function createSpeedOverlay<E extends OverlayElement>(
   create: () => E,
@@ -28,25 +28,8 @@ export function createSpeedOverlay<E extends OverlayElement>(
     pointerEvents: "none",
     zIndex: "30",
   });
-  Object.assign(notice.style, {
-    position: "fixed",
-    top: "18%",
-    left: "50%",
-    transform: "translateX(-50%)",
-    padding: "0.6em 1em",
-    borderRadius: "0.375rem",
-    background: "rgba(150, 0, 0, 0.85)",
-    color: "#ffffff",
-    font: "bold 1.25rem system-ui, sans-serif",
-    // REQ-072: a large text wraps in a narrow window.
-    width: "max-content",
-    maxWidth: "calc(100vw - 1rem)",
-    boxSizing: "border-box",
-    textAlign: "center",
-    display: "none",
-    pointerEvents: "none",
-    zIndex: "31",
-  });
+  // Its place and look are those of all notices (index.html).
+  Object.assign(notice.style, { display: "none" });
   mount(flash);
   mount(notice);
   let shownAt = -Infinity;

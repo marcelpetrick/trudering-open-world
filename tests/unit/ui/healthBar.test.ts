@@ -11,6 +11,7 @@ class TestElement {
   readonly style: Record<string, string> = {};
   readonly ownerDocument = { createElement: (tag: string) => new TestElement(tag) };
   textContent = "";
+  className = "";
   writes = 0;
 
   constructor(readonly tag: string) {}
@@ -61,6 +62,22 @@ test("builds a labelled meter that shows the health and hides while walking", ()
 
   bar.set(10, false);
   expect(meter.style.display).toBe("none");
+});
+
+test("is there for screen readers alone while the car is whole, and shows the first damage (REQ-079)", () => {
+  const container = new TestElement("header");
+  const bar = createHealthBar(container as unknown as HTMLElement);
+  const [meter] = container.children;
+  bar.set(100, true);
+  // The class hides it from the eye (index.html).
+  expect([meter?.style.display, meter?.className]).toEqual(["flex", "whole"]);
+  expect(meter?.attributes.get("aria-valuenow")).toBe("100");
+  bar.set(99, true);
+  expect([meter?.style.display, meter?.className]).toEqual(["flex", ""]);
+  bar.set(100, true);
+  expect(meter?.className).toBe("whole");
+  bar.set(100, false);
+  expect(meter?.style.display).toBe("none");
 });
 
 test("writes to the page only when the health changes", () => {

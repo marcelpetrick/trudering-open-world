@@ -50,6 +50,22 @@ export function overlappingPairs(parts: readonly Part[]): string[] {
   );
 }
 
+/**
+ * The names of the parts that reach into the middle third of the screen, across and down (REQ-079,
+ * A-82). There the player sees the figure or the vehicle, and the way ahead.
+ */
+export function inTheMiddle(page: Page, parts: readonly Part[]): string[] {
+  const size = page.viewportSize();
+  if (!size) throw new Error("no viewport");
+  const [width, height] = [size.width / 3, size.height / 3];
+  const middle = { x: width, y: height, width, height };
+  // Half a pixel is rounding.
+  const inner = ({ x, y, width, height }: Box) => ({
+    ...{ x: x + 0.5, y: y + 0.5, width: width - 1, height: height - 1 },
+  });
+  return parts.filter(({ box }) => overlaps(inner(box), middle)).map(({ name }) => name);
+}
+
 /** The names of the parts that reach past the edge of the screen. */
 export function outsideScreen(page: Page, parts: readonly Part[]): string[] {
   const size = page.viewportSize();

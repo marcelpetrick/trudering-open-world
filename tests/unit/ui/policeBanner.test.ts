@@ -16,9 +16,13 @@ describe("the police banner (REQ-051)", () => {
 
   it("is a German status region that is in the page before its first text", () => {
     const body = new TestElement("body");
+    const other = new TestElement("div");
+    body.append(other);
     createPoliceBanner(body as unknown as HTMLElement);
-    const [element] = body.children;
-    expect(body.children).toHaveLength(1);
+    // First of all notices: a low window shows only two of them (REQ-079).
+    const [element, second] = body.children;
+    expect(second).toBe(other);
+    expect(body.children).toHaveLength(2);
     expect(element?.textContent).toBe("");
     expect(Object.fromEntries(element?.attributes ?? [])).toEqual({
       id: "police-banner",

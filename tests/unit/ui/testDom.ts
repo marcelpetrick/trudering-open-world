@@ -23,6 +23,10 @@ export class TestElement {
     this.children.push(...children);
   }
 
+  prepend(...children: TestElement[]) {
+    this.children.unshift(...children);
+  }
+
   replaceChildren(...children: TestElement[]) {
     this.children.splice(0, this.children.length, ...children);
   }

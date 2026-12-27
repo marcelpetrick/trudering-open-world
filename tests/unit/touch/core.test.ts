@@ -267,6 +267,31 @@ describe("touch layout", () => {
     expect(layoutTouch({ ...input, dial: beside })).toEqual(layoutTouch(input));
   });
 
+  it("lifts the buttons and the stick over the credit at the foot of the screen (REQ-079)", () => {
+    const input = {
+      ...portrait,
+      safe,
+      hud: [header],
+      column: 108,
+      arc: { left: 150, top: 700, right: 378, bottom: 832 },
+    };
+    expect(layoutTouch(input).lift).toBe(0);
+    const wide = layoutTouch({ ...input, foot: { left: 12, top: 806, right: 378, bottom: 840 } });
+    // The buttons then end 12 px above it: 844 - 12 - 38 = 794.
+    expect(wide.lift).toBe(38);
+    expect(wide.stickZone.bottom).toBe(794 - 56);
+    expect(wide.columnTop).toBe(layoutTouch(input).columnTop);
+    // A credit that ends left of the buttons is only below the stick.
+    const short = layoutTouch({ ...input, foot: { left: 12, top: 806, right: 138, bottom: 840 } });
+    expect(short.lift).toBe(0);
+    expect(short.stickZone.bottom).toBe(794 - 56);
+    const touching = { left: 12, top: 806, right: 139, bottom: 840 };
+    expect(layoutTouch({ ...input, foot: touching }).lift).toBe(38);
+    // One that stands inside the margin moves nothing.
+    const low = { left: 12, top: 844, right: 378, bottom: 844 };
+    expect(layoutTouch({ ...input, foot: low })).toEqual(layoutTouch(input));
+  });
+
   it("collapses a zone too small for the stick to its lower left corner", () => {
     const layout = layoutTouch({
       width: 300,

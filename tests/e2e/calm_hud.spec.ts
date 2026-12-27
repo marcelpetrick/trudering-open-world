@@ -1,0 +1,348 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// REQ-079, A-82: a calm display. In play only the street, the errand, the maps and what matters now
+// are on the screen, no part of it covers another one, and none reaches into the middle third.
+import { expect, test, type Page } from "./helpers/test";
+import {
+  inTheMiddle,
+  outsideScreen,
+  overlappingPairs,
+  shownParts,
+  withoutPicture,
+} from "./helpers/layout";
+
+test.beforeEach(({ page }) => withoutPicture(page));
+
+/** Every part that can stand over the picture. */
+const PARTS =
+  "h1, #street, #mode, #mission, #car-health, #minimap, #speedometer, #fps, #key-hint, footer, " +
+  "#police-banner, #call-hint, #jump-notice, #speed-trap-notice, #door-hint, " +
+  ".touch-rotate, .touch-controls :is(button, summary), #minimap-button";
+
+async function load(page: Page, details?: "small" | "large") {
+  if (details)
+    await page.addInitScript(
+      (size) => window.localStorage.setItem("trudering-open-world.fps-box", size),
+      details,
+    );
+  await page.goto("./?volume=0");
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 90_000 });
+}
+
+/** The parts that a player sees; the texts for screen readers alone are 1 px wide. */
+const seenParts = async (page: Page) =>
+  (await shownParts(page, PARTS)).filter(({ box }) => box.width > 1 && box.height > 1);
+const names = async (page: Page) => (await seenParts(page)).map(({ name }) => name);
+
+/** The next touch brings the layout for fingers back after a key. */
+const touchAgain = (page: Page) =>
+  page.evaluate(() => {
+    for (const type of ["pointerdown", "pointerup"])
+      window.dispatchEvent(new PointerEvent(type, { pointerType: "touch" }));
+  });
+
+async function choose(page: Page, size: number, touch: boolean) {
+  await page.keyboard.press("KeyO");
+  const options = page.getByRole("dialog", { name: "Options" });
+  await options.locator(`input[name="textSize"][value="${size}"]`).evaluate((input) => {
+    (input as HTMLInputElement).click();
+  });
+  await page.keyboard.press("Escape");
+  await expect(options).toBeHidden();
+  if (touch) await touchAgain(page);
+}
+
+/**
+ * Fills the display as much as the game can: notices, keys, and the bar of a damaged car. The game
+ * goes on; what it writes to these parts does nothing from then on. An empty text hides a notice.
+ */
+const fill = (page: Page, texts: Readonly<Record<string, string>>) =>
+  page.evaluate((texts) => {
+    const still = { configurable: true, get: () => undefined, set: () => undefined };
+    for (const [selector, text] of Object.entries(texts)) {
+      const part = document.querySelector(selector);
+      if (!part) throw new Error(`no ${selector}`);
+      Reflect.deleteProperty(part, "textContent");
+      if (part.textContent !== text) part.textContent = text;
+      Object.defineProperties(part, { textContent: still, hidden: still });
+      part.removeAttribute("hidden");
+      if (!part.matches("#notices > *")) continue;
+      Object.defineProperty(part, "style", { configurable: true, value: {} });
+      part.removeAttribute("style");
+    }
+    document.querySelector("#key-hint")?.removeAttribute("class");
+  }, texts);
+/** The bar shows for a damaged car alone. */
+const damage = (page: Page) =>
+  page.locator("#car-health").evaluate((bar) => {
+    bar.classList.remove("whole");
+    bar.style.setProperty("display", "flex", "important");
+  });
+
+const POLICE = "Polizei: Bitte anhalten!";
+const EVERYWHERE = {
+  // The longest name of the map, and the longest errand.
+  "#street": "Großfriedrichsburger Straße",
+  "#mission p": "Buy bread at Discount-Bäckerei Ratschiller and bring it home.",
+  "#police-banner": POLICE,
+};
+const ON_FOOT = {
+  ...EVERYWHERE,
+  "#speed-trap-notice": "",
+  "#jump-notice": "",
+  "#door-hint": "Press E to go into the house",
+  "#call-hint": "The car cannot come while you are in a building.",
+};
+const IN_CAR = {
+  ...EVERYWHERE,
+  "#speed-trap-notice": "Blitzer: 157 km/h",
+  "#jump-notice": "Jump: 12.3 m in 1.5 s · longest: 23.4 m in 2.1 s",
+  "#door-hint": "",
+  "#call-hint": "",
+};
+/** The notices that show, from the top. */
+const notices = async (page: Page) =>
+  (await seenParts(page))
+    .filter(({ name }) => /-(banner|notice|hint)$/.test(name) && name !== "key-hint")
+    .sort((a, b) => a.box.y - b.box.y)
+    .map(({ name }) => name);
+
+/** At each window size and text size: nothing overlaps, leaves the screen or covers the middle. */
+async function expectCalm(
+  page: Page,
+  what: string,
+  sizes: readonly (readonly [number, number])[],
+  texts: readonly number[],
+  shown: Readonly<Record<string, string>>,
+  touch = false,
+) {
+  for (const text of texts) {
+    await choose(page, text, touch);
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({ width, height });
+      await fill(page, shown);
+      await expect
+        .poll(
+          async () => {
+            const parts = await seenParts(page);
+            return {
+              pairs: overlappingPairs(parts),
+              outside: outsideScreen(page, parts),
+              middle: inTheMiddle(page, parts),
+            };
+          },
+          { message: `${what}, ${width} x ${height} at ${text} %`, timeout: 20_000 },
+        )
+        .toEqual({ pairs: [], outside: [], middle: [] });
+      // The police always stay, and at least one more notice.
+      const lane = await notices(page);
+      expect(lane[0]).toBe("police-banner");
+      expect(lane.length).toBeGreaterThanOrEqual(2);
+    }
+  }
+}
+
+const DESKTOPS = [
+  [1280, 720],
+  [1920, 1080],
+  [640, 480],
+  [800, 600],
+  // The two places where the police banner stood on the minimap (review of 2026-12-25).
+  [800, 641],
+  [640, 720],
+  [1000, 500],
+  // Low ones, where three notices would reach into the middle.
+  [640, 360],
+  [720, 400],
+] as const;
+
+test("REQ-079 on a desktop no part covers the middle or another part, at 100 to 200 %", async ({
+  page,
+}) => {
+  test.setTimeout(600_000);
+  await load(page, "large");
+  await expect(page.locator("#mission")).toBeVisible({ timeout: 60_000 });
+  await expectCalm(page, "on foot", DESKTOPS, [100, 125, 150, 200], ON_FOOT);
+  await page.keyboard.press("KeyF");
+  await expect.poll(() => page.evaluate(() => window.__game?.mode)).toBe("car");
+  await damage(page);
+  await expectCalm(page, "in the car", DESKTOPS, [100, 125, 150, 200], IN_CAR);
+  await choose(page, 100, false);
+  // A long name breaks inside the word, without an empty line above it.
+  await page.setViewportSize({ width: 640, height: 480 });
+  const [height, rows] = await page.locator("#street").evaluate((sign) => {
+    const text = document.createRange();
+    text.selectNodeContents(sign);
+    const line = parseFloat(getComputedStyle(sign).lineHeight);
+    return [sign.getBoundingClientRect().height / line, text.getClientRects().length] as const;
+  });
+  // Two lines, or three in the wide letters of some systems.
+  expect(rows).toBeGreaterThan(1);
+  expect(height).toBeLessThan(rows + 1);
+  // A window with the room shows all three, a low one the police and one more.
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect
+    .poll(() => notices(page))
+    .toEqual(["police-banner", "speed-trap-notice", "jump-notice"]);
+  await page.setViewportSize({ width: 640, height: 360 });
+  await expect.poll(() => notices(page)).toEqual(["police-banner", "speed-trap-notice"]);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  expect(await names(page)).toEqual(
+    expect.arrayContaining(["street", "car-health", "minimap", "speedometer", "fps", "footer"]),
+  );
+});
+
+for (const device of [
+  {
+    name: "a phone",
+    sizes: [
+      [390, 844],
+      [844, 390],
+      [375, 553],
+      [360, 640],
+      [667, 375],
+      [640, 320],
+    ],
+    texts: [100, 125],
+  },
+  {
+    name: "a tablet",
+    sizes: [
+      [834, 1194],
+      [1194, 834],
+    ],
+    texts: [100, 150, 200],
+  },
+] as const) {
+  test.describe(device.name, () => {
+    const [[width, height]] = device.sizes;
+    test.use({ viewport: { width, height }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
+
+    test(`REQ-079 on ${device.name} no part covers the middle or another part`, async ({
+      page,
+    }) => {
+      test.setTimeout(600_000);
+      await load(page, "small");
+      await expect(page.locator("#mission")).toBeVisible({ timeout: 60_000 });
+      // Far from the car there is one button more.
+      await page.addStyleTag({
+        content: "[data-touch-button=callCar] { display: grid !important; }",
+      });
+      await expectCalm(page, "on foot", device.sizes, device.texts, ON_FOOT, true);
+      await page.setViewportSize({ width, height });
+      await page.locator('[data-touch-button="enterCar"]').tap();
+      await expect.poll(() => page.evaluate(() => window.__game?.mode)).toBe("car");
+      await damage(page);
+      await expectCalm(page, "in the car", device.sizes, device.texts, IN_CAR, true);
+      await page.getByRole("button", { name: "Map", exact: true }).tap();
+      await expect(page.locator("#minimap")).toBeVisible();
+      await expectCalm(page, "with the map", device.sizes, device.texts, IN_CAR, true);
+    });
+
+    test(`REQ-079 ${device.name} shows no keys and no technical details, and the credit`, async ({
+      page,
+    }) => {
+      await load(page);
+      const shown = await names(page);
+      expect(shown).toEqual(expect.arrayContaining(["street", "footer"]));
+      for (const name of ["h1", "mode", "fps", "key-hint"]) expect(shown).not.toContain(name);
+      await expect(page.locator(".help-hint")).toBeHidden();
+      await expect(page.locator("#credit")).toBeInViewport({ ratio: 1 });
+    });
+
+    test(`REQ-009 on ${device.name} a thumb on the credit plays on, and Help has its links`, async ({
+      page,
+    }) => {
+      await load(page);
+      const links = await page.locator("#credit a").evaluateAll((all) =>
+        all.map((link) => {
+          const { left, top, width, height } = link.getClientRects()[0] as DOMRect;
+          const hit = document.elementFromPoint(left + width / 2, top + height / 2);
+          return { url: (link as HTMLAnchorElement).href, hit: hit?.tagName };
+        }),
+      );
+      expect(links.map(({ hit }) => hit)).toEqual(["CANVAS", "CANVAS", "CANVAS"]);
+      await page.getByRole("button", { name: "Help", exact: true }).tap();
+      await page.getByRole("button", { name: "Sources and licences" }).tap();
+      const sources = page.getByRole("dialog", { name: "Sources and licences" });
+      await expect(sources).toBeVisible();
+      const found = await sources
+        .locator("a")
+        .evaluateAll((all) => all.map((link) => (link as HTMLAnchorElement).href));
+      expect(found).toEqual(expect.arrayContaining(links.map(({ url }) => url)));
+      const map = sources.locator('a[href="https://www.openstreetmap.org/copyright"]').first();
+      await map.scrollIntoViewIfNeeded();
+      // Nothing lies over it: a tap would open it.
+      await map.tap({ trial: true });
+    });
+  });
+}
+
+test("REQ-079 a new player sees the street, the errand and the maps, and the first keys until they were used", async ({
+  page,
+}) => {
+  await load(page);
+  await expect(page.locator("#mission")).toBeVisible({ timeout: 60_000 });
+  const keys = page.locator("#key-hint");
+  const line = "WASD walk · Shift run · drag to look · F car";
+  await expect(keys).toHaveText(line);
+  // The time to look at it: it goes for good when the player has walked and run.
+  await fill(page, {});
+  expect((await names(page)).sort()).toEqual([
+    "footer",
+    "key-hint",
+    "minimap",
+    "mission",
+    "street",
+  ]);
+  for (const key of ["KeyW", "ShiftLeft"]) await page.keyboard.press(key);
+  await expect(keys).toBeHidden();
+  await expect(page.locator(".help-hint")).toHaveText("H help");
+  await expect(page.locator(".help-hint")).toBeVisible();
+  await page.keyboard.press("KeyF");
+  await expect(keys).toHaveText("W/S drive · A/D steer · Space handbrake · F leave");
+  await expect(keys).toBeVisible();
+  await page.reload();
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 90_000 });
+  await expect(keys).toBeHidden();
+});
+
+test("REQ-009 the credit and the version are on the screen without a click", async ({ page }) => {
+  await load(page);
+  const credit = page.locator("#credit");
+  await expect(credit).toHaveText(
+    /^\s*Datenquelle: Bayerische Vermessungsverwaltung –\s+www\.geodaten\.bayern\.de,\s+CC BY 4\.0, verändert ·\s+© OpenStreetMap contributors \(ODbL\)\s*$/,
+  );
+  await expect(credit).toBeInViewport({ ratio: 1 });
+  await expect(page.locator("#version")).toBeInViewport({ ratio: 1 });
+  // Small is fine, but a player must be able to read it.
+  const size = await credit.evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
+  expect(size).toBeGreaterThanOrEqual(10);
+});
+
+test("REQ-064 REQ-030 without the dial the speed and the repair show as text", async ({ page }) => {
+  await load(page);
+  await page.keyboard.press("KeyF");
+  await expect(page.locator("#speedometer")).toBeVisible({ timeout: 60_000 });
+  expect(await names(page)).not.toContain("mode");
+  await page.keyboard.down("KeyR");
+  await expect.poll(() => names(page)).toContain("mode");
+  await page.keyboard.up("KeyR");
+  await expect.poll(() => names(page)).not.toContain("mode");
+  await page.keyboard.press("KeyO");
+  await page.getByRole("dialog", { name: "Options" }).getByText("Speedometer").click();
+  await page.keyboard.press("Escape");
+  await expect.poll(() => names(page)).toContain("mode");
+});
+
+test.describe("a player who asked for less motion", () => {
+  test.use({ contextOptions: { reducedMotion: "reduce" } });
+
+  test("REQ-079 the line of keys goes at once, without a fade", async ({ page }) => {
+    await load(page);
+    const time = () =>
+      page.locator("#key-hint").evaluate((line) => getComputedStyle(line).transitionDuration);
+    expect(await time()).toBe("0s");
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    expect(await time()).not.toBe("0s");
+  });
+});

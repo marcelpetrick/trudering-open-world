@@ -20,12 +20,15 @@ function expectClear(space: DialSpace, place: Place) {
   expect(own.top).toBeGreaterThanOrEqual(space.pad.top);
   expect(own.right).toBeLessThanOrEqual(space.width - space.pad.right);
   expect(own.bottom).toBeLessThanOrEqual(space.height - space.pad.bottom);
-  const boxes: Boxes = [
+  const boxes: Boxes[number][] = [
     ...space.above,
     ...space.below,
     ...(space.pedals ? [space.pedals] : []),
     ...(space.buttons ? [space.buttons] : []),
   ];
+  // REQ-079: the middle third belongs to the picture.
+  const { width, height } = space;
+  boxes.push(box(width / 3, height / 3, (2 * width) / 3, (2 * height) / 3));
   for (const other of boxes) {
     const apart =
       own.right <= other.left ||
@@ -48,6 +51,19 @@ const desktop = (over: Partial<DialSpace> = {}): DialSpace => ({
 });
 
 describe("the place on a desktop (REQ-064)", () => {
+  it("keeps out of the middle of a narrow window (REQ-079)", () => {
+    const space = desktop({
+      width: 640,
+      height: 480,
+      pad: pad(19),
+      above: [box(19, 19, 163, 170)],
+      below: [box(427, 267, 621, 461)],
+    });
+    // Three steps beside the middle, which ends at 427.
+    expect(placeDial(space)).toEqual({ kind: "full", left: 435, top: 73, width: 186, height: 186 });
+    expectClear(space, placeDial(space) as Place);
+  });
+
   it("is above the minimap, as wide as the map", () => {
     const space = desktop();
     expect(placeDial(space)).toEqual({
@@ -152,10 +168,10 @@ describe("the place on touch screens (REQ-064)", () => {
     );
     expect(placeDial(phone)).toEqual({
       kind: "small",
-      left: 238,
-      top: 476,
-      width: 140,
-      height: 140,
+      left: 268,
+      top: 506,
+      width: 110,
+      height: 110,
     });
     expectClear(phone, placeDial(phone) as Place);
     const tablet = touch(
@@ -177,8 +193,8 @@ describe("the place on touch screens (REQ-064)", () => {
 
   it("is left of the pedals on a wide phone held sideways, beside the vehicle in the middle", () => {
     for (const [width, height, pedals, size] of [
-      [844, 390, box(581, 238, 832, 378), 112],
-      [915, 412, box(652, 260, 903, 400), 145],
+      [844, 390, box(581, 238, 832, 378), 110],
+      [915, 412, box(652, 260, 903, 400), 117],
     ] as const) {
       const space = sideways(width, height, pedals);
       const place = placeDial(space) as Place;
@@ -224,6 +240,19 @@ describe("the place on touch screens (REQ-064)", () => {
     );
     expect(placeDial(space)).toEqual({ kind: "compact", left: 12, top: 331, ...COMPACT });
     expectClear(space, placeDial(space) as Place);
+  });
+
+  it("stands above the credit at the foot of the screen, and never in the middle of it (REQ-079)", () => {
+    const foot = box(12, 368, 800, 386);
+    const { above, buttons, pedals } = sideways(844, 390, box(581, 220, 832, 360));
+    const space: DialSpace = {
+      ...{ width: 844, height: 390, pad: pad(12), above, buttons, pedals },
+      below: [foot],
+    };
+    const place = placeDial(space) as Place;
+    // Between the middle, which ends at 260, and the credit.
+    expect(place).toEqual({ kind: "tiny", left: 481, top: 268, width: 92, height: 92 });
+    expectClear(space, place);
   });
 
   it("goes where even the number would cover something", () => {

@@ -482,7 +482,7 @@ test("REQ-051 in a desktop window of 600 to 1080 px height the banner covers no 
   await page.keyboard.press("KeyE");
   await expect.poll(errand, { timeout: 60_000 }).toBe("running");
   await drive(page);
-  for (const selector of ["#mission", "#minimap", "#car-health"]) {
+  for (const selector of ["#mission", "#minimap"]) {
     await expect(page.locator(selector)).toBeVisible();
   }
   // Only the place of the banner counts here, so it gets its text without a chase.

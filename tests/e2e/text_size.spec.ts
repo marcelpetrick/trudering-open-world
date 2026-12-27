@@ -58,6 +58,12 @@ const HUD =
 
 test.beforeEach(({ page }) => withoutPicture(page));
 
+/** The technical details are off at first (REQ-079). The layouts have to hold with them, too. */
+const withDetails = (page: Page) =>
+  page.addInitScript(() => {
+    window.localStorage.setItem("trudering-open-world.fps-box", "large");
+  });
+
 async function load(page: Page) {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -98,26 +104,16 @@ async function choose(page: Page, size: number | "auto", touch = false) {
   return note;
 }
 
-/** On the smallest phones held sideways the frame rate is a line in the HUD box (A-72). */
+/** On small touch screens held sideways the frame rate is a line in the HUD box (A-72). */
 const IN_HUD_BOX = "header / fps";
-/**
- * In a narrow desktop window at 100 % the note of a called car stands as before the option: it
- * touches the minimap, and the dial, which the game never shows together with it.
- */
-const NARROW_AS_BEFORE = ["minimap / call-hint", "call-hint / speedometer"];
 
 /** The parts of the HUD, once they keep apart; they follow a new size within a few frames. */
-async function expectApart(page: Page, at: string, normal = false) {
+async function expectApart(page: Page, at: string, touch = false) {
   await expect
     .poll(
       async () => {
         const parts = await shownParts(page, HUD);
-        const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
-        const known = [
-          ...(width === 640 && height === 320 ? [IN_HUD_BOX] : []),
-          ...(width <= 800 && normal ? NARROW_AS_BEFORE : []),
-        ];
-        const pairs = overlappingPairs(parts).filter((pair) => !known.includes(pair));
+        const pairs = overlappingPairs(parts).filter((pair) => !touch || pair !== IN_HUD_BOX);
         return [pairs, outsideScreen(page, parts)];
       },
       { message: at, timeout: 20_000 },
@@ -192,7 +188,7 @@ async function checkSizes(
     const at = `${width}x${height} at ${size}`;
     if (touch) await expect(page.locator(".touch-settings summary")).toBeVisible();
     await showNotices(page);
-    await expectApart(page, at, !touch && shown === 100);
+    await expectApart(page, at, touch);
     // Touch buttons are never too small to tap.
     for (const button of await shownParts(page, ".touch-controls :is(button, summary)")) {
       expect(Math.min(button.box.width, button.box.height), button.name).toBeGreaterThanOrEqual(44);
@@ -208,6 +204,7 @@ test("REQ-072 every text size keeps the HUD and the dialogs of a desktop window 
 }) => {
   // Every window and size in one page; a machine without a graphics card takes its time.
   test.setTimeout(900_000);
+  await withDetails(page);
   const errors = await load(page);
   await page.keyboard.press("KeyF");
   await expect(page.locator("#speedometer")).toBeVisible({ timeout: 60_000 });
@@ -226,6 +223,7 @@ test("REQ-072 a larger font of the browser counts for the limit and for the maps
   try {
     const page = await browser.newPage({ baseURL, viewport: { width: 1280, height: 720 } });
     await withoutPicture(page);
+    await withDetails(page);
     const errors = await load(page);
     await page.keyboard.press("KeyF");
     await expect(page.locator("#speedometer")).toBeVisible({ timeout: 60_000 });
@@ -270,6 +268,7 @@ for (const device of TOUCH_DEVICES) {
       page,
     }) => {
       test.setTimeout(900_000);
+      await withDetails(page);
       const errors = await load(page);
       await expect(page.locator(".touch-settings summary")).toBeVisible();
       for (const view of device.views) await checkSizes(page, view, device.sizes, { touch: true });
@@ -285,7 +284,7 @@ for (const device of TOUCH_DEVICES) {
       await page.locator("#call-hint").evaluate((hint) => (hint.textContent = ""));
       for (const view of device.views) {
         await page.setViewportSize(view);
-        await expectApart(page, `${device.name} ${view.width}x${view.height} in the car`);
+        await expectApart(page, `${device.name} ${view.width}x${view.height} in the car`, true);
       }
       expect(errors).toEqual([]);
     });
@@ -387,13 +386,18 @@ test("REQ-072 the text size and the FPS box stay after a reload, small, large or
   test.setTimeout(240_000);
   const errors = await load(page);
   const box = page.locator("#fps");
-  await expect(box).toHaveAttribute("data-size", "large");
+  // Off at first (REQ-079).
+  await expect(box).toBeHidden();
   const width = async () => (await box.boundingBox())?.width ?? 0;
+  const options = page.getByRole("dialog", { name: "Options" });
+  await page.keyboard.press("KeyO");
+  await options.getByText("Large", { exact: true }).click();
+  await page.keyboard.press("KeyO");
+  await expect(box).toHaveAttribute("data-size", "large");
   expect(await width()).toBeCloseTo(13 * 16, 0);
   await choose(page, 150);
   expect(await width()).toBeCloseTo(13 * 24, 0);
   await page.keyboard.press("KeyO");
-  const options = page.getByRole("dialog", { name: "Options" });
   const small = options.getByText("Small", { exact: true });
   // The button that shows is as large as its target.
   expect((await small.boundingBox())?.height).toBeGreaterThanOrEqual(44);

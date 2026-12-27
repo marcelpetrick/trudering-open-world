@@ -929,8 +929,8 @@ How the controls behave:
 - **Look and zoom.** A drag on the right side turns the camera with the same signs and rate as the mouse (0.005 rad per CSS px). A second finger turns the drag into a pinch; the camera distance scales with the finger distance.
 - **Buttons.** Walk: Car (gets in within 3 m, as F), Fly, Picnic and Pogo. Call car, Door and Feed show only when they do something: Door takes the place of Picnic, Feed that of Pogo. Pogo stick: Jump, Walk and Fly. In a house: Door. Car: Fix (hold to repair), Paint at a workshop, Exit, Handbrake, Brake and Gas. Fly: Walk, ▲ and ▼. The Brake pedal brakes while rolling and reverses at a standstill, as S does.
 - **Top row.** Help (?), an Errand button while there is one, settings behind ⚙ (look sensitivity, button opacity, sound, vibration, Vehicles and Game options) and Fullscreen where the browser supports it. In fullscreen, Android locks the screen to landscape; other browsers ignore the request.
-- **Sound box.** Phones have no U key, so the settings have a Sound box. It is checked while the sound is on and shows the same state as U: U updates the box, and the box updates the HUD label ("Muted (U)" or "Sound on (U)") and the stored choice. The tap on the box also starts the audio. `createMuteViews` in [soundLabel.ts](../src/ui/soundLabel.ts) keeps the label and the box in sync. Sound and Vibration share one row, so the panel stays short in landscape. The open panel lies over the buttons and the landscape hint.
-- **Layout.** On every resize, rotation or HUD size change, the overlay measures the HUD and the safe area and places the top row below any HUD box above it. With the map open on an upright phone the HUD box ends at the margin of the screen, and a street name with a long word breaks inside the word, so it never runs under the map. In touch mode the key help is hidden and the data credit moves up: under the header when upright, beside it when sideways. On a phone held sideways (landscape, at most 480 CSS px high) and on a short upright one (at most 620 CSS px high, for example with the bars of the browser), Fix stands left of Exit, so the car buttons need two rows and stay below the top row; on longer upright phones and on tablets Fix spans a row of its own above Exit and Handbrake. The canvas is fixed to the viewport and is resized in the first frame after the viewport changes, even if the browser sends no resize event.
+- **Sound box.** Phones have no U key, so the settings have a Sound box. It is checked while the sound is on and shows the same state as U: U updates the box, and the box updates the label in the HUD ("Muted (U)" or "Sound on (U)", for screen readers on a touch screen) and the stored choice. The tap on the box also starts the audio. `createMuteViews` in [soundLabel.ts](../src/ui/soundLabel.ts) keeps the label and the box in sync. Sound and Vibration share one row, so the panel stays short in landscape. The open panel lies over the buttons and the landscape hint.
+- **Layout.** On every resize, rotation or HUD size change, the overlay measures the HUD and the safe area and places the top row below any HUD box above it. A street name with a long word breaks inside the word, so it never runs under the map. In touch mode the key help is hidden, and the credit is a strip at the foot of the screen. `layoutTouch` lifts the stick and the buttons above it (`foot` and `lift` in [core.ts](../src/touch/core.ts), `--touch-lift` in the style). No button reaches into the middle third of the screen ([B57](#b57-the-calm-display-req-079)): on a phone held sideways (landscape, at most 480 CSS px high) and on an upright one of at most 752 CSS px, Fix stands left of Exit, so the car buttons need two rows; small phones held sideways have narrower columns, and upright ones of at most 656 CSS px have lower buttons. On longer upright phones and on tablets Fix spans a row of its own above Exit and Handbrake. The canvas is fixed to the viewport and is resized in the first frame after the viewport changes, even if the browser sends no resize event.
 - **Page.** `viewport-fit=cover`, `touch-action: none` and `overflow: hidden` stop page scroll, pull-to-refresh and double-tap zoom. On an iPhone held upright, a short hint suggests landscape; it lets touches through and hides 8 s after the first touch.
 - **Install.** [manifest.webmanifest](../web/public/manifest.webmanifest) opens the game fullscreen in landscape when it is added to the home screen.
 
@@ -1094,7 +1094,7 @@ The owner asked for engine sounds when you speed up, brake and shift gears, and 
 - **A silent start.** The first frame of the car that the player hears takes over its gear, handbrake, speed and engine speed as they are. So nothing of the time before sounds late: no lever, no brake and no glide. When the sound comes back in the car (switched on, the page shows again, after an error, with the first key), the engine runs at once, without a door and a starter. When the player hears it start (they get in, or change the vehicle), it is silent, turns, catches and runs. After a flight, an arrest or an explosion the player is on foot, so they get in as always. The repair does not touch the engine. All ways are in [one test](../tests/unit/audio/engineStart.test.ts).
 - Brakes squeal only above 30 km/h (REQ-019). The squeal fades in over the next 3 m/s.
 - Autoplay rules: the audio context is created on the first key press, click or tap (a user gesture). Every later gesture resumes a suspended context.
-- Mute: **U** or the Sound box in the touch settings toggles the sound, and the HUD shows "Muted (U)" or "Sound on (U)". The choice is stored for the viewer in `localStorage` under `trudering-open-world.muted` (`1` muted, `0` sound on). A blocked or full storage is ignored. Muted, the audio clock is suspended, so the sound uses no CPU.
+- Mute: **U** or the Sound box in the touch settings toggles the sound. While it is off, the line at the foot of a desktop window shows "Muted (U)"; screen readers also get "Sound on (U)". The choice is stored for the viewer in `localStorage` under `trudering-open-world.muted` (`1` muted, `0` sound on). A blocked or full storage is ignored. Muted, the audio clock is suspended, so the sound uses no CPU.
 - Start state, first match wins:
   1. `?mute=1` mutes and `?mute=0` plays.
   2. The viewer's stored choice.
@@ -1959,7 +1959,7 @@ The minimap shows the streets within about 300 m of the player ([REQ-054](requir
 | [src/roads/load.ts](../src/roads/load.ts) | Hands out the parsed road surfaces, so the file is not fetched and read a second time. |
 | [src/ui/menus.ts](../src/ui/menus.ts) | Creates the map, shows and hides it. |
 | [src/main.ts](../src/main.ts) | Routes N, and says which heading is up: that of the vehicle, of the airplane, or the view on foot. |
-| [index.html](../index.html) | The place of the map: lower right on a desktop, beside the HUD text on touch screens. |
+| [index.html](../index.html) | The place of the map: lower right on a desktop, beside the texts of the header on touch screens. |
 
 How it works:
 
@@ -2004,7 +2004,7 @@ How it works:
 - **Police chases off.** The chase reads `policeChases` in every step and at every hit ([B39](#b39-police-chase-req-051)). Off, no hit counts and no chase starts. A running chase ends in the same step: the police cars, the siren and the banner go.
 - **Arrest scene off.** A catch holds the player for 5 s ([REQ-061](#the-arrest-scene-req-061)). Off during the scene, the scene ends in the same step.
 - **Map turns with me off.** North stays up on the minimap ([B37](#b37-minimap-req-054-and-req-062)). The map turns back in the next drawn frame.
-- **Speedometer off.** The dial goes in the next drawn frame, and the HUD line shows the speed ([B45](#b45-speedometer-req-064)).
+- **Speedometer off.** The dial goes in the next drawn frame, and the speed shows as text ([B45](#b45-speedometer-req-064)).
 - **Storage.** Each choice has its own key in `localStorage`: `trudering-open-world.car-damage`, `trudering-open-world.police-chases`, `trudering-open-world.arrest-scene`, `trudering-open-world.map-turns` and `trudering-open-world.speedometer`, with `1` for on and `0` for off. A missing, unknown or blocked value gives the default.
 - **Car damage off.** The crash is still worked out in full, so the car stops, the sound plays and posts break. Then the health and the wear from before the step are put back. The crash event has the cost 0, and a crash with the cost 0 makes no dent in the model. The one-second pause between two crashes stays.
 
@@ -2035,7 +2035,7 @@ Four hits within 30 s start a police chase ([REQ-051](requirements.md#requiremen
 | [src/audio/credits.ts](../src/audio/credits.ts) | The credits of the recordings for the Sources dialog. |
 | [tools/cut_siren_loop.py](../tools/cut_siren_loop.py) | Cuts the loop out of the decoded recording. |
 | [src/ui/policeBanner.ts](../src/ui/policeBanner.ts) | The banner: "Polizei: Bitte anhalten!" during the chase, "Polizei: Angehalten!" during the hold. |
-| [src/ui/hudBottom.ts](../src/ui/hudBottom.ts) | Keeps the lower edge of the HUD box in the CSS variable `--hud-bottom`, so the banner stands below the box in a low window. On an upright touch screen it stands below the round buttons. |
+| [index.html](../index.html) | The place of the banner: first in the lane of the notices ([B57](#b57-the-calm-display-req-079)). |
 | [src/main.ts](../src/main.ts) | Reports the hits, steps the chase, holds the car and passes the police car to the traffic, the map and the sound. |
 
 The rules:
@@ -2264,8 +2264,8 @@ points = 1000 × (2.5 − time / target) / 1.9, limited to 0 … 1000
 - *Signs.* All signs are one mesh with one texture. Each sign is 3.2 m × 0.9 m, with its middle 2.8 m above the ground, or lower on a low wall: its upper edge stays 0.1 m below the lowest place of the wall behind it. The spot in `shops.json` can lie 0.75 m from a corner of the house. There the sign moves along the wall until both ends are on it, about 1 m on the shipped map, so the text keeps its size. On the shipped map two workshops with sheds of 2.3 m have lower signs. A long name goes on two lines and gets smaller until it fits.
 - *Draw calls.* The signs add one call to the start view (175 to 176), a running errand at most one more for the marker. Both materials are compiled while the game loads.
 - *Screen readers.* Offer, start, checkpoint, end and workshop are announced once each in a status region. The line with the clock is not a live region.
-- *Phones.* The line and the result stand in the HUD box, so the touch buttons move down below it. The result takes the place of the other HUD texts until it closes. The Errand and Stop button acts on the press. The Paint button acts when the finger lifts: a dialog that opens on the press would get the click of the same tap and choose a colour. The banner of a police chase follows the height of the HUD box.
-- *Desktop.* The line stands in a box of its own below the HUD box. It gets narrower with the window, so it stays left of the banners. The banner of a police chase stands below the HUD box, also in a window 600 px high.
+- *Phones.* The line and the result stand in the HUD box, so the touch buttons move down below it. The result takes the place of the other HUD texts until it closes. The Errand and Stop button acts on the press. The Paint button acts when the finger lifts: a dialog that opens on the press would get the click of the same tap and choose a colour. The notices follow the height of the HUD box.
+- *Desktop.* The line stands in a box of its own below the name of the street. It gets narrower with the window, so it stays left of the notices ([B57](#b57-the-calm-display-req-079)).
 - *Off.* In scene mode, and when `shops.json` is missing or broken, there are no missions, no signs and no texts.
 - *Tests.* `window.__game.missions` holds the state: phase, errand, target, clock, result, high scores, marker and number of signs.
 
@@ -2426,15 +2426,15 @@ A round dial shows the speed while the player drives or flies ([REQ-064](require
 | [src/ui/speedoLayout.ts](../src/ui/speedoLayout.ts) | The one place that decides where the dial stands, how big it is and which form it has. |
 | [src/ui/speedoFace.ts](../src/ui/speedoFace.ts) | The picture as SVG text. |
 | [src/ui/speedometer.ts](../src/ui/speedometer.ts), [speedometer.css](../src/ui/speedometer.css) | The dial on the page: measures the other parts when something changed, writes what changed; its colours. |
-| [src/ui/modeLabel.ts](../src/ui/modeLabel.ts) | The HUD line with the speed in an element of its own. |
+| [src/ui/modeLabel.ts](../src/ui/modeLabel.ts) | The mode as text, with the speed and a note such as "Repairing" in elements of their own. |
 
 How it works:
 
 - **Forms.** From 150 px the dial has the full scale, the odometer and the trip. From 110 px it has every second number and no trip. From 84 px it has marks without numbers. The compact form is the speed under a thin arc, 76 x 48 px.
-- **Place.** The layout gets the boxes of the other parts as they are on the page, in every drawn frame. So the dial follows a part that moves or grows. It keeps room for the banner of a police chase also while that is empty, so it does not jump when a chase starts. A new part of the page needs its selector in `measureSpace`. The minimap turns inside its canvas, so its box stays the same. On a phone held sideways the dial stands between the vehicle in the middle and the pedals; where that gap is too narrow, only the number shows there.
+- **Place.** The layout gets the boxes of the other parts as they are on the page, in every drawn frame. So the dial follows a part that moves or grows. It keeps room for two notices of one line also while the lane is empty, so in a low window it does not jump when a chase starts or a second notice comes. A notice of two lines can still make it one step smaller. The middle third of the window counts as a part, too. A new part of the page needs its selector in `measureSpace`. The minimap turns inside its canvas, so its box stays the same. On a phone held sideways the dial stands between the vehicle in the middle and the pedals; where that gap is too narrow, only the number shows there.
 - **Hidden.** While the big map is open, `measureSpace` gives no space and the dial goes. In the arrest scene ([REQ-061](#the-arrest-scene-req-061)) the player's figure is out of the vehicle, so there is no reading and no dial. The officers, stars and bubbles are part of the 3D picture; on the page the scene has only the banner.
 - **Stick.** The dial is no obstacle for the touch buttons, because it follows them. Only the floating stick keeps clear of it ([touch controls](#touch-controls)).
-- **HUD line.** The text keeps the speed, for screen readers and tests. While the dial shows, the class `speedometer-shown` hides that part from the eye. The dial has `aria-hidden`.
+- **Text.** The mode keeps the speed as text, for screen readers and tests. While the dial shows, the class `speedometer-shown` hides it from the eye. The dial has `aria-hidden`.
 - **Drawn frames only.** The dial changes only in a frame that also draws the 3D picture, as the minimap does. While the graphics card is behind, the game goes on without drawing, and a change of the page in such a frame would wait for the card.
 - **Writes.** The needle moves in steps of 0.25 degrees and the engine ring in steps of 0.5 %. Without a visible change nothing is written. The needle is a layer of its own, so its turn does not draw the face again.
 - **Storage.** `trudering-open-world.odometer` holds whole metres. It is written at each new 100 m and when the page closes. The write adds to the value stored by then, so two open windows both count.
@@ -2634,7 +2634,7 @@ flowchart LR
 
 **One root size.** The interface is in `rem`. The [text size](../src/ui/textSize.ts) sets the font size of `<html>` in percent, so every part scales together. At 100 % it sets nothing.
 
-**The largest size.** A window shows a size only when it has the room (`ROOM` in [textSize.ts](../src/ui/textSize.ts)). At 100 % a touch screen needs 560 x 312 px. A desktop window needs 560 x 360 px and a sum of both sides of 1000 px, for example 640 x 360: there the errand box stands between the HUD box and the credit. It also needs a width of 640 px, because the errand box, the notes and the minimap stand side by side. A window up to 448 px high does not: there these parts are smaller. The limit follows the layout that shows: the first game key on a touch screen brings the desktop layout and its limit, and the next touch brings the other one back. A browser with a larger font needs more in proportion. The factor of the text size is 1 at 16 px, so the maps stay sharp there too.
+**The largest size.** A window shows a size only when it has the room (`ROOM` in [textSize.ts](../src/ui/textSize.ts)). At 100 % a touch screen needs 560 x 312 px. A desktop window needs 560 x 360 px and a sum of both sides of 1000 px, for example 640 x 360: there the errand box stands between the street name and the credit. It also needs a width of 640 px, because the errand box, the notices and the frame rate box stand side by side. A window up to 448 px high does not: there these parts are smaller. The limit follows the layout that shows: the first game key on a touch screen brings the desktop layout and its limit, and the next touch brings the other one back. A browser with a larger font needs more in proportion. The factor of the text size is 1 at 16 px, so the maps stay sharp there too.
 
 **Rules for a new part of the interface.**
 
@@ -2643,7 +2643,7 @@ flowchart LR
 3. Ask the size of the window with a container query of the body: `@container game (max-height: 30rem)`. A media query does not know the root font size. `@media (orientation: …)` is fine.
 4. A picture on a canvas: count in units of its CSS size at 100 % and multiply by the factor of the text size, as the [minimap](../src/ui/minimap.ts) and the [big map](../src/ui/bigMap.ts) do.
 5. A part that JavaScript places in px: divide the measured boxes by the factor, place, multiply back, as the [speedometer](../src/ui/speedometer.ts) does.
-6. A part that stands on the HUD: add it to the parts that the speedometer keeps clear of in `measureSpace`.
+6. A part that stands on the HUD: add it to the parts that the speedometer keeps clear of in `measureSpace`, and to `PARTS` in [calm_hud.spec.ts](../tests/e2e/calm_hud.spec.ts). A short notice goes into `#notices` ([B57](#b57-the-calm-display-req-079)).
 7. A window that is low for its text size has rules of its own in [index.html](../index.html) (`max-height` in `rem`). Check a new part at 200 % in 1280 x 720, in the low windows of the [browser test](../tests/e2e/text_size.spec.ts) and on a phone.
 8. On a touch screen, the key of the [layout](../src/main.ts) is `--fps-corner`: where [fpsBox.css](../src/ui/fpsBox.css) sets it, the touch buttons stand below the FPS box.
 
@@ -2940,3 +2940,27 @@ The diagram shows how a honk gets from the traffic to the sound (code view).
 1. Run `npx vitest run tests/unit/npc tests/unit/audio`. All tests pass.
 2. Run `npx playwright test --project=chromium tests/e2e/audio.spec.ts`. All tests pass.
 3. Start the game with `npm run dev`, get into the car and stop on a lane. The car behind honks within 3 s.
+
+### B57. The calm display (REQ-079)
+
+**Purpose.** The picture is the game. The display shows only what the player needs now, and nothing covers the middle third of the window, across and down ([A-82](requirements.md#assumptions-to-confirm)).
+
+| File | Job |
+|---|---|
+| [index.html](../index.html) | The places and the look of all boxes: `--glass`, `--edge` and `--radius` for the one family, `--side` for the room beside the middle, `--errand` for the column at the top left. |
+| [src/ui/keyHint.ts](../src/ui/keyHint.ts) | The most important keys, once for each state (walk, drive, fly). |
+| [src/ui/speedoLayout.ts](../src/ui/speedoLayout.ts), [src/touch/core.ts](../src/touch/core.ts) | Keep the dial out of the middle, and the touch buttons above the credit. |
+| [src/ui/healthBar.ts](../src/ui/healthBar.ts), [modeLabel.ts](../src/ui/modeLabel.ts), [soundLabel.ts](../src/ui/soundLabel.ts) | Say what is news; the style hides the rest from the eye, not from screen readers. |
+
+How it works:
+
+- **One lane for notices.** The banner of the police, the note of the called car, the hint at a door, a jump and the speed trap stand in `#notices`, below each other. So no notice covers another one. On a desktop the lane is in the middle at the top, between the errand and the right corner; on a touch screen it is at the left edge. The police banner is the first child of the lane. A window lower than 36 rem shows only the first two notices that have a text; the style hides the others from the eye, not from screen readers. A status region without a text stays in the page, so a screen reader announces the next one.
+- **The first keys.** [keyHint.ts](../src/ui/keyHint.ts) takes its entries from the [table of the controls](../src/ui/controls.ts). It counts the pressed keys and hides the line by one class; the fade is a CSS transition. `trudering-open-world.keys-seen` in the browser storage holds the states that the player has seen.
+- **No work per picture.** The display writes to the page only when a text changes, as before.
+- **Fonts.** The street name uses the fonts of the plates on the map. Write `font-stretch` as a property of its own: the build turns `condensed` in the short form `font` into `75%`, and then the browser drops the whole line.
+
+**Check it.**
+
+1. Run `npx vitest run tests/unit/ui tests/unit/touch`. All tests pass.
+2. Run `npm run build`, then `npx playwright test tests/e2e/calm_hud.spec.ts --project=chromium`. All tests pass.
+3. To see the first keys again, delete `trudering-open-world.keys-seen` in the browser storage and load the page.

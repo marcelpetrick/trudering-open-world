@@ -14,33 +14,14 @@ export interface Jump {
 
 const measure = ({ length, seconds }: Jump) => `${length.toFixed(1)} m in ${seconds.toFixed(1)} s`;
 
-/** Pass `() => document.createElement("div")` and `(element) => document.body.append(element)`. */
+/** Pass `() => document.createElement("div")` and what puts it with the other notices (index.html). */
 export function createJumpNotice<E extends OverlayElement>(
   create: () => E,
   mount: (element: E) => void,
 ) {
   const notice = create();
   notice.id = "jump-notice";
-  Object.assign(notice.style, {
-    position: "fixed",
-    // Below the panel at the top.
-    top: "max(26%, 12.5rem)",
-    left: "50%",
-    transform: "translateX(-50%)",
-    padding: "0.5em 1em",
-    borderRadius: "0.375rem",
-    background: "rgba(16, 24, 32, 0.8)",
-    color: "#ffffff",
-    font: "bold 1.125rem system-ui, sans-serif",
-    textAlign: "center",
-    // REQ-072: a large text wraps in a narrow window.
-    width: "max-content",
-    maxWidth: "calc(100vw - 1rem)",
-    boxSizing: "border-box",
-    display: "none",
-    pointerEvents: "none",
-    zIndex: "20",
-  });
+  Object.assign(notice.style, { display: "none" });
   mount(notice);
   let longest: Jump | undefined;
   let shownAt = -Infinity;

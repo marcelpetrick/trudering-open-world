@@ -22,7 +22,7 @@ export interface DialogsModel {
   readonly version: string;
   /** What the help opens; it closes first. */
   readonly open: HelpModel;
-  readonly options: OptionsModel;
+  readonly options: Omit<OptionsModel, "version">;
   readonly vehicles: readonly VehicleSpec[];
   /** The IDs of the vehicle and of the colour that the player has now. */
   readonly chosen: { readonly vehicle: string; readonly colour: string };
@@ -76,7 +76,7 @@ export function createDialogs(model: DialogsModel) {
     libraries: __LIBRARIES__,
     tools: __TOOLS__,
   });
-  const optionsMenu = renderOptions(container("options"), options);
+  const optionsMenu = renderOptions(container("options"), { ...options, version });
   const changelog = renderChangelog(container("changelog"), {
     releases: withBuildTime(RELEASES, version, __RELEASE_TIME__),
   });

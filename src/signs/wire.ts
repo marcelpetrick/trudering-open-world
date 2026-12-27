@@ -55,11 +55,8 @@ export async function installStreetSigns(setup: StreetSignsSetup) {
   scene.add(built.object3d);
 
   const label = document.createElement("p");
+  // Its look, as the sign at the corner, is in index.html.
   label.id = "street";
-  label.className = "details";
-  label.style.fontWeight = "650";
-  // The line keeps its height while no name is shown, so the HUD does not jump.
-  label.style.minHeight = "1.2em";
   anchor.after(label);
 
   // Counted by the renderer itself, so the plates count only once they are in the scene.

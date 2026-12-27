@@ -20,15 +20,18 @@ class Label {
 const show = (label: Label, text: string) => showMode(label as unknown as HTMLElement, text);
 
 describe("showMode (REQ-064)", () => {
-  it("keeps the whole text and wraps only the speed", () => {
+  it("keeps the whole text and wraps the speed and what follows it", () => {
     const label = new Label();
     show(label, `${hudText("car", 57 / 3.6)} · Repairing`);
     expect(label.textContent).toBe("Car · 57 km/h · Repairing");
     expect(label.parts).toEqual([
       "Car",
       { className: "mode-speed", textContent: " · 57 km/h" },
-      " · Repairing",
+      { className: "mode-note", textContent: " · Repairing" },
     ]);
+    // Beside the car the player repairs on foot, without a speed (REQ-030).
+    show(label, "Walk · Repairing");
+    expect(label.parts).toEqual(["Walk", { className: "mode-note", textContent: " · Repairing" }]);
     show(label, hudText("walk", 0));
     expect(label.parts).toEqual(["Walk"]);
   });

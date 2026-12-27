@@ -14,8 +14,11 @@ const NEEDLE_STEP = 0.25;
 const ARC_STEP = 0.5;
 /** The engine needle is on its value when it is this near, in rpm. */
 const NEAR_RPM = 5;
-/** The banner of a police chase keeps this room, in CSS px, also while it is empty. */
-const BANNER = { width: 300, height: 52 };
+/**
+ * The lane of the notices keeps this height, in CSS px, also while it is empty. In a low window two
+ * notices of one line fit in it, so the dial does not jump when the second one comes.
+ */
+const NOTICES = 72;
 
 export interface SpeedometerFrame {
   /** Simulated time since the last frame. */
@@ -79,19 +82,12 @@ export function measureSpace(document: Document, scale = 1): DialSpace | undefin
       const box = boxOf(selector);
       return box && box.width > 0 && box.height > 0 ? [box] : [];
     });
-  const above = boxes("header", "#mission", "#fps", "#speed-trap-notice", ".touch-rotate");
-  const banner = boxOf("#police-banner");
-  if (banner) {
-    const middle = (banner.left + banner.right) / 2;
-    // On a phone held sideways it stands at the left edge, else in the middle.
-    const left = Math.abs(middle - width / scale / 2) < 1 ? middle - BANNER.width / 2 : banner.left;
-    const { top } = banner;
-    above.push({
-      left,
-      top,
-      right: left + BANNER.width,
-      bottom: top + BANNER.height,
-    } as DOMRect);
+  const above = boxes("header", "#mission", "#fps", ".touch-rotate");
+  // The lane is as wide as its notices can get, so the dial stays when one comes or goes.
+  const lane = boxOf("#notices");
+  if (lane) {
+    const { left, top, right, bottom } = lane;
+    above.push({ left, top, right, bottom: Math.max(bottom, top + NOTICES) } as DOMRect);
   }
   const style = view.getComputedStyle(document.querySelector(".hud") as Element);
   const pad = (value: string) => parseFloat(value) / scale;
@@ -109,9 +105,9 @@ export function measureSpace(document: Document, scale = 1): DialSpace | undefin
     return { ...space, above, below: boxes("footer", "#minimap", "#mission-result") };
   return {
     ...space,
-    // The credit hangs below or beside the HUD box, which holds the map and the errand.
-    above: [...above, ...boxes("footer")],
-    below: [],
+    above,
+    // The minimap is in the header there.
+    below: boxes("footer"),
     buttons: boxOf(".touch-top"),
     pedals: boxOf(".touch-arc:not([hidden])"),
   };

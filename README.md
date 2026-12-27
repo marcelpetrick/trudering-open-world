@@ -99,7 +99,7 @@ Eight types of cars drive through the streets, from the small car to the deliver
 | M | show or hide the big map with the route; a click on it sets your goal | show or hide the big map with the route; a click on it sets your goal | show or hide the big map with the route; a click on it sets your goal |
 | H or Esc | show or hide this help | show or hide this help | show or hide this help |
 | I | show or hide About: who made the game, the project link and the libraries | show or hide About: who made the game, the project link and the libraries | show or hide About: who made the game, the project link and the libraries |
-| O | show or hide the options: text size, car damage, police chases, the arrest scene, the turning map, the speedometer and the frame rate box | show or hide the options: text size, car damage, police chases, the arrest scene, the turning map, the speedometer and the frame rate box | show or hide the options: text size, car damage, police chases, the arrest scene, the turning map, the speedometer and the frame rate box |
+| O | show or hide the options: text size, car damage, police chases, the arrest scene, the turning map, the speedometer and the technical details | show or hide the options: text size, car damage, police chases, the arrest scene, the turning map, the speedometer and the technical details | show or hide the options: text size, car damage, police chases, the arrest scene, the turning map, the speedometer and the technical details |
 | L | show or hide What's new: every release with its date and time | show or hide What's new: every release with its date and time | show or hide What's new: every release with its date and time |
 | N | show or hide the map of the streets around you | show or hide the map of the streets around you | show or hide the map of the streets around you |
 
@@ -117,7 +117,7 @@ Eight types of cars drive through the streets, from the small car to the deliver
 | Feed button | on the sports ground: throw peanuts to the crows; it stands in the place of Pogo |
 | Map button | show or hide the map of the streets around you |
 | Tap on the map | open the big map with the route; drag and pinch it, and tap a place to set your goal |
-| ⚙ button | look sensitivity, button opacity, sound and vibration; Vehicles opens the choice of the vehicle and its colour; Game options opens the options: text size, car damage, police chases, the arrest scene, the turning map, the speedometer and the frame rate box |
+| ⚙ button | look sensitivity, button opacity, sound and vibration; Vehicles opens the choice of the vehicle and its colour; Game options opens the options: text size, car damage, police chases, the arrest scene, the turning map, the speedometer and the technical details |
 | ? button | show or hide this help; its About button shows who made the game, its Map button opens the big map, its Vehicles button opens the choice of the vehicle, its Options button opens the options, its What's new button lists the releases |
 
 | Setting | What it does |
@@ -170,7 +170,7 @@ The crows are [Raven 2](https://freesound.org/s/67356/) by Bidone, [Raven Squawk
 
 The **Sources** button lists every dataset, sound and code credit. The box at the top right shows the frames per second, and a graph of the last 10 seconds with the longest frames.
 
-**Text size.** The options offer 80 to 200 % and Automatic, which makes the text larger on 1440p and 4K screens. The frame rate box can be small, large or off.
+**Text size.** The options offer 80 to 200 % and Automatic, which makes the text larger on 1440p and 4K screens. **Show technical details** adds the frame rate box, small or large; it is off at first.
 
 ## Current state
 

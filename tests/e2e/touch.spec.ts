@@ -147,18 +147,20 @@ test("walk with the stick, look, pinch, drive with the pedals and fly by touch",
     );
   }
 
-  // Walk: the thumb lands over the HUD; the stick appears below it and pushes forward.
+  // Walk: the thumb lands on the name of the street; the stick appears below the HUD and pushes
+  // forward.
   const start = await game(page);
-  await touch.start(1, width * 0.1, 30);
+  const thumb = (await boxOf(page.locator("#street"))).x + 20;
+  await touch.start(1, thumb, 30);
   await expect(page.locator(".touch-stick")).toBeVisible();
   await expectCleanLayout(page);
-  await touch.move(1, width * 0.1, 30 - 14);
+  await touch.move(1, thumb, 30 - 14);
   // A quarter deflection walks slowly: analog, below the run threshold.
   const slow = (await game(page)).touch;
   expect(Math.hypot(slow.stick.x, slow.stick.y)).toBeGreaterThan(0);
   expect(Math.hypot(slow.stick.x, slow.stick.y)).toBeLessThan(0.5);
   expect(slow.held).toEqual([]);
-  await touch.move(1, width * 0.1, 30 - 80);
+  await touch.move(1, thumb, 30 - 80);
   const full = (await game(page)).touch;
   expect(full.stick.y).toBeCloseTo(-1, 6);
   expect(full.held).toEqual(["run"]);
@@ -386,6 +388,11 @@ test("REQ-015 in the car with the map open the HUD box and its texts stay in the
   await expect.poll(async () => (await game(page)).mode).toBe("car");
   await page.getByRole("button", { name: "Map", exact: true }).tap();
   await expect(page.locator("#minimap")).toBeVisible();
+  // The bar shows for a damaged car alone (REQ-079).
+  await page.locator("#car-health").evaluate((bar) => {
+    bar.classList.remove("whole");
+    bar.style.setProperty("display", "flex", "important");
+  });
   const lines = VEHICLES.map(({ id }) => hudText("car", 200 / 3.6, false, id));
   expect(lines).toEqual(["Car · 200 km/h", "Buggy · 200 km/h", "Tank · 200 km/h"]);
   // Wider letters stand for the wide fonts of other systems.
@@ -419,11 +426,13 @@ test("REQ-015 in the car with the map open the HUD box and its texts stay in the
               const box = header.getBoundingClientRect();
               if (box.left < 0 || box.right > window.innerWidth)
                 found.push(`box: ${line}, ${name}`);
-              for (const part of header.querySelectorAll(".details, #car-health, #mission")) {
+              for (const part of header.querySelectorAll("#street, #car-health, #mission")) {
                 const text = document.createRange();
                 text.selectNodeContents(part);
-                const right = Math.max(...[...text.getClientRects()].map((rect) => rect.right));
-                if (right > map.getBoundingClientRect().left - 8)
+                // On the narrowest phones the errand stands below the map, as wide as the box.
+                const { left, bottom } = map.getBoundingClientRect();
+                const beside = [...text.getClientRects()].filter(({ top }) => top < bottom);
+                if (Math.max(...beside.map(({ right }) => right)) > left - 8)
                   found.push(`${part.id || part.className}: ${line}, ${name}`);
               }
             }

@@ -58,7 +58,7 @@ export function spikeLabel(
 }
 
 export interface FpsBox {
-  /** Shows the reading of the last second and the history; call it once per second. */
+  /** Shows the reading of the last second and the history, unless it is off; once per second. */
   show(reading: FpsReading, columns: readonly number[]): void;
   setSize(size: FpsBoxSize): void;
 }
@@ -92,6 +92,7 @@ export function createFpsBox(parent: HTMLElement): FpsBox {
 
   return {
     show({ fps, ms }, columns) {
+      if (box.hidden) return;
       const level = fpsLevel(fps);
       box.setAttribute("data-level", level);
       number.textContent = String(Math.round(fps));

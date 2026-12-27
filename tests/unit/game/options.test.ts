@@ -137,8 +137,8 @@ describe("createOptions (REQ-052)", () => {
 });
 
 describe("the choices of the display (REQ-072)", () => {
-  it("has Automatic text and the large FPS box by default, each under a key of the game", () => {
-    expect(DEFAULT_DISPLAY).toEqual({ textSize: "auto", fpsBox: "large" });
+  it("has Automatic text and no technical details (REQ-079) by default, each under a key of the game", () => {
+    expect(DEFAULT_DISPLAY).toEqual({ textSize: "auto", fpsBox: "off" });
     expect(DISPLAY_STORAGE_KEYS).toEqual({
       textSize: "trudering-open-world.text-size",
       fpsBox: "trudering-open-world.fps-box",
@@ -150,14 +150,17 @@ describe("the choices of the display (REQ-072)", () => {
     const storage = memory();
     const options = createDisplayOptions(() => storage);
     options.set("textSize", 150);
-    expect(options.current).toEqual({ textSize: 150, fpsBox: "large" });
-    options.set("fpsBox", "off");
     expect(options.current).toEqual({ textSize: 150, fpsBox: "off" });
+    options.set("fpsBox", "large");
+    expect(options.current).toEqual({ textSize: 150, fpsBox: "large" });
     expect([...storage.values]).toEqual([
       ["trudering-open-world.text-size", "150"],
-      ["trudering-open-world.fps-box", "off"],
+      ["trudering-open-world.fps-box", "large"],
     ]);
-    expect(createDisplayOptions(() => storage).current).toEqual({ textSize: 150, fpsBox: "off" });
+    expect(createDisplayOptions(() => storage).current).toEqual({
+      textSize: 150,
+      fpsBox: "large",
+    });
     options.set("textSize", "auto");
     expect(createDisplayOptions(() => storage).current.textSize).toBe("auto");
   });

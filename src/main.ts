@@ -100,6 +100,7 @@ import { createAfterPress } from "./ui/afterPress";
 import { createFpsMeter, type FpsReading } from "./ui/fps";
 import { createFpsBox } from "./ui/fpsBox";
 import "./ui/fpsBox.css";
+import { createKeyHint } from "./ui/keyHint";
 import { createKeyLine } from "./ui/keyLine";
 import { createTextScale } from "./ui/textSize";
 import { worldText } from "./ui/worldText";
@@ -260,7 +261,6 @@ import { createJumpNotice } from "./ui/jumpNotice";
 import { createMenus } from "./ui/menus";
 import { isMinimapToggle, lightJunctions, minimapDefault } from "./ui/minimap";
 import { errandButton } from "./ui/missionText";
-import { trackHudBottom } from "./ui/hudBottom";
 import { createPoliceBanner } from "./ui/policeBanner";
 import { showMode } from "./ui/modeLabel";
 import { createMuteViews, createSoundLabel } from "./ui/soundLabel";
@@ -324,7 +324,9 @@ const sourcesButton = requireElement("#sources-button");
 const sourcesContainer = requireElement("#sources");
 const helpContainer = requireElement("#help");
 const hudHeader = requireElement("header");
+const hudDetails = requireElement(".details");
 const hudFooter = requireElement("footer");
+const notices = requireElement("#notices");
 versionLabel.textContent = `v${version.trim()}`;
 // REQ-080: each part that the game can do without has a guard of its own; an error of the core
 // (walking, driving, the ground, the picture) has none, so that it is seen.
@@ -373,7 +375,7 @@ const guardSounds = () =>
   });
 let audio = guardSounds();
 const muteViews = createMuteViews(audio.muted);
-muteViews.add(createSoundLabel(requireElement(".details"), audio.muted).set);
+muteViews.add(createSoundLabel(requireElement(".quiet"), audio.muted).set);
 // The choices of the options menu (REQ-052). Read gameOptions.current where a choice counts:
 // carDamage for the player's car, policeChases before a chase starts (REQ-051).
 const gameOptions = createOptions(() => window.localStorage);
@@ -533,11 +535,11 @@ async function start() {
     streetLife &&
     createSpeedOverlay(
       () => document.createElement("div"),
-      (element) => document.body.append(element),
+      (element) => (element.id === "speed-trap-notice" ? notices : document.body).append(element),
     );
   const jumpNotice = createJumpNotice(
     () => document.createElement("div"),
-    (element) => document.body.append(element),
+    (element) => notices.append(element),
   );
   // REQ-081: the map of the soft ground is read when the player first gets in.
   let softGround: SoftGround | undefined;
@@ -877,7 +879,7 @@ async function start() {
   const otherShapes = () => (npc?.ownShapes ?? 0) + (policeModel?.ownShapes ?? 0);
   /** The police cars as drawn, the nearest to the player first. */
   let policeDrawn: readonly PolicePose[] = [];
-  const policeBanner = squad && createPoliceBanner(document.body);
+  const policeBanner = squad && createPoliceBanner(notices);
   // REQ-061: the arrest scene after a catch. Its figures are in the scene, hidden, from the start.
   const arrest = createArrest({ heightAt: world.heightAt, seed: 3 });
   addPolice();
@@ -889,7 +891,6 @@ async function start() {
   /** The view of the running scene, and the player's figure in it as drawn. */
   let arrestView: ReturnType<typeof pickView> | undefined;
   let arrested: Player3D | undefined;
-  trackHudBottom(hudHeader);
   const touchShown = () => document.body.classList.contains("touch-active");
   // REQ-050: timed errands, signs at the shops and the paint shop. The signs and the hidden marker
   // are in the scene before the shaders are compiled.
@@ -1184,7 +1185,7 @@ async function start() {
         now: () => performance.now(),
         warn: (error) => guard.missing(`A house has a problem: ${messageOf(error)}`),
       });
-  const porchView = porch && createPorchView(document.body);
+  const porchView = porch && createPorchView(document.body, notices);
   /** Out of the door to the place in front of it, or beside a car or a person that stands there. */
   function leaveHouse({ heading }: { readonly heading: number }) {
     placeWalker(stepOut(walker, bodiesNow, canStand), heading + Math.PI);
@@ -1540,7 +1541,7 @@ async function start() {
     held: new Set(),
   };
   // REQ-071: S twice on foot, or the touch button, calls the car. Scene mode has no call.
-  const callHint = createCallHint(document.body);
+  const callHint = createCallHint(notices);
   const callTap = createDoubleTap("KeyS");
   /** The walker before the first tap, so that the double tap makes no step back. */
   let beforeTap: WalkerState | undefined;
@@ -1681,18 +1682,24 @@ async function start() {
       hud: () => {
         const corner = document.querySelector("#fps");
         return corner && getComputedStyle(corner).getPropertyValue("--fps-corner")
-          ? [hudHeader, hudFooter, corner]
-          : [hudHeader, hudFooter];
+          ? [hudHeader, corner]
+          : [hudHeader];
       },
       dial: () => document.querySelector("#speedometer"),
+      foot: () => hudFooter,
     },
   );
   muteViews.add((muted) => touchControls.setMuted(muted));
+  // REQ-079: the first keys of each state. The scenes have none: no key works there.
+  const keyHint = manual
+    ? undefined
+    : createKeyHint(hudFooter, { storage: () => window.localStorage, touch: touchShown });
   /** Shows the touch buttons and the key help of the mode, and of the pogo stick on foot. */
   function showControls(view: Mode) {
     const indoors = porch?.phase === "inside";
     touchControls.setMode(indoors ? "inside" : touchView(view, pogo !== undefined));
     showControlsLine(indoors ? INSIDE_CONTROLS : controlsText(view, pogo !== undefined));
+    keyHint?.mode(indoors || pogo ? undefined : view);
   }
   function setMode(next: typeof mode) {
     showControls(currentMode(next));
@@ -2035,7 +2042,13 @@ async function start() {
   const menus = createMenus({
     page: window,
     containers: { help: helpContainer, sources: sourcesContainer },
-    ...{ sourcesButton, header: hudHeader, part: guard.part, missing: guard.missing },
+    ...{
+      sourcesButton,
+      header: hudHeader,
+      anchor: hudDetails,
+      part: guard.part,
+      missing: guard.missing,
+    },
     dialogs: () => ({
       version: version.trim(),
       options: {
@@ -2857,6 +2870,7 @@ async function start() {
 
   function ready() {
     progress.done();
+    keyHint?.start();
     guard.started();
     guard.tellNewRelease((text) => callHint.show(text, LONG_HINT_MS));
     performance.mark("world-ready");

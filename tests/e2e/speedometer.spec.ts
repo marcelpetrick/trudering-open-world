@@ -306,7 +306,7 @@ async function expectClear(page: Page, label: string) {
   await banners(page, false);
   const names = parts.map(({ name }) => name);
   expect(names, label).toEqual(
-    expect.arrayContaining(["header", "credit", "police-banner", "speed-trap-notice"]),
+    expect.arrayContaining(["header", "footer", "police-banner", "speed-trap-notice"]),
   );
   const pairs = overlappingPairs(parts).filter((pair) => pair.includes("speedometer"));
   expect(pairs, label).toEqual([]);
@@ -319,7 +319,7 @@ for (const [key, vehicle] of [
   ["KeyF", "car"],
   ["KeyV", "airplane"],
 ] as const) {
-  test(`REQ-064 on a desktop from 800 x 600 up the full dial of the ${vehicle} covers nothing, with and without the map`, async ({
+  test(`REQ-064 on a desktop from 640 x 480 up the full dial of the ${vehicle} covers nothing, with and without the map`, async ({
     page,
   }) => {
     test.setTimeout(300_000);
@@ -329,6 +329,8 @@ for (const [key, vehicle] of [
     await expect(dial(page)).toBeVisible();
     for (const map of ["on", "off"]) {
       for (const [width, height] of [
+        // Here the notices hang over the dial: it keeps its size when the second one comes.
+        [640, 480],
         [800, 600],
         [1024, 768],
         [1920, 1080],
@@ -408,7 +410,8 @@ test.describe("on a touch screen", () => {
     }
     console.log(`Speedometer: ${JSON.stringify(kinds)}`);
     expect(kinds["Get in the car, 390 x 844, map off"]).toBe("small");
-    expect(["compact", undefined]).toContain(kinds["Get in the car, 360 x 640, map on"]);
+    // The two rows of pedals leave it more room (REQ-079); a wide font takes some of it.
+    expect(["tiny", "compact"]).toContain(kinds["Get in the car, 360 x 640, map on"]);
     // One step smaller with a wide font.
     expect(["small", "tiny"]).toContain(kinds["Get in the car, 844 x 390, map on"]);
     expect(kinds["Get in the car, 834 x 1194, map on"]).toBe("full");

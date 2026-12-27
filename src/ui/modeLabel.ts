@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The mode in the HUD line. Its speed is an element of its own: while the speedometer shows, only
-// screen readers get it there (REQ-064, speedometer.css).
+// The mode for screen readers. The speed and a note such as "Repairing" are elements of their own:
+// with a note, or with the speed while the speedometer does not show it, the mode is on the screen
+// too (REQ-030, REQ-064, REQ-079, index.html).
 
-const SPEED = / · \d+ km\/h/;
+const BETWEEN = " · ";
 
 /** Writes the text of hudText() and what follows it; does nothing when it is there already. */
 export function showMode(label: HTMLElement, text: string): void {
   if (label.textContent === text) return;
-  const found = SPEED.exec(text);
-  if (!found) {
-    label.replaceChildren(text);
-    return;
-  }
-  const speed = label.ownerDocument.createElement("span");
-  speed.className = "mode-speed";
-  [speed.textContent] = found;
-  const rest = text.slice(found.index + speed.textContent.length);
-  label.replaceChildren(text.slice(0, found.index), speed, ...(rest ? [rest] : []));
+  const [name = "", ...parts] = text.split(BETWEEN);
+  label.replaceChildren(
+    name,
+    ...parts.map((part) => {
+      const element = label.ownerDocument.createElement("span");
+      element.className = part.endsWith(" km/h") ? "mode-speed" : "mode-note";
+      element.textContent = BETWEEN + part;
+      return element;
+    }),
+  );
 }

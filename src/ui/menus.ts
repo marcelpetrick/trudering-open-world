@@ -28,8 +28,9 @@ export interface MenusOptions {
   /** The dialogs of the page: Help with the others behind it, and Sources. */
   readonly containers: DialogsModel["containers"];
   readonly sourcesButton: HTMLElement;
-  /** The box of the page that holds the minimap. */
+  /** The box of the page that holds the minimap, and the part in it that the Map button follows. */
   readonly header: HTMLElement;
+  readonly anchor: HTMLElement;
   /** The choices and the answers of the dialogs, asked when they have loaded. */
   readonly dialogs: () => Omit<DialogsModel, "containers" | "open">;
   /** Lets go of every key and touch control before a dialog opens. */
@@ -89,7 +90,7 @@ export function createMenus(options: MenusOptions) {
     createMinimap({
       ...{ roads: model.roads, lights: model.lights, shown: model.shown },
       ...{ pixelRatio: model.pixelRatio, textScale: model.textScale },
-      ...{ container: options.header, anchor: sourcesButton, onOpen: openMap },
+      ...{ container: options.header, anchor: options.anchor, onOpen: openMap },
     });
   Object.defineProperty(page, "__minimap", { get: () => minimap?.state });
   // The big map (REQ-063) and the route to the goal, which the minimap shows too.

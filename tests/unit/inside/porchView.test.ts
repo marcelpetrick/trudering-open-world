@@ -5,8 +5,10 @@ import { TestElement } from "../ui/testDom";
 
 function setup() {
   const body = new TestElement("body");
-  const view = createPorchView(body as unknown as HTMLElement);
-  const [fade, hint] = body.children as [TestElement, TestElement];
+  const notices = new TestElement("div");
+  const view = createPorchView(body as unknown as HTMLElement, notices as unknown as HTMLElement);
+  const [fade] = body.children as [TestElement];
+  const [hint] = notices.children as [TestElement];
   return { view, fade, hint, opacity: () => fade.attributes.get("style")?.split("opacity:")[1] };
 }
 

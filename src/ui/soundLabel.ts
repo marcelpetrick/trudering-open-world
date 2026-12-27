@@ -11,14 +11,15 @@ export interface SoundLabel {
   set: (muted: boolean) => void;
 }
 
-/** Appends " · Muted (U)" to a HUD line (the details line of the header). */
+/** Appends "Muted (U)" to the quiet line at the foot; the page shows it only while it is muted. */
 export function createSoundLabel(line: HTMLElement, muted: boolean): SoundLabel {
   const span = line.ownerDocument.createElement("span");
   span.setAttribute("id", "sound");
   span.setAttribute("aria-live", "polite");
-  line.append(" · ", span);
+  line.append(span);
   const set = (next: boolean) => {
     span.textContent = soundText(next);
+    span.setAttribute("data-muted", String(next));
   };
   set(muted);
   return { set };

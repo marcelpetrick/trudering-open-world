@@ -306,7 +306,7 @@ async function expectMapBesideText(page: Page) {
   expect(map.y).toBeGreaterThanOrEqual(header.y);
   expect(map.x + map.width).toBeLessThanOrEqual(header.x + header.width);
   expect(map.y + map.height).toBeLessThanOrEqual(header.y + header.height);
-  for (const selector of [".details", "#minimap-button", "#sources-button", "#car-health"]) {
+  for (const selector of ["#street", "#minimap-button", "#mission", "#car-health"]) {
     for (const element of await page.locator(`header ${selector}`).all()) {
       const box = await element.boundingBox();
       if (box) expect(overlaps(map, box), selector).toBe(false);
@@ -373,6 +373,11 @@ for (const [name, viewport] of [
         teleport("car", x + 2.5, z, 0);
       }, after.player);
       await page.getByRole("button", { name: "Get in the car" }).tap();
+      // The bar shows for a damaged car alone (REQ-079).
+      await page.locator("#car-health").evaluate((bar) => {
+        bar.classList.remove("whole");
+        bar.style.setProperty("display", "flex", "important");
+      });
       await expect(page.locator("#car-health")).toBeVisible();
       await controlsFollow();
       await expectMapBesideText(page);

@@ -10,7 +10,10 @@ export function healthColour(health: number): string {
 }
 
 export interface HealthBar {
-  /** Shows the health in percent, or hides the bar (visible false). */
+  /**
+   * Shows the health in percent. The bar goes on foot (visible false). While the car is whole it is
+   * there for screen readers alone (index.html).
+   */
   set(health: number, visible: boolean): void;
 }
 
@@ -24,13 +27,8 @@ export function createHealthBar(container: HTMLElement): HealthBar {
   meter.setAttribute("aria-valuemin", "0");
   meter.setAttribute("aria-valuemax", "100");
   // Shown and hidden by its display style: an inline display would override the hidden attribute.
-  Object.assign(meter.style, {
-    display: "none",
-    alignItems: "center",
-    gap: "0.5rem",
-    marginTop: "0.45rem",
-    fontSize: "0.8rem",
-  });
+  // Its look is that of all boxes (index.html).
+  Object.assign(meter.style, { display: "none" });
   const track = document.createElement("div");
   Object.assign(track.style, {
     width: "8rem",
@@ -53,6 +51,7 @@ export function createHealthBar(container: HTMLElement): HealthBar {
       meter.style.display = visible ? "flex" : "none";
       if (health === shown) return;
       shown = health;
+      meter.className = health < 100 ? "" : "whole";
       meter.setAttribute("aria-valuenow", String(health));
       fill.style.width = `${health}%`;
       fill.style.background = healthColour(health);

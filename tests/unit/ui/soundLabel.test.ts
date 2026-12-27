@@ -27,18 +27,20 @@ test("names the state and the key", () => {
   expect(soundText(false)).toBe("Sound on (U)");
 });
 
-test("appends a labelled line part after a separator and shows each state", () => {
+test("appends a labelled line part that shows each state, and tells the page when it is muted", () => {
   const details = new TestNode("p");
   const label = createSoundLabel(details as unknown as HTMLElement, true);
-  expect(details.children[0]).toBe(" · ");
-  const span = details.children[1];
+  const [span] = details.children;
   if (!(span instanceof TestNode)) throw new Error("no label");
   expect(span.tag).toBe("span");
   expect(span.attributes.get("id")).toBe("sound");
   expect(span.attributes.get("aria-live")).toBe("polite");
   expect(span.textContent).toBe("Muted (U)");
+  // The display is calm: the page shows only that the sound is off (REQ-079).
+  expect(span.attributes.get("data-muted")).toBe("true");
   label.set(false);
   expect(span.textContent).toBe("Sound on (U)");
+  expect(span.attributes.get("data-muted")).toBe("false");
   label.set(true);
   expect(span.textContent).toBe("Muted (U)");
 });

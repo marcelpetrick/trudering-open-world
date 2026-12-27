@@ -28,8 +28,8 @@
 }
 
 #speedometer .glass {
-  fill: rgb(18 27 30 / 88%);
-  stroke: rgb(255 255 255 / 24%);
+  fill: var(--glass);
+  stroke: var(--edge);
 }
 
 #speedometer :is(.mark, .track, .red, .value) {
@@ -61,7 +61,7 @@
 
 #speedometer text {
   fill: currentcolor;
-  font-family: system-ui, sans-serif;
+  font-family: var(--letters);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   text-anchor: middle;
@@ -81,7 +81,7 @@
 }
 
 #speedometer .number.limit {
-  fill: #ff7a70;
+  fill: #ff9a90;
   stroke: rgb(18 27 30 / 85%);
   stroke-width: 3;
   font-weight: 700;
@@ -138,21 +138,4 @@
 
 #speedometer[data-kind="compact"] :is(.track, .red, .value) {
   stroke-width: 3;
-}
-
-/* The dial shows the speed, so the HUD line keeps it for screen readers only. */
-body.speedometer-shown .mode-speed {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-/* The line is shorter without the speed. The HUD box of a phone keeps its width, so an errand in it
-   needs no line more and the round buttons below stay clear of the pedals. */
-body.touch-active.speedometer-shown header:has(#mission:not([hidden])) {
-  box-sizing: border-box;
-  width: min(22rem, 100%);
 }

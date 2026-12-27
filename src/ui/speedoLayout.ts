@@ -21,7 +21,7 @@ export interface Place {
 }
 
 export interface DialSpace {
-  /** The window, and the margin that all parts keep from its edges. */
+  /** The window, and the margin that all parts keep from its edges. Its middle stays free. */
   readonly width: number;
   readonly height: number;
   readonly pad: Box;
@@ -82,7 +82,12 @@ const corner = (kind: DialKind, { right, bottom }: Box, width: number, height: n
 /** Undefined when nothing fits; the HUD box then shows the speed as text. */
 export function placeDial(space: DialSpace): Place | undefined {
   const { width, height, pad, buttons, pedals } = space;
-  const above = buttons ? [...space.above, buttons] : space.above;
+  // REQ-079: the middle third of the window, across and down, belongs to the picture.
+  const middle = {
+    ...{ left: width / 3, right: (2 * width) / 3 },
+    ...{ top: height / 3, bottom: (2 * height) / 3 },
+  };
+  const above = [...space.above, ...(buttons ? [buttons] : []), middle];
   const below = pedals ? [...space.below, pedals] : space.below;
   const largest = pedals ? Math.min(LARGEST, TOUCH_SHARE * Math.min(width, height)) : LARGEST;
 
@@ -122,7 +127,6 @@ export function placeDial(space: DialSpace): Place | undefined {
       left: place.left,
       top: place.top,
       right: place.left + place.width + GAP,
-      // The banner of a police chase stands 4 px below this row.
       bottom: place.top + place.height,
     };
     if (![...above, ...below].some((other) => overlap(box, other))) return place;
