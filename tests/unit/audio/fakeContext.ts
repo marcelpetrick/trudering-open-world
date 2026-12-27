@@ -13,6 +13,7 @@ export function fakeContext({ follows = false } = {}) {
       setValueAtTime: vi.fn(),
       linearRampToValueAtTime: vi.fn(),
       exponentialRampToValueAtTime: vi.fn(),
+      cancelScheduledValues: vi.fn(),
     };
     return made;
   };
@@ -56,7 +57,10 @@ export function fakeContext({ follows = false } = {}) {
     },
     createWaveShaper: make,
     createDynamicsCompressor: make,
-    createBuffer: (_: number, length: number) => ({ length, copyToChannel: vi.fn() }),
+    createBuffer: (_: number, length: number, rate: number) => ({
+      ...{ length, duration: length / rate },
+      copyToChannel: vi.fn(),
+    }),
   };
   return { ctx: ctx as unknown as BaseAudioContext, created, waves };
 }
