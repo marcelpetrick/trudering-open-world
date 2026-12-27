@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * REQ-092: all fawns and wolves in one instanced mesh, so in one draw call. They cast no shadow into
- * the shadow map, as the people. The shape is in shape.ts, the poses are in poses.ts.
- * Not used by the game yet: the late part of the wild animals (REQ-092) will load it.
+ * the shadow map, as the people. The shape is in shape.ts, the poses are in poses.ts. forest.ts loads it
+ * after the start of the game.
  */
 import {
   DynamicDrawUsage,

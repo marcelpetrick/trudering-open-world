@@ -23,6 +23,7 @@ import type { StreetLifeData } from "../street/furniture";
 import type { Ramp } from "../street/ramps";
 import type { Gauges } from "../ui/gauges";
 import type { Notes } from "../ui/notes";
+import { wildlife } from "../wildlife/near";
 import type { BodiesNow } from "./bodies";
 import type { Collider } from "./collision";
 import type { Danger } from "./dangers";
@@ -105,7 +106,7 @@ export interface Game {
 export type Feature = (game: Game) => void;
 
 /** One line for each feature. */
-export const FEATURES: readonly Feature[] = [installRampCheers];
+export const FEATURES: readonly Feature[] = [installRampCheers, wildlife];
 
 export function installFeatures(game: Game, features: readonly Feature[] = FEATURES) {
   for (const install of features) install(game);

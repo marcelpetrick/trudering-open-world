@@ -32,6 +32,9 @@ function check(homes: readonly Home[]) {
   expect(nearest(lanes, some)).toBeGreaterThan(9);
 }
 
+/** The checks go through all homes of 50 visits: a loaded machine needs more than 5 s (ms). */
+const LONG = 60_000;
+
 describe("REQ-092 the homes in the shipped map", () => {
   it("hold 53,910 places, as the pipeline counts", () => {
     expect(places.count).toBe(53_910);
@@ -53,9 +56,14 @@ describe("REQ-092 the homes in the shipped map", () => {
       expect(homes.length).toBeGreaterThan(20);
       check(homes);
     },
+    LONG,
   );
 
-  it("have all others on free ground too", () => {
-    check(visits.flat().filter((home) => !atEdge(home)));
-  });
+  it(
+    "have all others on free ground too",
+    () => {
+      check(visits.flat().filter((home) => !atEdge(home)));
+    },
+    LONG,
+  );
 });

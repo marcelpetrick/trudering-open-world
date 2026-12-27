@@ -151,6 +151,17 @@ interface Window {
           readonly level: number;
         })
       | undefined;
+    /**
+     * REQ-092: the wild animals that are awake, and how many of them the last picture has. Undefined
+     * until they have loaded; none after too many errors.
+     */
+    readonly wildlife?:
+      | {
+          readonly animals: readonly (SceneVector &
+            Pick<import("./wildlife/herd").Animal, "kind" | "heading" | "state">)[];
+          readonly drawn: number;
+        }
+      | undefined;
     /** REQ-035: phase and world positions of the visible picnic items and cats. */
     readonly picnic: {
       readonly state: import("./picnic/state").PicnicState["phase"];
