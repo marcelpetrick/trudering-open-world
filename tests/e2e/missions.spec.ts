@@ -510,7 +510,7 @@ async function throughAnErrand(
   await page.evaluate(() => {
     const banner = document.querySelector("#police-banner");
     if (!banner) throw new Error("no banner");
-    banner.textContent = "Polizei: Bitte anhalten!";
+    banner.textContent = "Police: Please stop!";
   });
   /** `again` brings the part back when it has closed by itself. */
   const everySize = async (what: string, part: string, again?: () => Promise<void>) => {

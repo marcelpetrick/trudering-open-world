@@ -3,7 +3,9 @@
 import { describe, expect, it } from "vitest";
 import type { MissionView } from "../../../src/missions/director";
 import { createMissionHud } from "../../../src/ui/missionHud";
+import { setLanguage } from "../../../src/text/language";
 import { breadErrand } from "../missions/fixtures";
+import { MARKED } from "../text/marked";
 import { TestElement } from "./testDom";
 
 const TASK = "Buy bread at bakery 300 and bring it home.";
@@ -88,6 +90,17 @@ describe("the errand in the HUD (REQ-050)", () => {
     // The keys do not move, so the hint has its own line there.
     hud.show(running, false);
     expect(texts()).toEqual(["Bread → Shop · 0:05", "Press E again to stop the errand", ""]);
+  });
+
+  it("says the last event again in another language (REQ-084)", () => {
+    const { hud, status } = setup();
+    hud.show(offered, false);
+    setLanguage(MARKED);
+    hud.show(offered, false);
+    expect(status.textContent).toMatch(/^⟦New errand: /);
+    setLanguage();
+    hud.show(offered, false);
+    expect(status.textContent).toMatch(/^New errand: /);
   });
 
   it("writes a text only when it changes, and each event once", () => {

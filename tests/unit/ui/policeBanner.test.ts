@@ -4,8 +4,8 @@ import { describe, expect, it } from "vitest";
 import { bannerText, createPoliceBanner } from "../../../src/ui/policeBanner";
 import { TestElement } from "./testDom";
 
-const CHASE_TEXT = "Polizei: Bitte anhalten!";
-const CAUGHT_TEXT = "Polizei: Angehalten!";
+const CHASE_TEXT = "Police: Please stop!";
+const CAUGHT_TEXT = "Police: Stopped!";
 
 describe("the police banner (REQ-051)", () => {
   it("says what the police want, and nothing without a chase or while they drive off", () => {
@@ -15,7 +15,7 @@ describe("the police banner (REQ-051)", () => {
     expect(bannerText("leaving")).toBe("");
   });
 
-  it("is a German status region that is in the page before its first text", () => {
+  it("is a status region that is in the page before its first text", () => {
     const body = new TestElement("body");
     const other = new TestElement("div");
     body.append(other);
@@ -28,7 +28,6 @@ describe("the police banner (REQ-051)", () => {
     expect(Object.fromEntries(element?.attributes ?? [])).toEqual({
       id: "police-banner",
       role: "status",
-      lang: "de",
     });
   });
 

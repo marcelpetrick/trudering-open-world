@@ -2,6 +2,8 @@
 // REQ-029, REQ-072: the box with the frames per second and the graph of the last 10 s.
 import { describe, expect, it } from "vitest";
 import { SPIKE_MS, createFpsBox, fpsLevel, graphMarkup, spikeLabel } from "../../../src/ui/fpsBox";
+import { setLanguage } from "../../../src/text/language";
+import { MARKED } from "../text/marked";
 import { TestElement, textOf } from "./testDom";
 
 const columns = (values: Readonly<Record<number, number>>) =>
@@ -112,6 +114,21 @@ describe("createFpsBox (REQ-072)", () => {
     box.show({ fps: 7, ms: 142.9 }, columns({ 98: 17 }));
     expect([word.textContent, attributes()["data-level"]]).toEqual(["■ slow", "slow"]);
     expect(spike.hidden).toBe(true);
+  });
+
+  it("says the same reading in another language at once (REQ-084)", () => {
+    const { box, element, ms, word } = mount();
+    box.show({ fps: 42, ms: 23.8 }, columns({}));
+    setLanguage(MARKED);
+    expect([ms.textContent, word.textContent]).toEqual(["23,8 ms", "▲ ⟦fair⟧"]);
+    setLanguage();
+    expect([ms.textContent, word.textContent]).toEqual(["23.8 ms", "▲ fair"]);
+    // Before the first reading there is no word.
+    const other = mount();
+    setLanguage(MARKED);
+    expect([other.ms.textContent, other.word.textContent]).toEqual(["", ""]);
+    expect(element.attributes.get("aria-label")).toBe("⟦Frames per second⟧");
+    setLanguage();
   });
 
   it("can be small or large, or off", () => {

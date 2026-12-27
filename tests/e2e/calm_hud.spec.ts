@@ -3,6 +3,8 @@
 // are on the screen, no part of it covers another one, and none reaches into the middle third.
 import { expect, test, type Page } from "./helpers/test";
 import {
+  HUD_PARTS,
+  fill,
   inTheMiddle,
   outsideScreen,
   overlappingPairs,
@@ -11,12 +13,6 @@ import {
 } from "./helpers/layout";
 
 test.beforeEach(({ page }) => withoutPicture(page));
-
-/** Every part that can stand over the picture. */
-const PARTS =
-  "h1, #street, #mode, #mission, #car-health, #minimap, #speedometer, #fps, #key-hint, footer, " +
-  "#police-banner, #call-hint, #jump-notice, #load-notice, #bus-notice, #ticket, #door-hint, " +
-  ".touch-rotate, .touch-controls :is(button, summary), #minimap-button";
 
 async function load(page: Page, details?: "small" | "large") {
   if (details)
@@ -30,7 +26,7 @@ async function load(page: Page, details?: "small" | "large") {
 
 /** The parts that a player sees; the texts for screen readers alone are 1 px wide. */
 const seenParts = async (page: Page) =>
-  (await shownParts(page, PARTS)).filter(({ box }) => box.width > 1 && box.height > 1);
+  (await shownParts(page, HUD_PARTS)).filter(({ box }) => box.width > 1 && box.height > 1);
 const names = async (page: Page) => (await seenParts(page)).map(({ name }) => name);
 
 /** The next touch brings the layout for fingers back after a key. */
@@ -51,26 +47,6 @@ async function choose(page: Page, size: number, touch: boolean) {
   if (touch) await touchAgain(page);
 }
 
-/**
- * Fills the display as much as the game can: notices, keys, and the bar of a damaged car. The game
- * goes on; what it writes to these parts does nothing from then on. An empty text hides a notice.
- */
-const fill = (page: Page, texts: Readonly<Record<string, string>>) =>
-  page.evaluate((texts) => {
-    const still = { configurable: true, get: () => undefined, set: () => undefined };
-    for (const [selector, text] of Object.entries(texts)) {
-      const part = document.querySelector(selector);
-      if (!part) throw new Error(`no ${selector}`);
-      Reflect.deleteProperty(part, "textContent");
-      if (part.textContent !== text) part.textContent = text;
-      Object.defineProperties(part, { textContent: still, hidden: still });
-      part.removeAttribute("hidden");
-      if (!part.matches("#notices > *")) continue;
-      Object.defineProperty(part, "style", { configurable: true, value: {} });
-      part.removeAttribute("style");
-    }
-    document.querySelector("#key-hint")?.removeAttribute("class");
-  }, texts);
 /** The bar shows for a damaged car alone. */
 const damage = (page: Page) =>
   page.locator("#car-health").evaluate((bar) => {
@@ -78,7 +54,7 @@ const damage = (page: Page) =>
     bar.style.setProperty("display", "flex", "important");
   });
 
-const POLICE = "Polizei: Bitte anhalten!";
+const POLICE = "Police: Please stop!";
 const EVERYWHERE = {
   // The longest name of the map, and the longest errand.
   "#street": "Großfriedrichsburger Straße",

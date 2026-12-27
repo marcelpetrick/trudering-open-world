@@ -119,10 +119,9 @@ export const en = {
     next: (jump: { length: number; seconds: number; best: number; bestSeconds: number }) =>
       `Jump: ${num(jump.length, 1)} m in ${num(jump.seconds, 1)} s · longest: ${num(jump.best, 1)} m in ${num(jump.bestSeconds, 1)} s`,
   },
-  /** German on purpose until the game has other languages; the banner says so to a screen reader. */
   police: {
-    stop: "Polizei: Bitte anhalten!",
-    caught: "Polizei: Angehalten!",
+    stop: "Police: Please stop!",
+    caught: "Police: Stopped!",
     more: "More police are on their way.",
     tank: "An officer pulls you out of the tank.",
   },

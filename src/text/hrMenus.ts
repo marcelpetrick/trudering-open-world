@@ -1,0 +1,337 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/** REQ-084: the Croatian texts of the dialogs, in the pattern of enMenus.ts. */
+import type { MenuTexts } from "./language";
+import { words } from "./words";
+
+const { list, num, plural } = words("hr");
+
+const errand =
+  "dvaput u roku od 3 s prekida zadatak koji traje; kad je zadatak gotov, zatvara rezultat";
+const vehicles = "odaberi crveni auto, buggy ili tenk i njegovu boju (dok stoji)";
+const options =
+  "jezik, veličina teksta, šteta na autu, policijske potjere, scena uhićenja, karta koja se okreće, brzinomjer i tehnički podaci";
+const everywhere = (text: string) => ({ walk: text, car: text, fly: text });
+
+export const hrMenus: MenuTexts = {
+  help: {
+    title: "Pomoć",
+    summary:
+      "Trudering Open World je igra s otvorenim svijetom u pregledniku, smještena u " +
+      "minhenskim četvrtima Trudering i Waldtrudering. Zgrade, drveće, teren i ulice " +
+      "napravljeni su iz otvorenih podataka bavarske geodetske uprave i OpenStreetMapa.",
+    buttons: {
+      about: "O igri",
+      map: "Karta",
+      vehicles: "Vozila",
+      options: "Opcije",
+      news: "Novosti",
+      sources: "Izvori i licence",
+    },
+    keys: "Tipke",
+    keyHeads: ["Tipka", "Hodanje", "Vožnja", "Letenje"],
+    touch: "Dodir",
+    touchHeads: ["Dodir", "Što radi"],
+    settings: "Postavke",
+    settingHeads: ["Postavka", "Što radi"],
+    decals:
+      "Izbornik vozila (G) i lakirnica (C, kod autoservisa) stavljaju na vozilo i naljepnicu: " +
+      "trkaće pruge, srca ili broj. Svako vozilo zadržava svoju.",
+    rows: {
+      move: {
+        keys: "W S ↑ ↓",
+        walk: "hodaj naprijed i natrag",
+        car: "dodaj gas, koči i vozi unatrag",
+        fly: "leti naprijed i natrag",
+      },
+      call: { keys: "S dvaput", walk: "pozovi auto: dolazi do tebe" },
+      turn: {
+        keys: "A D ← →",
+        walk: "korak lijevo i desno",
+        car: "skreći",
+        fly: "okreni se lijevo i desno",
+      },
+      run: {
+        keys: "Shift",
+        walk: "trči; na pogo štapu: skači brže",
+        car: "turbo (drži): pet puta jače ubrzanje, do 5 s",
+        fly: "leti brže",
+      },
+      look: {
+        keys: "Povlačenje mišem, kotačić",
+        walk: "gledaj oko sebe, zumiraj",
+        fly: "gledaj oko sebe, zumiraj",
+      },
+      jump: {
+        keys: "Razmaknica",
+        walk: "na pogo štapu: drži za velik skok",
+        car: "ručna kočnica",
+        fly: "gore (drži)",
+      },
+      repair: {
+        keys: "R (drži)",
+        walk: "popravi auto, najviše 4 m od tebe",
+        car: "popravi auto: od 0 do 100\u00a0% za 3 s",
+      },
+      honk: {
+        keys: "B",
+        walk: "zatrubi, na pogo štapu",
+        car: "zatrubi; na biciklu: zazvoni",
+        fly: "zatrubi",
+      },
+      fire: { keys: "T", car: "u tenku: ispali kuglu boje", fly: "baci balon" },
+      load: { keys: "X", fly: "voda ili boja u balonima" },
+      enter: {
+        keys: "F ili Enter",
+        walk: "uđi u auto (najviše 3 m od njega, i s pogo štapa)",
+        car: "izađi",
+      },
+      vehicles: { keys: "G", ...everywhere(vehicles) },
+      pogo: { keys: "J", walk: "stani na pogo štap ili siđi s njega" },
+      picnic: { keys: "P", walk: "pripremi ili pospremi piknik (prvo silazi s pogo štapa)" },
+      errand: {
+        keys: "E",
+        walk: `prihvati ponuđeni zadatak; ${errand}; pred kućnim vratima: uđi ili opet izađi; tamo je E samo za vrata, pa se za zadatak odmakni; na sportskom terenu: baci vranama kikiriki, osim ako je zadatak ponuđen ili gotov; za prekid zadatka koji traje prvo izađi s terena`,
+        car: `prihvati ponuđeni zadatak; ${errand}`,
+        fly: errand,
+      },
+      paint: { keys: "C", car: "oboji auto kod autoservisa", fly: "dolje (drži)" },
+      plane: {
+        keys: "V",
+        walk: "poleti avionom igračkom",
+        car: "poleti avionom igračkom",
+        fly: "izađi iz aviona: na tlu pokraj njega, iz zraka s padobranom",
+      },
+      sound: { keys: "U", ...everywhere("isključi i uključi zvuk") },
+      map: {
+        keys: "M",
+        ...everywhere("pokaži ili sakrij veliku kartu s putom; klik na nju postavlja tvoj cilj"),
+      },
+      help: { keys: "H ili Esc", ...everywhere("pokaži ili sakrij ovu pomoć") },
+      about: {
+        keys: "I",
+        ...everywhere("pokaži ili sakrij „O igri“: autor igre, poveznica na projekt i biblioteke"),
+      },
+      options: { keys: "O", ...everywhere(`pokaži ili sakrij opcije: ${options}`) },
+      news: {
+        keys: "L",
+        ...everywhere("pokaži ili sakrij novosti: svaka verzija s datumom i vremenom"),
+      },
+      minimap: { keys: "N", ...everywhere("pokaži ili sakrij kartu ulica oko tebe") },
+    },
+    gestures: {
+      stick: {
+        gesture: "Palica lijevo",
+        effect: "hodaj, skreći ili leti; gurni je daleko za trčanje ili brži let",
+      },
+      drag: { gesture: "Povlačenje desno", effect: "gledaj oko sebe" },
+      pinch: { gesture: "Dva prsta", effect: "zumiraj" },
+      walk: {
+        gesture: "Gumbi pješice",
+        effect: "Auto (uđi), Zovi auto (kad je auto dalje od 8 m), Leti, Piknik, Pogo",
+      },
+      pogo: {
+        gesture: "Gumbi na pogo štapu",
+        effect: "Skoči (drži za velik skok), Hodaj (siđi)",
+      },
+      car: {
+        gesture: "Gumbi u autu",
+        effect: "Gas, Kočnica, Ručna, Izađi, Popravi (drži), Boja (kod autoservisa)",
+      },
+      fly: {
+        gesture: "Gumbi u letu",
+        effect: "▲ i ▼ lete gore i dolje, Hodaj napušta avion",
+      },
+      errand: {
+        gesture: "Gumb Zadatak",
+        effect:
+          "prihvati ponuđeni zadatak; Stop, dodirnut dvaput u roku od 3 s, prekida onaj koji traje",
+      },
+      door: {
+        gesture: "Gumb Vrata",
+        effect: "pred kućnim vratima: uđi ili opet izađi; stoji na mjestu gumba Piknik",
+      },
+      feed: {
+        gesture: "Gumb Nahrani",
+        effect: "na sportskom terenu: baci vranama kikiriki; stoji na mjestu gumba Pogo",
+      },
+      minimap: { gesture: "Gumb Karta", effect: "pokaži ili sakrij kartu ulica oko tebe" },
+      map: {
+        gesture: "Dodir na karti",
+        effect:
+          "otvori veliku kartu s putom; pomiči je i zumiraj prstima, a dodir na mjesto postavlja tvoj cilj",
+      },
+      settings: {
+        gesture: "Gumb ⚙",
+        effect: `osjetljivost pogleda, vidljivost gumba, zvuk i vibracija; Vozila otvara izbor vozila i njegove boje; Opcije igre otvara opcije: ${options}`,
+      },
+      help: {
+        gesture: "Gumb ?",
+        effect:
+          "pokaži ili sakrij ovu pomoć; njezin gumb O igri pokazuje autora igre, Karta otvara veliku kartu, Vozila izbor vozila, Opcije otvara opcije, a Novosti popis verzija",
+      },
+    },
+    quality: {
+      low: "ravno nebo i jednostavnije svjetlo za spore uređaje; preglednik to pamti",
+      high: "nebeski svod, svjetlo neba i detalji na tlu; preglednik to pamti; bez izbora računala dobivaju „high“, a mobiteli „low“",
+    },
+    next: {
+      callKey: "S (kratko)",
+      call: "pozovi auto: dolazi do tebe; drži S za hod unatrag",
+      repair: "popravi auto: od 0 do 100\u00a0% za 3 s",
+      chute: "upravljaj padobranom",
+    },
+  },
+  about: {
+    title: "O igri",
+    who: "Tko je napravio igru",
+    maker: "Autor: ",
+    mail: "E-pošta: ",
+    project: "Projekt: ",
+    version: "Verzija: ",
+    licence: "Licenca: ",
+    corrections: "Neka riječ zvuči pogrešno? Javi nam na stranici projekta.",
+    libraries: "Biblioteke",
+    tools: "Alati",
+  },
+  news: {
+    title: "Novosti",
+    unreleased: "još nije objavljeno",
+    time: ({ day, month, year, clock, zone }) => `${day}. ${month} ${year}., ${clock} ${zone}`,
+  },
+  sources: { title: "Izvori i licence" },
+  options: {
+    title: "Opcije",
+    carDamage: {
+      label: "Šteta na autu",
+      note: "Isključeno: sudari više ne štete tvom autu. Postojeća šteta ostaje dok ga ne popraviš.",
+    },
+    policeChases: {
+      label: "Policijske potjere",
+      note: ({ hits, seconds }) =>
+        `Potjera počinje nakon ${num(hits)} sudara s autima, znakovima, lampama ili semaforima u roku od ${num(seconds)} s. Isključeno: nijedna ne počinje, a ona koja traje završava.`,
+    },
+    arrestScene: {
+      label: "Scena uhićenja",
+      note: ({ seconds }) =>
+        `Kad te uhvate, policajci izlaze i mlate te kao u crtiću. Isključeno: samo te drže ${num(seconds)} s.`,
+    },
+    mapTurns: {
+      label: "Karta se okreće sa mnom",
+      note: "Na maloj karti tvoj je smjer gore. Isključeno: sjever ostaje gore.",
+    },
+    speedometer: {
+      label: "Brzinomjer",
+      note: "Brojčanik dok voziš ili letiš. Isključeno: brzina stoji u tekstu na vrhu.",
+    },
+    textSize: "Veličina teksta",
+    size: {
+      tooLarge: ({ choice, shown }) =>
+        `${num(choice)}\u00a0% ne stane u ovaj prozor. Prikazuje se ${num(shown)}\u00a0%, najviše što ovdje stane.`,
+      automatic: ({ shown }) => `Automatski je odabrano ${num(shown)}\u00a0% za ovaj prozor.`,
+      automaticLimited: ({ shown, largest }) =>
+        `Automatski je odabrano ${num(shown)}\u00a0% za ovaj prozor. Ovdje stane najviše ${num(largest)}\u00a0%.`,
+      chosen: ({ shown }) => `Tekst se prikazuje na ${num(shown)}\u00a0%.`,
+      chosenLimited: ({ shown, largest }) =>
+        `Tekst se prikazuje na ${num(shown)}\u00a0%. Ovdje stane najviše ${num(largest)}\u00a0%.`,
+    },
+    fpsBox: "Pokaži tehničke podatke",
+    details: ({ version }) =>
+      `Slike u sekundi gore desno, s grafom zadnjih 10 s, i naslov igre. Uzak ili nizak prozor pokazuje broj slika malim slovima. Nizak prozor i zaslon na dodir izostavljaju naslov. Ovo je verzija ${version}.`,
+    choices: { auto: "Automatski", off: "Isključeno", small: "Malo", large: "Veliko" },
+    percent: ({ percent }) => `${num(percent)}\u00a0%`,
+    language: "Jezik",
+    languageFailed: "Jezik se nije učitao. Provjeri vezu i odaberi ga ponovno.",
+  },
+  paint: {
+    title: "Oboji auto",
+    colour: "Boja",
+    colours: {
+      red: "Crvena",
+      yellow: "Žuta",
+      orange: "Narančasta",
+      green: "Zelena",
+      turquoise: "Tirkizna",
+      blue: "Plava",
+      violet: "Ljubičasta",
+      white: "Bijela",
+      silver: "Srebrna",
+      black: "Crna",
+    },
+    decal: "Naljepnica",
+    decals: { none: "Bez", stripes: "Pruge", hearts: "Srca", number: "Broj 7" },
+  },
+  vehicles: {
+    title: "Vozila",
+    legend: "Vozilo",
+    names: {
+      hatchback: "Crveni auto",
+      buggy: "Buggy",
+      tank: "Tenk",
+      bus: "Školski autobus",
+      bicycle: "Dječji bicikl",
+    },
+    drives: {
+      hatchback: "Brz na cesti, na travi upola slabije drži.",
+      buggy: "Sporiji na cesti, ali brz na travi, uz strme padine i preko rubnika.",
+      tank: "Spor i težak; okreće se na mjestu i gazi sve osim kuća.",
+      bus: "Dug i spor, s 12 sjedala; u zavojima skreći široko.",
+      bicycle: "Malen i tih, sa zvoncem; nijedna živica ni ograda ne popušta.",
+    },
+    problems: {
+      wreck: "Pričekaj da olupina izgori pa odaberi ponovno.",
+      moving: "Prvo stani pa odaberi ponovno.",
+      police: "Ne sada: policija te drži. Odaberi ponovno kad ode.",
+    },
+    noRoom: {
+      hatchback: "Ovdje nema mjesta za crveni auto. Nađi slobodno mjesto i odaberi ponovno.",
+      buggy: "Ovdje nema mjesta za buggy. Nađi slobodno mjesto i odaberi ponovno.",
+      tank: "Ovdje nema mjesta za tenk. Nađi slobodno mjesto i odaberi ponovno.",
+      bus: "Ovdje nema mjesta za školski autobus. Nađi slobodno mjesto i odaberi ponovno.",
+      bicycle: "Ovdje nema mjesta za dječji bicikl. Nađi slobodno mjesto i odaberi ponovno.",
+    },
+    notLoaded: {
+      bus: "Školski autobus nije se učitao. Provjeri vezu i odaberi ponovno.",
+      bicycle: "Bicikl se nije učitao. Provjeri vezu i odaberi ponovno.",
+    },
+  },
+  police: {
+    title: "Policijska potjera",
+    heads: ["Policijska potjera", "Pravilo"],
+    note: "Pritisni O i isključi Policijske potjere pa ih više nema. Bez opcije Scena uhićenja policija te samo drži.",
+    start: {
+      when: "Početak potjere",
+      rule: ({ hits, seconds }) =>
+        `${plural(hits, { one: "# udarac", few: "# udarca", other: "# udaraca" })} u aute, znakove, lampe ili semafore u roku od ${num(seconds)} s`,
+    },
+    cars: {
+      when: "Policijski auti",
+      rule: ({ first, later }) =>
+        `${num(first)} odmah, ostali nakon ${list(later.map((after) => num(after)))} s`,
+    },
+    caught: {
+      when: "Uhićenje",
+      rule: ({ metres, kmh, seconds }) =>
+        `policija je najviše ${num(metres)} m od tebe dok se ${num(seconds)} s krećeš sporije od ${num(kmh)} km/h, ili izađeš blizu nje`,
+    },
+    airplane: {
+      when: "U avionu",
+      rule: "policija te prati, ali te ne može uhvatiti; bježiš joj kao na tlu",
+    },
+    held: {
+      when: "Kad te uhvate",
+      rule: ({ most, hold }) =>
+        `policajci izlaze i mlate te kao u crtiću, najviše ${num(most)} s; bez scene uhićenja drže te ${num(hold)} s`,
+    },
+    escape: {
+      when: "Kako pobjeći",
+      rule: ({ metres, seconds, minutes }) =>
+        `${num(seconds)} s više od ${num(metres)} m daleko od svih, ili nakon ${plural(minutes, { one: "# minute", few: "# minute", other: "# minuta" })}`,
+    },
+    next: {
+      start: "Četiri udarca u roku od 30 sekundi ili kazna za brzinu",
+      cars: "Jedan auto, s vremenom do četiri. Još dva za svaki policijski auto u koji se zabiješ, najviše deset",
+      end: "Dvije minute nakon tvog zadnjeg udarca u policijski auto",
+      tank: "Ako s tenkom staneš, policija te izvlači van",
+    },
+  },
+};

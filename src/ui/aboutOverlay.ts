@@ -52,6 +52,7 @@ export function renderAbout(container: HTMLElement, model: AboutModel): HTMLDial
           item(text.version, make("span", model.version)),
           item(text.licence, make("span", ABOUT.licence)),
         ]),
+        make("p", text.corrections),
         make("h3", text.libraries),
         libraries(model.libraries),
         make("h3", text.tools),

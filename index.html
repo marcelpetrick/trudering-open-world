@@ -22,6 +22,12 @@
         --edge: rgb(255 255 255 / 24%);
         --radius: 0.5rem;
       }
+      /* REQ-084: Chinese signs from the fonts of the system. A download would take several MB. */
+      :root:lang(zh) {
+        --letters:
+          "Noto Sans", "Segoe UI", Roboto, "Liberation Sans", "PingFang SC", "Microsoft YaHei",
+          "Noto Sans CJK SC", "Noto Sans SC", "WenQuanYi Micro Hei", system-ui, sans-serif;
+      }
       body {
         margin: 0;
         height: 100vh;
@@ -1041,6 +1047,10 @@
         font-size: 1rem;
         cursor: pointer;
       }
+      /* REQ-084: Narančasta is longer than Turquoise. */
+      :root:lang(hr) dialog.paint label {
+        gap: 0.4rem;
+      }
       dialog.paint input {
         width: 1.3rem;
         height: 1.3rem;
@@ -1107,14 +1117,39 @@
       }
     </style>
     <script>
+      // REQ-084: the language of the start: the choice that was kept, else English. The language of
+      // the browser does not count (CR-06). src/text/choice.ts reads it from <html lang>.
+      const FIRST_TEXTS = {
+        en: [
+          "Loading Turnerschule…",
+          "The game did not load. Check the connection, then load the page again.",
+        ],
+        hr: [
+          "Učitava se Turnerschule…",
+          "Igra se nije učitala. Provjeri vezu pa učitaj stranicu ponovno.",
+        ],
+        zh: ["正在载入 Turnerschule…", "游戏未能载入。请检查网络，然后重新载入页面。"],
+        de: [
+          "Turnerschule wird geladen …",
+          "Das Spiel wurde nicht geladen. Prüfe die Verbindung und lade dann die Seite neu.",
+        ],
+      };
+      let firstLanguage = "en";
+      try {
+        const kept = localStorage.getItem("trudering-open-world.language");
+        if (Object.hasOwn(FIRST_TEXTS, kept)) firstLanguage = kept;
+      } catch {
+        // Blocked storage: English.
+      }
+      const [firstText, failedText] = FIRST_TEXTS[firstLanguage];
+      document.documentElement.lang = firstLanguage === "zh" ? "zh-Hans" : firstLanguage;
       // REQ-080: without its program the game cannot say anything; src/guard does that afterwards.
       addEventListener(
         "error",
         () => {
           const status = document.querySelector("#status");
           if (window.__guard || !status) return;
-          status.textContent =
-            "The game did not load. Check the connection, then load the page again.";
+          status.textContent = failedText;
         },
         true,
       );
@@ -1139,6 +1174,9 @@
       </header>
       <div id="notices"></div>
       <p id="status" role="status">Loading Turnerschule…</p>
+      <script>
+        document.querySelector("#status").textContent = firstText;
+      </script>
       <footer>
         <p class="quiet">
           <span class="help-hint"><kbd>H</kbd> <span data-text="page.help">help</span></span>

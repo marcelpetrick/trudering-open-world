@@ -18,7 +18,6 @@ export function createPoliceBanner(parent: HTMLElement) {
   const banner = parent.ownerDocument.createElement("div");
   banner.setAttribute("id", "police-banner");
   banner.setAttribute("role", "status");
-  banner.setAttribute("lang", "de");
   // The first of all notices, so a low window always shows it (index.html).
   parent.prepend(banner);
   let shown = "";

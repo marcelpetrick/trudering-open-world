@@ -4,7 +4,9 @@ import { describe, expect, it, vi } from "vitest";
 import type { MissionResult } from "../../../src/missions/director";
 import type { HighScore } from "../../../src/missions/score";
 import { createMissionResult } from "../../../src/ui/missionResult";
+import { setLanguage } from "../../../src/text/language";
 import { breadErrand } from "../missions/fixtures";
+import { MARKED } from "../text/marked";
 import { TestElement, all, button, textOf } from "./testDom";
 
 const score = (points: number, change: Partial<HighScore> = {}): HighScore => ({
@@ -41,6 +43,10 @@ describe("the result box (REQ-050)", () => {
       role: "region",
       "aria-label": "Errand result",
     });
+    // REQ-084: also while it is hidden.
+    setLanguage(MARKED);
+    expect(element.attributes.get("aria-label")).toBe("⟦Errand result⟧");
+    setLanguage();
   });
 
   it("shows the time, the target time, the points and the best five results", () => {

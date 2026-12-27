@@ -78,6 +78,33 @@ export function outsideScreen(page: Page, parts: readonly Part[]): string[] {
     .map(({ name }) => name);
 }
 
+/** Every part that can stand over the picture. */
+export const HUD_PARTS =
+  "h1, #street, #mode, #mission, #car-health, #minimap, #speedometer, #fps, #key-hint, footer, " +
+  "#police-banner, #call-hint, #jump-notice, #load-notice, #bus-notice, #ticket, #door-hint, " +
+  ".touch-rotate, .touch-controls :is(button, summary), #minimap-button";
+
+/**
+ * Fills the display as much as the game can: notices, keys, and the bar of a damaged car. The game
+ * goes on; what it writes to these parts does nothing from then on. An empty text hides a notice.
+ */
+export const fill = (page: Page, texts: Readonly<Record<string, string>>) =>
+  page.evaluate((texts) => {
+    const still = { configurable: true, get: () => undefined, set: () => undefined };
+    for (const [selector, text] of Object.entries(texts)) {
+      const part = document.querySelector(selector);
+      if (!part) throw new Error(`no ${selector}`);
+      Reflect.deleteProperty(part, "textContent");
+      if (part.textContent !== text) part.textContent = text;
+      Object.defineProperties(part, { textContent: still, hidden: still });
+      part.removeAttribute("hidden");
+      if (!part.matches("#notices > *")) continue;
+      Object.defineProperty(part, "style", { configurable: true, value: {} });
+      part.removeAttribute("style");
+    }
+    document.querySelector("#key-hint")?.removeAttribute("class");
+  }, texts);
+
 /** Every pair of a touch button, a HUD box and the speedometer (REQ-064) that overlap. */
 export async function coveredControls(page: Page) {
   const parts = await shownParts(

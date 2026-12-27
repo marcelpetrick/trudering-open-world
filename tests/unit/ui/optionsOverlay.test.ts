@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-052, REQ-062, REQ-064, A-49: the Options overlay and its key.
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_DISPLAY,
   DEFAULT_OPTIONS,
@@ -8,10 +8,15 @@ import {
   type GameOptions,
 } from "../../../src/game/options";
 import { POLICE } from "../../../src/police/rules";
+import { startLanguage } from "../../../src/text/choice";
+import { setLanguage } from "../../../src/text/language";
 import { renderOptions } from "../../../src/ui/optionsOverlay";
 import { OPTIONS_KEY, isOptionsToggle } from "../../../src/ui/overlayKeys";
 import type { SizeNote } from "../../../src/ui/textSize";
+import { MARKED } from "../text/marked";
 import { TestElement, all, textOf } from "./testDom";
+
+afterEach(() => setLanguage());
 
 const checkboxes = (element: TestElement) =>
   all(element, "input").filter((input) => input.attributes.get("type") === "checkbox");
@@ -213,7 +218,7 @@ describe("the choices about the looks (REQ-072)", () => {
 
   it("offers the text sizes first, with Automatic checked", () => {
     const { element } = render();
-    const [, first] = element.children;
+    const [, , first] = element.children;
     const set = group(element, "Text size");
     expect(first).toBe(set);
     expect(set.attributes.get("class")).toBe("segments");
@@ -275,5 +280,85 @@ describe("the choices about the looks (REQ-072)", () => {
     expect(line?.textContent).toBe(
       "200 % does not fit this window. It shows 125 %, the largest that fits here.",
     );
+  });
+});
+
+describe("the language (REQ-084, CR-06)", () => {
+  const languages = (element: TestElement) =>
+    all(element, "input").filter(({ attributes }) => attributes.get("name") === "language");
+  const checked = (element: TestElement) =>
+    languages(element)
+      .filter((input) => input.checked)
+      .map(({ attributes }) => attributes.get("value"));
+  /** Chooses as the browser does: one radio button is on, and it sends the event. */
+  const choose = (element: TestElement, value: string) => {
+    for (const input of languages(element)) input.checked = input.attributes.get("value") === value;
+    const input = languages(element).find((one) => one.checked);
+    input?.listeners.get("change")?.();
+  };
+  const note = (element: TestElement) =>
+    all(element, "p").find(({ attributes }) => attributes.get("id") === "note-language");
+
+  /** The game with a file for German that comes, and one for Croatian that does not. */
+  async function start() {
+    const page = {
+      ...{ document: { documentElement: { lang: "en" }, querySelectorAll: () => [] } },
+      ...{ setTimeout: () => 0, localStorage: { setItem: () => undefined } },
+    } as unknown as Parameters<typeof startLanguage>[0];
+    await startLanguage(page, () => undefined, {
+      de: () => Promise.resolve({ spoken: MARKED }),
+      hr: () => Promise.reject(new Error("offline")),
+      zh: () => Promise.reject(new Error("offline")),
+    });
+    return render();
+  }
+
+  it("is the first option, with each name in its own words and the one of now checked", async () => {
+    const { element } = await start();
+    const set = group(element, "Language");
+    expect(element.children[1]).toBe(set);
+    expect(set.attributes.get("class")).toBe("segments");
+    expect(
+      all(set, "label").map(({ children: [input, name] }) => [
+        ...[input?.attributes.get("value"), name?.attributes.get("lang"), name?.textContent],
+        input?.checked,
+      ]),
+    ).toEqual([
+      ["en", "en", "English", true],
+      ["hr", "hr", "Hrvatski", false],
+      ["zh", "zh-Hans", "中文（简体）", false],
+      ["de", "de", "Deutsch", false],
+    ]);
+    expect(Object.fromEntries(note(element)?.attributes ?? [])).toEqual({
+      ...{ id: "note-language", role: "status" },
+    });
+    expect(note(element)?.textContent).toBe("");
+  });
+
+  it("changes the dialog at once, and the new one is checked", async () => {
+    const { element } = await start();
+    choose(element, "de");
+    await vi.waitFor(() => expect(element.attributes.get("aria-label")).toBe("⟦Options⟧"));
+    expect(checked(element)).toEqual(["de"]);
+    choose(element, "en");
+    await vi.waitFor(() => expect(element.attributes.get("aria-label")).toBe("Options"));
+    expect(checked(element)).toEqual(["en"]);
+  });
+
+  it("checks the old one again when the file does not load, and says so until the next choice", async () => {
+    const { element } = await start();
+    choose(element, "hr");
+    expect(checked(element)).toEqual(["hr"]);
+    await vi.waitFor(() => expect(checked(element)).toEqual(["en"]));
+    expect(note(element)?.textContent).toBe(
+      "The language did not load. Check the connection and choose it again.",
+    );
+    choose(element, "de");
+    expect(note(element)?.textContent).toBe("");
+    await vi.waitFor(() => expect(checked(element)).toEqual(["de"]));
+    // In the language that stays.
+    choose(element, "zh");
+    await vi.waitFor(() => expect(checked(element)).toEqual(["de"]));
+    expect(note(element)?.textContent).toMatch(/^⟦The language did not load/);
   });
 });

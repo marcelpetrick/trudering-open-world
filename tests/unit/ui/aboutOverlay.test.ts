@@ -87,6 +87,10 @@ describe("renderAbout (REQ-053)", () => {
       "three 0.187.0 — MIT",
       "Ünïcode-库 🌍 1.0.0 — ISC",
     ]);
+    // No native reader has checked every word (A-84).
+    expect(all(element, "p").map((line) => line.textContent)).toEqual([
+      "Is a word wrong? Tell us on the project page.",
+    ]);
     const tools = section(element, "Built with");
     expect(tools.children.map((item) => item.textContent)).toEqual(["vite 8.4.4 — MIT"]);
     expect(all(element, "h3").map((heading) => heading.textContent)).toEqual([

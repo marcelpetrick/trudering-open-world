@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-022, REQ-067, REQ-071, REQ-084: the short notes in the one lane of the page: their order, how
 // long each stays, and that a note is a region that a screen reader hears.
-import { expect, it } from "vitest";
+import { afterEach, expect, it } from "vitest";
+import { say, setLanguage } from "../../../src/text/language";
 import { LONG_NOTE_MS, createNotes, type NoteId } from "../../../src/ui/notes";
+import { MARKED } from "../text/marked";
 import { TestElement } from "./testDom";
+
+afterEach(() => setLanguage());
 
 function setup() {
   const lane = new TestElement("div");
@@ -54,7 +58,7 @@ it.each<[NoteId, string, number]>([
 it("counts from the latest text of a note, and each note for itself", () => {
   const { notes, textOf, after } = setup();
   notes.show("call", "Your car is right here.");
-  notes.show("ticket", "Blitzer: 60 km/h");
+  notes.show("ticket", "Ticket: 60 km/h, 50 allowed");
   after(2000);
   notes.show("call", "Your car is on its way.");
   after(1000);
@@ -73,6 +77,19 @@ it("shows a note for as long as the caller says (REQ-080)", () => {
   expect(textOf("call-hint")).toBe("");
 });
 
+it("says a note at once in another language, or takes away one that it cannot say anew (REQ-084)", () => {
+  const { notes, textOf, after } = setup();
+  notes.show("call", () => say().call.near);
+  notes.show("ticket", "Ticket: 60 km/h, 50 allowed");
+  after(2000);
+  setLanguage(MARKED);
+  expect([textOf("call-hint"), textOf("ticket")]).toEqual(["⟦Your car is right here.⟧", ""]);
+  // Its time goes on, and what has gone does not come back.
+  after(1000);
+  setLanguage();
+  expect([textOf("call-hint"), textOf("ticket")]).toEqual(["", ""]);
+});
+
 it("writes to the page only when a note comes or goes (REQ-073)", () => {
   const { lane, notes, after } = setup();
   const [ticket] = lane.children as [TestElement];
@@ -83,7 +100,7 @@ it("writes to the page only when a note comes or goes (REQ-073)", () => {
     set: (value: string) => void writes.push((text = value)),
   });
   after(4000);
-  notes.show("ticket", "Blitzer: 60 km/h");
+  notes.show("ticket", "Ticket: 60 km/h, 50 allowed");
   for (let frame = 0; frame < 300; frame++) after(16);
-  expect(writes).toEqual(["Blitzer: 60 km/h", ""]);
+  expect(writes).toEqual(["Ticket: 60 km/h, 50 allowed", ""]);
 });

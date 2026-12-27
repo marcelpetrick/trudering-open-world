@@ -51,7 +51,12 @@ export function mountDialog(
   const dialog = make("dialog") as HTMLDialogElement;
   dialog.setAttribute("aria-modal", "true");
   dialog.setAttribute("class", look);
+  /** In every language the dialog has the same controls in the same order. */
+  const controls = () => [...dialog.querySelectorAll<HTMLElement>("button, input")];
   inLanguage(() => {
+    const { scrollTop } = dialog;
+    const { activeElement } = container.ownerDocument;
+    const focused = dialog.open ? controls().findIndex((one) => one === activeElement) : -1;
     const { title, bar = [], content } = fill(make);
     dialog.setAttribute("aria-label", title);
     // What the player chooses stands outside the form, so Enter there does not close the dialog.
@@ -61,6 +66,9 @@ export function mountDialog(
     close.setAttribute("type", "submit");
     form.append(make("h2", title), close, ...bar);
     dialog.replaceChildren(form, ...content);
+    if (!dialog.open) return;
+    if (focused >= 0) controls()[focused]?.focus({ preventScroll: true });
+    dialog.scrollTop = scrollTop;
   });
   container.replaceChildren(dialog);
   return dialog;

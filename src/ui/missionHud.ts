@@ -5,6 +5,7 @@
  * in the page: a screen reader announces a new text only in a region that was there before.
  */
 import type { MissionNews, MissionView } from "../missions/director";
+import { say, type Texts } from "../text/language";
 import { announcement, hintText, missionText } from "./missionText";
 
 export interface MissionHud {
@@ -32,6 +33,7 @@ export function createMissionHud(header: HTMLElement): MissionHud {
   header.append(box, status);
   for (const element of [box, line, hint, ask]) element.hidden = true;
   let said: MissionNews | undefined;
+  let language: Texts | undefined;
 
   function write(element: HTMLElement, text: string) {
     if (element.textContent === text) return;
@@ -47,8 +49,9 @@ export function createMissionHud(header: HTMLElement): MissionHud {
       write(ask, asks ? hintText(view, touch) : "");
       const empty = line.hidden && hint.hidden;
       if (box.hidden !== empty) box.hidden = empty;
-      if (view.news === said) return;
+      if (view.news === said && say() === language) return;
       said = view.news;
+      language = say();
       status.textContent = announcement(said, touch, atDoor);
     },
   };

@@ -81,12 +81,19 @@ export function createFpsBox(parent: HTMLElement): FpsBox {
   const number = make("b", "", "–");
   const unit = make("span");
   value.append(number, unit);
+  const time = make("p", "fps-ms");
+  const word = make("p", "fps-word");
+  let last: { readonly level: FpsLevel; readonly ms: number } | undefined;
+  function write() {
+    if (!last) return;
+    time.textContent = `${numbers().num(last.ms, 1)} ms`;
+    word.textContent = `${SIGNS[last.level]} ${say().fps[last.level]}`;
+  }
   inLanguage(() => {
     box.setAttribute("aria-label", say().fps.name);
     unit.textContent = say().fps.unit;
+    write();
   });
-  const time = make("p", "fps-ms");
-  const word = make("p", "fps-word");
   const graph = make("div", "fps-graph");
   const picture = make("div");
   const spike = make("span", "fps-spike");
@@ -101,8 +108,8 @@ export function createFpsBox(parent: HTMLElement): FpsBox {
       const level = fpsLevel(fps);
       box.setAttribute("data-level", level);
       number.textContent = String(Math.round(fps));
-      time.textContent = `${numbers().num(ms, 1)} ms`;
-      word.textContent = `${SIGNS[level]} ${say().fps[level]}`;
+      last = { level, ms };
+      write();
       picture.innerHTML = graphMarkup(columns);
       const label = spikeLabel(columns);
       spike.hidden = !label;

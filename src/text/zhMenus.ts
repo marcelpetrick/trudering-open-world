@@ -1,0 +1,305 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/** REQ-084: the Chinese texts of the dialogs, in the pattern of enMenus.ts. */
+import type { MenuTexts } from "./language";
+import { words } from "./words";
+
+const { list, num } = words("zh");
+
+const errand = "3 秒内按两次停止正在进行的任务；任务完成后，按它关闭结果";
+const vehicles = "选择红色汽车、沙滩车或坦克，以及它的颜色（停车时）";
+const options = "语言、文字大小、车辆损坏、警察追捕、逮捕场面、旋转的地图、速度表和技术信息";
+const everywhere = (text: string) => ({ walk: text, car: text, fly: text });
+
+export const zhMenus: MenuTexts = {
+  help: {
+    title: "帮助",
+    summary:
+      "Trudering 开放世界是一款浏览器游戏，场景是慕尼黑的 Trudering 和 Waldtrudering。" +
+      "房屋、树木、地形和街道都根据巴伐利亚测绘局和 OpenStreetMap 的开放地图数据制作。",
+    buttons: {
+      about: "关于",
+      map: "地图",
+      vehicles: "车辆",
+      options: "选项",
+      news: "新内容",
+      sources: "来源和许可",
+    },
+    keys: "按键",
+    keyHeads: ["按键", "步行", "驾驶", "飞行"],
+    touch: "触屏",
+    touchHeads: ["操作", "作用"],
+    settings: "设置",
+    settingHeads: ["设置", "作用"],
+    decals:
+      "车辆菜单（G）和喷漆店（C，在修车厂旁）还可以给车贴上图案：赛车条纹、爱心或号码。每辆车保留自己的图案。",
+    rows: {
+      move: {
+        keys: "W S ↑ ↓",
+        walk: "向前走和向后走",
+        car: "加油、刹车和倒车",
+        fly: "向前飞和向后飞",
+      },
+      call: { keys: "S 按两次", walk: "叫车：车会开到你身边" },
+      turn: { keys: "A D ← →", walk: "向左走和向右走", car: "转向", fly: "向左转和向右转" },
+      run: {
+        keys: "Shift",
+        walk: "跑步；在弹跳杆上：跳得更快",
+        car: "按住加速：加速度为五倍，最多 5 秒",
+        fly: "飞得更快",
+      },
+      look: { keys: "拖动鼠标、滚轮", walk: "看四周、缩放", fly: "看四周、缩放" },
+      jump: { keys: "空格", walk: "在弹跳杆上：按住可以大跳", car: "手刹", fly: "上升（按住）" },
+      repair: {
+        keys: "R（按住）",
+        walk: "修理 4 m 以内的车",
+        car: "修车：3 秒内从 0 到 100%",
+      },
+      honk: {
+        keys: "B",
+        walk: "在弹跳杆上：按喇叭",
+        car: "按喇叭；骑自行车时：按车铃",
+        fly: "按喇叭",
+      },
+      fire: { keys: "T", car: "在坦克里：发射颜料弹", fly: "投下气球" },
+      load: { keys: "X", fly: "气球里装水或颜料" },
+      enter: {
+        keys: "F 或回车",
+        walk: "上车（离车 3 m 以内，在弹跳杆上也可以）",
+        car: "下车",
+      },
+      vehicles: { keys: "G", ...everywhere(vehicles) },
+      pogo: { keys: "J", walk: "骑上弹跳杆或下来" },
+      picnic: { keys: "P", walk: "摆好或收起野餐（会先从弹跳杆上下来）" },
+      errand: {
+        keys: "E",
+        walk: `接受提供的任务；${errand}；面对房门时：进去或出去；在那里 E 只管门，要接任务请离开门口；在运动场：给乌鸦扔花生，除非有任务可接或刚完成；要停止正在进行的任务，请先离开场地`,
+        car: `接受提供的任务；${errand}`,
+        fly: errand,
+      },
+      paint: { keys: "C", car: "在修车厂旁给车喷漆", fly: "下降（按住）" },
+      plane: {
+        keys: "V",
+        walk: "驾驶玩具飞机起飞",
+        car: "驾驶玩具飞机起飞",
+        fly: "离开飞机：在地面上站到旁边，在空中用降落伞",
+      },
+      sound: { keys: "U", ...everywhere("关闭或打开声音") },
+      map: { keys: "M", ...everywhere("显示或隐藏带路线的大地图；点击它可以设定目标") },
+      help: { keys: "H 或 Esc", ...everywhere("显示或隐藏这个帮助") },
+      about: {
+        keys: "I",
+        ...everywhere("显示或隐藏“关于”：游戏的作者、项目链接和程序库"),
+      },
+      options: { keys: "O", ...everywhere(`显示或隐藏选项：${options}`) },
+      news: { keys: "L", ...everywhere("显示或隐藏新内容：每个版本及其日期和时间") },
+      minimap: { keys: "N", ...everywhere("显示或隐藏你周围街道的地图") },
+    },
+    gestures: {
+      stick: {
+        gesture: "左侧摇杆",
+        effect: "行走、转向或飞行；推到底可以跑步或飞得更快",
+      },
+      drag: { gesture: "在右侧拖动", effect: "看四周" },
+      pinch: { gesture: "双指捏合", effect: "缩放" },
+      walk: {
+        gesture: "步行按钮",
+        effect: "上车、叫车（车离你超过 8 m 时）、飞行、野餐、弹跳杆",
+      },
+      pogo: { gesture: "弹跳杆按钮", effect: "跳跃（按住可以大跳）、步行（下来）" },
+      car: {
+        gesture: "驾驶按钮",
+        effect: "油门、刹车、手刹、下车、修理（按住）、喷漆（在修车厂旁）",
+      },
+      fly: { gesture: "飞行按钮", effect: "▲ 和 ▼ 上升和下降，步行会离开飞机" },
+      errand: {
+        gesture: "“任务”按钮",
+        effect: "接受提供的任务；3 秒内点两次“停止”会停止正在进行的任务",
+      },
+      door: {
+        gesture: "“门”按钮",
+        effect: "面对房门时：进去或出去；它出现在“野餐”的位置",
+      },
+      feed: {
+        gesture: "“喂食”按钮",
+        effect: "在运动场：给乌鸦扔花生；它出现在“弹跳杆”的位置",
+      },
+      minimap: { gesture: "“地图”按钮", effect: "显示或隐藏你周围街道的地图" },
+      map: {
+        gesture: "点地图",
+        effect: "打开带路线的大地图；可以拖动和缩放，点一个地方来设定目标",
+      },
+      settings: {
+        gesture: "⚙ 按钮",
+        effect: `视角灵敏度、按钮不透明度、声音和振动；“车辆”用来选择车辆和颜色；“游戏选项”用来打开选项：${options}`,
+      },
+      help: {
+        gesture: "? 按钮",
+        effect:
+          "显示或隐藏这个帮助；其中“关于”显示游戏的作者，“地图”打开大地图，“车辆”选择车辆，“选项”打开选项，“新内容”列出所有版本",
+      },
+    },
+    quality: {
+      low: "平面的天空和较简单的光线，适合较慢的设备；浏览器会记住",
+      high: "立体的天空、天空光和地面细节；浏览器会记住；没有选择时，电脑用 high，手机用 low",
+    },
+    next: {
+      callKey: "S（短按）",
+      call: "叫车：车会开到你身边；按住 S 向后走",
+      repair: "修车：3 秒内从 0 到 100%",
+      chute: "操控降落伞",
+    },
+  },
+  about: {
+    title: "关于",
+    who: "谁制作了这个游戏",
+    maker: "作者：",
+    mail: "邮箱：",
+    project: "项目：",
+    version: "版本：",
+    licence: "许可：",
+    corrections: "有用词不对吗？请在项目页面告诉我们。",
+    libraries: "程序库",
+    tools: "制作工具",
+  },
+  news: {
+    title: "新内容",
+    unreleased: "尚未发布",
+    time: ({ day, month, year, clock, zone }) => `${year}年${month}月${day}日 ${clock} ${zone}`,
+  },
+  sources: { title: "来源和许可" },
+  options: {
+    title: "选项",
+    carDamage: {
+      label: "车辆损坏",
+      note: "关闭后，撞车不再损坏你的车。已有的损坏会保留，直到你修好它。",
+    },
+    policeChases: {
+      label: "警察追捕",
+      note: ({ hits, seconds }) =>
+        `${num(seconds)} 秒内撞到汽车、标志牌、路灯或红绿灯 ${num(hits)} 次，警察就会开始追捕。关闭后不再有追捕，正在进行的也会结束。`,
+    },
+    arrestScene: {
+      label: "逮捕场面",
+      note: ({ seconds }) =>
+        `被抓住后，警察会下车，像动画片里那样揍你一顿。关闭后，你只会被扣住 ${num(seconds)} 秒。`,
+    },
+    mapTurns: {
+      label: "地图随我转动",
+      note: "小地图的上方是你前进的方向。关闭后，上方始终是北。",
+    },
+    speedometer: {
+      label: "速度表",
+      note: "驾驶或飞行时显示的表盘。关闭后，速度显示在上方的文字里。",
+    },
+    textSize: "文字大小",
+    size: {
+      tooLarge: ({ choice, shown }) =>
+        `这个窗口放不下 ${num(choice)}%。现在显示 ${num(shown)}%，这是这里能放下的最大值。`,
+      automatic: ({ shown }) => `自动模式为这个窗口选择了 ${num(shown)}%。`,
+      automaticLimited: ({ shown, largest }) =>
+        `自动模式为这个窗口选择了 ${num(shown)}%。这里最大能放下 ${num(largest)}%。`,
+      chosen: ({ shown }) => `文字以 ${num(shown)}% 显示。`,
+      chosenLimited: ({ shown, largest }) =>
+        `文字以 ${num(shown)}% 显示。这里最大能放下 ${num(largest)}%。`,
+    },
+    fpsBox: "显示技术信息",
+    details: ({ version }) =>
+      `在右上角显示每秒帧数和最近 10 秒的曲线，并显示游戏的标题。窄的或矮的窗口只显示小的帧数。矮的窗口和触屏不显示标题。当前版本是 ${version}。`,
+    choices: { auto: "自动", off: "关闭", small: "小", large: "大" },
+    percent: ({ percent }) => `${num(percent)}%`,
+    language: "语言",
+    languageFailed: "语言未能载入。请检查网络，然后重新选择。",
+  },
+  paint: {
+    title: "给车喷漆",
+    colour: "颜色",
+    colours: {
+      red: "红色",
+      yellow: "黄色",
+      orange: "橙色",
+      green: "绿色",
+      turquoise: "青绿色",
+      blue: "蓝色",
+      violet: "紫色",
+      white: "白色",
+      silver: "银色",
+      black: "黑色",
+    },
+    decal: "图案",
+    decals: { none: "无", stripes: "条纹", hearts: "爱心", number: "7 号" },
+  },
+  vehicles: {
+    title: "车辆",
+    legend: "车辆",
+    names: {
+      hatchback: "红色汽车",
+      buggy: "沙滩车",
+      tank: "坦克",
+      bus: "校车",
+      bicycle: "儿童自行车",
+    },
+    drives: {
+      hatchback: "在街上很快，在草地上抓地力只有一半。",
+      buggy: "在街上较慢，但在草地、陡坡和路沿上很灵活。",
+      tank: "又慢又重；可以原地转向，除了房屋什么都能碾过。",
+      bus: "又长又慢，有 12 个座位；转弯时要绕大一点。",
+      bicycle: "小巧安静，带车铃；树篱和围栏都撞不开。",
+    },
+    problems: {
+      wreck: "请等残骸烧完，再重新选择。",
+      moving: "请先停车，再重新选择。",
+      police: "现在不行：警察正扣着你。等他们离开后再选择。",
+    },
+    noRoom: {
+      hatchback: "这里放不下红色汽车。请到空旷的地方再选择。",
+      buggy: "这里放不下沙滩车。请到空旷的地方再选择。",
+      tank: "这里放不下坦克。请到空旷的地方再选择。",
+      bus: "这里放不下校车。请到空旷的地方再选择。",
+      bicycle: "这里放不下儿童自行车。请到空旷的地方再选择。",
+    },
+    notLoaded: {
+      bus: "校车未能载入。请检查网络，然后重新选择。",
+      bicycle: "自行车未能载入。请检查网络，然后重新选择。",
+    },
+  },
+  police: {
+    title: "警察追捕",
+    heads: ["警察追捕", "规则"],
+    note: "按 O 并关闭“警察追捕”，就不会再有追捕；关闭“逮捕场面”，警察只会把你扣住。",
+    start: {
+      when: "追捕开始",
+      rule: ({ hits, seconds }) =>
+        `${num(seconds)} 秒内撞到汽车、标志牌、路灯或红绿灯 ${num(hits)} 次`,
+    },
+    cars: {
+      when: "警车",
+      rule: ({ first, later }) =>
+        `马上来 ${num(first)} 辆，${list(later.map((after) => num(after)))} 秒后各增加一辆`,
+    },
+    caught: {
+      when: "被抓住",
+      rule: ({ metres, kmh, seconds }) =>
+        `警察在 ${num(metres)} m 以内，而你有 ${num(seconds)} 秒慢于 ${num(kmh)} km/h；或者你在警察附近下车`,
+    },
+    airplane: {
+      when: "在飞机上",
+      rule: "警察会跟着你，但抓不到你；逃脱的方法和在地面上一样",
+    },
+    held: {
+      when: "被抓住以后",
+      rule: ({ most, hold }) =>
+        `警察会下车，像动画片里那样揍你一顿，最多 ${num(most)} 秒；关闭逮捕场面后，你会被扣住 ${num(hold)} 秒`,
+    },
+    escape: {
+      when: "成功逃脱",
+      rule: ({ metres, seconds, minutes }) =>
+        `离所有警察超过 ${num(metres)} m 并保持 ${num(seconds)} 秒，或者过了 ${num(minutes)} 分钟`,
+    },
+    next: {
+      start: "30 秒内撞四次，或者收到超速罚单",
+      cars: "先来一辆，慢慢增加到四辆。每撞一辆警车再来两辆，最多十辆",
+      end: "最后一次撞到警车的两分钟以后",
+      tank: "坦克停着不动，警察就会把你拉出来",
+    },
+  },
+};

@@ -10,8 +10,8 @@ export interface Jump {
   readonly seconds: number;
 }
 
-/** `show` puts the text on the page (notes.ts). */
-export function createJumpNotice(show: (text: string) => void) {
+/** `show` puts the text on the page (notes.ts), and asks for it again in another language. */
+export function createJumpNotice(show: (text: () => string) => void) {
   let longest: Jump | undefined;
   return {
     /** The longest jump since the page loaded. */
@@ -23,7 +23,7 @@ export function createJumpNotice(show: (text: string) => void) {
       const jump = { length, seconds };
       const best = longest && length <= longest.length ? longest : undefined;
       longest = best ?? jump;
-      show(
+      show(() =>
         best
           ? say().jump.next({ ...jump, best: best.length, bestSeconds: best.seconds })
           : say().jump.longest(jump),

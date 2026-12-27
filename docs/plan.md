@@ -341,7 +341,7 @@ State on 2026-12-27. *Built* means: committed with its tests; it comes with v0.3
 | CR-03 · Escalating police reinforcements | REQ-061, REQ-051, REQ-082 | 1, 2, 3 | part built, part in work | AU2 | PO1 | P3, PO5 | v0.34.0 |
 | CR-04 · Officers can pull the player from a stopped tank | REQ-095, REQ-051 | 1, 3 | part built, not in the game yet | PO3 | – | PO6 | v0.34.0 |
 | CR-05 · Shift boost and tachometer gauge | REQ-085 | 1, 2 | part built, not in the game yet | T2 | – | B5, T3 | v0.33.0 |
-| CR-06 · Language selection and complete localization | REQ-084 | 1 | texts by key and subtitles in the game since 0.32.34; the other languages are in work | B1, B3, B7 | B6 | – | v0.33.0 |
+| CR-06 · Language selection and complete localization | REQ-084 | 1 | in the game since 0.32.43 | B1, B3, B6, B7 | – | – | v0.33.0 |
 | CR-07 · Pedestrians walking dogs | REQ-087, REQ-026 | 2, 3 | in the game since 0.32.35 | P4, P5, P8 | – | P9 | v0.33.0 |
 | CR-08 · Near-miss heckles, angry motorists and witnesses to damage | REQ-088, REQ-028, REQ-031 | 1, 2, 3 | in the game since 0.32.35; the scenes with the drivers are in work | P1, P2, P3, P6, P7, AU0 | P8 | P9 | v0.33.0 |
 | CR-09 · Recheck aerial and map features around all three schools | REQ-089, REQ-018, REQ-049, REQ-069, REQ-070 | 1 | in the game, with [the check of the three schools](schools.md) | SC1 to SC9 | – | – | v0.32.0 |

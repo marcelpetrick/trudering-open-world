@@ -156,7 +156,7 @@ const showNotices = (page: Page) =>
   page.evaluate(() => {
     const banner = document.querySelector("#police-banner");
     const hint = document.querySelector("#call-hint");
-    if (banner) banner.textContent = "Polizei: Bitte anhalten!";
+    if (banner) banner.textContent = "Police: Please stop!";
     if (hint) hint.textContent = "The car cannot come while you are in a building.";
   });
 

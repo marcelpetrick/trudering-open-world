@@ -143,6 +143,10 @@ describe("the text about the way", () => {
     expect(maps.state.text).toMatch(/^⟦⟦Your goal⟧/);
     frame({ mission: mission("running") });
     expect(maps.state.text).toMatch(/⟦your own goal waits⟧$/);
+    // "Home" is no name on the map.
+    const target = { kind: "home", name: "Home", ...HOME } as MissionView["target"];
+    frame({ mission: { ...mission("running"), target } });
+    expect(maps.state.text).toMatch(/^⟦⟦Home⟧/);
   });
 
   it("goes from metres to kilometres without a gap", () => {

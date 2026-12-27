@@ -6,6 +6,7 @@ import { VEHICLES } from "../../../src/car/spec";
 import { DEFAULT_DISPLAY, DEFAULT_OPTIONS } from "../../../src/game/options";
 import { CAR_COLOURS } from "../../../src/missions/paint";
 import { policeMarkdown } from "../../../src/police/table";
+import { LANGUAGE_NAMES } from "../../../src/text/choice";
 import { enMenus } from "../../../src/text/enMenus";
 import { setLanguage } from "../../../src/text/language";
 import { sayMenu } from "../../../src/text/sayMenu";
@@ -97,6 +98,7 @@ describe("a dialog in another language (REQ-084)", () => {
       ["v0.1.0", "v0.2.0", "A paint shop", "Police chases"],
     );
     expect(others).toEqual([]);
+    expect(all(dialog, "ul").map(({ attributes }) => attributes.get("lang"))).toEqual(["en", "en"]);
     // "Dez." is what the browser writes in German.
     expect(textOf(all(dialog, "time")[0] as TestElement)).toBe("⟦22 Dez. 2026, 15:49 MEZ⟧");
   });
@@ -109,6 +111,7 @@ describe("a dialog in another language (REQ-084)", () => {
     );
     expect(others).toEqual([]);
     expect(dialog.attributes.get("aria-label")).toBe("⟦Sources and licences⟧");
+    expect(all(dialog, "ul").map(({ attributes }) => attributes.get("lang"))).toEqual(["en"]);
   });
 });
 
@@ -146,7 +149,7 @@ describe("a dialog with choices in another language (REQ-084)", () => {
       damage.listeners.get("change")?.();
       choose(now, "textSize", "200");
       return mounted;
-    });
+    }, Object.values(LANGUAGE_NAMES));
     expect(others).toEqual([]);
     expect(inputs(dialog, "carDamage")[0]?.checked).toBe(false);
     expect(inputs(dialog, "policeChases")[0]?.checked).toBe(true);

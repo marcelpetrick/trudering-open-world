@@ -3,7 +3,7 @@
 // does not take the focus, so the game goes on. The status region of missionHud.ts announces it.
 import type { MissionResult } from "../missions/director";
 import type { HighScore } from "../missions/score";
-import { numbers, say, type Texts } from "../text/language";
+import { inLanguage, numbers, say, type Texts } from "../text/language";
 import { clock } from "./missionText";
 
 /** The box shows this many of the ten stored results. */
@@ -24,7 +24,9 @@ export function createMissionResult(parent: HTMLElement, onClose: () => void): M
   const box = make("section");
   box.setAttribute("id", "mission-result");
   box.setAttribute("role", "region");
-  box.setAttribute("aria-label", say().mission.result.name);
+  inLanguage(() => {
+    box.setAttribute("aria-label", say().mission.result.name);
+  });
   box.hidden = true;
   parent.append(box);
 
@@ -44,7 +46,6 @@ export function createMissionResult(parent: HTMLElement, onClose: () => void): M
   function build(result: MissionResult, scores: readonly HighScore[]) {
     const { points, seconds, targetSeconds, rank } = result;
     const texts = say().mission.result;
-    box.setAttribute("aria-label", texts.name);
     const facts = make("dl");
     for (const [name, value] of [
       [texts.points, numbers().num(points)],

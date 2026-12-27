@@ -13,7 +13,7 @@ import { createStreetLookup, type StreetLine } from "../signs/streetLookup";
 import { say } from "../text/language";
 import { renderBigMap, type BigMapState } from "./bigMap";
 import { streetTiles, type MapErrand, type MapPoint, type MapPose, type Minimap } from "./minimap";
-import { distance } from "./missionText";
+import { distance, nameOf } from "./missionText";
 
 export interface MapsOptions {
   readonly minimap: Pick<Minimap, "state" | "update">;
@@ -151,7 +151,7 @@ export function createMaps(options: MapsOptions): Maps {
   function describe(mission: MissionView | undefined): string {
     const { map } = say();
     if (!goal) return map.choose;
-    const line = wayText(running && mission?.target ? mission.target.name : map.yourGoal, guide);
+    const line = wayText(running && mission?.target ? nameOf(mission.target) : map.yourGoal, guide);
     return running && own ? `${line} · ${map.ownWaits}` : line;
   }
 

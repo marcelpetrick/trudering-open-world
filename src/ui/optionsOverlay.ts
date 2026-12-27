@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The Options overlay (REQ-052, A-49): each choice of the player on and off. O, the Options
+// The Options overlay (REQ-052, A-49): the language and each choice of the player. O, the Options
 // button in the help or the Game options button of the touch settings opens it.
 import { DISPLAY_CHOICES, type DisplayOptions, type GameOptions } from "../game/options";
 import { POLICE } from "../police/rules";
+import { chooseLanguage, LANGUAGE_NAMES, LANGUAGES, tagOf } from "../text/choice";
+import { language } from "../text/language";
 import { sayMenu } from "../text/sayMenu";
+import type { Language } from "../text/words";
 import { choiceInput, maker, mountDialog } from "./dialog";
 import type { SizeNote } from "./textSize";
 
@@ -41,9 +44,22 @@ export function renderOptions(container: HTMLElement, model: OptionsModel): HTML
   const options = { ...model.options };
   const display = { ...model.display.current };
   let size: SizeNote | undefined;
-  const sizeLine = maker(container.ownerDocument)("p");
   // A screen reader says what a new choice does.
-  sizeLine.setAttribute("role", "status");
+  const statusLine = () => {
+    const line = maker(container.ownerDocument)("p");
+    line.setAttribute("role", "status");
+    return line;
+  };
+  const sizeLine = statusLine();
+  const languageLine = statusLine();
+  let languageButtons: readonly HTMLInputElement[] = [];
+  /** REQ-084: the dialog fills itself again when the language is here. */
+  async function changeLanguage(next: Language) {
+    languageLine.textContent = "";
+    if (await chooseLanguage(next)) return;
+    languageLine.textContent = sayMenu().options.languageFailed;
+    languageButtons.forEach((button, index) => (button.checked = LANGUAGES[index] === language()));
+  }
 
   const dialog = mountDialog(container, "help options", (make) => {
     const text = sayMenu().options;
@@ -70,13 +86,13 @@ export function renderOptions(container: HTMLElement, model: OptionsModel): HTML
       return [line, hint];
     });
 
-    const words = (value: DisplayOptions[keyof DisplayOptions]) =>
-      typeof value === "number" ? text.percent({ percent: value }) : text.choices[value];
     /** A row of radio buttons for one choice, with a note below. */
-    function segments<Name extends keyof DisplayOptions>(
-      name: Name,
+    function segments<Value extends string | number>(
+      name: string,
       legend: string,
-      choices: readonly DisplayOptions[Name][],
+      choices: readonly { readonly value: Value; readonly words: string; readonly lang?: string }[],
+      now: Value,
+      choose: (value: Value) => void,
       hint: HTMLElement,
     ) {
       const note = `note-${name}`;
@@ -84,27 +100,58 @@ export function renderOptions(container: HTMLElement, model: OptionsModel): HTML
       const set = make("fieldset");
       set.setAttribute("class", "segments");
       set.append(make("legend", legend));
-      for (const value of choices) {
+      const buttons = choices.map(({ value, words, lang }) => {
         const attributes = { type: "radio", name, value: String(value), "aria-describedby": note };
-        const input = choiceInput(make, attributes, display[name] === value, () => {
+        const button = choiceInput(make, attributes, value === now, () => choose(value));
+        const line = make("label");
+        const text = make("span", words);
+        if (lang) text.setAttribute("lang", lang);
+        line.append(button, text);
+        set.append(line);
+        return button;
+      });
+      set.append(hint);
+      return { set, buttons };
+    }
+    const wordsOf = (value: DisplayOptions[keyof DisplayOptions]) =>
+      typeof value === "number" ? text.percent({ percent: value }) : text.choices[value];
+    const looks = <Name extends keyof DisplayOptions>(
+      name: Name,
+      legend: string,
+      choices: readonly DisplayOptions[Name][],
+      hint: HTMLElement,
+    ) =>
+      segments(
+        name,
+        legend,
+        choices.map((value) => ({ value, words: wordsOf(value) })),
+        display[name],
+        (value: DisplayOptions[Name]) => {
           display[name] = value;
           model.display.onChange(name, value);
-        });
-        const line = make("label");
-        line.append(input, make("span", words(value)));
-        set.append(line);
-      }
-      set.append(hint);
-      return set;
-    }
+        },
+        hint,
+      ).set;
+    const languages = segments(
+      "language",
+      text.language,
+      LANGUAGES.map((value) => ({
+        ...{ value, words: LANGUAGE_NAMES[value], lang: tagOf(value) },
+      })),
+      language(),
+      (next) => void changeLanguage(next),
+      languageLine,
+    );
+    languageButtons = languages.buttons;
     sizeLine.textContent = size ? sizeText(size) : "";
     const details = make("p", text.details({ version: model.version }));
     return {
       title: text.title,
       content: [
-        segments("textSize", text.textSize, DISPLAY_CHOICES.textSize, sizeLine),
+        languages.set,
+        looks("textSize", text.textSize, DISPLAY_CHOICES.textSize, sizeLine),
         ...rows,
-        segments("fpsBox", text.fpsBox, DISPLAY_CHOICES.fpsBox, details),
+        looks("fpsBox", text.fpsBox, DISPLAY_CHOICES.fpsBox, details),
       ],
     };
   });

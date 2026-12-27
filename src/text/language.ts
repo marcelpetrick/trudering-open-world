@@ -34,6 +34,8 @@ const listeners = new Set<() => void>();
 export const say = (): Texts => spoken.start;
 /** The texts of the dialogs, in another language than English. */
 export const otherMenus = (): MenuTexts | undefined => spoken.menus;
+/** The language of now. */
+export const language = (): Language => spoken.language;
 /** The numbers in the language of now. */
 export const numbers = (): Words => spoken.numbers;
 

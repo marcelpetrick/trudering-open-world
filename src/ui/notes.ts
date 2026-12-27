@@ -8,11 +8,19 @@
  * Each note is a status region that stays in the page while it is empty: a screen reader announces a
  * new text only in a region that was there before.
  */
+import { onLanguage } from "../text/language";
+
 export type NoteId = "ticket" | "call" | "jump" | "load" | "bus";
+
+/**
+ * The words of a note. A function says them again when the player chooses another language; a plain
+ * text cannot, so its note goes away then.
+ */
+export type NoteText = string | (() => string);
 
 export interface Notes {
   /** Shows the text for some time (ms), in place of an older one of the same note. */
-  show(id: NoteId, text: string, ms?: number): void;
+  show(id: NoteId, text: NoteText, ms?: number): void;
 }
 
 /** So long stays a note that asks the player to do something (REQ-080). */
@@ -44,15 +52,19 @@ export function createNotes(lane: HTMLElement, now: () => number) {
     node.setAttribute("id", element);
     node.setAttribute("role", "status");
     lane.append(node);
-    return { id, node, ms, until: Infinity };
+    return { id, node, ms, until: Infinity, text: "" as NoteText };
   };
   const notes = LOOKS.map(make);
+  onLanguage(() => {
+    for (const { node, text } of notes) node.textContent = typeof text === "string" ? "" : text();
+  });
   const noteOf = (id: NoteId) => notes.find((note) => note.id === id) as (typeof notes)[number];
 
   return {
-    show(id: NoteId, text: string, ms?: number) {
+    show(id: NoteId, text: NoteText, ms?: number) {
       const note = noteOf(id);
-      note.node.textContent = text;
+      note.text = text;
+      note.node.textContent = typeof text === "string" ? text : text();
       note.until = now() + (ms ?? note.ms);
     },
     /** Takes away what has stood long enough. Call it with each step, in a house and in a scene too. */
@@ -61,6 +73,7 @@ export function createNotes(lane: HTMLElement, now: () => number) {
       for (const note of notes) {
         if (time < note.until) continue;
         note.until = Infinity;
+        note.text = "";
         note.node.textContent = "";
       }
     },

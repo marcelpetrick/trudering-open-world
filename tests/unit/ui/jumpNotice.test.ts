@@ -5,7 +5,7 @@ import { createJumpNotice } from "../../../src/ui/jumpNotice";
 
 function setup() {
   const shown: string[] = [];
-  return { notice: createJumpNotice((text) => shown.push(text)), shown };
+  return { notice: createJumpNotice((text) => shown.push(text())), shown };
 }
 
 test("shows a new longest jump", () => {

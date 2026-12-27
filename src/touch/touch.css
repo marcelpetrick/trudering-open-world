@@ -125,6 +125,11 @@ body.touch-active {
   justify-content: flex-end;
 }
 
+/* REQ-084: a long name of another language takes two lines, so the notes keep their room. */
+.touch-arc[data-touch-mode="walk"] button {
+  max-width: 5rem;
+}
+
 @container game (max-width: 26.25rem) {
   .touch-arc[data-touch-mode="walk"] {
     gap: 0.5rem;

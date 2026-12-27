@@ -100,6 +100,7 @@ export function renderSources(
     return element;
   };
   const list = document.createElement("ul");
+  list.setAttribute("lang", "en");
   for (const { what, text, licence, url, licenceUrl } of entries) {
     const item = document.createElement("li");
     item.append(part(what, url), part(` — ${text} (`), part(licence, licenceUrl), part(")"));

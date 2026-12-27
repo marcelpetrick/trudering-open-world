@@ -20,8 +20,8 @@ import {
 } from "./helpers/police";
 import { TICKS_PER_SECOND, ticks, ticksPassed, allLoaded } from "./helpers/simTime";
 
-const CHASE_TEXT = "Polizei: Bitte anhalten!";
-const CAUGHT_TEXT = "Polizei: Angehalten!";
+const CHASE_TEXT = "Police: Please stop!";
+const CAUGHT_TEXT = "Police: Stopped!";
 const NO_CHASE = { phase: "idle", hits: 0, car: undefined, cars: [], arrest: undefined, siren: 0 };
 
 /** Four objects of the shipped world: 3 m before the bumper of the car, driving at them. */

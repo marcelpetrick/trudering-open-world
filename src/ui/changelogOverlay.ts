@@ -61,6 +61,7 @@ export function renderChangelog(container: HTMLElement, model: ChangelogModel): 
       heading.append(make("span", `v${version} `), when);
       const list = make("ul");
       // The changes are English in every language.
+      list.setAttribute("lang", "en");
       list.append(...changes.map((change) => make("li", change)));
       return [heading, list];
     }),

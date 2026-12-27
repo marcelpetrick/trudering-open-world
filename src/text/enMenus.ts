@@ -201,6 +201,7 @@ export const enMenus = {
     project: "Project: ",
     version: "Version: ",
     licence: "Licence: ",
+    corrections: "Is a word wrong? Tell us on the project page.",
     libraries: "Libraries",
     tools: "Built with",
   },

@@ -75,7 +75,7 @@ import { createKeyHint } from "./ui/keyHint";
 import { KEY_LINES } from "./ui/controls";
 import { createKeyLine } from "./ui/keyLine";
 import { onLanguage, say } from "./text/language";
-import { applyTexts } from "./text/page";
+import { startLanguage } from "./text/choice";
 import { createTextScale } from "./ui/textSize";
 import { worldText } from "./ui/worldText";
 import {
@@ -239,6 +239,8 @@ versionLabel.textContent = `v${version.trim()}`;
 // REQ-080: each part that the game can do without has a guard of its own; an error of the core
 // (walking, driving, the ground, the picture) has none, so that it is seen.
 const guard = createGuard(window, console);
+// REQ-084: the language of the player; the start below waits for its texts.
+const languageReady = startLanguage(window, guard.missing);
 // Sound (REQ-019): starts on the first key press or click, before the world has loaded too.
 // U or the touch Sound box mutes; the HUD and the box show it and the choice is stored.
 // The recorded siren, engine and levers load once the game is ready; without them generated
@@ -1179,7 +1181,6 @@ async function start() {
     keyHint?.mode(indoors || play.pogo ? undefined : view);
   }
   onLanguage(() => {
-    applyTexts(document);
     showControls();
   });
   function setMode(next: typeof play.mode) {
@@ -2196,7 +2197,7 @@ async function start() {
   }
 }
 
-void start().catch((error: unknown) => {
+void languageReady.then(start).catch((error: unknown) => {
   progress.done();
   guard.failed(error);
   console.error(error);
