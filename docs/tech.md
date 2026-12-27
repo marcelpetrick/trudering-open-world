@@ -1937,6 +1937,8 @@ with the rules of [A-69](requirements.md#assumptions-to-confirm).
 - **The school.** Its name sign, its place on the errand list and its spot for visitors come from the
   [shop builder](../pipeline/shops.py), its entrance from the [entrance builder](../pipeline/house_fronts.py).
 
+The road worker lays a ground on the terrain: that took up to 0.6 s in the page. The mesh joins the picture only when its shaders are built ([REQ-073](requirements.md#requirements)).
+
 **Check it.**
 
 1. Run `python -m pytest tests/pipeline/test_sports.py tests/pipeline/test_third_circle.py`. All tests pass.

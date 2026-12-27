@@ -18,7 +18,9 @@ export interface RoadBatch {
   across: Float32Array | undefined;
 }
 
-export type RoadViewRequest = { bytes: ArrayBuffer; field: HeightField } | { x: number; z: number };
+export type RoadViewRequest =
+  /** The roads, for all places that follow. With `whole` the reply has all of the file as one tile. */
+  { bytes: ArrayBuffer; field: HeightField; whole?: true } | { x: number; z: number };
 /** The batches of one tile of the road file. */
 export interface RoadTile {
   key: string;

@@ -9,8 +9,8 @@ import { readHouses } from "./look/houseFile";
 import { loadLookAssets, loadPicture, loadTreeClasses } from "./look/load";
 import type { QualitySetting } from "./look/quality";
 import { TEXTURE_CREDITS } from "./roads/credits";
-import { loadRoads } from "./roads/load";
-import { createGrounds } from "./sport/ground";
+import { loadGround, loadRoads } from "./roads/load";
+import { createGrounds, type Compile } from "./sport/ground";
 import { loadStreetLife } from "./street";
 import { loadTreeTextures } from "./trees/textures";
 import { worldSteps } from "./world";
@@ -28,6 +28,8 @@ export async function loadWorld(
   warn: (text: string) => void,
   /** All files are here, and the world is built from them. */
   arrived: () => void,
+  /** Builds the shaders of a part that comes later, before it shows (REQ-073). */
+  compile?: Compile,
 ) {
   const manifestUrl = new URL(
     `${import.meta.env.BASE_URL}world/turnerschule/manifest.json`,
@@ -88,11 +90,13 @@ export async function loadWorld(
   const files: Readonly<Record<string, unknown>> = manifest.files;
   if (roads) world.group.add(roads.group);
   // REQ-069, REQ-018: the sports ground and the school yards load when the player comes near.
+  const field = parseTerrain(manifest.terrain, terrain);
   const grounds = createGrounds(
     manifest,
-    async (name) => (await fetchFile(new URL(name, manifestUrl))).arrayBuffer(),
-    parseTerrain(manifest.terrain, terrain),
+    async (name) =>
+      loadGround(await (await fetchFile(new URL(name, manifestUrl))).arrayBuffer(), field),
     warn,
+    compile,
   );
   world.group.add(...grounds.groups);
   const heightAt = roads?.groundAt ?? world.heightAt;

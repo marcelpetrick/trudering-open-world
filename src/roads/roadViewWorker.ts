@@ -1,16 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import type { RoadViewReply, RoadViewRequest } from "./batches";
 import { parseRoads } from "./format";
-import { createRoadView } from "./mesh";
+import { createRoads, createRoadView } from "./mesh";
 
 let view: ReturnType<typeof createRoadView> | undefined;
 self.onmessage = ({ data }: MessageEvent<RoadViewRequest>) => {
   if ("bytes" in data) {
-    view = createRoadView(parseRoads(data.bytes), data.field);
+    const roads = parseRoads(data.bytes);
+    if (data.whole)
+      send({ add: [{ key: "whole", batches: createRoads(roads, data.field) }], drop: [] });
+    else view = createRoadView(roads, data.field);
     return;
   }
   if (!view) throw new Error("Road view was not initialized.");
-  const reply: RoadViewReply = view.update(data.x, data.z);
+  send(view.update(data.x, data.z));
+};
+
+/** The buffers go over without a copy. */
+function send(reply: RoadViewReply) {
   const transfer: Transferable[] = [];
   for (const batch of (reply?.add ?? []).flatMap(({ batches }) => batches)) {
     transfer.push(
@@ -22,4 +29,4 @@ self.onmessage = ({ data }: MessageEvent<RoadViewRequest>) => {
     if (batch.across) transfer.push(batch.across.buffer);
   }
   self.postMessage(reply, { transfer });
-};
+}

@@ -467,10 +467,18 @@ async function start() {
   remakes.push(look.restore);
   // REQ-067: the ramps are placed once the streets, the trees and the paths are known.
   const ramps: Ramp[] = [];
+  // REQ-073: a new layer waits for its shaders, but not for a graphics card that has gone away.
+  const compile = (group: Object3D) =>
+    unlessLost(gl, () => renderer.compileAsync(group, camera, scene));
   const [loaded, letGoOfLight, shade] = await Promise.all([
-    loadWorld(look.quality, guard.missing, () => {
-      progress.say("Building the houses and the trees…");
-    }),
+    loadWorld(
+      look.quality,
+      guard.missing,
+      () => {
+        progress.say("Building the houses and the trees…");
+      },
+      compile,
+    ),
     look.lit,
     // REQ-079: the dark contact below what stands and moves. Low quality does without it.
     optional(
@@ -770,9 +778,6 @@ async function start() {
   });
   let npc: ReturnType<typeof makePeople> | undefined;
   let crowds = 0;
-  // REQ-073: a new layer waits for its shaders, but not for a graphics card that has gone away.
-  const compile = (group: Object3D) =>
-    unlessLost(gl, () => renderer.compileAsync(group, camera, scene));
   const peoplePlace = createLayerPlace(scene, compile);
   function addPeople() {
     if (!roadGraph) return;

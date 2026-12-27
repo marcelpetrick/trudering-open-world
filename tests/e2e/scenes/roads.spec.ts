@@ -28,7 +28,12 @@ test("REQ-017 Turnerstraße junction shows textured roads and supports the walke
       target: { x: -79, y: 13.6, z: -96 },
     },
   });
-  expect(workers).toEqual([expect.stringMatching(/roadViewWorker[-.]/)]);
+  // One worker for the streets, and one that lays the yard of the Turnerschule and then ends.
+  expect(workers).toEqual([
+    expect.stringMatching(/roadViewWorker[-.]/),
+    expect.stringMatching(/roadViewWorker[-.]/),
+  ]);
+  expect(page.workers()).toHaveLength(1);
   expect(Object.fromEntries(textures)).toEqual({
     "asphalt.webp": 200,
     "paving.webp": 200,

@@ -30,13 +30,31 @@ const field = parseTerrain(
   { width: size, height: size, step: 2, xMin: -60, zMin: -60, heightUnit: 0.01 },
   new Int16Array(size * size).fill(700).buffer,
 );
+/** As the road worker lays it on the ground. */
+const laid = () => createRoads(parseRoads(file()), field);
 const flush = () => new Promise((resolve) => setTimeout(resolve));
 
 describe("the sports ground", () => {
+  it("shows only after its shaders are built, so no picture waits for them (REQ-073)", async () => {
+    let built: ((value: unknown) => void) | undefined;
+    const compile = vi.fn(() => new Promise((resolve) => (built = resolve)));
+    const load = () => Promise.resolve(laid());
+    const ground = createSportsGround(load, { x: 0, z: 0 }, vi.fn(), { compile });
+    ground.update(0, 0);
+    await flush();
+    expect(compile).toHaveBeenCalledTimes(1);
+    expect(ground.group.children).toEqual([]);
+    built?.(undefined);
+    await ground.settled();
+    const drawn: string[] = [];
+    ground.group.traverse((part) => part instanceof Mesh && drawn.push(part.name));
+    expect(drawn).toEqual(["roads paint", "roads turf"]);
+  });
+
   it("loads once, when the player comes near, and shows only from near", async () => {
-    const load = vi.fn(() => Promise.resolve(file()));
+    const load = vi.fn(() => Promise.resolve(laid()));
     const warn = vi.fn();
-    const ground = createSportsGround(load, field, { x: 0, z: 0 }, warn);
+    const ground = createSportsGround(load, { x: 0, z: 0 }, warn);
     ground.update(SPORTS_LOAD + 1, 0);
     expect(load).not.toHaveBeenCalled();
     ground.update(SPORTS_LOAD - 1, 0);
@@ -59,12 +77,7 @@ describe("the sports ground", () => {
   });
 
   it("shows the pitches from far, with the stripes of the mower", async () => {
-    const ground = createSportsGround(
-      () => Promise.resolve(file()),
-      field,
-      { x: 0, z: 0 },
-      vi.fn(),
-    );
+    const ground = createSportsGround(() => Promise.resolve(laid()), { x: 0, z: 0 }, vi.fn());
     ground.update(0, 0);
     await flush();
     const camera = new PerspectiveCamera(60, 1, 0.1, 1400);
@@ -91,7 +104,7 @@ describe("the sports ground", () => {
   it("stays without the pitches when the file cannot be loaded", async () => {
     const warn = vi.fn();
     const load = vi.fn(() => Promise.reject(new Error("HTTP 404")));
-    const ground = createSportsGround(load, field, { x: 0, z: 0 }, warn);
+    const ground = createSportsGround(load, { x: 0, z: 0 }, warn);
     ground.update(0, 0);
     await flush();
     ground.update(0, 0);
@@ -104,12 +117,14 @@ describe("the sports ground", () => {
   it("has its own name in the scene and in the warning", async () => {
     const warn = vi.fn();
     const load = () => Promise.reject(new Error("HTTP 404"));
-    const yard = createSportsGround(load, field, { x: 0, z: 0 }, warn, "Yard of the school");
+    const yard = createSportsGround(load, { x: 0, z: 0 }, warn, {
+      name: "Yard of the school",
+    });
     expect(yard.group.name).toBe("Yard of the school");
     yard.update(0, 0);
     await flush();
     expect(warn.mock.calls).toEqual([["The yard of the school did not load: HTTP 404"]]);
-    expect(createSportsGround(load, field, { x: 0, z: 0 }, warn).group.name).toBe("Sports ground");
+    expect(createSportsGround(load, { x: 0, z: 0 }, warn).group.name).toBe("Sports ground");
   });
 
   it("carries the metres along the pitch for the stripes of the mower", () => {
@@ -148,10 +163,10 @@ describe("the sports ground and the school yards (REQ-018, REQ-069)", () => {
   };
   const setup = (places: GroundPlaces, broken?: string) => {
     const load = vi.fn((name: string) =>
-      name === broken ? Promise.reject(new Error("HTTP 404")) : Promise.resolve(file()),
+      name === broken ? Promise.reject(new Error("HTTP 404")) : Promise.resolve(laid()),
     );
     const warn = vi.fn();
-    return { load, warn, grounds: createGrounds(places, load, field, warn) };
+    return { load, warn, grounds: createGrounds(places, load, warn) };
   };
   const loaded = ({ load }: ReturnType<typeof setup>) => load.mock.calls.map(([name]) => name);
 

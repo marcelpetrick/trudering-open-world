@@ -2,6 +2,8 @@
 // REQ-045: the road worker's message handler, run with a stand-in for the worker scope.
 import { afterEach, expect, it, vi } from "vitest";
 import type { RoadViewReply, RoadViewRequest } from "../../../src/roads/batches";
+import { parseRoads } from "../../../src/roads/format";
+import { createRoads } from "../../../src/roads/mesh";
 import { bumpyField, fixtureBuffer } from "./fixture";
 
 interface Scope {
@@ -63,4 +65,18 @@ it("replies null without buffers while the player stays in the same cell", async
   scope.onmessage({ data: { x: 1, z: 0 } });
   expect(scope.postMessage).toHaveBeenCalledTimes(2);
   expect(scope.postMessage.mock.calls[1]).toEqual([null, { transfer: [] }]);
+});
+
+it("lays a whole file on the ground in one reply, as a yard of a school needs it (REQ-073)", async () => {
+  const scope = await startWorker();
+  scope.onmessage({ data: { bytes: fixtureBuffer(), field: bumpyField(), whole: true } });
+  expect(scope.postMessage).toHaveBeenCalledTimes(1);
+  const [reply, { transfer }] = scope.postMessage.mock.calls[0] as [
+    NonNullable<RoadViewReply>,
+    { transfer: ArrayBufferLike[] },
+  ];
+  expect(reply.drop).toEqual([]);
+  const batches = reply.add.flatMap((tile) => tile.batches);
+  expect(batches).toEqual(createRoads(parseRoads(fixtureBuffer()), bumpyField()));
+  expect(transfer).toContain(batches[0]?.positions.buffer);
 });
