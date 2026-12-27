@@ -25,6 +25,13 @@ export interface SpeedTrapHit {
   limit: number;
 }
 
+/**
+ * The fixed cameras of the map stand only in the scenes of the tests. In the game the speed checks
+ * change their places (REQ-094, src/police/checks). `mode` is that of the build.
+ */
+export const hasFixedCameras = (mode: string, address: string): boolean =>
+  mode === "scene-test" && new URLSearchParams(address).get("scene") === "1";
+
 /** A camera fires again only after the car has been farther than this from its gate. */
 export const REARM_DISTANCE = 30;
 /** A move longer than this in one tick is a jump (a respawn or teleport), not a pass. */

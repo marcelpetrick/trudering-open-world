@@ -279,7 +279,7 @@ async function banners(page: Page, shown: boolean) {
   await page.evaluate((on) => {
     for (const [selector, text] of [
       ["#police-banner", "Polizei: Bitte anhalten!"],
-      ["#ticket", "Blitzer: 157 km/h"],
+      ["#ticket", "Ticket: 157 km/h, 50 allowed"],
       ["#jump-notice", "Longest jump: 23.4 m in 2.1 s"],
     ] as const) {
       const note = document.querySelector(selector);

@@ -465,7 +465,7 @@ async function start() {
     streetLife && typeof streetFile === "string"
       ? await world
           .fetchFile(new URL(streetFile, world.manifestUrl), { cache: "force-cache" })
-          .then(async (file) => parseStreetLife(await file.json()))
+          .then(async (file) => parseStreetLife(await file.json(), manual))
           .catch(() => undefined)
       : undefined;
   const panelDebris = effectsPart.wrap(createPanelDebris(scene, world.heightAt), {});
@@ -2018,7 +2018,7 @@ async function start() {
       performance.now(),
     );
     streetLife?.update(streetSeconds, streetNow);
-    speedFlash?.update(streetLife?.flashOpacity(streetNow) ?? 0);
+    speedFlash?.update(Math.max(streetLife?.flashOpacity(streetNow) ?? 0, police.flash));
   }
 
   function stepPeople({ seconds }: Moment) {
@@ -2415,7 +2415,7 @@ async function start() {
   });
   installFeatures({
     join: createJoin(scene, (group) => late.during(compile(group))),
-    ...{ gauges, notes },
+    ...{ gauges, notes, police },
     ...{ scenes: manual, play, frame, view, guard, late, scene, compile, effects, bodiesNow },
     ...{ collider: world.collider, solids, groundAt: world.heightAt, canSee: sight.canSee },
     ...{ lanes, street: streetObjects, world, camera },

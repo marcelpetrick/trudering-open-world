@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * Where a speed check can stand (REQ-094): a camera and an officer at the edge of a street, and a
- * patrol car before them that can drive off at once. Each session has other places. The game does not
- * use this file yet: that comes with the speed checks (REQ-094). Pure.
+ * patrol car before them that can drive off at once. Each session has other places. Pure.
  */
 import type { CarCollisionGrid } from "../../car/collision";
 import { allAtOnce, type Steps } from "../../guard/steps";

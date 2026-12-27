@@ -337,13 +337,13 @@ State on 2026-12-27. *Built* means: committed with its tests; it comes with v0.3
 | Request | Requirements | Waves | State | Built | In work | Open | Release |
 |---|---|---|---|---|---|---|---|
 | CR-01 · Hold to repair in three seconds | REQ-030, REQ-036 | 2 | in the game since 0.32.27 | T1 | – | – | v0.33.0 |
-| CR-02 · Random roadside speed checks | REQ-094, REQ-022 | 1, 2 | part built, not in the game yet | PO2 | – | PO4 | v0.33.0 |
+| CR-02 · Random roadside speed checks | REQ-094, REQ-022 | 1, 2 | in the game since 0.32.37 | PO2, PO4 | – | – | v0.33.0 |
 | CR-03 · Escalating police reinforcements | REQ-061, REQ-051, REQ-082 | 1, 2, 3 | part built, part in work | AU2 | PO1 | P3, PO5 | v0.34.0 |
 | CR-04 · Officers can pull the player from a stopped tank | REQ-095, REQ-051 | 1, 3 | part built, not in the game yet | PO3 | – | PO6 | v0.34.0 |
 | CR-05 · Shift boost and tachometer gauge | REQ-085 | 1, 2 | part built, not in the game yet | T2 | – | B5, T3 | v0.33.0 |
-| CR-06 · Language selection and complete localization | REQ-084 | 1 | open | – | – | B1, B3, B6, B7 | after v0.32.0; not decided |
-| CR-07 · Pedestrians walking dogs | REQ-087, REQ-026 | 2, 3 | part built, not in the game yet | P4, P5 | – | P8, P9 | v0.34.0 |
-| CR-08 · Near-miss heckles, angry motorists and witnesses to damage | REQ-088, REQ-028, REQ-031 | 1, 2, 3 | part built, not in the game yet | P1, AU0 | – | P2, P3, P6, P7, P8, P9 | v0.34.0 |
+| CR-06 · Language selection and complete localization | REQ-084 | 1 | texts by key and subtitles in the game since 0.32.34; the other languages are in work | B1, B3, B7 | B6 | – | v0.33.0 |
+| CR-07 · Pedestrians walking dogs | REQ-087, REQ-026 | 2, 3 | in the game since 0.32.35 | P4, P5, P8 | – | P9 | v0.33.0 |
+| CR-08 · Near-miss heckles, angry motorists and witnesses to damage | REQ-088, REQ-028, REQ-031 | 1, 2, 3 | in the game since 0.32.35; the scenes with the drivers are in work | P1, P2, P3, P6, P7, AU0 | P8 | P9 | v0.33.0 |
 | CR-09 · Recheck aerial and map features around all three schools | REQ-089, REQ-018, REQ-049, REQ-069, REQ-070 | 1 | in the game, with [the check of the three schools](schools.md) | SC1 to SC9 | – | – | v0.32.0 |
 | CR-10 · A horn for every vehicle type | REQ-086 | 1, 2, 3 | part built, not in the game yet | S1 | – | S3, S7 | v0.33.0; S7 in v0.34.0, or not at all |
 | CR-11 · Blue regular car with twin white stripes | REQ-083 | 2 | in the game since 0.32.28 | S4 | – | – | v0.33.0 |

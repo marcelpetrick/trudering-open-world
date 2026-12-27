@@ -12,6 +12,7 @@ import { RESTARTS } from "../../../src/guard/parts";
 import { SCENE } from "../../../src/police/arrest";
 import { VIEW } from "../../../src/police/arrestView";
 import type { PicnicSite } from "../../../src/picnic/placement";
+import type { CheckNews, ChecksView } from "../../../src/police/checks/checks";
 import type { PolicePose } from "../../../src/police/drive";
 import { createPoliceScene, type PoliceParts } from "../../../src/police/scene";
 import { flatGame, GROUND } from "../game/flatGame";
@@ -45,7 +46,8 @@ function setup({
   const options = { policeChases: true, arrestScene: true };
   const cars = { step: vi.fn(), poses };
   cars.step.mockImplementation((phase: string) => (phase === "idle" ? [undefined] : cars.poses));
-  const stage = { group: new Group(), update: vi.fn() };
+  const begin = vi.fn();
+  const stage = { group: new Group(), update: vi.fn(), officers: ["officer"] };
   const model = { update: vi.fn(), clear: vi.fn() };
   const banner = { show: vi.fn() };
   const watched = vi.fn();
@@ -59,7 +61,7 @@ function setup({
     ...{ now, cars: () => [], everybody },
   };
   const parts = squad && {
-    squad: { step: cars.step, leave: vi.fn(), beaten: false, warmUp: vi.fn() },
+    squad: { step: cars.step, begin, leave: vi.fn(), beaten: false, warmUp: vi.fn() },
     ...{ model, stage, banner },
   };
   const police = createPoliceScene(
@@ -85,7 +87,7 @@ function setup({
   };
   return {
     ...{ ...game, police, alarm, options, cars, stage, model, banner, watched, level, knock },
-    ...{ dismount, canSee, everybody, alert, until },
+    ...{ dismount, canSee, everybody, alert, until, begin },
   };
 }
 
@@ -155,6 +157,127 @@ describe("REQ-051 the chase in the game", () => {
       ...[undefined, undefined, false, false],
     ]);
     expect(audio.siren).not.toHaveBeenCalled();
+  });
+});
+
+describe("REQ-094 the speed checks in the chase", () => {
+  const PARKED: PolicePose = { x: 40, z: 0, heading: 0, speed: 0, y: GROUND };
+  const TICKET = { kmh: 61, limit: 50, site: 0 };
+  /** Speed checks that say what the test wants, and note what they are told. */
+  function withChecks(of: Setup = {}) {
+    const all = setup(of);
+    const told: ChecksView[] = [];
+    const checks = {
+      car: PARKED as PolicePose | undefined,
+      news: undefined as CheckNews | undefined,
+      step: (view: ChecksView) => {
+        told.push(view);
+        return checks.news;
+      },
+      ram: () => true,
+      takeCar: vi.fn(() => {
+        checks.car = undefined;
+        return { pose: PARKED, at: { x: 40, z: 0, ref: 0, at: 0 }, shift: -2.8 };
+      }),
+      flash: () => 0.4,
+      clear: vi.fn(),
+    };
+    const detach = all.police.attach(checks);
+    const now = () => told.at(-1) as ChecksView;
+    return { ...all, checks, detach, told, now };
+  }
+
+  it("are told where the vehicle is and was, and what stands in the streets", () => {
+    const box = { x: 9, z: 9, heading: 0, halfLength: 2, halfWidth: 1, speed: 0 };
+    const all = withChecks({ more: { bodies: { traffic: () => [box], police: () => [box] } } });
+    const { police, play, now, everybody, camera, canSee } = all;
+    police.step();
+    const before = play.car;
+    play.session = { ...play.session, car: { ...before, z: 0.5, speed: 20 } };
+    police.step();
+    expect(now().driven).toEqual({
+      ...{ x: 0, z: 0.5, heading: 0, speed: 20 },
+      ...{ halfLength: 2.05, halfWidth: expect.any(Number) as number, from: before },
+    });
+    expect(now()).toMatchObject({ phase: "idle", eye: camera.position, canSee });
+    // The traffic once; neither the own vehicle nor the parked patrol car.
+    expect(now().vehicles()).toEqual([box]);
+    expect(now().people()).toEqual(everybody());
+  });
+
+  it("measure nobody on foot, in the air or in a wreck; the left vehicle can touch the camera", () => {
+    const { police, play, now } = withChecks();
+    const { session } = play;
+    play.session = { ...session, car: { ...play.car, flight: { above: 1 } as never } };
+    police.step();
+    expect(now().driven).toBeUndefined();
+    play.session = { ...session, wreck: 3 };
+    police.step();
+    expect(now().driven).toBeUndefined();
+    play.session = session;
+    play.mode = START_MODE;
+    police.step();
+    expect(now().driven).toBeUndefined();
+    expect(now().vehicles()).toMatchObject([{ x: 0, z: 0, halfLength: 2.05 }]);
+  });
+
+  it("start a chase with a ticket in the same step, from the place of the parked car", () => {
+    const { police, checks, cars, begin, model, options, now } = withChecks();
+    police.step();
+    police.draw({ ticks: 1 });
+    expect((model.update.mock.lastCall as unknown[][])[0]?.at(-1)).toBe(PARKED);
+    expect(police.drawn).toEqual([]);
+    checks.news = { ticket: TICKET, felled: false };
+    options.policeChases = false;
+    police.step();
+    expect([police.patrol?.phase, begin.mock.calls]).toEqual(["idle", []]);
+    options.policeChases = true;
+    police.step();
+    expect(cars.step.mock.lastCall?.[0]).toBe("chasing");
+    expect(begin).toHaveBeenCalledExactlyOnceWith(checks.takeCar.mock.results[0]?.value);
+    checks.news = undefined;
+    police.step();
+    // The police cars can touch the camera too.
+    expect(now().phase).toBe("chasing");
+    expect(now().vehicles()).toMatchObject([{ z: 30 }, { z: 6.5 }]);
+  });
+
+  it("count a speed camera that the player knocks over as one hit", () => {
+    const { police, checks } = withChecks();
+    checks.news = { ticket: undefined, felled: true };
+    police.step();
+    expect([police.patrol?.phase, police.patrol?.hits]).toEqual(["idle", 1]);
+  });
+
+  it("know where an officer has room, and look once in each step", () => {
+    const bodies = vi.fn(() => []);
+    const { police } = withChecks({ more: { bodies: { traffic: bodies } } });
+    police.step();
+    bodies.mockClear();
+    expect([police.free(20, 20, 0), police.free(20, 21, 0), police.free(0, 0, 0)]).toEqual([
+      ...[true, true, false],
+    ]);
+    expect(bodies).toHaveBeenCalledOnce();
+    police.step();
+    police.free(20, 20, 0);
+    expect(bodies).toHaveBeenCalledTimes(2);
+  });
+
+  it("flash the screen, end with an error of the police, and can go", () => {
+    const { police, checks, parts, detach, told } = withChecks();
+    expect(police.flash).toBe(0.4);
+    expect(police.officer).toBe("officer");
+    parts.breakNext("police");
+    police.step();
+    expect(checks.clear).toHaveBeenCalledOnce();
+    // The next life of the police has them again.
+    police.step();
+    expect(police.patrol?.places.at(-1)).toBe(PARKED);
+    const steps = told.length;
+    detach();
+    police.step();
+    expect([told.length, police.flash, police.patrol?.boxes]).toEqual([steps, 0, []]);
+    expect(setup({ squad: false }).police.officer).toBeUndefined();
   });
 });
 

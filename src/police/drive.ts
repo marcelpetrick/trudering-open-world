@@ -79,6 +79,14 @@ export interface PolicePose extends Motion {
   readonly post?: CrashContact;
 }
 
+/** The patrol car of a speed check (REQ-094), for the driver that takes it over. */
+export interface ParkedCar {
+  readonly pose: PolicePose;
+  /** The place on its lane, and how far to the left of it the car stands (m). */
+  readonly at: Slot;
+  readonly shift: number;
+}
+
 /** The box of the collision sweep; the model (model.ts) fits inside it. */
 export { HALF_LENGTH, HALF_WIDTH, HEIGHT };
 
@@ -340,11 +348,16 @@ export function createPoliceDriver(
 
   function putAt(slot: Slot) {
     const lane = laneAt(slot.ref);
-    const car = { ...lanePose(lane, slot.at), speed: Math.min(lane.speed, maxSpeed) };
+    takeOver(slot, { ...lanePose(lane, slot.at), speed: Math.min(lane.speed, maxSpeed) }, 0);
+    planAt = clock + steps(POLICE.replanTime);
+  }
+
+  /** A new car, `shift` metres to the left of its place on the lane. */
+  function takeOver(slot: Slot, car: Motion, shift: number) {
     unit = {
       car,
       track: { lane: slot.ref, s: slot.at },
-      shift: 0,
+      shift,
       direct: false,
       lead: 0,
       held: false,
@@ -371,7 +384,12 @@ export function createPoliceDriver(
       most: 0,
       anchor: { x: car.x, z: car.z, at: clock, turn: 0 },
     };
-    planAt = clock + steps(POLICE.replanTime);
+  }
+
+  /** REQ-094: the car of a speed check chases from where it stands; it looks for its way at once. */
+  function begin({ pose: { x, z, heading, speed }, at, shift }: ParkedCar) {
+    takeOver(at, { x, z, heading, speed }, shift);
+    planAt = clock;
   }
 
   const gapTo = (car: Place, spot: LaneSpot) => between(car, lanePose(laneAt(spot.lane), spot.s));
@@ -1009,7 +1027,7 @@ export function createPoliceDriver(
     }
   }
 
-  return { step, warmUp };
+  return { step, begin, warmUp };
 }
 
 export type PoliceDriver = ReturnType<typeof createPoliceDriver>;

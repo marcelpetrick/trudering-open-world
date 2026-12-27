@@ -80,9 +80,10 @@ const STOP_REPAIRS: readonly Partial<BusStopRecord>[] = [
 
 /**
  * Fills missing lists, so an older or partial file still loads, and repairs five bus stops. The
- * stops keep their order, because names such as "stopBin:27" count on it.
+ * stops keep their order, because names such as "stopBin:27" count on it. Without the fixed cameras
+ * (hasFixedCameras) their meshes, posts and gates are all gone.
  */
-export function parseStreetLife(json: unknown): StreetLifeData {
+export function parseStreetLife(json: unknown, fixedCameras = true): StreetLifeData {
   if (typeof json !== "object" || json === null)
     throw new Error("streetlife.json must hold an object");
   const data = { ...emptyStreetLife(), ...(json as Partial<StreetLifeData>) };
@@ -90,7 +91,7 @@ export function parseStreetLife(json: unknown): StreetLifeData {
     ...stop,
     ...STOP_REPAIRS.find(({ x, z }) => x === stop.x && z === stop.z),
   }));
-  return { ...data, busStops };
+  return { ...data, busStops, speedTraps: fixedCameras ? data.speedTraps : [] };
 }
 
 function named(name: string, part: Mesh): Mesh {
@@ -387,6 +388,8 @@ export async function loadStreetLife(
   fetchFile: FetchFile,
   ground: StreetGround,
   canvas: CanvasLike,
+  fixedCameras = true,
 ) {
-  return createStreetLife(parseStreetLife(await (await fetchFile(url)).json()), ground, canvas);
+  const json: unknown = await (await fetchFile(url)).json();
+  return createStreetLife(parseStreetLife(json, fixedCameras), ground, canvas);
 }

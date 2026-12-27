@@ -18,6 +18,7 @@ import {
 } from "../cars/collision";
 import { redHatchback, type VehicleSpec } from "../car/spec";
 import {
+  callPolice,
   hitKey,
   NO_CHASE,
   recordHit,
@@ -28,9 +29,9 @@ import {
 } from "./chase";
 import { BUMPER_HEIGHT } from "../cars/pileup";
 import type { WreckHit } from "../cars/wrecks";
-import type { PolicePose, PoliceView } from "./drive";
+import type { ParkedCar, PolicePose, PoliceView } from "./drive";
 import { peopleBoxes } from "./space";
-import { bodyOf, type Squad } from "./squad";
+import { bodyOf, PARKED_SLOT, withParked, type Squad } from "./squad";
 
 export interface PatrolView extends Omit<PoliceView, "boxes" | "people" | "partners"> {
   /** True in the car. A player who neither drives nor is afoot is in the airplane or in a house. */
@@ -51,6 +52,17 @@ export interface PatrolView extends Omit<PoliceView, "boxes" | "people" | "partn
   readonly scene?: SceneState | undefined;
 }
 
+/**
+ * The patrol car of a speed check (REQ-094, checks/checks.ts). It is solid and drawn as the others, but
+ * it chases nobody until a chase starts: then the squad takes it.
+ */
+export interface Parked {
+  readonly car: PolicePose | undefined;
+  /** Somebody hits it at this closing speed (m/s); true when that starts a chase. */
+  ram(closing: number): boolean;
+  takeCar(): ParkedCar | undefined;
+}
+
 /** A hit on the police car at this place in the list. */
 export interface PoliceKnock extends WreckHit {
   readonly index: number;
@@ -62,17 +74,20 @@ const DENTS = 4;
 const ROLLS = 1;
 const NOBODY: readonly PolicePose[] = [];
 
-/** `enabled` reads the choice of REQ-052 each time it counts. */
+/** `enabled` reads the choice of REQ-052 each time it counts, and `parked` the speed checks of now. */
 export function createPatrol(
-  squad: Pick<Squad, "step" | "leave" | "beaten">,
+  squad: Pick<Squad, "step" | "begin" | "leave" | "beaten">,
   enabled: () => boolean,
+  parked: () => Parked | undefined = () => undefined,
 ) {
   let chase = NO_CHASE;
   let places: readonly (PolicePose | undefined)[] = [];
   let poses: readonly PolicePose[] = [];
   let nearest: PolicePose | undefined;
   let gap: number | undefined;
-  const boxes = (): (CarBox & Velocity)[] => poses.map(bodyOf);
+  const parkedCar = () => parked()?.car;
+  /** All that stand or drive, also the parked one. */
+  const everyPlace = () => withParked(places, parkedCar());
   const away = (from: { readonly x: number; readonly z: number }) => (pose: PolicePose) =>
     Math.hypot(pose.x - from.x, pose.z - from.z);
   const show = (now: typeof places) => {
@@ -104,15 +119,18 @@ export function createPatrol(
     get poses(): readonly PolicePose[] {
       return poses;
     },
-    /** The same, but each car keeps its place in the list, also when an earlier one is gone. */
+    /**
+     * The same, but each car keeps its place in the list, also when an earlier one is gone. The parked
+     * car of a speed check is here and in `boxes` too.
+     */
     get places(): readonly (PolicePose | undefined)[] {
-      return places;
+      return everyPlace();
     },
     /** All police cars, the nearest to a place first. */
     nearestTo,
     /** The bodies of the police cars, for whoever must not drive or walk through them. */
-    get boxes() {
-      return boxes();
+    get boxes(): (CarBox & Velocity)[] {
+      return everyPlace().flatMap((pose) => (pose ? [bodyOf(pose)] : []));
     },
     /**
      * The smallest gap (m) to a traffic car in any step since the first police car came, below 0 for
@@ -133,12 +151,19 @@ export function createPatrol(
     hit(kind: HitKind, id: number, driving: boolean): void {
       chase = recordHit(chase, hitKey(kind, id), { enabled, driving });
     },
+    /** REQ-094: a ticket of a speed check starts a chase at once. */
+    call(): void {
+      chase = callPolice(chase, enabled);
+    },
     /** One fixed step of 1/60 s. */
     step(view: PatrolView): void {
       const { driving, player, longer, people, traffic, canSee, afoot, blanket, scene } = view;
       // With chases off the squad drops its cars in this step too.
       const phase = enabled() ? chase.phase : "idle";
       const idle = phase === "idle";
+      // The model keeps the dents of a car whose place is never empty, so the squad takes it here.
+      const first = phase === "chasing" ? parked()?.takeCar() : undefined;
+      if (first) squad.begin(first);
       const soft = () => [
         ...peopleBoxes(afoot ? [...people(), player] : people()),
         ...(blanket ? [{ ...blanket, speed: 0 }] : []),
@@ -165,7 +190,7 @@ export function createPatrol(
         beaten: squad.beaten,
         scene,
       });
-      const bodies = boxes();
+      const bodies = poses.map(bodyOf);
       if (bodies.length === 0) {
         gap = undefined;
         return;
@@ -196,11 +221,19 @@ export function createPatrol(
       { length, width }: Pick<VehicleSpec, "length" | "width">,
     ): readonly PolicePose[] {
       if (chase.phase === "caught" || Math.abs(tank.speed) < ROLLS) return NOBODY;
-      if (places.every((pose) => pose === undefined)) return NOBODY;
+      const waits = parkedCar();
+      if (!waits && places.every((pose) => pose === undefined)) return NOBODY;
       const hull = { ...tank, halfLength: length / 2, halfWidth: width / 2 };
+      const rollsOver = (pose: PolicePose) =>
+        !isOver(tank, bodyOf(pose)) && boxContact(hull, bodyOf(pose)) !== undefined;
       const taken: PolicePose[] = [];
+      if (waits && rollsOver(waits)) {
+        taken.push(waits);
+        parked()?.takeCar();
+        chase = callPolice(chase, enabled);
+      }
       const left = places.map((pose, index) => {
-        if (!pose || isOver(tank, bodyOf(pose)) || !boxContact(hull, bodyOf(pose))) return pose;
+        if (!pose || !rollsOver(pose)) return pose;
         taken.push(pose);
         squad.leave(index);
         return undefined;
@@ -215,13 +248,14 @@ export function createPatrol(
       car: T,
       { length, width }: Pick<VehicleSpec, "length" | "width"> = redHatchback,
     ): T | undefined {
-      const solid = places.flatMap((pose, index) =>
+      const solid = everyPlace().flatMap((pose, index) =>
         pose && !isOver(car, bodyOf(pose)) ? [{ ...bodyOf(pose), index, y: pose.y }] : [],
       );
       const result = resolveCarAgainstBoxes(car, solid, length / 2, width / 2);
       const { car: freed, hit, impact: speed, normal, point } = result;
       const target = solid[hit];
       if (!target) return undefined;
+      if (target.index === PARKED_SLOT && parked()?.ram(speed)) chase = callPolice(chase, enabled);
       if (point && speed >= DENTS) {
         const [x, z] = point;
         // The push goes away from the player's car; 0 - n keeps a zero positive.

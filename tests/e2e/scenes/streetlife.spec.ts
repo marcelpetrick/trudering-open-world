@@ -163,7 +163,7 @@ for (const kmh of [40, 80]) {
     const notice = page.locator("#ticket");
     const flash = page.locator("#speed-trap-flash");
     if (kmh === 80) {
-      await expect(notice).toHaveText("Blitzer: 80 km/h");
+      await expect(notice).toHaveText("Ticket: 80 km/h, 50 allowed");
       expect(
         Number(await flash.evaluate((element) => getComputedStyle(element).opacity)),
       ).toBeGreaterThan(0);

@@ -94,7 +94,7 @@ const ON_FOOT = {
 };
 const IN_CAR = {
   ...EVERYWHERE,
-  "#ticket": "Blitzer: 157 km/h",
+  "#ticket": "Ticket: 157 km/h, 50 allowed",
   "#jump-notice": "Jump: 12.3 m in 1.5 s · longest: 23.4 m in 2.1 s",
   "#load-notice": "Paint balloons",
   "#bus-notice": "Stop completely to let people on.",

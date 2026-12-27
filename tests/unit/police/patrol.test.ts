@@ -5,10 +5,11 @@ import { describe, expect, it } from "vitest";
 import { outOfBodies } from "../../../src/game/bodies";
 import type { Box } from "../../../src/cars/collision";
 import type { ChasePhase } from "../../../src/police/chase";
-import type { PolicePose, PoliceView } from "../../../src/police/drive";
+import type { ParkedCar, PolicePose, PoliceView } from "../../../src/police/drive";
 import { createPatrol, type PatrolView } from "../../../src/police/patrol";
 import { POLICE, steps } from "../../../src/police/rules";
 import { peopleBoxes } from "../../../src/police/space";
+import { PARKED_SLOT } from "../../../src/police/squad";
 
 const POSE: PolicePose = { x: 0, z: 5, heading: 0, speed: 0, y: 1 };
 
@@ -20,6 +21,9 @@ function setup(pose: PolicePose | undefined = POSE, more: readonly PolicePose[] 
     traffic: [],
   };
   const left: number[] = [];
+  /** The patrol car of a speed check, and what the squad got of it. */
+  const check: { car: PolicePose | undefined } = { car: undefined };
+  const begun: ParkedCar[] = [];
   const patrol = createPatrol(
     {
       step(phase, view) {
@@ -30,11 +34,23 @@ function setup(pose: PolicePose | undefined = POSE, more: readonly PolicePose[] 
           : poses.map((one, i) => (left.includes(i) ? undefined : one));
       },
       leave: (index) => left.push(index),
+      begin: (car) => begun.push(car),
       get beaten() {
         return left.length > more.length;
       },
     },
     () => world.enabled,
+    () => ({
+      get car() {
+        return check.car;
+      },
+      ram: (closing) => check.car !== undefined && closing >= 4,
+      takeCar() {
+        const { car } = check;
+        check.car = undefined;
+        return car && { pose: car, at: { x: car.x, z: car.z, ref: 0, at: 0 }, shift: -2.8 };
+      },
+    }),
   );
   let asked = 0;
   const box = { x: 9, z: 9, heading: 0, halfLength: 2, halfWidth: 1, speed: 3 };
@@ -58,7 +74,7 @@ function setup(pose: PolicePose | undefined = POSE, more: readonly PolicePose[] 
   const start = () => {
     for (const id of [1, 2, 3, 4]) patrol.hit("traffic", id, true);
   };
-  return { patrol, seen, world, view, box, person, start, asked: () => asked };
+  return { patrol, seen, world, view, box, person, start, check, begun, asked: () => asked };
 }
 
 describe("a tank rolls over a police car (REQ-082)", () => {
@@ -104,6 +120,81 @@ describe("a tank rolls over a police car (REQ-082)", () => {
     for (let i = 0; i < steps(POLICE.catchTime); i++) patrol.step(view);
     expect(patrol.phase).toBe("caught");
     expect(patrol.rollOver(at, tank)).toEqual([]);
+  });
+});
+
+describe("the patrol car of a speed check (REQ-094)", () => {
+  const PARKED: PolicePose = { x: 0, z: 20, heading: 0, speed: 0, y: 1 };
+  const into = (speed: number) => ({ x: 0, z: 16.2, heading: 0, speed });
+  function parked() {
+    const all = setup();
+    all.check.car = PARKED;
+    all.patrol.step(all.view);
+    return all;
+  }
+
+  it("is solid and drawn, and is no police car of a chase", () => {
+    const { patrol, check } = parked();
+    expect(patrol.boxes).toMatchObject([{ x: 0, z: 20, halfLength: 2.05 }]);
+    expect(patrol.places).toHaveLength(10);
+    expect(patrol.places.indexOf(PARKED)).toBe(PARKED_SLOT);
+    expect([patrol.poses, patrol.pose, patrol.nearestTo(PARKED)]).toEqual([[], undefined, []]);
+    expect([patrol.phase, patrol.flashing, patrol.gap]).toEqual(["idle", false, undefined]);
+    expect(patrol.distance(PARKED)).toBeUndefined();
+    check.car = undefined;
+    expect([patrol.boxes, patrol.places]).toEqual([[], [undefined]]);
+  });
+
+  it("starts a chase when it is rammed at 4 m/s or more, and keeps its place for the dent", () => {
+    const { patrol, view, check, begun } = parked();
+    expect(patrol.stopCar(into(3.9))).toBeDefined();
+    expect([patrol.phase, patrol.takeKnocks()]).toEqual(["idle", []]);
+    expect(patrol.stopCar(into(4.1))).toBeDefined();
+    expect(patrol.phase).toBe("chasing");
+    expect(patrol.takeKnocks()).toMatchObject([{ index: PARKED_SLOT }]);
+    expect(patrol.places[PARKED_SLOT]).toBe(PARKED);
+    patrol.step(view);
+    expect([check.car, begun.map(({ pose }) => pose)]).toEqual([undefined, [PARKED]]);
+    patrol.step(view);
+    expect(begun).toHaveLength(1);
+  });
+
+  it("is rammed without a chase while the player allows none", () => {
+    const { patrol, world, view, check, begun } = parked();
+    world.enabled = false;
+    patrol.stopCar(into(12));
+    patrol.step(view);
+    expect([patrol.phase, check.car, begun]).toEqual(["idle", PARKED, []]);
+  });
+
+  it("starts a chase for a ticket, and is the first car of a chase for something else", () => {
+    const ticket = parked();
+    ticket.patrol.call();
+    expect(ticket.patrol.phase).toBe("chasing");
+    ticket.patrol.step(ticket.view);
+    expect(ticket.begun).toHaveLength(1);
+    const other = parked();
+    other.start();
+    other.patrol.step(other.view);
+    expect(other.begun).toHaveLength(1);
+    // The camera counts as a sign does.
+    const { patrol } = setup();
+    patrol.hit("camera", 2, true);
+    expect(patrol.hits).toBe(1);
+  });
+
+  it("is a wreck under a tank, and the chase begins without it", () => {
+    const { patrol, view, check, begun, world } = parked();
+    expect(patrol.rollOver({ ...into(0.9), z: 18 }, tank)).toEqual([]);
+    expect(patrol.rollOver({ ...into(3), z: 18, flight: { above: 3 } }, tank)).toEqual([]);
+    expect(patrol.rollOver({ ...into(3), z: 18 }, tank)).toEqual([PARKED]);
+    expect([check.car, patrol.phase, patrol.boxes]).toEqual([undefined, "chasing", []]);
+    patrol.step(view);
+    expect(begun).toEqual([]);
+    const quiet = parked();
+    quiet.world.enabled = false;
+    expect(quiet.patrol.rollOver({ ...into(3), z: 18 }, tank)).toEqual([PARKED]);
+    expect([quiet.check.car, quiet.patrol.phase, world.enabled]).toEqual([undefined, "idle", true]);
   });
 });
 

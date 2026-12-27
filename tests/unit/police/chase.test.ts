@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { describe, expect, it } from "vitest";
 import {
+  callPolice,
   hitKey,
   NO_CHASE,
   parkedCarAt,
@@ -135,6 +136,20 @@ describe("start of a chase (REQ-051)", () => {
     const gone = stepChase(four, view(undefined));
     expect(gone.phase).toBe("idle");
     expect(recordHit(gone, "lamp:9", inCar).phase).toBe("chasing");
+  });
+});
+
+describe("a chase that somebody calls (REQ-094)", () => {
+  it("starts at once, also in the quiet time after a catch, and uses up the hits", () => {
+    const called = callPolice({ ...hits(NO_CHASE, 2), quietUntil: 900 }, on);
+    expect(called).toMatchObject({ phase: "chasing", hits: [], inPhase: 0, driving: true });
+  });
+
+  it("does not start with chases turned off, nor while the police are there already", () => {
+    expect(callPolice(NO_CHASE, off)).toBe(NO_CHASE);
+    const caught = run(chasing(), steps(1.5), view(5, slow));
+    const leaving = run(caught, steps(5), view(5, slow));
+    for (const state of [chasing(), caught, leaving]) expect(callPolice(state, on)).toBe(state);
   });
 });
 
@@ -311,6 +326,10 @@ describe("what counts as a hit (REQ-051)", () => {
       expect(hitKey(kind, 3)).toBe(`post:3`);
     }
     expect(hitKey("bollard", 3)).toBeUndefined();
+  });
+
+  it("counts a speed camera, which is no post (REQ-094)", () => {
+    expect(hitKey("camera", 3)).toBe("camera:3");
   });
 
   it("finds the parked car whose outline a crash touched", () => {

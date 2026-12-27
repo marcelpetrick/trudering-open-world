@@ -15,6 +15,7 @@ import {
   HALF_LENGTH,
   HEIGHT,
   HALF_WIDTH,
+  type ParkedCar,
   type PolicePose,
   type PoliceView,
   type PoliceWorld,
@@ -32,6 +33,21 @@ export const bodyOf = ({ x, z, heading, speed }: PolicePose) => ({
   height: HEIGHT,
 });
 
+/** The slot of the patrol car of a speed check (REQ-094): the last one to be called. */
+export const PARKED_SLOT = POLICE.most - 1;
+
+/** The police cars to draw: those of the chase, and the parked one until its place drives. */
+export function withParked(
+  places: readonly (PolicePose | undefined)[],
+  parked: PolicePose | undefined,
+): readonly (PolicePose | undefined)[] {
+  if (!parked) return places;
+  return Array.from(
+    { length: POLICE.most },
+    (_, slot) => places[slot] ?? (slot === PARKED_SLOT ? parked : undefined),
+  );
+}
+
 /** A slot that has no time of its own: only rammed police cars fill it. */
 const CALLED: SquadCar = { after: Infinity, maxSpeed: POLICE.maxSpeed };
 
@@ -46,6 +62,8 @@ export function createSquad(world: PoliceWorld, cars: readonly SquadCar[] = POLI
   let nextAt = 0;
   /** The cars that a tank has pressed in this chase (REQ-082). */
   const pressed = new Set<number>();
+  /** The patrol car of a speed check is the first car of this chase, in place of that of slot 0. */
+  let parkedCame = false;
   const isDue = ({ after }: SquadCar) => chasing > steps(after);
 
   /** The empty slot that gets a car now, once the player has rammed police cars; -1 for none. */
@@ -67,6 +85,7 @@ export function createSquad(world: PoliceWorld, cars: readonly SquadCar[] = POLI
     ): readonly (PolicePose | undefined)[] {
       if (phase === "idle") {
         chasing = nextAt = 0;
+        parkedCame = false;
         pressed.clear();
       } else if (phase === "chasing") chasing += 1;
       const crowded = incidents > 0;
@@ -76,7 +95,7 @@ export function createSquad(world: PoliceWorld, cars: readonly SquadCar[] = POLI
       drivers.forEach((driver, index) => {
         const comes = crowded
           ? index === called
-          : !pressed.has(index) && isDue(slots[index] as SquadCar);
+          : !pressed.has(index) && !(parkedCame && index === 0) && isDue(slots[index] as SquadCar);
         const drives = poses[index] !== undefined || comes;
         const partners = next.flatMap((pose, other) =>
           pose && other !== index ? [bodyOf(pose)] : [],
@@ -87,9 +106,15 @@ export function createSquad(world: PoliceWorld, cars: readonly SquadCar[] = POLI
       poses = next;
       return poses;
     },
+    /** REQ-094: the patrol car of a speed check is the first one of the chase that starts now. */
+    begin(car: ParkedCar): void {
+      drivers[PARKED_SLOT]?.begin(car);
+      poses = poses.map((pose, slot) => (slot === PARKED_SLOT ? car.pose : pose));
+      parkedCame = true;
+    },
     /** A tank rolls over this car: it is out until the next chase, or until another one is called. */
     leave(index: number): void {
-      pressed.add(index);
+      pressed.add(parkedCame && index === PARKED_SLOT ? 0 : index);
       nextAt = chasing + steps(POLICE.replaceAfter);
       poses = poses.map((pose, other) => (other === index ? undefined : pose));
     },

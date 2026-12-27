@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * The rules of the speed checks (REQ-094): which place is open, who is measured, what the officer and
- * the patrol car do, and when a check goes. Pure. The game does not use this file yet: that comes when
- * the speed checks are wired into the police chase (REQ-094).
+ * the patrol car do, and when a check goes. Pure; inGame.ts brings
+ * them into the game.
  *
  * far -> open: the camera of the game comes near, no chase runs, and nobody sees it appear.
  * open -> chasing: a chase runs, for a ticket or for something else. Nobody is measured any more.
@@ -17,11 +17,10 @@ import type { ArrestSetting, Player3D } from "../arrest";
 import { smooth } from "../arrestPoses";
 import { circleOutOfBox } from "../../cars/collision";
 import type { Steps } from "../../guard/steps";
-import type { Slot } from "../../npc/spawn";
 import type { Rng } from "../../rng";
 import { createSpeedTrapWatch, flashOpacity } from "../../street/speedTrap";
 import type { ChasePhase } from "../chase";
-import type { PolicePose, PoliceView } from "../drive";
+import type { ParkedCar, PolicePose, PoliceView } from "../drive";
 import { apart, type Spot } from "../footpath";
 import { POLICE, steps } from "../rules";
 import { peopleBoxes, type Solid } from "../space";
@@ -102,14 +101,6 @@ export interface CheckNews {
   readonly ticket: Ticket | undefined;
   /** The player's vehicle has knocked the speed camera over: a hit like that on a sign. */
   readonly felled: boolean;
-}
-
-/** The patrol car of a check, for the police driver that takes it over. */
-export interface ParkedCar {
-  readonly pose: PolicePose;
-  /** The place on its lane, and how far to the left of it the car stands (m), as in drive.ts. */
-  readonly at: Slot;
-  readonly shift: number;
 }
 
 export type CheckState = "open" | "chasing" | "broken";

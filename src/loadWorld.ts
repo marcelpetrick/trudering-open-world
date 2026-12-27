@@ -13,6 +13,7 @@ import { layGround } from "./roads/layGround";
 import { loadRoads } from "./roads/load";
 import { createGrounds, type Compile } from "./sport/ground";
 import { loadStreetLife } from "./street";
+import { hasFixedCameras } from "./street/speedTrap";
 import { loadTreeTextures } from "./trees/textures";
 import { worldSteps } from "./world";
 
@@ -111,6 +112,7 @@ export async function loadWorld(
             fetchFile,
             { terrain: heightAt },
             document.createElement("canvas"),
+            hasFixedCameras(import.meta.env.MODE, location.search),
           ),
         undefined,
         warn,

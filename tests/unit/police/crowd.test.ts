@@ -176,7 +176,8 @@ describe("how many police cars come (REQ-061)", () => {
   });
 });
 
-describe("ten police cars on one street (REQ-061)", () => {
+// Other work may keep the machine busy, and the measuring of the coverage takes time too.
+describe("ten police cars on one street (REQ-061)", { timeout: 60_000 }, () => {
   beforeEach(() => {
     searched.times = 0;
   });

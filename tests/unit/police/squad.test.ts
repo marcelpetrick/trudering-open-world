@@ -7,7 +7,7 @@ import { createRng } from "../../../src/rng";
 import type { ChasePhase } from "../../../src/police/chase";
 import type { PolicePose } from "../../../src/police/drive";
 import { POLICE, steps } from "../../../src/police/rules";
-import { bodyOf, createSquad } from "../../../src/police/squad";
+import { bodyOf, createSquad, PARKED_SLOT } from "../../../src/police/squad";
 import { distance, open, street, view } from "./street";
 
 function squad() {
@@ -112,6 +112,50 @@ describe("the police cars of a chase (REQ-061)", () => {
     chase(0.1, "idle", police);
     expect(police.beaten).toBe(false);
     expect(first(chase(1, "chasing", police).all, 0)).toBe(0);
+  });
+
+  describe("with the patrol car of a speed check (REQ-094)", () => {
+    /** It stands 2.8 m to the right of the lane that leads to +z, 30 m behind the player. */
+    const pose: PolicePose = { x: -4.3, z: -30, heading: 0, speed: 0, y: 0 };
+    const parked = { pose, at: { x: -1.5, z: -30, ref: 0, at: 570 }, shift: -2.8 };
+    const start = () => {
+      const police = squad();
+      police.step("idle", view());
+      police.begin(parked);
+      return police;
+    };
+
+    it("that car is the first one: it drives off from where it stands", () => {
+      const { all } = chase(6, "chasing", start());
+      const poses = all.map((some) => some[PARKED_SLOT] as PolicePose);
+      expect(distance(poses[0] as PolicePose, pose)).toBeLessThan(0.01);
+      // It never jumps, and after 3 s it is on its lane.
+      poses.slice(1).forEach((one, i) => {
+        expect(distance(one, poses[i] as PolicePose)).toBeLessThan(0.45);
+      });
+      expect(poses[180]?.x).toBeCloseTo(-1.5, 0);
+      expect(poses.at(-1)?.speed).toBeGreaterThan(15);
+      expect(first(all, 0)).toBe(-1);
+      expect(first(all, 1)).toBeGreaterThanOrEqual(steps(4));
+    });
+
+    it("passes the speed camera 14 m ahead of it without a touch", () => {
+      const { all } = chase(4, "chasing", start());
+      const camera = { x: -4.1, z: -16, heading: 0, halfLength: 0.35, halfWidth: 0.35 };
+      for (const some of all)
+        expect(boxContact(bodyOf(some[PARKED_SLOT] as PolicePose), camera)).toBeUndefined();
+    });
+
+    it("a tank that presses it takes the first car of the chase away", () => {
+      const { police } = chase(6, "chasing", start());
+      for (const car of [1, 2, 3]) police.leave(car);
+      expect(police.beaten).toBe(false);
+      police.leave(PARKED_SLOT);
+      expect(police.beaten).toBe(true);
+      // The next chase begins as every other.
+      chase(0.1, "idle", police);
+      expect(first(chase(1, "chasing", police).all, 0)).toBe(0);
+    });
   });
 
   it("warms up with a trial chase and leaves the squad idle", () => {

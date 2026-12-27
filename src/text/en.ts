@@ -122,7 +122,8 @@ export const en = {
     tank: "An officer pulls you out of the tank.",
   },
   ticket: {
-    speed: (ticket: { speed: number; limit: number }) => `Blitzer: ${num(ticket.speed)} km/h`,
+    speed: ({ speed, limit }: { speed: number; limit: number }) =>
+      `Ticket: ${num(speed)} km/h, ${num(limit)} allowed`,
   },
   /** Why the called car does not come (REQ-071). */
   call: {

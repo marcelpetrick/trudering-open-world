@@ -5,6 +5,7 @@ import {
   createSpeedTrapWatch,
   FLASH_MS,
   flashOpacity,
+  hasFixedCameras,
   MAX_TICK_DISTANCE,
   REARM_DISTANCE,
 } from "../../../src/street/speedTrap";
@@ -126,4 +127,11 @@ describe("speed trap", () => {
     expect(pass(9.9, 2999)).toBeNull();
     expect(pass(9.9, 3000)?.kmh).toBe(120);
   });
+});
+
+it("keeps the fixed cameras for the scenes of the tests alone (REQ-022, REQ-094)", () => {
+  expect(hasFixedCameras("scene-test", "?scene=1&npc=1")).toBe(true);
+  // The game itself, and the build of the tests without a scene.
+  expect(hasFixedCameras("production", "?scene=1")).toBe(false);
+  expect(hasFixedCameras("scene-test", "?teleport")).toBe(false);
 });

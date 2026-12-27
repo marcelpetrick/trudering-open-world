@@ -6,6 +6,7 @@ import { FEATURES, installFeatures, type Game } from "../../../src/game/features
 import { wildlife } from "../../../src/wildlife/near";
 import { streetLife } from "../../../src/npc/street/feature";
 import { subtitles } from "../../../src/ui/subtitlesFeature";
+import { speedChecks } from "../../../src/police/checks/feature";
 
 it("gives the same game to each feature, once and in the order of the list", () => {
   const game = {} as Game;
@@ -18,8 +19,11 @@ it("gives the same game to each feature, once and in the order of the list", () 
   expect(second.mock.calls).toEqual([[game]]);
 });
 
-it("takes the list of the game when it gets no other", () => {
-  expect(FEATURES).toEqual([installRampCheers, wildlife, subtitles, streetLife]);
+it("takes the list of the game when it gets no other, each feature once", () => {
+  const all = [installRampCheers, wildlife, subtitles, streetLife, speedChecks];
+  expect(FEATURES).toEqual(expect.arrayContaining(all));
+  expect(FEATURES).toHaveLength(all.length);
+  expect(new Set(FEATURES).size).toBe(FEATURES.length);
   // In the scenes of the tests none of them does anything.
   expect(() => installFeatures({ scenes: true } as Game)).not.toThrow();
 });

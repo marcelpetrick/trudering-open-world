@@ -11,14 +11,11 @@ import {
 import { describe, expect, it } from "vitest";
 import { UNSEEN } from "../../../../src/cars/carFleet";
 import { createFigurePose } from "../../../../src/character/pose";
-import {
-  createCheckModel,
-  PARKED_SLOT,
-  withParked,
-} from "../../../../src/police/checks/cameraModel";
+import { createCheckModel } from "../../../../src/police/checks/cameraModel";
 import type { CheckFrame } from "../../../../src/police/checks/checks";
 import { createPoliceModel } from "../../../../src/police/model";
 import { POLICE } from "../../../../src/police/rules";
+import { PARKED_SLOT, withParked } from "../../../../src/police/squad";
 
 const pose = createFigurePose();
 pose.pelvis.y = 0.92;

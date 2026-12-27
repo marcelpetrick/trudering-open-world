@@ -3,7 +3,7 @@
  * The rules of the police chase (REQ-051) as a pure state machine. Call recordHit for each hit
  * of the player's car and stepChase once per fixed 60 Hz step; drive.ts moves the police car.
  *
- * idle -> chasing: the fourth counted hit within 30 s.
+ * idle -> chasing: the fourth counted hit within 30 s, or at once when a speed check calls (REQ-094).
  * chasing -> caught: stopped near the police car, or the player left the car close to it.
  * chasing -> leaving: far away for 15 s, or 120 s in total. In the airplane only this counts.
  *   Also: 20 s in a house with a police car near it (REQ-065, A-64), and at once when a tank has
@@ -80,15 +80,17 @@ export const NO_CHASE: ChaseState = {
 };
 
 /** What the player's car hit. Bollards are posts too, but they are not in the rule. */
-export type HitKind = "traffic" | "parked" | "sign" | "streetName" | "lamp" | "signal" | "bollard";
+export type HitKind =
+  "traffic" | "parked" | "camera" | "sign" | "streetName" | "lamp" | "signal" | "bollard";
 
 /**
  * The name of a hit object, or undefined when it does not count. `id` is the traffic car's id,
- * the parked car's index, or the first post of the pole (a sign on a lamp post is one object).
+ * the parked car's index, the number of a speed check (REQ-094), or the first post of the pole (a sign on a lamp post is one object).
  */
 export function hitKey(kind: HitKind, id: number): string | undefined {
   if (kind === "bollard") return undefined;
-  return kind === "traffic" || kind === "parked" ? `${kind}:${id}` : `post:${id}`;
+  const own = kind === "traffic" || kind === "parked" || kind === "camera";
+  return own ? `${kind}:${id}` : `post:${id}`;
 }
 
 /** A crash point this close to the outline of a parked car belongs to it. */
@@ -131,6 +133,15 @@ export function recordHit(
     state.phase === "idle" && hits.length >= POLICE.hitsToStart && state.step >= state.quietUntil;
   // The hits of this chase are used up: the next chase needs four new ones.
   return starts ? { ...enter(state, "chasing"), hits: [], driving: true } : { ...state, hits };
+}
+
+/**
+ * A chase that starts at once, also in the quiet time after a catch: for a ticket, and when somebody
+ * hits the patrol car of a speed check (REQ-094).
+ */
+export function callPolice(state: ChaseState, enabled: ChaseView["enabled"]): ChaseState {
+  if (state.phase !== "idle" || !enabled()) return state;
+  return { ...enter(state, "chasing"), hits: [], driving: true };
 }
 
 /** One step of a running chase: caught, escaped, or on it goes. */

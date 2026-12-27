@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * How a speed check looks (REQ-094): the speed camera on its tripod and the officer beside it. The
- * parked police car is one more car of the police model (withParked), so it costs no meshes of its own
- * and keeps its dents when it drives off. The game does not use this file yet: that comes when the
- * speed checks are wired into the police chase (REQ-094).
+ * parked police car is one more car of the police model (withParked in squad.ts), so it costs no meshes
+ * of its own and keeps its dents when it drives off.
  *
  * Draw calls: one for the camera and one for the officer, the same again in the map of the shadows,
  * and one for the lamp while it is lit.
@@ -30,24 +29,7 @@ import { applyPose } from "../../character/ik";
 import { createFigurePose } from "../../character/pose";
 import { createRig, figureMaterial } from "../../character/rig";
 import { OFFICER } from "../../character/uniform";
-import type { PolicePose } from "../drive";
-import { POLICE } from "../rules";
 import type { CheckFrame } from "./checks";
-
-/** The place of the parked car in the list of the police cars: the last one to be called. */
-export const PARKED_SLOT = POLICE.most - 1;
-
-/** The police cars to draw: those of the chase, and the parked one until its place drives. */
-export function withParked(
-  places: readonly (PolicePose | undefined)[],
-  parked: PolicePose | undefined,
-): readonly (PolicePose | undefined)[] {
-  if (!parked) return places;
-  return Array.from(
-    { length: POLICE.most },
-    (_, slot) => places[slot] ?? (slot === PARKED_SLOT ? parked : undefined),
-  );
-}
 
 /** sRGB colours: dark legs, a light grey case, a black lens. */
 const DARK = 0x30343a;
@@ -207,6 +189,14 @@ export function createCheckModel(
         body.frustumCulled = lamp.frustumCulled = true;
         update(undefined);
       };
+    },
+    /** REQ-080: frees what this model made. The shape and the material of `look` belong to others. */
+    free(): void {
+      for (const { geometry, material } of [body, lamp]) {
+        geometry.dispose();
+        material.dispose();
+      }
+      rig.mesh.skeleton.dispose();
     },
   };
 }

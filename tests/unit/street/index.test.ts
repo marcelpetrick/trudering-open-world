@@ -11,6 +11,7 @@ import {
 } from "three";
 import { createStreetLife, loadStreetLife, parseStreetLife } from "../../../src/street";
 import type { CanvasLike } from "../../../src/street";
+import { collectThings } from "../../../src/street/things";
 import { fakeCanvas } from "./fakeCanvas";
 
 // A real browser canvas fits the parameter type.
@@ -50,6 +51,23 @@ describe("street life", () => {
     expect(parseStreetLife({}).lamps).toEqual([]);
     expect(() => parseStreetLife(null)).toThrow("streetlife.json must hold an object");
     expect(canvasFits).toBe(true);
+  });
+
+  it("leaves out the mesh, the post and the gate of the fixed cameras together (REQ-094)", async () => {
+    const json = { speedTraps: data.speedTraps, lamps: data.lamps };
+    expect(parseStreetLife(json).speedTraps).toEqual(data.speedTraps);
+    const bare = parseStreetLife(json, false);
+    expect([bare.speedTraps, bare.lamps]).toEqual([[], data.lamps]);
+    const cameras = (one: typeof bare) =>
+      collectThings(one).filter(({ kind }) => kind === "camera").length;
+    expect([cameras(parseStreetLife(json)), cameras(bare)]).toEqual([1, 0]);
+    const fetchFile = () => Promise.resolve(new Response(JSON.stringify(json)));
+    const url = new URL("https://example.org/world/streetlife.json");
+    const pass = async (fixed: boolean) => {
+      const life = await loadStreetLife(url, fetchFile, flat, fakeCanvas(), fixed);
+      return life.observeCar({ x: -0.1, z: 0 }, { x: 0.1, z: 0 }, 15, 1000)?.kmh;
+    };
+    expect([await pass(true), await pass(false)]).toEqual([54, undefined]);
   });
 
   it("clears the furniture of five bus stops that stands in a house or on a lane (A-60)", () => {

@@ -29,12 +29,13 @@ import { arrestRoom, arrestSetting } from "./arrestPlace";
 import type { createArrestStage } from "./arrestStage";
 import { pickView } from "./arrestView";
 import type { HitKind } from "./chase";
+import type { ChecksView, CheckNews } from "./checks/checks";
 import { createCustody, type Custody } from "./custody";
 import type { PolicePose } from "./drive";
 import type { createPoliceModel } from "./model";
-import { createPatrol, type Patrol } from "./patrol";
+import { createPatrol, type Parked, type Patrol } from "./patrol";
 import { longerBy } from "./space";
-import type { Squad } from "./squad";
+import { bodyOf, type Squad } from "./squad";
 
 /** Half the width of somebody on foot, for the traffic that waits for them. */
 const HALF_BODY = 0.35;
@@ -86,6 +87,16 @@ export interface PoliceParts {
   readonly banner: ReturnType<typeof createPoliceBanner> | undefined;
 }
 
+/** The speed checks (REQ-094) as the chase needs them; they load late (checks/inGame.ts). */
+export interface StreetChecks extends Parked {
+  /** One fixed step, after that of the player's vehicle. */
+  step(view: ChecksView): CheckNews | undefined;
+  /** How strong the red flash on the screen is, 0 to 1. */
+  flash(): number;
+  /** The police start again: no check is open. */
+  clear(): void;
+}
+
 export function createPoliceScene(game: PoliceGame, { squad, model, stage, banner }: PoliceParts) {
   const { play, player, npcs, world, bodiesNow, figure } = game;
   let patrol: Patrol | undefined;
@@ -95,6 +106,11 @@ export function createPoliceScene(game: PoliceGame, { squad, model, stage, banne
   /** The view of the running scene, and the player's figure in it as drawn. */
   let view: View | undefined;
   let arrested: Player3D | undefined;
+  let checks: StreetChecks | undefined;
+  /** The vehicle of the player at the end of the step before. */
+  let before = play.car;
+  /** The room for the officers of the checks is that of this step. */
+  let fresh = false;
   const arrest = createArrest({ heightAt: world.heightAt, seed: 3 });
   const part = game.guard.part("police", {
     off() {
@@ -103,6 +119,7 @@ export function createPoliceScene(game: PoliceGame, { squad, model, stage, banne
       drawn = [];
       arrested = view = undefined;
       arrest.stop();
+      checks?.clear();
       game.audio.siren(undefined);
       banner?.show("idle");
       model?.clear();
@@ -116,7 +133,11 @@ export function createPoliceScene(game: PoliceGame, { squad, model, stage, banne
   function add() {
     if (!squad) return;
     patrol = part.wrap(
-      createPatrol(squad, () => game.gameOptions.current.policeChases),
+      createPatrol(
+        squad,
+        () => game.gameOptions.current.policeChases,
+        () => checks,
+      ),
       {
         nearestTo: () => [],
         distance: () => undefined,
@@ -234,7 +255,43 @@ export function createPoliceScene(game: PoliceGame, { squad, model, stage, banne
     if (released) free(released);
   }
 
+  /** One fixed step of the speed checks (REQ-094), after the vehicle has moved and before the chase. */
+  function runChecks(police: Patrol) {
+    const from = before;
+    const { car, session, vehicle } = play;
+    before = car;
+    fresh = false;
+    if (!checks) return;
+    const drives = player().state === "car" && !car.flight && session.wreck === undefined;
+    const { length, width } = vehicle.spec;
+    const news = checks.step({
+      driven: drives
+        ? {
+            ...{ x: car.x, z: car.z, heading: car.heading, speed: car.speed },
+            ...{ halfLength: length / 2, halfWidth: width / 2, from },
+          }
+        : undefined,
+      vehicles: () => [
+        ...bodiesNow({
+          without: [
+            ...(["parked", "police", "people", "walker", "picnic"] as const),
+            ...(drives ? (["vehicle"] as const) : []),
+          ],
+        }),
+        ...police.poses.map(bodyOf),
+      ],
+      people: npcs.everybody,
+      phase: police.phase,
+      eye: game.camera.position,
+      canSee: game.sight.canSee,
+    });
+    // The next check is too far away for a second hit within the time of one object.
+    if (news?.felled) police.hit("camera", 0, true);
+    if (news?.ticket) police.call();
+  }
+
   function runPatrol(police: Patrol) {
+    runChecks(police);
     const now = player();
     const driving = now.state === "car";
     police.step({
@@ -274,6 +331,25 @@ export function createPoliceScene(game: PoliceGame, { squad, model, stage, banne
     },
     get arrested() {
       return arrested;
+    },
+    /** Brings the speed checks into the chase; the result takes them out. */
+    attach(late: StreetChecks): () => void {
+      checks = late;
+      return () => {
+        checks = undefined;
+      };
+    },
+    /** How strong the red flash of a speed check on the screen is, 0 to 1. */
+    get flash(): number {
+      return checks?.flash() ?? 0;
+    },
+    /** One of the officers, whose shape and material another one can share. */
+    officer: stage?.officers[0],
+    /** True where an officer has room now. */
+    free: (x: number, z: number, margin: number): boolean => {
+      if (!fresh) room.refresh();
+      fresh = true;
+      return room.free(x, z, margin);
     },
     /** The arrest scene runs: the player can do nothing. */
     get busy(): boolean {

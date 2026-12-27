@@ -331,6 +331,30 @@ interface Window {
             | undefined;
           readonly siren: number;
           readonly gap: number | undefined;
+          /**
+           * REQ-094: the speed checks, once they are there: the number that chose the places
+           * (`?checks=n`), the places, the one near the player and its patrol car until it drives.
+           */
+          readonly checks?:
+            | {
+                readonly seed: number;
+                readonly ready: boolean;
+                readonly sites: readonly {
+                  readonly x: number;
+                  readonly z: number;
+                  readonly heading: number;
+                  readonly limit: number;
+                }[];
+                readonly live:
+                  | {
+                      readonly index: number;
+                      readonly state: import("./police/checks/checks").CheckState;
+                    }
+                  | undefined;
+                readonly car:
+                  { readonly x: number; readonly z: number; readonly heading: number } | undefined;
+              }
+            | undefined;
         }
       | undefined;
     /** REQ-052: the choices of the options menu now. */

@@ -20,6 +20,8 @@ import type { People } from "../npc/scene";
 import type { NpcSimulation } from "../npc/simulation";
 import { streetLife } from "../npc/street/feature";
 import type { Solids } from "../plane/solids";
+import { speedChecks } from "../police/checks/feature";
+import type { PoliceScene } from "../police/scene";
 import type { StreetLifeData } from "../street/furniture";
 import type { Ramp } from "../street/ramps";
 import type { Gauges } from "../ui/gauges";
@@ -98,6 +100,8 @@ export interface Game {
   /** What an animal runs away from. */
   dangers(): Danger[];
 
+  /** The chase, which takes in the speed checks (REQ-094). */
+  readonly police: PoliceScene;
   /** The lanes and the ways of the streets; undefined when they did not load. */
   readonly lanes: RoadGraph | undefined;
   /** REQ-067: the wooden ramps. */
@@ -114,7 +118,13 @@ export interface Game {
 export type Feature = (game: Game) => void;
 
 /** One line for each feature. */
-export const FEATURES: readonly Feature[] = [installRampCheers, wildlife, subtitles, streetLife];
+export const FEATURES: readonly Feature[] = [
+  installRampCheers,
+  wildlife,
+  subtitles,
+  streetLife,
+  speedChecks,
+];
 
 export function installFeatures(game: Game, features: readonly Feature[] = FEATURES) {
   for (const install of features) install(game);
