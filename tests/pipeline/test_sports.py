@@ -38,8 +38,8 @@ def site(monkeypatch):
         "PITCHES",
         {
             FOOTBALL: Pitch("turf", "football", margin=1.5, goal=7.32, benches=True, fenced=True),
-            COURT: Pitch("court", "handball", margin=0.3, goal=3, hoops=4),
-            SMALL: Pitch(None, "none", margin=1, goal=0, hoops=1),
+            COURT: Pitch("court", "handball", margin=0.3, goal=3, hoops=True),
+            SMALL: Pitch(None, "none", 1, 2, goals_at=((151, 6, 0.1),), hoops_at=((160, 1, 1.5),)),
         },
     )
     monkeypatch.setattr(sports, "TRACK", 9)
@@ -82,6 +82,7 @@ def test_a_map_without_the_sports_ground_has_none():
         "floodlights": [],
         "hoops": [],
         "tables": [],
+        "play": [],
     }
 
 
@@ -197,6 +198,9 @@ def test_goals_stand_on_the_goal_lines_and_open_to_the_pitch(site):
 def test_hoops_masts_tables_and_benches(site):
     life = sports.sports_ground(site).life
     assert len(life["hoops"]) == 5
+    # What the photo shows stands where the table says it.
+    assert life["hoops"][-1] == [160, 1, 1.5]
+    assert life["goals"][-1] == [151, 6, 0.1, 2]
     court = [hoop for hoop in life["hoops"] if hoop[0] < 141]
     for x, z, heading in court:
         # Each stands beside a long side and faces the court.
@@ -247,7 +251,7 @@ def test_the_mapped_fence_becomes_a_high_mesh_fence_with_a_gate(site):
     assert result["benches"][0] == [1, 2]
     assert len(result["benches"]) == 3
     assert result["bins"] == [[3, 4]]
-    assert len(result["goals"]) == 4
+    assert len(result["goals"]) == 5
     # The input stays as it is.
     assert life["benches"] == [[1, 2]]
 
@@ -280,11 +284,14 @@ def test_the_furniture_can_be_built_alone_into_a_built_world(site, tmp_path, mon
     raw.mkdir()
     world.mkdir()
     (raw / "osm.json").write_text(json.dumps({"elements": site}), encoding="utf-8")
-    before = add_street_life({"fences": [], "benches": [[1, 2]]}, sports.sports_ground(site))
+    empty = {"fences": [], "hedges": [], "benches": [[1, 2]]}
+    before = add_street_life(empty, sports.sports_ground(site))
     path = world / "streetlife.json"
     path.write_bytes(encode(before))
     (world / "other.json").write_text("Grüße", encoding="utf-8")
-    manifest = {"files": {"streetlife": "streetlife.json"}, "text": "für"}
+    (world / "collision.bin").write_bytes(bytes(4))
+    files = {"streetlife": "streetlife.json", "collision": "collision.bin"}
+    manifest = {"files": files, "text": "für"}
     (world / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     arguments = ["pipeline", "sports", "--raw", str(raw), "--out", str(world)]
     monkeypatch.setattr(sys, "argv", arguments)
@@ -303,8 +310,16 @@ def test_the_furniture_can_be_built_alone_into_a_built_world(site, tmp_path, mon
     assert written == manifest | {"fileChecks": checks}
     assert (world / "other.json").read_text(encoding="utf-8") == "Grüße"
     assert capsys.readouterr().out.splitlines()[-1] == (
-        "streetlife.json: goals 4, floodlights 1, hoops 5, tables 1"
+        "streetlife.json: goals 5, floodlights 1, hoops 5, tables 1, play 0, gates 0"
     )
+
+
+def test_the_goals_and_the_hoop_west_of_the_school_stand_as_on_the_photo():
+    """CR-09, DOP40 of 2024-08-24: the hoop stands at the long side in the north."""
+    small, court = sports.PITCHES[903087571], sports.PITCHES[799417941]
+    assert small.goals_at == ((-2139.5, -608.5, 1.94), (-2150.3, -581.0, -1.2))
+    assert small.goal == 3
+    assert court.hoops_at == ((-2133.6, -620.5, 1.93),)
 
 
 def test_the_ids_are_those_of_the_feldbergschule():

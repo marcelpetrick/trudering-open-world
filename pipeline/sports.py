@@ -12,13 +12,11 @@ Positions are in the local frame (x east, z south, metres). Headings are in radi
 toward +z.
 """
 
-import json
 import math
 from collections import defaultdict
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from itertools import pairwise
-from pathlib import Path
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -44,17 +42,17 @@ from .roads import (
     tiles,
     triangulate,
 )
-from .streetlife import encode as encode_streetlife
-from .world_files import MANIFEST, manifest_bytes, renew_checks
 
 FILENAME = "sports.bin"
 MATERIALS = ("turf", "lawn", "track", "court", "sand", "paint")
-# The keys of streetlife.json that only this builder fills.
-OWN_RECORDS = ("goals", "floodlights", "hoops", "tables")
+# The keys of streetlife.json that only this builder and yards.py fill.
+OWN_RECORDS = ("goals", "floodlights", "hoops", "tables", "play")
 # Metres above the ground: the surface, and the lines on it.
 SURFACE_LIFT = 0.03
 LINE_LIFT = 0.05
 XZ = tuple[float, float]
+# x, z and heading.
+Place = tuple[float, float, float]
 
 
 class Pitch(NamedTuple):
@@ -68,10 +66,14 @@ class Pitch(NamedTuple):
     margin: float
     # Width of the goals in metres; 0 for none.
     goal: float = 0
-    hoops: int = 0
+    # Four hoops, two at each long side.
+    hoops: bool = False
     benches: bool = False
     # Inside the high fence around the artificial turf.
     fenced: bool = False
+    # Goals and hoops that the photo shows at other places: x, z and the heading into the pitch.
+    goals_at: tuple[Place, ...] = ()
+    hoops_at: tuple[Place, ...] = ()
 
 
 PITCHES: dict[int, Pitch] = {
@@ -84,12 +86,15 @@ PITCHES: dict[int, Pitch] = {
     101068343: Pitch("lawn", "football", 2, 7.32),
     101068337: Pitch("lawn", "football", 1.5, 7.32, benches=True),
     # The court of 40 m by 20 m beside the club house.
-    187633247: Pitch("court", "handball", 0.3, 3, hoops=4),
+    187633247: Pitch("court", "handball", 0.3, 3, hoops=True),
     187633250: Pitch("sand", "none", 0),
     # The park in the south, and the asphalt pitches west of the school.
     545220811: Pitch(None, "none", 1, 5),
-    903087571: Pitch(None, "none", 1, 3),
-    799417941: Pitch(None, "none", 0.5, hoops=1),
+    # The goals and the hoop of these two: DOP40 2024-08-24.
+    903087571: Pitch(
+        None, "none", 1, 3, goals_at=((-2139.5, -608.5, 1.94), (-2150.3, -581.0, -1.2))
+    ),
+    799417941: Pitch(None, "none", 0.5, hoops_at=((-2133.6, -620.5, 1.93),)),
 }
 # The running track, the pitch inside it, and the strip for the long jump.
 TRACK = 2525810
@@ -119,7 +124,7 @@ MASTS: tuple[XZ, ...] = (
     (-2179.6, -240.6),
 )
 # Table tennis tables in the school yard: x, z and the heading of the long side.
-TABLES: tuple[tuple[float, float, float], ...] = (
+TABLES: tuple[Place, ...] = (
     (-2022, -512, 2.0),
     (-2018.5, -510.4, 2.0),
     (-2015, -508.8, 2.0),
@@ -276,12 +281,12 @@ def pitch_lines(kind: str, length: float, width: float) -> BaseGeometry:
 def pitch_life(pitch: Pitch, frame: Frame, life: dict[str, list[Any]]) -> None:
     """Goals, hoops and team benches of one pitch."""
     u, v = frame.length / 2 - pitch.margin, frame.width / 2 - pitch.margin
-    if pitch.goal:
+    life["goals"] += [[*place, pitch.goal] for place in pitch.goals_at]
+    life["hoops"] += [list(place) for place in pitch.hoops_at]
+    if pitch.goal and not pitch.goals_at:
         for end, facing in ((u, math.pi), (-u, 0.0)):
             life["goals"].append([*frame.toward_middle(end, 0, facing), pitch.goal])
-    if pitch.hoops == 1:
-        life["hoops"].append(frame.toward_middle(-frame.length / 2 - HOOP_GAP, 0, 0))
-    elif pitch.hoops:
+    if pitch.hoops:
         for side in (-1, 1):
             for along in (-u / 2, u / 2):
                 away = side * (frame.width / 2 + HOOP_GAP)
@@ -460,21 +465,3 @@ def add_street_life(life: Mapping[str, Any], ground: SportsGround) -> dict[str, 
     for key, records in ground.life.items():
         result[key] = [*result[key], *records]
     return result
-
-
-def update_world(raw: Path, world: Path) -> str:
-    """Write goals, floodlights, hoops and tables into a built world; the rest stays as it is.
-
-    The surfaces, the benches and the fences need a full build.
-    """
-    path = world / "streetlife.json"
-    life = json.loads(path.read_text(encoding="utf-8"))
-    elements = json.loads((raw / "osm.json").read_text(encoding="utf-8"))["elements"]
-    ground = sports_ground(elements)
-    own = {key: ground.life.get(key, []) for key in OWN_RECORDS}
-    path.write_bytes(encode_streetlife(life | own))
-    # The game compares the size of each file with the manifest (REQ-080).
-    manifest = json.loads((world / MANIFEST).read_text(encoding="utf-8"))
-    renew_checks(manifest, world, path.name)
-    (world / MANIFEST).write_bytes(manifest_bytes(manifest))
-    return f"{path.name}: " + ", ".join(f"{key} {len(records)}" for key, records in own.items())

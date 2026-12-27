@@ -48,13 +48,14 @@ from .signs import build_signs, encode, street_lines
 from .source_dates import source_dates
 from .species import assign_species
 from .sports import FILENAME as SPORTS_FILENAME
-from .sports import add_street_life, sports_file, sports_ground
-from .sports import update_world as update_sports
+from .sports import SportsGround, sports_file, sports_ground
 from .street_ground import lift_streets, railings, without_decks
 from .streetlife import clear_of_lanes, streetlife_layers
 from .streetlife import encode as encode_streetlife
 from .trees import fit_trees, read_trees
 from .world_files import MANIFEST, file_checks, manifest_bytes, unpacked
+from .yards import houses, school_life, yard_files, yard_middles, yards
+from .yards import update_world as update_sports
 
 # D-019: 50 MB keeps the GitHub Pages site far below its 1 GB and 100 GB/month limits.
 WORLD_MAX_BYTES = 50_000_000
@@ -138,6 +139,21 @@ def write_shapes(tables: Path | None, shapes: Mapping[int, tuple[int, int]]) -> 
     (tables / SHAPE_TABLE_FILENAME).write_bytes(shape_table(shapes))
 
 
+def sports_products(
+    ground: SportsGround, yard_plans: Sequence[SportsGround]
+) -> dict[str, tuple[str, bytes]]:
+    """The files of the sports ground and the school yards, by their key in the manifest."""
+    surfaces = sports_file(ground)
+    return ({"sports": (SPORTS_FILENAME, surfaces)} if surfaces else {}) | yard_files(yard_plans)
+
+
+def sports_middles(ground: SportsGround, yard_plans: Sequence[SportsGround]) -> dict[str, Any]:
+    """The places in the manifest near which the game loads these files."""
+    return ({"sports": ground.middle()} if ground.surfaces else {}) | (
+        {"yards": yard_middles(yard_plans)} if yard_plans else {}
+    )
+
+
 def build(raw: Path, out: Path, tables: Path | None = None) -> None:
     """Write the world into `out`, and into `tables` the products that the game does not read."""
     if out.resolve().is_relative_to(raw.resolve()):
@@ -193,7 +209,9 @@ def build(raw: Path, out: Path, tables: Path | None = None) -> None:
         *(railing for deck in bridges for railing in railings(deck)),
     ]
     ground_plan = sports_ground(elements)
-    streetlife = add_street_life(order_street_life(streetlife), ground_plan)
+    outlines = collision(buildings)
+    yard_plans = yards(elements, houses(outlines))
+    streetlife = school_life(order_street_life(streetlife), elements, ground_plan, yard_plans)
     products = {
         "terrain": ("terrain.bin.gz", gzip_bytes(ground.packed())),
         "ground": ("ground.webp", photo.webp()),
@@ -202,14 +220,13 @@ def build(raw: Path, out: Path, tables: Path | None = None) -> None:
         "buildingAppearance": (OSM_TABLE_FILENAME, osm_table(appearance, facades)),
         "trees": ("trees.bin", trees),
         "treeClasses": ("tree-landclass.bin", tree_classes),
-        "collision": ("collision.bin.gz", gzip_bytes(collision(buildings))),
+        "collision": ("collision.bin.gz", gzip_bytes(outlines)),
         "signs": ("signs.json", signs),
         "roadgraph": ("roadgraph.json", encode_graph(graph)),
         "roads": ("roads.bin.gz", gzip_bytes(roads_file(layers)[0])),
         "streetlife": ("streetlife.json", encode_streetlife(streetlife)),
     }
-    if surfaces := sports_file(ground_plan):
-        products["sports"] = (SPORTS_FILENAME, surfaces)
+    products |= sports_products(ground_plan, yard_plans)
     player_x, _, player_z, _ = starts["player"]
     shops, shop_places, left_out = build_shops(
         elements, {key: unpacked(*products[key]) for key in SHOP_SOURCES}, (player_x, player_z)
@@ -253,8 +270,7 @@ def build(raw: Path, out: Path, tables: Path | None = None) -> None:
         },
         "attribution": [*ATTRIBUTION, ALKIS_CREDIT] if use_alkis else ATTRIBUTION,
     }
-    if ground_plan.surfaces:
-        manifest["sports"] = ground_plan.middle()
+    manifest |= sports_middles(ground_plan, yard_plans)
     if not legacy_area():
         manifest["area"] = {"circles": circles()}
         manifest["bounds"] = {"xMin": x_min, "zMin": z_min, "xMax": x_max, "zMax": z_max}
@@ -292,7 +308,9 @@ def main() -> None:
     command = subcommands.add_parser("shops", help="build only shops.json for a built world")
     command.add_argument("--raw", type=Path, required=True)
     command.add_argument("--out", type=Path, required=True, help="the folder of the built world")
-    command = subcommands.add_parser("sports", help="build only the goals, masts, hoops and tables")
+    command = subcommands.add_parser(
+        "sports", help="build only the sports furniture, the school yards and the open gates"
+    )
     command.add_argument("--raw", type=Path, required=True)
     command.add_argument("--out", type=Path, required=True, help="the folder of the built world")
     args = parser.parse_args()
