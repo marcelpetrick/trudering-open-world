@@ -4,7 +4,6 @@
 // and src/car/.
 import {
   FogExp2,
-  Group,
   HemisphereLight,
   InstancedMesh,
   Matrix4,
@@ -51,10 +50,8 @@ import {
   type CarEvent,
   type CarPose,
 } from "./car/session";
-import { keepDamage, settle } from "./car/swap";
-import { createBuildAhead } from "./car/buildAhead";
-import { VEHICLES, redHatchback, vehicleSpec, type VehicleSpec } from "./car/spec";
-import { createDecalChoice } from "./car/decalChoice";
+import { createGarage, createVehicleChange } from "./car/change";
+import { redHatchback, VEHICLES } from "./car/spec";
 import { createStunts } from "./car/stunts";
 import type { VehicleModel } from "./car/vehicleModel";
 import { rehearseTank } from "./car/tank";
@@ -98,12 +95,7 @@ import { createJoin, createLateQueue } from "./game/late";
 import { createDisplayOptions, createOptions } from "./game/options";
 import { createPlay, figureOut, seatOf, type Flight } from "./game/play";
 import { earPoint, onFoot, playerEar, playerPlace } from "./game/playerPlace";
-import {
-  createVehicleChoice,
-  stepAside,
-  swapProblem,
-  type VehicleProblem,
-} from "./game/vehicleChoice";
+import { stepAside } from "./game/vehicleChoice";
 import { canRepair, stepRepair } from "./car/repair";
 import { createAfterPress } from "./ui/afterPress";
 import { createFpsMeter, type FpsReading } from "./ui/fps";
@@ -158,7 +150,7 @@ import { caughtUp, shadersReady, unlessLost, uploadSteps } from "./look/rehearsa
 import { parseView } from "./look/view";
 import { installMissions, type MissionGame } from "./missions/install";
 import { loadShops } from "./missions/load";
-import { CAR_COLOURS, createCarPaint } from "./missions/paint";
+import { CAR_COLOURS } from "./missions/paint";
 import { createNpcLayer, loadRoadGraph, type RoadGraph } from "./npc";
 import { busyPlaces, crowdRing } from "./npc/crowd";
 import { createLayerPlace } from "./npc/layerPlace";
@@ -166,7 +158,7 @@ import { createPeopleScene, type People } from "./npc/scene";
 import { travelOf } from "./cars/collision";
 import { bodyHeading, bottomHeight } from "./cars/flight";
 import { createJunctionLights } from "./npc/lights";
-import { collideCar, isBlocked, withPosts, type CrashContact } from "./car/collision";
+import { collideCar, withPosts, type CrashContact } from "./car/collision";
 import { createRng } from "./rng";
 import { tankGround } from "./npc/tankGround";
 import { wreckGrid } from "./npc/wreckGrid";
@@ -835,31 +827,14 @@ async function start() {
     });
   let missions = errandPart.run(makeMissions, undefined);
   await nextTurn();
-  // REQ-058: the chosen vehicle. Only its model is in the scene. The others are built ahead in
-  // small steps between the frames, and their shaders compile in the background (REQ-073).
-  const carPaint = manual ? undefined : createCarPaint(() => window.localStorage);
-  // REQ-083: each vehicle has a decal of its own.
-  const decals = manual ? undefined : createDecalChoice(() => window.localStorage);
-  const vehicleModels = createBuildAhead(
-    VEHICLES.map(({ id }) => id),
-    buildVehicle,
-    ({ root }) => {
-      markMovers(root);
-      // settleStart compiles the first one with the rest of the scene.
-      if (garage.parent) renderer.compile(root, camera, scene);
+  // REQ-058: the chosen vehicle; its model is the only one in the scene.
+  const garage = createGarage({
+    ...{ storage: manual ? undefined : () => window.localStorage, build: buildVehicle },
+    compile: (root) => void renderer.compile(root, camera, scene),
+    get audio() {
+      return audio;
     },
-  );
-  const garage = new Group();
-  function showVehicle({ id }: VehicleSpec) {
-    const model = vehicleModels.take(id);
-    if (carPaint) model.paint(carPaint.current.hex);
-    if (decals) model.wear.decals.show(decals.of(id));
-    garage.add(model.root);
-    audio.vehicle(carAudioOptions(model.spec));
-    return model;
-  }
-  const vehicleChoice = manual ? undefined : createVehicleChoice(() => window.localStorage);
-  const firstVehicle = showVehicle(vehicleChoice?.current ?? redHatchback);
+  });
   await nextTurn();
   const ownVehicle = () => ({ car: play.car, spec: play.vehicle.spec });
   /** Everything solid beside the map; name the kinds that do not count (src/game/bodies.ts). */
@@ -885,11 +860,11 @@ async function start() {
   });
   const [spawnX, , spawnZ, heading] = world.spawn;
   // A stored tank is so long that the player starts beside it.
-  const start = stepAside({ x: spawnX, z: spawnZ }, carSpawn, firstVehicle.spec, RADIUS, canStand);
+  const start = stepAside({ x: spawnX, z: spawnZ }, carSpawn, garage.first.spec, RADIUS, canStand);
   const newcomer = spawnWalker(start?.x ?? spawnX, start?.z ?? spawnZ, heading, walkerWorld);
   // The parts above read it from their first step on, which comes later.
   const play = createPlay({
-    ...{ session: newCarSession(carSpawn), vehicle: firstVehicle, mode: START_MODE },
+    ...{ session: newCarSession(carSpawn), vehicle: garage.first, mode: START_MODE },
     ...{ walker: newcomer, previousWalker: newcomer, picnic: IDLE_PICNIC },
     orbit: { yaw: heading, pitch: 0.35, distance: 6 },
     ...{ pogo: undefined, previousPogo: undefined, chute: undefined, flight: undefined },
@@ -948,7 +923,7 @@ async function start() {
   let pogoInBag = false;
   // The vehicle stays last: three.js picks the shadow shaders by the order of the objects, and a
   // vehicle before the police car would compile one more when the police car first shows.
-  scene.add(garage);
+  scene.add(garage.group);
   const solids = createSolids({ ...world.solids, groundAt: world.heightAt });
   const planeWorld: PlaneWorld = {
     solids,
@@ -1024,38 +999,10 @@ async function start() {
     phases.fill(0);
     play.vehicle.repair();
   }
-  /** REQ-058: a new vehicle in place of the old one. Returns why it cannot be changed here. */
-  function changeVehicle(id: string): VehicleProblem | undefined {
-    const next = vehicleSpec(id);
-    if (next === play.vehicle.spec) return undefined;
-    cancelCall();
-    if (police.busy) return "police";
-    // On foot the player steps aside for a bigger vehicle, but not from a picnic or the pogo stick.
-    const free = (x: number, z: number) =>
-      play.picnic.phase === IDLE_PICNIC.phase && !play.pogo && canStand(x, z);
-    const walking = currentMode(play.mode) === "walk" && !play.chute;
-    const aside = walking ? stepAside(play.walker, play.car, next, RADIUS, free) : play.walker;
-    const problem = swapProblem(play.car, next, {
-      wrecked: play.session.wreck !== undefined,
-      // What the tank stands on breaks under its weight (breakUnder in src/car/breakThrough.ts).
-      blocked: (spec) =>
-        isBlocked(breakables.grid, play.car, spec, spec.crushes ? breakables.gives : undefined),
-      others: bodiesNow({ without: ["vehicle", "parked", "people", "walker"] }),
-      walkerFits: () => aside !== undefined,
-    });
-    if (problem) return problem;
-    vehicleChoice?.set(id);
-    garage.remove(play.vehicle.root);
-    play.vehicle = showVehicle(next);
-    const { damage } = play.session;
-    resetCar(play.car);
-    if (police.patrol?.flashing) play.session = keepDamage(play.session, damage);
-    applySession(settle(play.session, breakables.grid, next, breaking.breaks));
-    placeCar(0);
-    if (aside && aside !== play.walker) placeWalker(aside, play.walker.heading);
-    play.chase = undefined;
-    return undefined;
-  }
+  const changeVehicle = createVehicleChange(host, {
+    ...{ garage, police, breakables, breaking, canStand, cancelCall, resetCar, applySession },
+    placeCar,
+  });
 
   // REQ-065: the houses behind the doors. Their code loads when the first door is near. Scene mode
   // has none, so its reference pictures stay the same.
@@ -1718,19 +1665,18 @@ async function start() {
         },
       },
       vehicles: VEHICLES,
-      chosen: { vehicle: play.vehicle.spec.id, colour: carPaint?.current.id ?? "" },
+      chosen: {
+        vehicle: play.vehicle.spec.id,
+        colour: garage.carPaint.of(play.vehicle.spec)?.id ?? "",
+      },
       colours: CAR_COLOURS,
       onVehicle: changeVehicle,
       onColour(id) {
-        if (!carPaint) return;
-        carPaint.set(id);
-        play.vehicle.paint(carPaint.current.hex);
+        garage.colour(play.vehicle, id);
       },
       decal: () => play.vehicle.wear.decals.shown,
       onDecal(id) {
-        if (!decals) return;
-        decals.set(play.vehicle.spec.id, id);
-        play.vehicle.wear.decals.show(decals.of(play.vehicle.spec.id));
+        garage.decal(play.vehicle, id);
       },
       attribution: world.attribution,
     }),
@@ -2709,7 +2655,7 @@ async function start() {
     street: streetLife ? [streetLife.group] : [],
     signs: [streets.object3d],
     npc: npcs.now ? [npcs.now.object3d] : [],
-    vehicle: [garage],
+    vehicle: [garage.group],
     movers: [character.group, cats.group, stick.group],
     effects: [effects.group],
   });
@@ -2785,11 +2731,11 @@ async function start() {
       endPicnic: () => (play.picnic = IDLE_PICNIC),
       ...{ changeVehicle, placeCar },
       show({ vehicle: id, colour, decal, at }) {
-        const model = vehicleModels.take(id);
+        const model = garage.models.take(id);
         model.paint(colour);
         model.wear.decals.show(decal);
         if (!at) return;
-        garage.add(model.root);
+        garage.group.add(model.root);
         model.place({ ...at, speed: 0, steerAngle: 0 }, world.heightAt, 0);
       },
     });
@@ -2862,7 +2808,7 @@ async function start() {
       late.start();
     }
     pictures += 1;
-    if (pictures % STEP_AHEAD === 0) vehicleModels.step();
+    if (pictures % STEP_AHEAD === 0) garage.models.step();
   }
 }
 
