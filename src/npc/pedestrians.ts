@@ -4,7 +4,8 @@
  * crossing (after waiting for cars), keep apart from each other, step aside for the player
  * and never stand inside a building. Each person has a small state machine (REQ-028): they
  * jump away from the player's car, look at a crash and greet the walker. The player's car
- * never touches anyone (REQ-031): people jump clear in time and shout at the driver.
+ * never touches anyone (REQ-031): people jump clear in time and shout at the driver. Those who
+ * walk a dog (REQ-087) also pause and jog, and take no way through a fence (dogWalkers.ts).
  */
 import { CAR_LENGTH, CAR_WIDTH } from "../car/spec";
 import {
@@ -15,11 +16,22 @@ import {
   type MovingCar,
   type Velocity,
 } from "../cars/collision";
+import type { FenceBetween } from "../street/fenceBetween";
+import {
+  JOG_SPEED,
+  PAUSE_SECONDS,
+  dogHome,
+  gaitOf,
+  nearCrossing,
+  CYCLE,
+  type Dog,
+} from "./dogWalkers";
 import type { Pose, WalkEdge, WalkGraph } from "./graph";
 import { SHOUT_SECONDS, shoutLine } from "./shout";
 
-/** What a person does (REQ-028). */
-export type PedestrianState = "walk" | "wait" | "cross" | "flee" | "look" | "greet";
+/** What a person does (REQ-028). Only people with a dog pause and jog (REQ-087). */
+export type PedestrianState =
+  "walk" | "wait" | "cross" | "flee" | "look" | "greet" | "pause" | "jog";
 
 /** A reaction that has just started. */
 export interface PedestrianEvent {
@@ -74,6 +86,17 @@ export interface Pedestrian {
   /** A-59: the person this one walks with, and how far (m) behind them. */
   mate?: Pedestrian | undefined;
   back?: number | undefined;
+  /** REQ-087: their dog, and how far (m) they have walked since their last pause, at most CYCLE. */
+  dog: Dog;
+  cycle: number;
+  /** Seconds left of the pause, and true while they jog. */
+  resting: number;
+  jogging: boolean;
+}
+
+interface Place {
+  readonly x: number;
+  readonly z: number;
 }
 
 export interface Pusher {
@@ -120,6 +143,10 @@ export interface PedestrianWorld {
   readonly crashes?: readonly { readonly x: number; readonly z: number }[];
   /** The centre of the exposed picnic blanket (REQ-035). */
   readonly picnic?: { readonly x: number; readonly z: number } | undefined;
+  /** REQ-087: true for a path that nobody takes with a dog (dogWalkers.ts). */
+  readonly closed?: ((edge: number) => boolean) | undefined;
+  /** REQ-087: people with a dog jump and walk round things on a side without a fence. */
+  readonly fenceBetween?: FenceBetween | undefined;
   /** Called when a reaction starts. */
   onEvent?(event: PedestrianEvent): void;
 }
@@ -143,8 +170,11 @@ const MAX_PUSH = 1.5;
 const PACE_PER_METRE = 0.3;
 const PACE_SLACK = 0.2;
 const PACE_CHANGE = 0.3;
-/** Metres per walk cycle (two steps). */
+/** Metres per walk cycle (two steps), and the leg swing (rad); while they jog, both are longer. */
 const STRIDE = 1.4;
+const WALK_SWING = 0.45;
+const JOG_STRIDE = 2;
+const JOG_SWING = 0.7;
 
 // REQ-028 and REQ-031 (A-25, A-29: first guesses, to be tuned).
 /** The player's car scares people within fleeRange (at least this distance, m) ... */
@@ -201,6 +231,8 @@ const WAVE = 0.3;
 
 /** The place of the person at hand. Read it before the next writePose into it. */
 const spot: Pose = { x: 0, z: 0, heading: 0 };
+/** The place of their dog; only writeDogHome uses it. */
+const home: Pose = { x: 0, z: 0, heading: 0 };
 
 export function createPedestrian(
   id: number,
@@ -240,6 +272,10 @@ export function createPedestrian(
     shouts: 0,
     detour: false,
     held: 0,
+    dog: 0,
+    cycle: 0,
+    resting: 0,
+    jogging: false,
   };
 }
 
@@ -257,14 +293,22 @@ export function pedestrianState(walk: WalkGraph, person: Pedestrian): Pedestrian
   if (person.fleeing > 0) return "flee";
   if (person.looking > 0) return "look";
   if (person.greeting > 0) return "greet";
+  if (person.resting > 0) return "pause";
   if (person.waited > 0) return "wait";
-  return walk.edges[person.edge]?.crossing ? "cross" : "walk";
+  if (walk.edges[person.edge]?.crossing) return "cross";
+  return person.jogging ? "jog" : "walk";
 }
 
 /** True while the person walks along the path (the legs swing). */
 export function pedestrianMoving(person: Pedestrian): boolean {
   const busy = person.fleeing > 0 || person.looking > 0 || person.greeting > 0;
-  return !busy && person.waited === 0 && person.speed > 0;
+  return !busy && person.resting === 0 && person.waited === 0 && person.speed > 0;
+}
+
+/** How far their legs swing now (rad). */
+export function legSwing(person: Pedestrian): number {
+  if (!pedestrianMoving(person)) return 0;
+  return person.jogging ? JOG_SWING : WALK_SWING;
 }
 
 /** How far the right arm is raised in radians: a wave while greeting, else 0. */
@@ -302,9 +346,44 @@ export function pedestrianPose(walk: WalkGraph, person: Pedestrian): Pose {
   return writePose(walk, person, { x: 0, z: 0, heading: 0 });
 }
 
-function nextEdge(walk: WalkGraph, vertex: number, from: number, world: PedestrianWorld) {
+/** The direction in which the person's path leads them. */
+export function wayHeading(walk: WalkGraph, person: Pedestrian): number {
+  const from = endVertex(walk, person, false);
+  const to = endVertex(walk, person, true);
+  return Math.atan2(
+    (walk.xs[to] ?? 0) - (walk.xs[from] ?? 0),
+    (walk.zs[to] ?? 0) - (walk.zs[from] ?? 0),
+  );
+}
+
+/**
+ * REQ-087: writes the place where the dog of the person belongs. It does not turn with somebody who
+ * looks at something.
+ */
+export function writeDogHome(
+  walk: WalkGraph,
+  person: Pedestrian,
+  out: { x: number; z: number },
+): void {
+  writePose(walk, person, home);
+  home.heading = wayHeading(walk, person);
+  dogHome(home, out);
+}
+
+/** REQ-087: true when the person has a dog and a fence stands between two places. */
+function fenced(
+  { dog }: Pedestrian,
+  { fenceBetween }: PedestrianWorld,
+  ...way: readonly [ax: number, az: number, bx: number, bz: number]
+): boolean {
+  return dog > 0 && (fenceBetween?.(...way, "standing") ?? false);
+}
+
+function nextEdge(walk: WalkGraph, vertex: number, person: Pedestrian, world: PedestrianWorld) {
   const { random, busy } = world;
-  const options = (walk.links[vertex] ?? []).filter((edge) => edge !== from);
+  const from = person.edge;
+  const shut = (edge: number) => person.dog > 0 && (world.closed?.(edge) ?? false);
+  const options = (walk.links[vertex] ?? []).filter((edge) => edge !== from && !shut(edge));
   if (options.length === 0) return from;
   const crossings = options.filter((edge) => walk.edges[edge]?.crossing);
   const paths = options.filter((edge) => !walk.edges[edge]?.crossing);
@@ -499,11 +578,19 @@ function walkRound(
     .filter((span) => span.to > along && span.from < seen);
   const block = blockade(spans, Math.min(person.side, aside), Math.max(person.side, aside));
   if (!block) return Infinity;
-  const open = (side: number) =>
-    Math.abs(side - person.side) <= LONGEST_DETOUR &&
-    [Math.max(along, block.from), block.to].every(
-      (at) => !world.insideFootprint(ax + dx * at - dz * side, az + dz * at + dx * side),
+  const open = (side: number) => {
+    if (Math.abs(side - person.side) > LONGEST_DETOUR) return false;
+    const placeAt = (at: number, off: number) =>
+      [ax + dx * at - dz * off, az + dz * at + dx * off] as const;
+    const beside = placeAt(Math.max(along, block.from), side);
+    const past = placeAt(block.to, side);
+    if (world.insideFootprint(...beside) || world.insideFootprint(...past)) return false;
+    // With a dog there is no fence on the way out, past the thing and back.
+    const way = [[x, z] as const, beside, past, placeAt(block.to, person.side)];
+    return !way.some(
+      (to, i) => i > 0 && fenced(person, world, ...(way[i - 1] as typeof to), ...to),
     );
+  };
   const cost = (side: number) => Math.abs(side - aside) + Math.abs(side - person.side);
   const before = along <= block.from;
   // Where the thing is on their right, they leave room for people who come the other way.
@@ -534,7 +621,26 @@ function walkRound(
  */
 const MOST_POINTS = 8;
 
+/** REQ-087: true while somebody lets their dog sniff. Starts the pause when it is time for it. */
+function rests(walk: WalkGraph, person: Pedestrian, dt: number): boolean {
+  if (person.resting === 0) {
+    if (person.cycle < CYCLE || gaitOf(person, nearCrossing(walk, person)) !== "pause")
+      return false;
+    person.resting = PAUSE_SECONDS;
+    person.cycle = 0;
+  }
+  person.resting = Math.max(0, person.resting - dt);
+  return true;
+}
+
+/** How fast somebody walks now (m/s), or jogs with their dog. */
+function speedNow(walk: WalkGraph, person: Pedestrian): number {
+  person.jogging = person.dog > 0 && gaitOf(person, nearCrossing(walk, person)) === "jog";
+  return person.jogging ? JOG_SPEED : person.speed * pace(person);
+}
+
 function walkOn(walk: WalkGraph, person: Pedestrian, dt: number, world: PedestrianWorld) {
+  if (rests(walk, person, dt)) return;
   if (person.waited > 0) {
     if (person.waited < MAX_WAIT && carsNear(walk, person.edge, world)) {
       person.waited += dt;
@@ -543,14 +649,16 @@ function walkOn(walk: WalkGraph, person: Pedestrian, dt: number, world: Pedestri
     person.waited = 0;
   }
   const free = walkRound(walk, person, dt, world);
-  const way = Math.min(free, person.speed * pace(person) * dt);
+  const way = Math.min(free, speedNow(walk, person) * dt);
   person.t += way;
-  person.phase = (person.phase + (way * 2 * Math.PI) / STRIDE) % (2 * Math.PI);
+  if (person.dog > 0) person.cycle = Math.min(CYCLE, person.cycle + way);
+  const stride = person.jogging ? JOG_STRIDE : STRIDE;
+  person.phase = (person.phase + (way * 2 * Math.PI) / stride) % (2 * Math.PI);
   let length = walk.edges[person.edge]?.length ?? 0;
   let points = 0;
   while (person.t >= length) {
     const vertex = endVertex(walk, person, true);
-    const edge = mateEdge(walk, person, vertex) ?? nextEdge(walk, vertex, person.edge, world);
+    const edge = mateEdge(walk, person, vertex) ?? nextEdge(walk, vertex, person, world);
     const rest = person.t - length;
     person.t = length;
     changePath(walk, person, () => {
@@ -570,12 +678,7 @@ function walkOn(walk: WalkGraph, person: Pedestrian, dt: number, world: Pedestri
       break;
     }
   }
-  const from = endVertex(walk, person, false);
-  const to = endVertex(walk, person, true);
-  person.heading = Math.atan2(
-    (walk.xs[to] as number) - (walk.xs[from] as number),
-    (walk.zs[to] as number) - (walk.zs[from] as number),
-  );
+  person.heading = wayHeading(walk, person);
 }
 
 function push(person: Pedestrian, x: number, z: number) {
@@ -587,7 +690,7 @@ function push(person: Pedestrian, x: number, z: number) {
  * Where the person stands relative to the player's car or a thrown car (REQ-039) when it comes
  * at them within the flee range and within `band` m of the line it moves along: with `passing`
  * until its back has passed them, else only while its centre is before them. It returns the direction it moves in, and the person's offset to the
- * left of that line. Undefined when no car is a danger.
+ * left of that line. Undefined when no car is a danger. A danger for their dog is one for them, too.
  */
 function threat(
   walk: WalkGraph,
@@ -616,21 +719,29 @@ function threatOf(
   if (Math.abs(car.speed) <= FLEE_SPEED) return undefined;
   // A wider car (a thrown car sliding sideways) widens the band and the jump.
   const wider = Math.max(0, (car.halfWidth ?? CAR_WIDTH / 2) - CAR_WIDTH / 2);
-  const here = writePose(walk, person, spot);
-  const dx = here.x - car.x;
-  const dz = here.z - car.z;
   const halfLength = car.halfLength ?? CAR_LENGTH / 2;
-  if (Math.hypot(dx, dz) > fleeRange(car.speed, halfLength)) return undefined;
+  const range = fleeRange(car.speed, halfLength);
+  const { x, z } = writePose(walk, person, spot);
+  // Most people are far away. The dog is not a metre from its walker.
+  if (Math.hypot(x - car.x, z - car.z) > range + Math.min(person.dog, 1)) return undefined;
   // The direction the car moves in, and its left (cos h, -sin h) for that direction.
   const sign = Math.sign(car.speed);
   const way = wayAngle(car);
   const fx = Math.sin(way) * sign;
   const fz = Math.cos(way) * sign;
-  const along = dx * fx + dz * fz;
-  const left = dx * fz - dz * fx;
   const behind = passing ? halfLength + PERSON_RADIUS : 0;
-  if (along <= -behind || Math.abs(left) > band + wider) return undefined;
-  return { x: here.x, z: here.z, fx, fz, left, wider };
+  const leftOf = ({ x, z }: Place) => (x - car.x) * fz - (z - car.z) * fx;
+  const inDanger = (at: Place) => {
+    const [dx, dz] = [at.x - car.x, at.z - car.z];
+    if (Math.hypot(dx, dz) > range) return false;
+    return dx * fx + dz * fz > -behind && Math.abs(leftOf(at)) <= band + wider;
+  };
+  if (!inDanger(spot)) {
+    if (person.dog === 0) return undefined;
+    writeDogHome(walk, person, spot);
+    if (!inDanger(spot)) return undefined;
+  }
+  return { x, z, fx, fz, left: leftOf({ x, z }), wider };
 }
 
 /** Starts a jump away from the line of the player's car, if it comes at the person. */
@@ -642,9 +753,11 @@ function scare(walk: WalkGraph, person: Pedestrian, world: PedestrianWorld): boo
   // stand on both sides, they stay put: the car pushes them along (keepClear).
   const away = left !== 0 ? Math.sign(left) : person.id % 2 === 1 ? -1 : 1;
   const jump = (to: number) => to * (FLEE_PATH + wider + JUMP_MARGIN) - left;
-  const open = (to: number) => !world.insideFootprint(x + fz * jump(to), z - fx * jump(to));
-  const side = [away, -away].find(open);
+  const end = (to: number) => [x + fz * jump(to), z - fx * jump(to)] as const;
+  const open = [away, -away].filter((to) => !world.insideFootprint(...end(to)));
+  const side = open.find((to) => !fenced(person, world, x, z, ...end(to))) ?? open[0];
   person.fleeing = FLEE_SECONDS;
+  person.resting = 0;
   person.jumpX = side === undefined ? 0 : (fz * jump(side)) / JUMP_SECONDS;
   person.jumpZ = side === undefined ? 0 : (-fx * jump(side)) / JUMP_SECONDS;
   return true;
@@ -1022,7 +1135,9 @@ function keepClear(walk: WalkGraph, person: Pedestrian, box: Box, world: Pedestr
   const exits = circleExits(pose.x, pose.z, PERSON_RADIUS + CAR_GAP, box);
   const [nearest] = exits;
   if (!nearest) return;
-  const exit = exits.find((spot) => !world.insideFootprint(spot.x, spot.z)) ?? nearest;
+  const open = exits.filter((spot) => !world.insideFootprint(spot.x, spot.z));
+  const free = open.find(({ x, z }) => !fenced(person, world, pose.x, pose.z, x, z));
+  const exit = free ?? open[0] ?? nearest;
   person.dodgeX += exit.x - pose.x;
   person.dodgeZ += exit.z - pose.z;
 }

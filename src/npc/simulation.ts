@@ -41,6 +41,15 @@ import {
   type CrowdSlot,
 } from "./crowd";
 import { createAftermath, type Around } from "./aftermath";
+import {
+  DOG_NAMES,
+  DOG_RADIUS,
+  createClosedPaths,
+  cycleOf,
+  dogOf,
+  dogPlaces,
+  type Dog,
+} from "./dogWalkers";
 import { DRIVER_LINES, DRIVER_RADIUS, type DriverStage } from "./drivers";
 import type { Hit } from "../cars/impact";
 import type { Probe } from "../perf/frameProfile";
@@ -52,6 +61,7 @@ import {
   pedestrianPose,
   pedestrianState,
   stepPedestrians,
+  writeDogHome,
   writePose,
   type Pedestrian,
   type PedestrianEvent,
@@ -64,6 +74,7 @@ import {
   type WreckEvent,
 } from "../cars/pileup";
 import { createRng, mixSeed } from "../rng";
+import type { FenceBetween } from "../street/fenceBetween";
 import { SHOUT_LINES } from "./shout";
 import {
   CAR_RING,
@@ -114,6 +125,8 @@ export interface NpcOptions {
   readonly maxWrecks?: number;
   /** REQ-068: the railings of bridges now, which stop the drivers on foot (A-66). */
   readonly railings?: () => readonly Box[];
+  /** REQ-087: the fences and hedges, for people with a dog. Without it nobody has one. */
+  readonly fenceBetween?: FenceBetween | undefined;
   /** REQ-039: a throw, hit, landing, wall hit or scrape of a thrown car. */
   readonly onWreck?: (event: WreckEvent) => void;
   /** Times the traffic, the people and their spawning apart (?profile, tests/perf). */
@@ -154,6 +167,8 @@ export interface NpcStates {
     readonly heading: number;
     /** The line in the person's speech bubble, null without one (REQ-031). */
     readonly shout: string | null;
+    /** The breed of their dog (REQ-087); only people with one have this. */
+    readonly dog?: (typeof DOG_NAMES)[Dog];
   }[];
   /** REQ-039: each thrown car. */
   readonly wrecks: readonly {
@@ -290,6 +305,8 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
   // People draw their own numbers, so their count (low or high quality) never changes the cars.
   const crowdRng = createRng(mixSeed(seed, 26));
   const pick = (count: number) => rng.int(count);
+  const { fenceBetween } = options;
+  const closed = fenceBetween && createClosedPaths(graph.walk, fenceBetween);
   const inside = options.insideFootprint ?? (() => false);
   const lights = options.trafficLightState ?? lightsOff;
   const carRing = options.carRing ?? CAR_RING;
@@ -406,6 +423,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     const speed = crowdRng.range(1.1, 1.6);
     const side = crowdRng.range(0.35, 0.6);
     const size = Math.min(groupSize(crowdRng.next), room);
+    const alone = size === 1;
     let first: Pedestrian | undefined;
     for (const place of groupPlaces(size, side)) {
       const look = crowdRng.int(2 ** 30);
@@ -422,8 +440,23 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
         first = person;
       }
       nextId++;
+      giveDog(person, alone);
       people.push(person);
     }
+  }
+
+  /**
+   * REQ-087: some new people have a dog. It takes no number of the crowd, so the same seed starts the
+   * same people as without dogs.
+   */
+  function giveDog(person: Pedestrian, alone: boolean) {
+    if (!closed) return;
+    const living = people.flatMap(({ dog }) => (dog > 0 ? [dog] : []));
+    if (living.length >= dogPlaces(personRing.target)) return;
+    const dog = dogOf(person.look, alone, living);
+    if (dog === 0 || closed(person.edge)) return;
+    person.dog = dog;
+    person.cycle = cycleOf(person.look);
   }
 
   /** True when somebody is within PERSON_SPACING m of (x, z). */
@@ -476,12 +509,22 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
 
   /** Everybody as an obstacle for cars, in objects that are used again in every step. */
   const bodies: (Pose & { readonly radius: number })[] = [];
+  const dogBodies: { x: number; z: number; readonly radius: number }[] = [];
   function peopleInTheWay(): Obstacle[] {
-    return people.map((person, i) => {
+    const walkers: Obstacle[] = people.map((person, i) => {
       const body = (bodies[i] ??= { x: 0, z: 0, heading: 0, radius: PERSON_RADIUS });
       writePose(graph.walk, person, body);
       return body;
     });
+    // REQ-087: a car also waits for the place of a dog, whether its picture has loaded or not.
+    let dogs = 0;
+    for (const person of people) {
+      if (person.dog === 0) continue;
+      const body = (dogBodies[dogs++] ??= { x: 0, z: 0, radius: DOG_RADIUS });
+      writeDogHome(graph.walk, person, body);
+      walkers.push(body);
+    }
+    return walkers;
   }
 
   function carBoxes(): (CarBox & { speed: number })[] {
@@ -688,6 +731,8 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
         random: crowdRng.next,
         busy,
         insideFootprint: inside,
+        closed,
+        fenceBetween,
         cars: carBoxes(),
         pushers: [...(view.walker ? [{ ...view.walker, radius: PERSON_RADIUS }] : []), ...drivers],
         boxes: [...(playerBox ? [playerBox] : []), ...police, ...wrecks, ...around],
@@ -716,7 +761,8 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
         const { x, z, heading } = pedestrianPose(graph.walk, person);
         const state = pedestrianState(graph.walk, person);
         const shout = person.shouting > 0 ? (SHOUT_LINES[person.line] ?? null) : null;
-        return { id: person.id, state, x, z, heading, shout };
+        const dog = person.dog > 0 && { dog: DOG_NAMES[person.dog] };
+        return { id: person.id, state, x, z, heading, shout, ...dog };
       }),
       wrecks: pileup.wrecks.map((wreck) => {
         const { id, body, startX, startZ } = wreck;
