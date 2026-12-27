@@ -5,6 +5,7 @@ import { en } from "../../../src/text/en";
 import { enMenus } from "../../../src/text/enMenus";
 import type { Spoken } from "../../../src/text/language";
 import { words } from "../../../src/text/words";
+import type { TestElement } from "../ui/testDom";
 
 function mark(part: unknown): unknown {
   if (typeof part === "string") return `⟦${part}⟧`;
@@ -33,4 +34,13 @@ export function unmarked(text: string, known: readonly string[] = []): string[] 
   }
   for (const name of known) rest = rest.replaceAll(name, " ");
   return rest.match(/\p{L}+/gu) ?? [];
+}
+
+/** Every word of the element and of its labels that stands in no text of the language. */
+export function strays(element: TestElement, known: readonly string[] = []): string[] {
+  const own = ["aria-label", "data-label"].map((name) => element.attributes.get(name) ?? "");
+  return [
+    ...[element.textContent, ...own].flatMap((text) => unmarked(text, known)),
+    ...element.children.flatMap((child) => strays(child, known)),
+  ];
 }

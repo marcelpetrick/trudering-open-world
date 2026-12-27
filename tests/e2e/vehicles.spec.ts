@@ -18,9 +18,9 @@ const HEDGE = { x: -284.946, z: 72.092, heading: -2.4667 };
 const KMH = 1 / 3.6;
 
 function colour(name: string) {
-  const found = CAR_COLOURS.find((one) => one.name === name);
+  const found = CAR_COLOURS.find(({ id }) => id === name.toLowerCase());
   if (!found) throw new Error(`no colour ${name}`);
-  return found;
+  return { ...found, name };
 }
 const yellow = colour("Yellow");
 const blue = colour("Blue");
@@ -295,9 +295,7 @@ test.describe("a drive", () => {
     [buggy, "Buggy"],
     [tank, "Tank"],
   ] as const) {
-    test(`REQ-058 the stored ${spec.name.toLowerCase()} drives with its own power`, async ({
-      page,
-    }, testInfo) => {
+    test(`REQ-058 the stored ${spec.id} drives with its own power`, async ({ page }, testInfo) => {
       test.setTimeout(240_000);
       const errors = await load(page, spec.id);
       await getIn(page, name);
@@ -315,9 +313,7 @@ test.describe("a drive", () => {
         const { calls, triangles } = window.__game?.render ?? { calls: NaN, triangles: NaN };
         return { calls, triangles };
       });
-      console.log(
-        `REQ-058 ${spec.name}: ${render.calls} draw calls, ${render.triangles} triangles`,
-      );
+      console.log(`REQ-058 ${spec.id}: ${render.calls} draw calls, ${render.triangles} triangles`);
       expect(render.calls).toBeLessThanOrEqual(MAX_CALLS);
       expect(render.triangles).toBeLessThanOrEqual(MAX_TRIANGLES);
       // Compare metres at the speed read, not seconds: this holds on a slow machine too.

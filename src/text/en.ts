@@ -8,6 +8,7 @@ import { words } from "./words";
 
 export const english = words("en");
 const { num, plural } = english;
+const pointsOf = (points: number) => plural(points, { one: "# point", other: "# points" });
 
 /** What to press: a key, or a button on a touch screen. */
 interface Press {
@@ -114,7 +115,12 @@ export const en = {
       `Jump: ${num(jump.length, 1)} m in ${num(jump.seconds, 1)} s · longest: ${num(jump.best, 1)} m in ${num(jump.bestSeconds, 1)} s`,
   },
   /** German on purpose until the game has other languages; the banner says so to a screen reader. */
-  police: { stop: "Polizei: Bitte anhalten!", caught: "Polizei: Angehalten!" },
+  police: {
+    stop: "Polizei: Bitte anhalten!",
+    caught: "Polizei: Angehalten!",
+    more: "More police are on their way.",
+    tank: "An officer pulls you out of the tank.",
+  },
   ticket: {
     speed: (ticket: { speed: number; limit: number }) => `Blitzer: ${num(ticket.speed)} km/h`,
   },
@@ -127,6 +133,7 @@ export const en = {
     wreck: "Your car is a wreck. A new one waits at the start.",
     coming: "Your car is on its way.",
     near: "Your car is right here.",
+    asNear: "Your car waits as near as it can.",
     nowhere: "There is no room for your car here.",
   },
   /** The hint box at a door and at the crows (REQ-065, REQ-070). */
@@ -143,6 +150,67 @@ export const en = {
     stuck: "The door is stuck. Try again",
     notInside: "Not in the house: go out first",
   },
+  /** What the next vehicles can do; nothing shows it yet (REQ-090, REQ-093, REQ-094, REQ-097). */
+  boost: { name: "Boost", active: "Boost!", empty: "Empty", charge: "Boost charge" },
+  reload: { busy: "Reloading …", ready: "Ready" },
+  honk: "Horn",
+  bell: "Bell",
+  fire: "Fire",
+  drop: "Drop",
+  load: {
+    water: "Water",
+    paint: "Paint",
+    nowWater: "Water balloons",
+    nowPaint: "Paint balloons",
+    missing: "The balloons did not load. Try again.",
+  },
+  chute: "A/D steer · W/S faster, slower",
+  bus: {
+    stop: "Stop completely to let people on.",
+    riders: ({ riders }: { riders: number }) =>
+      plural(riders, { one: "# passenger", other: "# passengers" }),
+  },
+  /** The two maps and the line about the way (REQ-054, REQ-063); the signs are in mapText.ts. */
+  map: {
+    title: "Map",
+    north: "N",
+    around: "Map of the streets around you, north up",
+    aroundTurned: "Map of the streets around you, the way ahead up",
+    zoomOut: "Zoom out",
+    zoomIn: "Zoom in",
+    centre: "Centre on me",
+    canvas:
+      "Map, north up. Arrow keys move it, plus and minus zoom, Home centres it on you, Enter sets a goal in the middle or takes it away.",
+    credit:
+      "Map data: © OpenStreetMap contributors (ODbL), Bayerische Vermessungsverwaltung (CC BY 4.0)",
+    /** What the marks mean, in the legend. */
+    marks: {
+      you: "you",
+      vehicle: "your vehicle",
+      police: "police",
+      errand: "errand",
+      own: "your goal",
+      stop: "bus stop",
+      bakery: "bakery",
+      supermarket: "supermarket",
+      pharmacy: "pharmacy",
+      car_repair: "car repair",
+      school: "school",
+    },
+    /** The line about the way. */
+    choose: "Click or tap the map to set a goal.",
+    yourGoal: "Your goal",
+    searching: ({ goal }: { goal: string }) => `${goal}: looking for the way …`,
+    way: ({ goal, length }: { goal: string; length: string }) => `${goal}: ${length}`,
+    nextNow: ({ street }: { street: string }) => `next: ${street} now`,
+    nextIn: ({ street, length }: { street: string; length: string }) =>
+      `next: ${street} in ${length}`,
+    ownWaits: "your own goal waits",
+    /** The answers to a choice on the map. */
+    goalSet: "Goal set. Choose it again to take it away.",
+    goalAway: "Goal taken away.",
+    errandFirst: "The next stop of the errand is the goal. Stop or finish the errand first.",
+  },
   mission: {
     names: { bread: "Bread", groceries: "Groceries", medicine: "Medicine", school: "Lunch box" },
     tasks: {
@@ -152,6 +220,7 @@ export const en = {
       school: ({ place }: { place: string }) => `Take a forgotten lunch box to ${place}.`,
     },
     home: "Home",
+    points: ({ points }: { points: number }) => pointsOf(points),
     accept: { keys: "Press E to accept", touch: "Tap Errand to accept" } satisfies Press,
     stop: {
       keys: "Press E again to stop the errand",
@@ -179,7 +248,7 @@ export const en = {
       },
       stopped: "The errand has stopped.",
       done: ({ time, points }: { time: string; points: number }) =>
-        `Errand done in ${time}: ${plural(points, { one: "# point", other: "# points" })}.`,
+        `Errand done in ${time}: ${pointsOf(points)}.`,
       workshop: {
         keys: ({ place }: { place: string }) =>
           `${place} can paint your car. Press C to choose a colour.`,

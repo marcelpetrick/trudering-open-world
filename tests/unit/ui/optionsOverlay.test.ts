@@ -10,6 +10,7 @@ import {
 import { POLICE } from "../../../src/police/rules";
 import { renderOptions } from "../../../src/ui/optionsOverlay";
 import { OPTIONS_KEY, isOptionsToggle } from "../../../src/ui/overlayKeys";
+import type { SizeNote } from "../../../src/ui/textSize";
 import { TestElement, all, textOf } from "./testDom";
 
 const checkboxes = (element: TestElement) =>
@@ -20,7 +21,7 @@ function render(options: GameOptions = DEFAULT_OPTIONS, display = DEFAULT_DISPLA
   container.append(new TestElement("p"));
   const calls: [keyof GameOptions, boolean][] = [];
   const looks: [keyof DisplayOptions, unknown][] = [];
-  let note: ((text: string) => void) | undefined;
+  let note: ((size: SizeNote) => void) | undefined;
   const dialog = renderOptions(container as unknown as HTMLElement, {
     version: "1.2.3",
     options,
@@ -270,7 +271,9 @@ describe("the choices about the looks (REQ-072)", () => {
     const [line] = all(group(element, "Text size"), "p");
     expect(line?.attributes.get("id")).toBe("note-textSize");
     expect(line?.attributes.get("role")).toBe("status");
-    note("200 % does not fit this window.");
-    expect(line?.textContent).toBe("200 % does not fit this window.");
+    note({ choice: 200, shown: 125, largest: 125 });
+    expect(line?.textContent).toBe(
+      "200 % does not fit this window. It shows 125 %, the largest that fits here.",
+    );
   });
 });

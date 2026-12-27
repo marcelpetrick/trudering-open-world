@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The What's new overlay (REQ-055, A-52): every release with its date, time and bullets.
 // L or the What's new button in the help opens it.
+import { numbers } from "../text/language";
+import { sayMenu } from "../text/sayMenu";
+import { mountDialog } from "./dialog";
 import type { Release } from "./releases";
 
 export interface ChangelogModel {
@@ -24,7 +27,7 @@ export function withBuildTime(
 
 /** A UTC time in the time zone of the player, for example "22 Dec 2026, 15:49 CET". */
 export function releaseTimeText(iso: string, timeZone?: string): string {
-  const parts = new Intl.DateTimeFormat("en-GB", {
+  const parts = new Intl.DateTimeFormat(numbers().locale, {
     day: "numeric",
     month: "short",
     year: "numeric",
@@ -36,47 +39,30 @@ export function releaseTimeText(iso: string, timeZone?: string): string {
   }).formatToParts(new Date(iso));
   // The text between the parts differs between browsers, so only the parts count.
   const part = (type: Intl.DateTimeFormatPartTypes) =>
-    parts.find((candidate) => candidate.type === type)?.value;
-  return `${part("day")} ${part("month")} ${part("year")}, ${part("hour")}:${part("minute")} ${part("timeZoneName")}`;
+    String(parts.find((candidate) => candidate.type === type)?.value);
+  return sayMenu().news.time({
+    ...{ day: part("day"), month: part("month"), year: part("year") },
+    ...{ clock: `${part("hour")}:${part("minute")}`, zone: part("timeZoneName") },
+  });
 }
 
-/**
- * Mount a closed What's new dialog in its container. Open it with showModal(): the dialog then
- * traps focus, closes on Esc and gives the focus back.
- */
+/** Mounts a closed What's new dialog in its container. Open it with showModal(). */
 export function renderChangelog(container: HTMLElement, model: ChangelogModel): HTMLDialogElement {
-  const document = container.ownerDocument;
-  const make = (tag: string, text = "") => {
-    const element = document.createElement(tag);
-    element.textContent = text;
-    return element;
-  };
-
-  const dialog = document.createElement("dialog");
-  dialog.setAttribute("aria-label", "What's new");
-  dialog.setAttribute("aria-modal", "true");
-  dialog.setAttribute("class", "help changelog");
-  const form = make("form");
-  form.setAttribute("method", "dialog");
-  const close = make("button", "Close");
-  close.setAttribute("type", "submit");
-  form.append(make("h2", "What's new"), close);
-
-  const entries = model.releases.flatMap(({ version, released, changes }) => {
-    let when = make("span", "not released yet");
-    if (released !== undefined) {
-      when = make("time", releaseTimeText(released, model.timeZone));
-      when.setAttribute("datetime", released);
-    }
-    const heading = make("h3");
-    // The space keeps version and date apart for screen readers.
-    heading.append(make("span", `v${version} `), when);
-    const list = make("ul");
-    list.append(...changes.map((change) => make("li", change)));
-    return [heading, list];
-  });
-
-  dialog.append(form, ...entries);
-  container.replaceChildren(dialog);
-  return dialog;
+  return mountDialog(container, "help changelog", (make) => ({
+    title: sayMenu().news.title,
+    content: model.releases.flatMap(({ version, released, changes }) => {
+      let when = make("span", sayMenu().news.unreleased);
+      if (released !== undefined) {
+        when = make("time", releaseTimeText(released, model.timeZone));
+        when.setAttribute("datetime", released);
+      }
+      const heading = make("h3");
+      // The space keeps version and date apart for screen readers.
+      heading.append(make("span", `v${version} `), when);
+      const list = make("ul");
+      // The changes are English in every language.
+      list.append(...changes.map((change) => make("li", change)));
+      return [heading, list];
+    }),
+  }));
 }

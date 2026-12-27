@@ -68,18 +68,19 @@ export function stepAside(
   return exitPlacement(car, radius, isFree, spec);
 }
 
+/** Why the vehicle cannot change; the vehicle menu has the words (REQ-084). */
+export type VehicleProblem = "wreck" | "moving" | "police" | "crowded";
+
 /** Why the vehicle cannot be changed to `next` where it stands now; undefined when it can. */
 export function swapProblem(
   car: Pick<CarState, "x" | "z" | "heading" | "speed">,
   next: VehicleSpec,
   { wrecked, blocked, others, walkerFits }: Surroundings,
-): string | undefined {
-  if (wrecked) return "Wait until the wreck has burnt out, then choose again.";
-  if (Math.abs(car.speed) >= STANDING) return "Stop first, then choose again.";
+): VehicleProblem | undefined {
+  if (wrecked) return "wreck";
+  if (Math.abs(car.speed) >= STANDING) return "moving";
   const box = { ...car, halfLength: next.length / 2, halfWidth: next.width / 2 };
   const crowded =
     blocked(next) || others.some((other) => boxContact(box, other)) || !walkerFits(next);
-  return crowded
-    ? `No room here for the ${next.name.toLowerCase()}. Go to a free place and choose again.`
-    : undefined;
+  return crowded ? "crowded" : undefined;
 }

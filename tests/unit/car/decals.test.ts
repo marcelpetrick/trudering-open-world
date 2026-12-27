@@ -195,7 +195,7 @@ describe("the plan of the paint (REQ-083)", () => {
   });
 });
 
-describe.each(VEHICLES)("the decals of the $name (REQ-083)", ({ id }) => {
+describe.each(VEHICLES)("the decals of the $id (REQ-083)", ({ id }) => {
   const marksOf = (places: (typeof DECAL_PLACES)[VehicleId]) => [
     ...places.hearts.map((mark) => ({ mark, round: false })),
     ...places.number.map((mark) => ({ mark, round: true })),

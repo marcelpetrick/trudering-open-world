@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-063, A-62: the big map, its keys, its fingers and what it draws.
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   BIG_MAP_KEY,
   isBigMapToggle,
@@ -10,9 +10,13 @@ import {
 } from "../../../src/ui/bigMap";
 import { OWN_GOAL, PLACE, POLICE, STOP } from "../../../src/map/markPen";
 import type { Place, PlaceKind } from "../../../src/missions/places";
+import { setLanguage } from "../../../src/text/language";
 import { CAR, ERRAND, OUTLINE, PLAYER } from "../../../src/ui/mapInk";
+import { MARKED, strays } from "../text/marked";
 import { MapElement, mapPart } from "./mapDom";
 import { all, button, textOf } from "./testDom";
+
+afterEach(() => setLanguage());
 
 const BOUNDS = { xMin: -2000, xMax: 2000, zMin: -1500, zMax: 1500 };
 const pose = (x: number, z: number, heading = 0) => ({ x, z, heading });
@@ -155,6 +159,18 @@ describe("the dialog of the big map (REQ-063)", () => {
   it("explains the bus stops only when there are some", () => {
     const { dialog } = setup({ stops: [{ x: 0, z: 0 }] });
     expect(all(dialog, "li").map(textOf).at(-1)).toBe("H bus stop");
+  });
+
+  it("changes every word with the language; the letters on the signs stay (REQ-084)", () => {
+    const { dialog, canvas, open, view } = setup({ stops: [{ x: 0, z: 0 }] });
+    open({ ...NOW, text: "" });
+    setLanguage(MARKED);
+    expect(strays(dialog)).toEqual(["B", "S", "P", "R", "Sc", "H"]);
+    expect(all(dialog, "li").map(textOf).at(-1)).toBe("H ⟦bus stop⟧");
+    expect(canvas.attributes.get("aria-label")).toMatch(/^⟦Map, north up\./);
+    const before = view().scale;
+    button(dialog, "+").listeners.get("click")?.();
+    expect(view().scale).toBeGreaterThan(before);
   });
 });
 

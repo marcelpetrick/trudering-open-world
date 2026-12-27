@@ -41,7 +41,7 @@ function mount() {
   const own: Record<string, string> = { tank: "hearts", buggy: "none", hatchback: "stripes" };
   let vehicle = "tank";
   const onVehicle = vi.fn((id: string) => {
-    if (id === "hatchback") return "Not here.";
+    if (id === "hatchback") return "crowded" as const;
     vehicle = id;
     return undefined;
   });

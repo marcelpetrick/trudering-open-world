@@ -79,28 +79,29 @@ export const worldScale = (
   screen = DESKTOP,
 ) => shownSize(choice, width, height, screen) / automaticSize(width, height);
 
-/** The line below the choice in the options. */
-export function sizeNote(
+/** What the line below the choice tells; the options have the words for it. */
+export interface SizeNote {
+  readonly choice: TextSizeChoice;
+  readonly shown: TextSize;
+  readonly largest: TextSize;
+}
+export const sizeNote = (
   choice: TextSizeChoice,
   width: number,
   height: number,
   screen = DESKTOP,
-): string {
-  const shown = shownSize(choice, width, height, screen);
-  const largest = largestSize(width, height, screen);
-  if (choice !== "auto" && choice > largest)
-    return `${choice} % does not fit this window. It shows ${shown} %, the largest that fits here.`;
-  const now = choice === "auto" ? `Automatic picks ${shown} % for this window.` : undefined;
-  const limit = largest < 200 ? ` The largest that fits here is ${largest} %.` : "";
-  return `${now ?? `The text shows at ${shown} %.`}${limit}`;
-}
+): SizeNote => ({
+  choice,
+  shown: shownSize(choice, width, height, screen),
+  largest: largestSize(width, height, screen),
+});
 
 export interface TextScale {
   /** The root font size on screen as a factor: 1 is 16 px, so 100 % in most browsers. */
   readonly factor: number;
   /** The factor of the text in the 3D world. */
   readonly world: number;
-  note(): string;
+  note(): SizeNote;
   /** Sets the root font size again: after a new choice, a new window size or a new layout. */
   apply(): void;
   /** Calls the listener now, and after each apply. */

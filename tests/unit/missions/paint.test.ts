@@ -16,23 +16,22 @@ describe("the colours", () => {
   it("are at least eight different ones, with the first red and a yellow", () => {
     expect(CAR_COLOURS.length).toBeGreaterThanOrEqual(8);
     expect(new Set(CAR_COLOURS.map(({ id }) => id)).size).toBe(CAR_COLOURS.length);
-    expect(new Set(CAR_COLOURS.map(({ name }) => name)).size).toBe(CAR_COLOURS.length);
     expect(new Set(CAR_COLOURS.map(({ hex }) => hex)).size).toBe(CAR_COLOURS.length);
     // The paint of src/car/model.ts.
-    expect(FIRST_COLOUR).toEqual({ id: "red", name: "Red", hex: 0xb8142c });
+    expect(FIRST_COLOUR).toEqual({ id: "red", hex: 0xb8142c });
     expect(CAR_COLOURS[0]).toBe(FIRST_COLOUR);
     // The stored choice holds the id, so an id must never change.
-    expect(CAR_COLOURS.map(({ id, name }) => `${id} ${name}`)).toEqual([
-      "red Red",
-      "yellow Yellow",
-      "orange Orange",
-      "green Green",
-      "turquoise Turquoise",
-      "blue Blue",
-      "violet Violet",
-      "white White",
-      "silver Silver",
-      "black Black",
+    expect(CAR_COLOURS.map(({ id }) => id)).toEqual([
+      "red",
+      "yellow",
+      "orange",
+      "green",
+      "turquoise",
+      "blue",
+      "violet",
+      "white",
+      "silver",
+      "black",
     ]);
   });
 

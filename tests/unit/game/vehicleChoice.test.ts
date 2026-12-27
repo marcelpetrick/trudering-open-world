@@ -53,8 +53,8 @@ describe("swapProblem", () => {
     others: [],
     walkerFits: () => true,
   };
-  const stop = "Stop first, then choose again.";
-  const room = "No room here for the tank. Go to a free place and choose again.";
+  const stop = "moving";
+  const room = "crowded";
   const other = (z: number) => ({ x: 0, z, heading: 0, halfLength: 2, halfWidth: 0.9 });
   // Half of the tank is 3.85 m, half of the other car 2 m.
   it.each<[string, Partial<typeof car>, Partial<Surroundings>, string | undefined]>([
@@ -62,7 +62,7 @@ describe("swapProblem", () => {
     ["while it rolls", { speed: 0.5 }, {}, stop],
     ["while it rolls back", { speed: -0.5 }, {}, stop],
     ["when it nearly stands", { speed: 0.49 }, {}, undefined],
-    ["as a wreck", {}, { wrecked: true }, "Wait until the wreck has burnt out, then choose again."],
+    ["as a wreck", {}, { wrecked: true }, "wreck"],
     ["at a wall", {}, { blocked: () => true }, room],
     ["with a traffic car in the way", {}, { others: [other(20), other(5.8)] }, room],
     ["behind a traffic car", {}, { others: [other(5.9)] }, undefined],

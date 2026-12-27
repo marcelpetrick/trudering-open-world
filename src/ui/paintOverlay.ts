@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The paint shop dialog (REQ-050): C or the touch Paint button opens it while the car stands at a
 // car repair shop. A colour and a decal (REQ-083) go on the car at once.
-import { renderColours, renderDecals, type ColourModel, type DecalModel } from "./colourChoice";
+import { sayMenu } from "../text/sayMenu";
+import { colourChoice, decalChoice, type ColourModel, type DecalModel } from "./colourChoice";
+import { mountDialog } from "./dialog";
 
 /** The dialog, and how it learns of a choice in the vehicle menu (REQ-058). */
 export type PaintDialog = HTMLDialogElement & {
@@ -15,25 +17,11 @@ export function renderPaint(
   colour: ColourModel,
   decal: DecalModel,
 ): PaintDialog {
-  const document = container.ownerDocument;
-  const make = (tag: string, text = "") => {
-    const element = document.createElement(tag);
-    element.textContent = text;
-    return element;
-  };
-  const dialog = document.createElement("dialog");
-  dialog.setAttribute("aria-label", "Paint the car");
-  dialog.setAttribute("aria-modal", "true");
-  dialog.setAttribute("class", "help paint");
-  const form = make("form");
-  form.setAttribute("method", "dialog");
-  const close = make("button", "Close");
-  close.setAttribute("type", "submit");
-  form.append(make("h2", "Paint the car"), close);
-
-  const colours = renderColours(document, "car-colour", colour);
-  const decals = renderDecals(document, "car-decal", decal);
-  dialog.append(form, colours.group, decals.group);
-  container.replaceChildren(dialog);
+  const colours = colourChoice("car-colour", colour);
+  const decals = decalChoice("car-decal", decal);
+  const dialog = mountDialog(container, "help paint", (make) => ({
+    title: sayMenu().paint.title,
+    content: [colours.build(make), decals.build(make)],
+  }));
   return Object.assign(dialog, { showColour: colours.show, showDecal: decals.show });
 }

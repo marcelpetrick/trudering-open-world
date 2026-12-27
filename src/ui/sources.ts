@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { crowCredits, engineCredit, leverCredit, sirenCredit } from "../audio/credits";
 import { treeCredits } from "../trees/credits";
+import { inLanguage, say } from "../text/language";
+import { sayMenu } from "../text/sayMenu";
 import { LICENCE_FILE, NOTICES_FILE } from "./notices";
 
 export interface SourceEntry {
@@ -70,17 +72,20 @@ export function renderSources(
   entries: readonly SourceEntry[],
 ): HTMLDialogElement {
   const document = container.ownerDocument;
-  const title = "Sources and licences";
   const dialog = document.createElement("dialog");
-  dialog.setAttribute("aria-label", title);
   const heading = document.createElement("h2");
-  heading.textContent = title;
   const form = document.createElement("form");
   form.setAttribute("method", "dialog");
   const close = document.createElement("button");
   close.setAttribute("type", "submit");
-  close.textContent = "Close";
   form.append(close);
+  // The credits themselves are the same in every language.
+  inLanguage(() => {
+    const { title } = sayMenu().sources;
+    dialog.setAttribute("aria-label", title);
+    heading.textContent = title;
+    close.textContent = say().close;
+  });
 
   /** A link to an external address or to a file beside the game, else plain text. */
   const part = (text: string, url = "") => {

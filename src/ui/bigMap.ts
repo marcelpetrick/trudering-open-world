@@ -6,7 +6,7 @@ import type { WorldBounds } from "../game/worldArea";
 import type { createBackdrop } from "../map/backdrop";
 import { layoutLabels, type Label } from "../map/labels";
 import { OWN_GOAL, PLACE, POLICE, STOP, createMarkPen, plateSize, stopSize } from "../map/markPen";
-import { MAP_TEXT } from "../map/mapText";
+import { PLACE_LETTERS, STOP_LETTER } from "../map/mapText";
 import { follow, markFactor, spreadMarks, thinOut } from "../map/marks";
 import {
   clampView,
@@ -18,8 +18,9 @@ import {
   type Size,
   type View,
 } from "../map/view";
-import type { Place } from "../missions/places";
+import type { Place, PlaceKind } from "../missions/places";
 import type { StreetLine } from "../signs/streetLookup";
+import { inLanguage, say, type Texts } from "../text/language";
 import { CAR, ERRAND, OUTLINE, PLAYER, TEXT, context2d, createPen } from "./mapInk";
 import { canvasAngle, type MapErrand, type MapPoint, type MapPose } from "./minimap";
 
@@ -103,16 +104,19 @@ const LABEL_HEIGHT = 12;
 const FONT = `600 ${LABEL_HEIGHT}px system-ui, sans-serif`;
 /** The names of the shops show from this scale on (CSS pixels per metre). */
 const PLACE_NAMES = 0.8;
-/** The sign and the word of each mark, its colour, and the light background of dark signs. */
-const LEGEND: readonly (readonly [sign: string, word: string, colour: string, back?: string])[] = [
-  ["▲", MAP_TEXT.you, PLAYER],
-  ["■", MAP_TEXT.vehicle, CAR],
-  ["●", MAP_TEXT.police, POLICE, TEXT],
-  ["◆", MAP_TEXT.errand, ERRAND],
-  ["◇", MAP_TEXT.own, OWN_GOAL],
-  ...Object.values(MAP_TEXT.kinds).map(([letter, word]) => [letter, word, OUTLINE, PLACE] as const),
+type Mark = keyof Texts["map"]["marks"];
+/** The sign of each mark, what it means, its colour, and the light background of dark signs. */
+const LEGEND: readonly (readonly [sign: string, mark: Mark, colour: string, back?: string])[] = [
+  ["▲", "you", PLAYER],
+  ["■", "vehicle", CAR],
+  ["●", "police", POLICE, TEXT],
+  ["◆", "errand", ERRAND],
+  ["◇", "own", OWN_GOAL],
+  ...(Object.keys(PLACE_LETTERS) as PlaceKind[]).map(
+    (kind) => [PLACE_LETTERS[kind], kind, OUTLINE, PLACE] as const,
+  ),
 ];
-const STOP_LEGEND = [MAP_TEXT.stopLetter, MAP_TEXT.stop, TEXT, STOP] as const;
+const STOP_LEGEND = [STOP_LETTER, "stop", TEXT, STOP] as const;
 
 /** How far a plate is from the true place of its shop (CSS pixels). */
 type Shift = readonly [dx: number, dy: number];
@@ -167,17 +171,9 @@ export function renderBigMap(container: HTMLElement, model: BigMapModel): BigMap
   };
 
   const dialog = document.createElement("dialog");
-  dialog.setAttribute("aria-label", MAP_TEXT.title);
   dialog.setAttribute("aria-modal", "true");
   dialog.setAttribute("class", "help map");
   const form = make("form", "", { method: "dialog" });
-  form.append(
-    make("h2", MAP_TEXT.title),
-    button("−", MAP_TEXT.zoomOut, () => zoom(1 / ZOOM_STEP)),
-    button("+", MAP_TEXT.zoomIn, () => zoom(ZOOM_STEP)),
-    button(MAP_TEXT.centre, MAP_TEXT.centre, centre),
-    make("button", MAP_TEXT.close, { type: "submit", autofocus: "" }),
-  );
   const way = make("p", "", { id: "map-way" });
   // Only a change that the player makes is read out, not every metre of the way.
   const message = make("p", "", { role: "status" });
@@ -185,20 +181,36 @@ export function renderBigMap(container: HTMLElement, model: BigMapModel): BigMap
   canvas.setAttribute("id", "big-map");
   canvas.setAttribute("tabindex", "0");
   canvas.setAttribute("role", "application");
-  canvas.setAttribute("aria-label", MAP_TEXT.canvas);
   canvas.setAttribute("aria-describedby", "map-way");
   const legend = make("ul");
-  legend.append(
-    ...[...LEGEND, ...(model.stops.length > 0 ? [STOP_LEGEND] : [])].map(
-      ([sign, word, colour, back]) => {
-        const item = make("li");
-        const box = back ? `; background: ${back}; padding: 0 0.25em; border-radius: 0.25em` : "";
-        item.append(make("b", sign, { style: `color: ${colour}${box}` }), make("span", ` ${word}`));
-        return item;
-      },
-    ),
-  );
-  dialog.append(form, way, message, canvas, legend, make("small", MAP_TEXT.credit));
+  const credit = make("small");
+  inLanguage(() => {
+    const { map, close } = say();
+    dialog.setAttribute("aria-label", map.title);
+    canvas.setAttribute("aria-label", map.canvas);
+    credit.textContent = map.credit;
+    form.replaceChildren(
+      make("h2", map.title),
+      button("−", map.zoomOut, () => zoom(1 / ZOOM_STEP)),
+      button("+", map.zoomIn, () => zoom(ZOOM_STEP)),
+      button(map.centre, map.centre, centre),
+      make("button", close, { type: "submit", autofocus: "" }),
+    );
+    legend.replaceChildren(
+      ...[...LEGEND, ...(model.stops.length > 0 ? [STOP_LEGEND] : [])].map(
+        ([sign, mark, colour, back]) => {
+          const item = make("li");
+          const box = back ? `; background: ${back}; padding: 0 0.25em; border-radius: 0.25em` : "";
+          item.append(
+            make("b", sign, { style: `color: ${colour}${box}` }),
+            make("span", ` ${map.marks[mark]}`),
+          );
+          return item;
+        },
+      ),
+    );
+  });
+  dialog.append(form, way, message, canvas, legend, credit);
   container.replaceChildren(dialog);
 
   const context = context2d(canvas);

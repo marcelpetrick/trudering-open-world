@@ -3,6 +3,9 @@
 // button in the help or the Game options button of the touch settings opens it.
 import { DISPLAY_CHOICES, type DisplayOptions, type GameOptions } from "../game/options";
 import { POLICE } from "../police/rules";
+import { sayMenu } from "../text/sayMenu";
+import { choiceInput, maker, mountDialog } from "./dialog";
+import type { SizeNote } from "./textSize";
 
 export interface OptionsModel {
   /** The version without its "v". */
@@ -16,123 +19,98 @@ export interface OptionsModel {
     readonly current: DisplayOptions;
     onChange<Name extends keyof DisplayOptions>(name: Name, value: DisplayOptions[Name]): void;
     /** Writes the note about the text size now and after each change of it. */
-    watchNote(show: (text: string) => void): void;
+    watchNote(show: (size: SizeNote) => void): void;
   };
 }
 
-const ROWS: readonly { name: keyof GameOptions; label: string; note: string }[] = [
-  {
-    name: "carDamage",
-    label: "Car damage",
-    note: "Off: crashes no longer harm your car. Damage it already has stays until you repair it.",
-  },
-  {
-    name: "policeChases",
-    label: "Police chases",
-    note: `${POLICE.hitsToStart} crashes into cars, signs, lamps or traffic lights within ${POLICE.hitWindow} s start a police chase; off, no chase starts and a running one ends.`,
-  },
-  {
-    name: "arrestScene",
-    label: "Arrest scene",
-    note: `After a catch, officers get out and beat you up as in a cartoon. Off: the catch only holds you for ${POLICE.holdTime} s.`,
-  },
-  {
-    name: "mapTurns",
-    label: "Map turns with me",
-    note: "The way ahead is at the top of the small map. Off: north stays at the top.",
-  },
-  {
-    name: "speedometer",
-    label: "Speedometer",
-    note: "A dial while you drive or fly. Off: the speed stands in the text at the top.",
-  },
-];
+const ROWS = ["carDamage", "policeChases", "arrestScene", "mapTurns", "speedometer"] as const;
 
-/** The words on the buttons of the choices that are not on or off. */
-const WORDS: Readonly<Record<string, string>> = {
-  auto: "Automatic",
-  off: "Off",
-  small: "Small",
-  large: "Large",
-};
+/** The line below the text sizes: what shows, and why it is less than the choice. */
+export function sizeText({ choice, shown, largest }: SizeNote): string {
+  const { size } = sayMenu().options;
+  if (choice !== "auto" && choice > largest) return size.tooLarge({ choice, shown });
+  const limited = largest < 200;
+  if (choice === "auto")
+    return limited ? size.automaticLimited({ shown, largest }) : size.automatic({ shown });
+  return limited ? size.chosenLimited({ shown, largest }) : size.chosen({ shown });
+}
 
-const DETAILS_NOTE =
-  "Frames per second at the top right, with a graph of the last 10 s, and the title of the game. A narrow or low window shows the frame rate small. A low window and a touch screen leave out the title. This is version ";
-
-/**
- * Mount a closed Options dialog in its container. Open it with showModal(): the dialog then
- * traps focus, closes on Esc and gives the focus back.
- */
+/** Mounts a closed Options dialog in its container. Open it with showModal(). */
 export function renderOptions(container: HTMLElement, model: OptionsModel): HTMLDialogElement {
-  const document = container.ownerDocument;
-  const make = (tag: string, text = "") => {
-    const element = document.createElement(tag);
-    element.textContent = text;
-    return element;
-  };
-
-  const dialog = document.createElement("dialog");
-  dialog.setAttribute("aria-label", "Options");
-  dialog.setAttribute("aria-modal", "true");
-  dialog.setAttribute("class", "help options");
-  const form = make("form");
-  form.setAttribute("method", "dialog");
-  const close = make("button", "Close");
-  close.setAttribute("type", "submit");
-  form.append(make("h2", "Options"), close);
-
-  // The checkboxes stand outside the form, so Enter on one does not close the dialog.
-  const rows = ROWS.flatMap(({ name, label, note }) => {
-    const id = `option-${name}`;
-    const box = document.createElement("input");
-    box.setAttribute("type", "checkbox");
-    box.setAttribute("name", name);
-    box.setAttribute("aria-describedby", id);
-    box.checked = model.options[name];
-    box.addEventListener("change", () => model.onChange(name, box.checked));
-    const line = make("label");
-    line.append(box, make("span", label));
-    const hint = make("p", note);
-    hint.setAttribute("id", id);
-    return [line, hint];
-  });
-
-  /** A row of radio buttons for one choice, with a note below. */
-  function segments<Name extends keyof DisplayOptions>(
-    name: Name,
-    legend: string,
-    choices: readonly DisplayOptions[Name][],
-  ) {
-    const set = make("fieldset");
-    set.setAttribute("class", "segments");
-    const hint = make("p");
-    hint.setAttribute("id", `note-${name}`);
-    set.append(make("legend", legend));
-    for (const value of choices) {
-      const input = document.createElement("input");
-      input.setAttribute("type", "radio");
-      input.setAttribute("name", name);
-      input.setAttribute("value", String(value));
-      input.setAttribute("aria-describedby", `note-${name}`);
-      input.checked = model.display.current[name] === value;
-      input.addEventListener("change", () => model.display.onChange(name, value));
-      const line = make("label");
-      line.append(input, make("span", WORDS[String(value)] ?? `${value} %`));
-      set.append(line);
-    }
-    set.append(hint);
-    return { set, hint };
-  }
-  const size = segments("textSize", "Text size", DISPLAY_CHOICES.textSize);
+  // The choices of now: the dialog fills itself again in another language.
+  const options = { ...model.options };
+  const display = { ...model.display.current };
+  let size: SizeNote | undefined;
+  const sizeLine = maker(container.ownerDocument)("p");
   // A screen reader says what a new choice does.
-  size.hint.setAttribute("role", "status");
-  model.display.watchNote((text) => {
-    size.hint.textContent = text;
-  });
-  const box = segments("fpsBox", "Show technical details", DISPLAY_CHOICES.fpsBox);
-  box.hint.textContent = `${DETAILS_NOTE}${model.version}.`;
+  sizeLine.setAttribute("role", "status");
 
-  dialog.append(form, size.set, ...rows, box.set);
-  container.replaceChildren(dialog);
+  const dialog = mountDialog(container, "help options", (make) => {
+    const text = sayMenu().options;
+    const notes = {
+      ...{ carDamage: text.carDamage.note, mapTurns: text.mapTurns.note },
+      speedometer: text.speedometer.note,
+      policeChases: text.policeChases.note({
+        hits: POLICE.hitsToStart,
+        seconds: POLICE.hitWindow,
+      }),
+      arrestScene: text.arrestScene.note({ seconds: POLICE.holdTime }),
+    };
+    const rows = ROWS.flatMap((name) => {
+      const id = `option-${name}`;
+      const attributes = { type: "checkbox", name, "aria-describedby": id };
+      const box = choiceInput(make, attributes, options[name], ({ checked }) => {
+        options[name] = checked;
+        model.onChange(name, checked);
+      });
+      const line = make("label");
+      line.append(box, make("span", text[name].label));
+      const hint = make("p", notes[name]);
+      hint.setAttribute("id", id);
+      return [line, hint];
+    });
+
+    const words = (value: DisplayOptions[keyof DisplayOptions]) =>
+      typeof value === "number" ? text.percent({ percent: value }) : text.choices[value];
+    /** A row of radio buttons for one choice, with a note below. */
+    function segments<Name extends keyof DisplayOptions>(
+      name: Name,
+      legend: string,
+      choices: readonly DisplayOptions[Name][],
+      hint: HTMLElement,
+    ) {
+      const note = `note-${name}`;
+      hint.setAttribute("id", note);
+      const set = make("fieldset");
+      set.setAttribute("class", "segments");
+      set.append(make("legend", legend));
+      for (const value of choices) {
+        const attributes = { type: "radio", name, value: String(value), "aria-describedby": note };
+        const input = choiceInput(make, attributes, display[name] === value, () => {
+          display[name] = value;
+          model.display.onChange(name, value);
+        });
+        const line = make("label");
+        line.append(input, make("span", words(value)));
+        set.append(line);
+      }
+      set.append(hint);
+      return set;
+    }
+    sizeLine.textContent = size ? sizeText(size) : "";
+    const details = make("p", text.details({ version: model.version }));
+    return {
+      title: text.title,
+      content: [
+        segments("textSize", text.textSize, DISPLAY_CHOICES.textSize, sizeLine),
+        ...rows,
+        segments("fpsBox", text.fpsBox, DISPLAY_CHOICES.fpsBox, details),
+      ],
+    };
+  });
+  model.display.watchNote((next) => {
+    size = next;
+    sizeLine.textContent = sizeText(next);
+  });
   return dialog;
 }

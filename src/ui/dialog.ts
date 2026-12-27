@@ -16,6 +16,20 @@ export const maker =
   };
 export type Make = ReturnType<typeof maker>;
 
+/** A checkbox or a radio button; `attributes` has its type and its name. */
+export function choiceInput(
+  make: Make,
+  attributes: Readonly<Record<string, string>>,
+  checked: boolean,
+  onChange: (input: HTMLInputElement) => void,
+): HTMLInputElement {
+  const input = make("input") as HTMLInputElement;
+  for (const [name, value] of Object.entries(attributes)) input.setAttribute(name, value);
+  input.checked = checked;
+  input.addEventListener("change", () => onChange(input));
+  return input;
+}
+
 export interface DialogParts {
   readonly title: string;
   /** What stands in the bar after Close. */

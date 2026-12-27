@@ -86,9 +86,7 @@ describe("the three vehicles", () => {
     expect(vehicleSpec("tank")).toBe(tank);
     // An unknown name (an old or a broken stored choice) gives the red car.
     expect(vehicleSpec("tractor")).toBe(redHatchback);
-    for (const { name, drives, rearPeakSlip, frontPeakSlip, frontGrip } of VEHICLES) {
-      expect(name).not.toBe("");
-      expect(drives).toMatch(/^[A-Z].*\.$/u);
+    for (const { rearPeakSlip, frontPeakSlip, frontGrip } of VEHICLES) {
       expect(rearPeakSlip).toBeLessThan(frontPeakSlip);
       expect(frontGrip).toBeLessThan(1);
     }

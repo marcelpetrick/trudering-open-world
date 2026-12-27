@@ -3,7 +3,6 @@
 // big map. The game calls `frame` once per drawn frame.
 import type { WorldBounds } from "../game/worldArea";
 import { createBackdrop } from "../map/backdrop";
-import { MAP_TEXT } from "../map/mapText";
 import { createNavigator, type Guide, type Travel } from "../map/navigator";
 import { carNetwork, footNetwork, type Spot } from "../map/network";
 import type { MissionView } from "../missions/director";
@@ -11,6 +10,7 @@ import type { Place } from "../missions/places";
 import type { RoadGraph } from "../npc/graph";
 import type { RoadData } from "../roads/format";
 import { createStreetLookup, type StreetLine } from "../signs/streetLookup";
+import { say } from "../text/language";
 import { renderBigMap, type BigMapState } from "./bigMap";
 import { streetTiles, type MapErrand, type MapPoint, type MapPose, type Minimap } from "./minimap";
 import { distance } from "./missionText";
@@ -91,14 +91,15 @@ function length(metres: number): string {
 
 /** The line about the way, for example "Bakery: 1.2 km · next: Truderinger Straße in 300 m". */
 export function wayText(name: string, guide: Guide | undefined): string {
-  if (!guide) return MAP_TEXT.searching(name);
+  const { map } = say();
+  if (!guide) return map.searching({ goal: name });
   const { next, metres } = guide;
-  const way = MAP_TEXT.way(name, length(metres));
+  const way = map.way({ goal: name, length: length(metres) });
   if (!next) return way;
   const street =
     next.metres < NOW
-      ? MAP_TEXT.nextNow(next.name)
-      : MAP_TEXT.nextIn(next.name, length(next.metres));
+      ? map.nextNow({ street: next.name })
+      : map.nextIn({ street: next.name, length: length(next.metres) });
   return `${way} · ${street}`;
 }
 
@@ -136,24 +137,22 @@ export function createMaps(options: MapsOptions): Maps {
       },
     },
     onChoose(place, reach) {
-      if (running) return MAP_TEXT.errandFirst;
+      if (running) return say().map.errandFirst;
       if (own && Math.hypot(own.x - place.x, own.z - place.z) <= reach) {
         own = undefined;
-        return MAP_TEXT.goalAway;
+        return say().map.goalAway;
       }
       const { x, z } = options.clamp(place.x, place.z);
       own = { x, z, reach: options.inHouse(x, z) ? ARRIVED_HOUSE : ARRIVED };
-      return MAP_TEXT.goalSet;
+      return say().map.goalSet;
     },
   });
 
   function describe(mission: MissionView | undefined): string {
-    if (!goal) return MAP_TEXT.choose;
-    const line = wayText(
-      running && mission?.target ? mission.target.name : MAP_TEXT.yourGoal,
-      guide,
-    );
-    return running && own ? `${line} · ${MAP_TEXT.ownWaits}` : line;
+    const { map } = say();
+    if (!goal) return map.choose;
+    const line = wayText(running && mission?.target ? mission.target.name : map.yourGoal, guide);
+    return running && own ? `${line} · ${map.ownWaits}` : line;
   }
 
   return {

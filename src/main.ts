@@ -98,7 +98,12 @@ import { createJoin, createLateQueue } from "./game/late";
 import { createDisplayOptions, createOptions } from "./game/options";
 import { createPlay, seatOf, type Flight } from "./game/play";
 import { earPoint, onFoot, playerEar, playerPlace } from "./game/playerPlace";
-import { createVehicleChoice, stepAside, swapProblem } from "./game/vehicleChoice";
+import {
+  createVehicleChoice,
+  stepAside,
+  swapProblem,
+  type VehicleProblem,
+} from "./game/vehicleChoice";
 import { canRepair, stepRepair } from "./car/repair";
 import { createAfterPress } from "./ui/afterPress";
 import { createFpsMeter, type FpsReading } from "./ui/fps";
@@ -1079,11 +1084,11 @@ async function start() {
     play.vehicle.repair();
   }
   /** REQ-058: a new vehicle in place of the old one. Returns why it cannot be changed here. */
-  function changeVehicle(id: string): string | undefined {
+  function changeVehicle(id: string): VehicleProblem | undefined {
     const next = vehicleSpec(id);
     if (next === play.vehicle.spec) return undefined;
     cancelCall();
-    if (custody?.busy) return "Not now: the police hold you. Choose again when they have gone.";
+    if (custody?.busy) return "police";
     // On foot the player steps aside for a bigger vehicle, but not from a picnic or the pogo stick.
     const free = (x: number, z: number) =>
       play.picnic.phase === IDLE_PICNIC.phase && !play.pogo && canStand(x, z);

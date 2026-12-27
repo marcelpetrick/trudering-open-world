@@ -38,8 +38,8 @@ function push(spec: (typeof VEHICLES)[number], kmh: number, meeting: Meeting) {
   return { longest, way };
 }
 
-it.each(VEHICLES.flatMap((spec) => [3, 30].map((kmh) => ({ name: spec.name, spec, kmh }))))(
-  "$name at $kmh km/h pushes a traffic car away or slides along it at full throttle (REQ-068)",
+it.each(VEHICLES.flatMap((spec) => [3, 30].map((kmh) => ({ id: spec.id, spec, kmh }))))(
+  "$id at $kmh km/h pushes a traffic car away or slides along it at full throttle (REQ-068)",
   ({ spec, kmh }) => {
     for (const meeting of MEETINGS) {
       const { longest, way } = push(spec, kmh, meeting);
@@ -87,7 +87,7 @@ function start(spec: (typeof VEHICLES)[number], throttle: 1 | -1, rise: number, 
 
 // Uphill on grass is left out: the red car is too weak there to push another car (A-68).
 it.each(VEHICLES)(
-  "$name starts from standstill against a hit car at rest, forwards and backwards (REQ-068)",
+  "$id starts from standstill against a hit car at rest, forwards and backwards (REQ-068)",
   (spec) => {
     for (const throttle of [1, -1] as const) {
       expect(start(spec, throttle, 0, false), `street ${throttle}`).toBeGreaterThan(5);

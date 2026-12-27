@@ -2,12 +2,13 @@
 // REQ-058: the menu with the three vehicles and the colours, and its key.
 import { describe, expect, it, vi } from "vitest";
 import { VEHICLES } from "../../../src/car/spec";
+import type { VehicleProblem } from "../../../src/game/vehicleChoice";
 import { CAR_COLOURS } from "../../../src/missions/paint";
 import { isVehiclesToggle } from "../../../src/ui/overlayKeys";
 import { renderVehicles } from "../../../src/ui/vehicleOverlay";
 import { TestElement, all, textOf } from "./testDom";
 
-function render(answer?: string) {
+function render(answer?: VehicleProblem) {
   const container = new TestElement("div");
   const onVehicle = vi.fn(() => answer);
   const onChoose = vi.fn();
@@ -62,7 +63,11 @@ describe("the vehicle menu (REQ-058)", () => {
       ["", "Tank", "60 km/h"],
     ]);
     const notes = all(list, "p");
-    expect(notes.map(textOf)).toEqual(VEHICLES.map(({ drives }) => drives));
+    expect(notes.map(textOf)).toEqual([
+      "Fast on the street, half the grip on grass.",
+      "Slower on the street, but quick on grass, up steep slopes and over kerbs.",
+      "Slow and heavy; turns on the spot and rolls over everything but houses.",
+    ]);
     // A screen reader reads the line with its button.
     expect(all(list, "input").map(({ attributes }) => attributes.get("aria-describedby"))).toEqual(
       notes.map(({ attributes }) => attributes.get("id")),
@@ -90,16 +95,25 @@ describe("the vehicle menu (REQ-058)", () => {
     expect(problem.textContent).toBe("");
   });
 
-  it("says why the vehicle cannot change and keeps the old one marked", () => {
-    const { list, problem, marked, choose } = render("Stop first, then choose again.");
-    choose(1);
-    expect(problem.attributes.get("role")).toBe("status");
-    expect(problem.textContent).toBe("Stop first, then choose again.");
-    expect(marked(list)).toEqual(["hatchback"]);
-  });
+  it.each([
+    ["moving", 1, "Stop first, then choose again."],
+    ["wreck", 1, "Wait until the wreck has burnt out, then choose again."],
+    ["police", 1, "Not now: the police hold you. Choose again when they have gone."],
+    ["crowded", 0, "No room here for the red car. Go to a free place and choose again."],
+    ["crowded", 2, "No room here for the tank. Go to a free place and choose again."],
+  ] as const)(
+    "says why the vehicle cannot change and keeps the old one marked: %s, %i",
+    (answer, index, text) => {
+      const { list, problem, marked, choose } = render(answer);
+      choose(index);
+      expect(problem.attributes.get("role")).toBe("status");
+      expect(problem.textContent).toBe(text);
+      expect(marked(list)).toEqual(["hatchback"]);
+    },
+  );
 
   it("says it in the bar that stays at the top, and forgets it when the menu closes", () => {
-    const { element, form, problem, choose } = render("Stop first, then choose again.");
+    const { element, form, problem, choose } = render("moving");
     choose(1);
     expect(form.children.at(-1)).toBe(problem);
     element.listeners.get("close")?.();

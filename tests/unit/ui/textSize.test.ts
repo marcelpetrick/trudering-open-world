@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-072, A-72: the text size of the interface: Automatic, the limit of small windows and the root.
 import { describe, expect, it } from "vitest";
+import { sizeText } from "../../../src/ui/optionsOverlay";
 import {
   TEXT_SIZES,
   automaticSize,
@@ -95,7 +96,7 @@ describe("the text sizes (REQ-072)", () => {
     // 4K at 200 % of 24 px has the room of 1280 x 720 at 16 px.
     expect(shownSize("auto", 3840, 2160, large)).toBe(200);
     expect(worldScale(200, 1280, 720, large)).toBe(1.25);
-    expect(sizeNote(200, 1280, 720, large)).toBe(
+    expect(sizeText(sizeNote(200, 1280, 720, large))).toBe(
       "200 % does not fit this window. It shows 125 %, the largest that fits here.",
     );
   });
@@ -116,15 +117,15 @@ describe("the text sizes (REQ-072)", () => {
   });
 
   it("says what shows, and why it is less than the choice", () => {
-    expect(sizeNote("auto", 2560, 1440)).toBe("Automatic picks 125 % for this window.");
-    expect(sizeNote("auto", 390, 844, PHONE)).toBe(
+    expect(sizeText(sizeNote("auto", 2560, 1440))).toBe("Automatic picks 125 % for this window.");
+    expect(sizeText(sizeNote("auto", 390, 844, PHONE))).toBe(
       "Automatic picks 100 % for this window. The largest that fits here is 125 %.",
     );
-    expect(sizeNote(150, 1920, 1080)).toBe("The text shows at 150 %.");
-    expect(sizeNote(100, 360, 640)).toBe(
+    expect(sizeText(sizeNote(150, 1920, 1080))).toBe("The text shows at 150 %.");
+    expect(sizeText(sizeNote(100, 360, 640))).toBe(
       "The text shows at 100 %. The largest that fits here is 100 %.",
     );
-    expect(sizeNote(200, 390, 844, PHONE)).toBe(
+    expect(sizeText(sizeNote(200, 390, 844, PHONE))).toBe(
       "200 % does not fit this window. It shows 125 %, the largest that fits here.",
     );
   });
@@ -190,7 +191,7 @@ describe("createTextScale (REQ-072)", () => {
     choice = 200;
     scale.apply();
     expect([style.fontSize, scale.factor]).toEqual(["125%", 1.875]);
-    expect(scale.note()).toContain("It shows 125 %");
+    expect(sizeText(scale.note())).toContain("It shows 125 %");
     resize(1920, 1080);
     expect([style.fontSize, scale.factor]).toEqual(["200%", 3]);
   });
@@ -212,7 +213,7 @@ describe("createTextScale (REQ-072)", () => {
     layout.touch = false;
     scale.apply();
     expect(style.fontSize).toBe("");
-    expect(scale.note()).toContain("It shows 100 %");
+    expect(sizeText(scale.note())).toContain("It shows 100 %");
   });
 
   it("applies a new choice at once and tells its watchers", () => {
@@ -220,7 +221,7 @@ describe("createTextScale (REQ-072)", () => {
     let choice: 80 | 200 = 80;
     const scale = createTextScale(view, () => choice);
     const seen: [number, string][] = [];
-    scale.watch(() => seen.push([scale.factor, scale.note()]));
+    scale.watch(() => seen.push([scale.factor, sizeText(scale.note())]));
     expect(style.fontSize).toBe("80%");
     choice = 200;
     scale.apply();

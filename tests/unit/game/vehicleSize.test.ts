@@ -26,7 +26,7 @@ const parked = { x: 0, z: 0, heading: 0 };
 const RADIUS = 0.35;
 
 describe("the size of the vehicle", () => {
-  it.each(VEHICLES)("$name: the player gets in within 3 m of its body", (spec) => {
+  it.each(VEHICLES)("$id: the player gets in within 3 m of its body", (spec) => {
     const beside = (gap: number) => ({ x: spec.width / 2 + gap, z: 0 });
     const ahead = (gap: number) => ({ x: 0, z: spec.length / 2 + gap });
     for (const place of [beside, ahead]) {
@@ -36,7 +36,7 @@ describe("the size of the vehicle", () => {
     }
   });
 
-  it.each(VEHICLES)("$name: the player gets out just outside its body", (spec) => {
+  it.each(VEHICLES)("$id: the player gets out just outside its body", (spec) => {
     const left = exitPlacement(parked, RADIUS, () => true, spec);
     expect(distanceToCar(left ?? parked, parked, spec)).toBeCloseTo(RADIUS + 0.2, 12);
     const behind = exitPlacement(parked, RADIUS, (x) => x === 0, spec);
@@ -76,14 +76,14 @@ describe("the size of the vehicle", () => {
     expect(follow(tank)).toBeLessThan(0.65 * follow(redHatchback));
   });
 
-  it.each(VEHICLES)("$name: its height is the one of its model", (spec) => {
+  it.each(VEHICLES)("$id: its height is the one of its model", (spec) => {
     const model = createVehicleModel(spec.id);
     model.place({ ...parked, speed: 0, steerAngle: 0 }, () => 0, 0);
     model.root.updateMatrixWorld(true);
     expect(new Box3().setFromObject(model.root, true).max.y).toBeCloseTo(spec.height, 1);
   });
 
-  it.each(VEHICLES)("$name: the airplane starts clear of it (REQ-057)", (spec) => {
+  it.each(VEHICLES)("$id: the airplane starts clear of it (REQ-057)", (spec) => {
     const solids = createSolids({ houses: [], plants: [], groundAt: () => 0 });
     for (const heading of [0, Math.PI / 2, 2.5]) {
       const car = { x: 3, z: -2, heading };

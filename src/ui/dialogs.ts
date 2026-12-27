@@ -4,7 +4,8 @@
  * What's new, the paint shop, the vehicle menu and Sources. No picture needs them before, so the
  * game loads this file after the start (src/guard/later.ts).
  */
-import type { VehicleSpec } from "../car/spec";
+import type { VehicleId, VehicleSpec } from "../car/spec";
+import type { VehicleProblem } from "../game/vehicleChoice";
 import type { CarColour } from "../missions/paint";
 import { renderAbout } from "./aboutOverlay";
 import { renderChangelog, withBuildTime } from "./changelogOverlay";
@@ -28,7 +29,7 @@ export interface DialogsModel {
   readonly chosen: { readonly vehicle: string; readonly colour: string };
   readonly colours: readonly CarColour[];
   /** Changes the vehicle; the answer is why it cannot, or undefined when it did. */
-  readonly onVehicle: (id: string) => string | undefined;
+  readonly onVehicle: (id: VehicleId) => VehicleProblem | undefined;
   readonly onColour: (id: string) => void;
   /** REQ-083: the ID of the decal that the vehicle has now; each vehicle has its own. */
   readonly decal: () => string;

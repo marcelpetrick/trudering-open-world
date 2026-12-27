@@ -20,8 +20,6 @@ export interface BusSpec extends Omit<VehicleSpec, "id"> {
 
 export const bus: BusSpec = {
   id: "bus",
-  name: "School bus",
-  drives: "Long and slow, with 12 seats; swing out wide in the bends.",
   colour: "yellow",
   exit: { side: -1, along: 4.35 },
   length: 10,

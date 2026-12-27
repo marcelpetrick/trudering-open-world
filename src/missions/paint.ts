@@ -4,27 +4,39 @@
 import { carStopsAt, type MissionPlayer } from "./mission";
 import type { Place } from "./places";
 
+/** The names of the colours are in src/text (REQ-084). */
+export type ColourId =
+  | "red"
+  | "yellow"
+  | "orange"
+  | "green"
+  | "turquoise"
+  | "blue"
+  | "violet"
+  | "white"
+  | "silver"
+  | "black";
+
 export interface CarColour {
-  readonly id: string;
-  readonly name: string;
+  readonly id: ColourId;
   /** sRGB, as three.js takes it for a material. */
   readonly hex: number;
 }
 
 /** The paint of the new car (src/car/model.ts). */
-export const FIRST_COLOUR: CarColour = { id: "red", name: "Red", hex: 0xb8142c };
+export const FIRST_COLOUR: CarColour = { id: "red", hex: 0xb8142c };
 
 export const CAR_COLOURS: readonly CarColour[] = [
   FIRST_COLOUR,
-  { id: "yellow", name: "Yellow", hex: 0xf2c014 },
-  { id: "orange", name: "Orange", hex: 0xe0661a },
-  { id: "green", name: "Green", hex: 0x2f7d46 },
-  { id: "turquoise", name: "Turquoise", hex: 0x1f9e9a },
-  { id: "blue", name: "Blue", hex: 0x1746c8 },
-  { id: "violet", name: "Violet", hex: 0x6a3d8f },
-  { id: "white", name: "White", hex: 0xf0f0ea },
-  { id: "silver", name: "Silver", hex: 0xa9afb3 },
-  { id: "black", name: "Black", hex: 0x17191c },
+  { id: "yellow", hex: 0xf2c014 },
+  { id: "orange", hex: 0xe0661a },
+  { id: "green", hex: 0x2f7d46 },
+  { id: "turquoise", hex: 0x1f9e9a },
+  { id: "blue", hex: 0x1746c8 },
+  { id: "violet", hex: 0x6a3d8f },
+  { id: "white", hex: 0xf0f0ea },
+  { id: "silver", hex: 0xa9afb3 },
+  { id: "black", hex: 0x17191c },
 ];
 
 export const PAINT_STORAGE_KEY = "trudering-open-world.car-colour";

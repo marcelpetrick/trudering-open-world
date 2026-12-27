@@ -4,7 +4,7 @@
 // draws its smaller marks with src/ui/mapInk.ts.
 import type { PlaceKind } from "../missions/places";
 import { CAR, ERRAND, OUTLINE, PLAYER, TEXT } from "../ui/mapInk";
-import { MAP_TEXT } from "./mapText";
+import { PLACE_LETTERS, STOP_LETTER } from "./mapText";
 
 export const POLICE = "#1a43c4";
 /** The goal that the player chose, and the way to it. */
@@ -124,12 +124,12 @@ export function createMarkPen(context: CanvasRenderingContext2D, ratio: number, 
       shape([x, y, 0], STOP, () => {
         disc(STOP_WIDTH / 2);
       });
-      letter(MAP_TEXT.stopLetter, TEXT, 9, 0.5);
+      letter(STOP_LETTER, TEXT, 9, 0.5);
     },
     /** A shop is a square, a car repair has six corners, and a school is a house. */
     plate(x: number, y: number, kind: PlaceKind) {
       shape([x, y, 0], PLACE, forms[kind] ?? square);
-      const [text] = MAP_TEXT.kinds[kind];
+      const text = PLACE_LETTERS[kind];
       if (kind === "school") letter(text, OUTLINE, 9, 1.5);
       else letter(text, OUTLINE, 11, 0.5);
     },

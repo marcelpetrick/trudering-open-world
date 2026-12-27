@@ -51,10 +51,8 @@ const way = (kmh: number, input: CarInput) =>
 const climbing = (slope: number) => last(drive(at(0), gas, { slope })).speed * 3.6;
 
 describe("the numbers of the bicycle", () => {
-  it("has an id, a name and a colour of its own, not those of the red car", () => {
+  it("has an id and a colour of its own, not those of the red car", () => {
     expect(bicycle.id).toBe("bicycle");
-    expect(bicycle.name).toBe("Kids’ bicycle");
-    expect(bicycle.drives).toMatch(/^[A-Z].*\.$/u);
     expect(bicycle.colour).toBe("turquoise");
   });
 

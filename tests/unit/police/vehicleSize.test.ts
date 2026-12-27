@@ -28,7 +28,7 @@ describe("the police car and the size of the vehicle", () => {
     expect(longerBy(tank)).toBeCloseTo((7.7 - 4.1) / 2, 12);
   });
 
-  it.each(VEHICLES)("$name: it stops behind it without touching it, and stands", (spec) => {
+  it.each(VEHICLES)("$id: it stops behind it without touching it, and stands", (spec) => {
     const player = { x: -1.5, z: 0, heading: 0, speed: 0 };
     const own = boxOf(player, spec);
     const longer = longerBy(spec);
@@ -83,7 +83,7 @@ describe("the catch and the size of the vehicle", () => {
     [redHatchback, 7],
     [buggy, 7],
     [tank, 8.8],
-  ])("$name is caught up to its own range", (spec, range) => {
+  ])("$id is caught up to its own range", (spec, range) => {
     expect(phaseAt(range - 0.01, spec)).toBe("caught");
     expect(phaseAt(range + 0.01, spec)).toBe("chasing");
   });
@@ -91,7 +91,7 @@ describe("the catch and the size of the vehicle", () => {
 
 describe("the police car and a fence that the player broke (REQ-059)", () => {
   it.each(VEHICLES)(
-    "$name tears a gap that the police car drives through",
+    "$id tears a gap that the police car drives through",
     (spec) => {
       // A yard behind a fence of 120 m along the street.
       const walls = [wall(8, 40, 60, 61), wall(8, 40, -61, -60), wall(40, 41, -61, 61)];

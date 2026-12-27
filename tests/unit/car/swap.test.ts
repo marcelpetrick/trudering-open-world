@@ -44,9 +44,7 @@ describe("who needs the room", () => {
     ["a police car", { police: () => [standing(30, 1), standing(1, 1)] }],
     ["the picnic blanket", { picnic: picnicAt(1) }],
   ])("%s under the red car refuses it", (_name, things) => {
-    expect(problem(things, redHatchback)).toBe(
-      "No room here for the red car. Go to a free place and choose again.",
-    );
+    expect(problem(things, redHatchback)).toBe("crowded");
   });
 
   it("not a car that flies over it, and nothing farther away", () => {
@@ -54,7 +52,7 @@ describe("who needs the room", () => {
     expect(problem({ wrecks }, tank)).toBeUndefined();
     const beside = { picnic: picnicAt(2.2) };
     expect(problem(beside, redHatchback)).toBeUndefined();
-    expect(problem(beside, tank)).toMatch(/^No room here for the tank/);
+    expect(problem(beside, tank)).toBe("crowded");
   });
 });
 

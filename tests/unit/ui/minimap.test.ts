@@ -2,7 +2,7 @@
 // REQ-054: the minimap draws the streets around the player from the road triangles, north up.
 // REQ-062: it turns so that the way ahead is up.
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { parseRoadGraph } from "../../../src/npc/graph";
 import { createJunctionLights } from "../../../src/npc/lights";
 import { parseStreetLife } from "../../../src/street";
@@ -20,8 +20,12 @@ import {
   turnTowards,
   type MinimapOptions,
 } from "../../../src/ui/minimap";
+import { setLanguage } from "../../../src/text/language";
 import { POLICE } from "../../../src/ui/mapInk";
 import { fixtureBuffer } from "../roads/fixture";
+import { MARKED } from "../text/marked";
+
+afterEach(() => setLanguage());
 
 /** Records the calls and the fill colours of a 2D canvas context. */
 class TestContext {
@@ -551,6 +555,21 @@ describe("the map with the way ahead up (REQ-062)", () => {
     expect(label()).toBe("Map of the streets around you, north up");
     expect(minimap.state.up).toBeUndefined();
     expect(minimap.state.car).toMatchObject({ x: 100, y: 100 });
+  });
+
+  it("says it in the language of now, with its letter for north (REQ-084)", () => {
+    const { minimap, canvas, button } = setup();
+    const north = () => canvas.context.named("fillText").map(([letter]) => letter);
+    const frame = () => minimap.update(at(0, 0), at(0, 0), undefined, undefined, EAST);
+    frame();
+    setLanguage(MARKED);
+    expect(button.textContent).toBe("⟦Map⟧");
+    expect(canvas.attributes.get("aria-label")).toBe(
+      "⟦Map of the streets around you, the way ahead up⟧",
+    );
+    // Nothing moved, but the mark of north is new.
+    frame();
+    expect(north()).toEqual(["N", "⟦N⟧"]);
   });
 
   it("opens the big map on a tap (REQ-063)", () => {

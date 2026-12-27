@@ -41,7 +41,10 @@ describe("the paint dialog (REQ-050)", () => {
 
   it("has one radio button with a swatch and a name per colour, the current one checked", () => {
     const { colours } = render("blue");
-    expect(all(colours, "label").map(textOf)).toEqual(CAR_COLOURS.map(({ name }) => name));
+    expect(all(colours, "label").map(textOf)).toEqual([
+      ...["Red", "Yellow", "Orange", "Green", "Turquoise"],
+      ...["Blue", "Violet", "White", "Silver", "Black"],
+    ]);
     const inputs = all(colours, "input");
     expect(inputs.map(({ attributes }) => Object.fromEntries(attributes))).toEqual(
       CAR_COLOURS.map(({ id }) => ({ type: "radio", name: "car-colour", value: id })),

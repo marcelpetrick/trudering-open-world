@@ -57,10 +57,8 @@ const climbing = (slope: number) => {
 };
 
 describe("the numbers of the bus", () => {
-  it("has an id, a name and a colour of its own, not those of the red car", () => {
+  it("has an id and a colour of its own, not those of the red car", () => {
     expect(bus.id).toBe("bus");
-    expect(bus.name).toBe("School bus");
-    expect(bus.drives).toMatch(/^[A-Z].*\.$/u);
     expect(bus.colour).toBe("yellow");
   });
 

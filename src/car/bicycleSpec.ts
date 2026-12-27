@@ -22,8 +22,6 @@ export interface BicycleSpec extends Omit<VehicleSpec, "id"> {
 
 export const bicycle: BicycleSpec = {
   id: "bicycle",
-  name: "Kids’ bicycle",
-  drives: "Small and quiet, with a bell; no hedge and no fence gives way.",
   colour: "turquoise",
   soft: true,
   length: 1.5,

@@ -3,6 +3,8 @@
  * REQ-084: the English texts of the dialogs, in the pattern of en.ts. They load with the dialogs
  * (src/ui/dialogs.ts): nothing of the start may import this file, only its type.
  */
+import type { ColourId } from "../missions/paint";
+import type { DecalId } from "../car/decalChoice";
 import { english } from "./en";
 
 const { list, num } = english;
@@ -167,6 +169,143 @@ export const enMenus = {
       low: "a flat sky and simpler light for slow devices; the browser remembers it",
       high: "sky dome, sky light and ground detail; the browser remembers it; with no choice, desktops get high and phones low",
     },
+    /** What comes next: the task that builds it moves its text into `rows`. */
+    next: {
+      callKey: "S (tap)",
+      call: "call your car: it drives up to you; hold S to walk backwards",
+      repair: "repair the car: from 0 to 100 % in 3 s",
+      boost: "boost (hold): five times the acceleration for up to 5 s",
+      honk: "honk",
+      bell: "ring the bell",
+      fire: "fire a paint shot",
+      drop: "drop a balloon",
+      load: "water or paint in the balloons",
+      chute: "steer the parachute",
+    },
+  },
+  about: {
+    title: "About",
+    who: "Who made it",
+    maker: "Made by ",
+    mail: "Mail: ",
+    project: "Project: ",
+    version: "Version: ",
+    licence: "Licence: ",
+    libraries: "Libraries",
+    tools: "Built with",
+  },
+  news: {
+    title: "What's new",
+    unreleased: "not released yet",
+    /** The parts come as the browser writes them in this language; the clock is "15:49". */
+    time: (at: { day: string; month: string; year: string; clock: string; zone: string }) =>
+      `${at.day} ${at.month} ${at.year}, ${at.clock} ${at.zone}`,
+  },
+  sources: { title: "Sources and licences" },
+  options: {
+    title: "Options",
+    carDamage: {
+      label: "Car damage",
+      note: "Off: crashes no longer harm your car. Damage it already has stays until you repair it.",
+    },
+    policeChases: {
+      label: "Police chases",
+      note: ({ hits, seconds }: { hits: number; seconds: number }) =>
+        `${num(hits)} crashes into cars, signs, lamps or traffic lights within ${num(seconds)} s start a police chase; off, no chase starts and a running one ends.`,
+    },
+    arrestScene: {
+      label: "Arrest scene",
+      note: ({ seconds }: { seconds: number }) =>
+        `After a catch, officers get out and beat you up as in a cartoon. Off: the catch only holds you for ${num(seconds)} s.`,
+    },
+    mapTurns: {
+      label: "Map turns with me",
+      note: "The way ahead is at the top of the small map. Off: north stays at the top.",
+    },
+    speedometer: {
+      label: "Speedometer",
+      note: "A dial while you drive or fly. Off: the speed stands in the text at the top.",
+    },
+    textSize: "Text size",
+    /** What the size on the screen is, in percent, and why it is less than the choice. */
+    size: {
+      tooLarge: ({ choice, shown }: { choice: number; shown: number }) =>
+        `${num(choice)} % does not fit this window. It shows ${num(shown)} %, the largest that fits here.`,
+      automatic: ({ shown }: { shown: number }) =>
+        `Automatic picks ${num(shown)} % for this window.`,
+      automaticLimited: ({ shown, largest }: { shown: number; largest: number }) =>
+        `Automatic picks ${num(shown)} % for this window. The largest that fits here is ${num(largest)} %.`,
+      chosen: ({ shown }: { shown: number }) => `The text shows at ${num(shown)} %.`,
+      chosenLimited: ({ shown, largest }: { shown: number; largest: number }) =>
+        `The text shows at ${num(shown)} %. The largest that fits here is ${num(largest)} %.`,
+    },
+    fpsBox: "Show technical details",
+    details: ({ version }: { version: string }) =>
+      `Frames per second at the top right, with a graph of the last 10 s, and the title of the game. A narrow or low window shows the frame rate small. A low window and a touch screen leave out the title. This is version ${version}.`,
+    choices: { auto: "Automatic", off: "Off", small: "Small", large: "Large" },
+    percent: ({ percent }: { percent: number }) => `${num(percent)} %`,
+    language: "Language",
+    languageFailed: "The language did not load. Check the connection and choose it again.",
+  },
+  paint: {
+    title: "Paint the car",
+    colour: "Colour",
+    colours: {
+      red: "Red",
+      yellow: "Yellow",
+      orange: "Orange",
+      green: "Green",
+      turquoise: "Turquoise",
+      blue: "Blue",
+      violet: "Violet",
+      white: "White",
+      silver: "Silver",
+      black: "Black",
+    } satisfies Record<ColourId, string>,
+    decal: "Decal",
+    decals: {
+      none: "None",
+      stripes: "Stripes",
+      hearts: "Hearts",
+      number: "Number 7",
+    } satisfies Record<DecalId, string>,
+  },
+  /** The game does not offer the bus and the bicycle yet (REQ-090, REQ-093). */
+  vehicles: {
+    title: "Vehicles",
+    legend: "Vehicle",
+    names: {
+      hatchback: "Red car",
+      buggy: "Buggy",
+      tank: "Tank",
+      bus: "School bus",
+      bicycle: "Kids’ bicycle",
+    },
+    /** One sentence on how it drives. */
+    drives: {
+      hatchback: "Fast on the street, half the grip on grass.",
+      buggy: "Slower on the street, but quick on grass, up steep slopes and over kerbs.",
+      tank: "Slow and heavy; turns on the spot and rolls over everything but houses.",
+      bus: "Long and slow, with 12 seats; swing out wide in the bends.",
+      bicycle: "Small and quiet, with a bell; no hedge and no fence gives way.",
+    },
+    /** Why the vehicle cannot change now. */
+    problems: {
+      wreck: "Wait until the wreck has burnt out, then choose again.",
+      moving: "Stop first, then choose again.",
+      police: "Not now: the police hold you. Choose again when they have gone.",
+    },
+    noRoom: {
+      hatchback: "No room here for the red car. Go to a free place and choose again.",
+      buggy: "No room here for the buggy. Go to a free place and choose again.",
+      tank: "No room here for the tank. Go to a free place and choose again.",
+      bus: "No room here for the school bus. Go to a free place and choose again.",
+      bicycle: "No room here for the kids’ bicycle. Go to a free place and choose again.",
+    },
+    notLoaded: {
+      bus: "The school bus did not load. Check the connection and choose again.",
+      bicycle: "The bicycle did not load. Check the connection and choose again.",
+    },
   },
   /** The rules of the police chase (REQ-051, REQ-061); the numbers are those of the game. */
   police: {
@@ -202,6 +341,13 @@ export const enMenus = {
       when: "You escape",
       rule: ({ metres, seconds, minutes }: { metres: number; seconds: number; minutes: number }) =>
         `more than ${num(metres)} m away from all of them for ${num(seconds)} s, or after ${num(minutes)} minutes`,
+    },
+    /** The rules of the next chase: the task that builds it puts them in place of those above. */
+    next: {
+      start: "Four hits within 30 seconds, or a speeding ticket",
+      cars: "One car, up to four with time. Two more for each police car you ram, at most ten",
+      end: "Two minutes after your last hit on a police car",
+      tank: "Stand still in the tank and an officer pulls you out",
     },
   },
 };

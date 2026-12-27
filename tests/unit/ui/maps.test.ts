@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-063, REQ-050: the goal of the route, what both maps show of it, and when it goes away.
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { POLICE, STOP } from "../../../src/map/markPen";
 import type { MissionView } from "../../../src/missions/director";
+import { setLanguage } from "../../../src/text/language";
 import { createMaps, wayText, type MapsFrame, type MapsOptions } from "../../../src/ui/maps";
 import type { Minimap } from "../../../src/ui/minimap";
 import { graphOf, lane } from "../npc/fixtures";
+import { MARKED, unmarked } from "../text/marked";
 import { MapElement, mapPart } from "./mapDom";
 import { all } from "./testDom";
+
+afterEach(() => setLanguage());
 
 const pose = (x: number, z: number, heading = 0) => ({ x, z, heading });
 const BOUNDS = { xMin: -500, xMax: 500, zMin: -500, zMax: 500 };
@@ -123,6 +127,22 @@ describe("the text about the way", () => {
     expect(wayText("Your goal", guide(456, { name: "Weg", metres: 14 }))).toBe(
       "Your goal: 460 m · next: Weg now",
     );
+  });
+
+  it("comes from the language of now, apart from the names (REQ-084)", () => {
+    setLanguage(MARKED);
+    const near = guide(456, { name: "Weg", metres: 14 });
+    const far = guide(1234, { name: "Weg", metres: 312 });
+    for (const text of [undefined, near, far].map((way) => wayText("Süß", way)))
+      expect([text, unmarked(text, ["Süß", "Weg"])]).toEqual([text, []]);
+    const { maps, frame, choose } = setup();
+    frame();
+    expect(maps.state.text).toBe("⟦Click or tap the map to set a goal.⟧");
+    expect(choose(100, 0)).toBe("⟦Goal set. Choose it again to take it away.⟧");
+    frame();
+    expect(maps.state.text).toMatch(/^⟦⟦Your goal⟧/);
+    frame({ mission: mission("running") });
+    expect(maps.state.text).toMatch(/⟦your own goal waits⟧$/);
   });
 
   it("goes from metres to kilometres without a gap", () => {

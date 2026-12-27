@@ -6,6 +6,7 @@
 // of the loaded road file; each road tile is drawn once into a bitmap of its own and then only
 // copied.
 import type { RoadData, RoadMesh } from "../roads/format";
+import { inLanguage, say } from "../text/language";
 import {
   CAR,
   ERRAND,
@@ -261,7 +262,6 @@ export function createMinimap(options: MinimapOptions): Minimap {
   const button = document.createElement("button");
   button.setAttribute("id", "minimap-button");
   button.setAttribute("type", "button");
-  button.textContent = "Map";
   options.anchor.after(button);
 
   const canvas = document.createElement("canvas");
@@ -459,7 +459,11 @@ export function createMinimap(options: MinimapOptions): Minimap {
     context.textAlign = "center";
     context.fillStyle = TEXT;
     context.textBaseline = up === undefined ? "top" : "middle";
-    context.fillText("N", north.x, up === undefined ? 4 * ratio : north.y + 0.5 * ratio);
+    context.fillText(
+      say().map.north,
+      north.x,
+      up === undefined ? 4 * ratio : north.y + 0.5 * ratio,
+    );
   }
 
   /** The canvas is on the page only while it is shown. */
@@ -471,8 +475,8 @@ export function createMinimap(options: MinimapOptions): Minimap {
   }
 
   function label() {
-    const way = up === undefined ? "north up" : "the way ahead up";
-    canvas.setAttribute("aria-label", `Map of the streets around you, ${way}`);
+    const { around, aroundTurned } = say().map;
+    canvas.setAttribute("aria-label", up === undefined ? around : aroundTurned);
   }
 
   function toggle() {
@@ -481,7 +485,12 @@ export function createMinimap(options: MinimapOptions): Minimap {
   }
 
   button.addEventListener("click", toggle);
-  label();
+  inLanguage(() => {
+    button.textContent = say().map.title;
+    label();
+    // The mark of north may have another letter: the next frame draws it.
+    painted = "";
+  });
   mount();
 
   return {

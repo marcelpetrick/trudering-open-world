@@ -2,7 +2,6 @@
 // REQ-064, A-63: the speedometer shows while driving and flying, tells the truth, covers nothing
 // and goes with its option; the odometer stays after a reload.
 import { expect as expectNow, test, type Page } from "./helpers/test";
-import { VEHICLES } from "../../src/car/spec";
 import { ODOMETER_STORAGE_KEY } from "../../src/ui/odometer";
 import type { SpeedometerState } from "../../src/ui/speedometer";
 import { outsideScreen, overlappingPairs, shownParts, withoutPicture } from "./helpers/layout";
@@ -450,9 +449,11 @@ test("REQ-064 each vehicle has its own scale", async ({ page }) => {
   await withoutPicture(page);
   await load(page);
   await page.keyboard.press("KeyF");
-  for (const [{ name }, last] of VEHICLES.map(
-    (spec, index) => [spec, [220, 160, 80][index]] as const,
-  )) {
+  for (const [name, last] of [
+    ["Red car", 220],
+    ["Buggy", 160],
+    ["Tank", 80],
+  ] as const) {
     await page.keyboard.press("KeyG");
     await page.getByRole("radio", { name }).check();
     await page.keyboard.press("Escape");

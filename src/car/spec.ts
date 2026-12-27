@@ -83,9 +83,6 @@ export type VehicleId = "hatchback" | "buggy" | "tank";
  */
 export interface VehicleSpec {
   readonly id: VehicleId;
-  /** Name in the vehicle menu, and one sentence there on how it drives. */
-  readonly name: string;
-  readonly drives: string;
   /** Size of the collision box. */
   readonly length: number;
   readonly width: number;
@@ -215,8 +212,6 @@ const DEG = Math.PI / 180;
 
 export const redHatchback: VehicleSpec = {
   id: "hatchback",
-  name: "Red car",
-  drives: "Fast on the street, half the grip on grass.",
   length: 4.1,
   width: 1.8,
   height: 1.51,
@@ -312,8 +307,6 @@ export const redHatchback: VehicleSpec = {
 export const buggy: VehicleSpec = {
   ...redHatchback,
   id: "buggy",
-  name: "Buggy",
-  drives: "Slower on the street, but quick on grass, up steep slopes and over kerbs.",
   length: 3.5,
   width: 1.9,
   height: 1.74,
@@ -396,8 +389,6 @@ export const buggy: VehicleSpec = {
 export const tank: VehicleSpec = {
   ...redHatchback,
   id: "tank",
-  name: "Tank",
-  drives: "Slow and heavy; turns on the spot and rolls over everything but houses.",
   length: 7.7,
   width: 3.7,
   height: 4.31,
