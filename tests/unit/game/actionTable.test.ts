@@ -9,6 +9,7 @@ import {
   SEATS,
   TOUCH_GROUPS,
   actionOf,
+  tapOf,
   type ActionId,
   type ActionRow,
 } from "../../../src/game/actionTable";
@@ -25,11 +26,10 @@ describe("the action table", () => {
     expect(SEATS).toEqual(["walk", "pogo", "chute", "inside", "fly", ...ALL_VEHICLES]);
   });
 
-  it("gives no key two meanings in one seat", () => {
+  it("gives no key two meanings in one seat, but for a short tap", () => {
     for (const seat of SEATS) {
-      const codes = ROWS.filter(([, { seats }]) => seats.includes(seat)).flatMap(
-        ([, row]) => row.codes,
-      );
+      const rows = ROWS.filter(([, { seats, press }]) => press !== "tap" && seats.includes(seat));
+      const codes = rows.flatMap(([, row]) => row.codes);
       expect(codes.length, seat).toBeGreaterThan(10);
       expect(
         codes.filter((code, at) => codes.indexOf(code) !== at),
@@ -41,7 +41,13 @@ describe("the action table", () => {
   it("says how each action works", () => {
     expect(idsOf("held")).toEqual(["boost", "honk"]);
     expect(idsOf("once")).toEqual([
-      ...["call", "fire", "drop", "load", "enter", "pogo", "picnic", "use", "paint", "fly"],
+      ...["fire", "drop", "load", "enter", "pogo", "picnic", "use", "paint", "fly"],
+    ]);
+    expect(idsOf("tap")).toEqual(["call"]);
+    expect([tapOf("KeyS"), tapOf("ArrowDown"), tapOf("KeyF")]).toEqual([
+      "call",
+      undefined,
+      undefined,
     ]);
     expect(idsOf("menu")).toEqual([
       ...["vehicles", "sound", "map", "help", "about", "options", "news", "minimap"],
@@ -78,6 +84,7 @@ describe("the action table", () => {
     ["NumpadEnter", "walk", "enter"],
     ["KeyR", "walk", "repair"],
     ["KeyR", "chute", undefined],
+    ["KeyS", "walk", "move"],
     ["KeyQ", "walk", undefined],
   ] as const)("%s in the seat %s is %s", (code, seat, id) => {
     expect(actionOf(code, seat)).toBe(id);

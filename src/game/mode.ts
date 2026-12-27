@@ -24,7 +24,7 @@ export const START_MODE: ModeState = { ground: "walk", flying: false };
 /** Input of a car without a driver: the handbrake is on, so it brakes to a stop by itself. */
 export const DRIVERLESS: CarInput = { throttle: 0, steer: 0, brake: false, handbrake: true };
 /** Largest distance from the car body at which F gets in, in metres. */
-export const ENTER_DISTANCE = 3;
+export const ENTER_DISTANCE = 4;
 /** Enough for rounding in the local-frame subtraction and rotation, in metres. */
 const ENTER_TOLERANCE = 1e-9;
 /** Gap between the car body and the player capsule after getting out, in metres. */

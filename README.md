@@ -36,7 +36,7 @@
 - 🏫 **Explore the school yards.** The gates of the three schools stand open, for you and for a car. Inside are courts with goals and hoops, sand, slides, climbing frames and high-jump mats, placed after the [aerial photo and the map](docs/schools.md).
 - 🌲 **Thirteen kinds of trees.** Spruce, blue spruce, fir, pine, larch and thuja stand in gardens and the forest, beside beech, oak, lime, birch, maple, chestnut and fruit trees.
 - 🌅 **Trudering under an open sky.** Look for sky light on the windows, texture on roofs and ground, and haze beyond the trees. Every house, tree and street matches Trudering today. The world covers 1 km around each of three schools: Turnerschule, Markgrafenschule and Feldbergschule with its sports ground.
-- 🛩️ **Toy airplane.** Press **V** and take off in a small yellow plane. Bank between the houses and skim the tree tops, at 79 km/h, or at up to 200 km/h with **Shift**; walls, crowns and the ground stop you softly. Press **V** again to leave it: on foot beside it, or down with a small parachute. Far from your car, tap **S** twice and it drives up to you.
+- 🛩️ **Toy airplane.** Press **V** and take off in a small yellow plane. Bank between the houses and skim the tree tops, at 79 km/h, or at up to 200 km/h with **Shift**; walls, crowns and the ground stop you softly. Press **V** again to leave it: on foot beside it, or down with a small parachute. Far from your car, tap **S** and it drives up to you.
 - 💥 **Send traffic flying.** Ram a traffic car from the side and it takes off, rolls over and lands on its roof, with sparks, glass and panels. A rear hit at a red light piles up the queue. Hold **R** to repair your car.
 - 🪧 **Knock over street furniture.** Hit a street sign, traffic light, lamp or bollard: the first hit bends it, the second knocks it flat with sparks, and each hit dents the car. A knocked-out traffic light goes dark.
 - 🌳 **Only houses hold.** Drive through fences, and through hedges even at 10 km/h. Flatten benches and bus shelters, or fell any tree at 50 km/h. Slower hits tear its bark until it falls. The gaps stay open until you reload the page.
@@ -83,13 +83,13 @@ Eight types of cars drive through the streets, from the small car to the deliver
 | Key | Walking | Driving | Flying |
 |---|---|---|---|
 | W S ↑ ↓ | walk forwards and backwards | accelerate, brake and reverse | fly forwards and backwards |
-| S twice | call your car: it drives up to you | | |
+| S (tap) | call your car: it drives up to you; hold S to walk backwards | | |
 | A D ← → | step left and right | steer | turn left and right |
 | Shift | run; on the pogo stick: bounce faster | | fly faster |
 | Mouse drag, wheel | look around, zoom | | look around, zoom |
 | Space | on the pogo stick: hold to charge a big jump | handbrake | climb (hold) |
 | R (hold) | repair the car within 4 m | repair the car: from 0 to 100 % in 3 s | |
-| F or Enter | get in (within 3 m of the car, also from the pogo stick) | get out | |
+| F or Enter | get in (within 4 m of the car, also from the pogo stick) | get out | |
 | G | choose the red car, the buggy or the tank, and its colour (while it stands) | choose the red car, the buggy or the tank, and its colour (while it stands) | choose the red car, the buggy or the tank, and its colour (while it stands) |
 | J | get on or off the pogo stick | | |
 | P | set up or pack away a picnic (gets off the pogo stick first) | | |

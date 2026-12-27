@@ -10,6 +10,7 @@ import {
   actionOfButton,
   rowOf,
   spotsOf,
+  tapOf,
   type ActionId,
   type BuiltId,
   type ButtonText,
@@ -18,6 +19,7 @@ import {
 } from "./actionTable";
 import type { TouchInput } from "./input";
 import type { Seat } from "./play";
+import { createShortTap } from "./shortTap";
 
 export interface ActionWork {
   /** At the press; `button` is that of the touch layer, or undefined for a key. */
@@ -26,6 +28,8 @@ export interface ActionWork {
   release?(): void;
   /** Asked at each press, in each step of a held action, and for the touch button. Default: yes. */
   allowed?(): boolean;
+  /** For a `tap`: whether a short press counts now. Default: no, so that the key walks at once. */
+  tap?(): boolean;
   /** Whether a touch button shows, when that is less than `allowed`: the key works all the same. */
   button?(button: TouchButton): boolean;
   /** What stands on a button now, when that changes; undefined for the text of the table. */
@@ -63,6 +67,10 @@ export function createActions({ seat, held: caught }: ActionsOptions) {
     held: new Set(),
   };
 
+  const tap = createShortTap();
+  /** The key that is a tap or a step, until it goes up. */
+  let tapped: { readonly id: ActionId; readonly code: string } | undefined;
+
   function ready(id: ActionId): boolean {
     const { press, seats, free } = rowOf(id);
     const work = works.get(id);
@@ -84,6 +92,15 @@ export function createActions({ seat, held: caught }: ActionsOptions) {
     if (rowOf(id).press === "held") going.set(id, { seat: seat(), on: new Set([from]) });
     works.get(id)?.press?.(button);
   }
+  /** Nothing else moves the player, so a short press may mean something else. */
+  const still = () =>
+    pressed.size + touched.held.size === 0 && touched.stick.x === 0 && touched.stick.y === 0;
+  /** The key is no tap: with another key it walks at once. */
+  function endTap(walks: boolean) {
+    if (tapped && walks) pressed.add(tapped.code);
+    tapped = undefined;
+    tap.end();
+  }
   function lift(from: string) {
     for (const [id, { on }] of going) if (on.delete(from) && on.size === 0) end(id);
   }
@@ -102,14 +119,29 @@ export function createActions({ seat, held: caught }: ActionsOptions) {
       };
     },
     held: goesOn,
-    /** A key of the game goes down, or repeats. */
-    down(code: string, repeat: boolean) {
+    /** A key of the game goes down at `time` (ms), or repeats; without a time it is no tap. */
+    down(code: string, repeat: boolean, time: number | undefined) {
+      if (tapped?.code === code) return;
+      if (!repeat) {
+        endTap(true);
+        const short = tapOf(code);
+        if (short && time !== undefined && still() && ready(short) && works.get(short)?.tap?.()) {
+          tapped = { id: short, code };
+          tap.down(time);
+          return;
+        }
+      }
       const id = actionOf(code, seat());
       const press = id && rowOf(id).press;
       if (id && press !== "read" && !repeat) begin(id, code);
       if (press !== "once") pressed.add(code);
     },
-    up(code: string) {
+    up(code: string, time: number) {
+      if (tapped?.code === code) {
+        const { id } = tapped;
+        if (tap.up(time) && ready(id)) works.get(id)?.press?.();
+        endTap(false);
+      }
       pressed.delete(code);
       lift(code);
     },
@@ -121,12 +153,14 @@ export function createActions({ seat, held: caught }: ActionsOptions) {
       } else if (down) begin(id, button, button);
       else lift(button);
     },
-    /** Once per picture, before anything reads the keys: ends what may not go on. */
-    step() {
+    /** Once per picture, before anything reads the keys: ends what may not go on. `now` in ms. */
+    step(now: number) {
+      if (tapped && tap.tick(now)) pressed.add(tapped.code);
       for (const id of going.keys()) if (!goesOn(id)) end(id);
     },
     /** Lets go of every key: the window lost the focus, or a dialog opens. */
     clear() {
+      endTap(false);
       pressed.clear();
       for (const id of going.keys()) end(id);
     },

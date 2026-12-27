@@ -97,13 +97,13 @@ describe("a car at an angle", () => {
 });
 
 describe("canEnterCar", () => {
-  it("accepts 3 m from the body and refuses beyond", () => {
-    expect(ENTER_DISTANCE).toBe(3);
-    expect(canEnterCar({ x: 10.9 + 2.999, z: 20 }, car)).toBe(true);
-    expect(canEnterCar({ x: 13.9, z: 20 }, car)).toBe(true);
-    expect(canEnterCar({ x: 13.900001, z: 20 }, car)).toBe(false);
+  it("accepts 4 m from the body and refuses beyond", () => {
+    expect(ENTER_DISTANCE).toBe(4);
+    expect(canEnterCar({ x: 10.9 + 3.999, z: 20 }, car)).toBe(true);
+    expect(canEnterCar({ x: 14.9, z: 20 }, car)).toBe(true);
+    expect(canEnterCar({ x: 14.900001, z: 20 }, car)).toBe(false);
     expect(canEnterCar({ x: 10, z: 20 }, car)).toBe(true);
-    expect(canEnterCar({ x: 10.9 + 3.01, z: 20 }, car)).toBe(false);
+    expect(canEnterCar({ x: 10.9 + 4.01, z: 20 }, car)).toBe(false);
   });
 });
 

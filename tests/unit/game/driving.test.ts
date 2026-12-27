@@ -358,7 +358,7 @@ describe("what the vehicle runs into", () => {
       return hits;
     };
     expect(landing([], [])).toEqual([]);
-    const roof = (kind: string, id: number) => [
+    const roof = (kind: string, id: number): unknown[] => [
       expect.objectContaining({ roof: expect.objectContaining({ kind, id }) as unknown }),
     ];
     expect(landing([{ ...at, height: 1.5, kind: "parked", id: 4 }], [], [])).toEqual(

@@ -44,7 +44,10 @@ export const deMenus: MenuTexts = {
         car: "Gas geben, bremsen und rückwärts fahren",
         fly: "vorwärts und rückwärts fliegen",
       },
-      call: { keys: "S zweimal", walk: "dein Auto rufen: es fährt zu dir" },
+      call: {
+        keys: "S (kurz)",
+        walk: "dein Auto rufen: es fährt zu dir; S halten: rückwärts gehen",
+      },
       turn: {
         keys: "A D ← →",
         walk: "nach links und rechts gehen",
@@ -83,7 +86,7 @@ export const deMenus: MenuTexts = {
       load: { keys: "X", fly: "Wasser oder Farbe in den Ballons" },
       enter: {
         keys: "F oder Enter",
-        walk: "einsteigen (höchstens 3 m vom Auto, auch vom Pogostab aus)",
+        walk: "einsteigen (höchstens 4 m vom Auto, auch vom Pogostab aus)",
         car: "aussteigen",
       },
       vehicles: { keys: "G", ...everywhere(vehicles) },
@@ -197,8 +200,6 @@ export const deMenus: MenuTexts = {
       high: "Himmel, Himmelslicht und Boden mit mehr Einzelheiten; der Browser merkt es sich; ohne Wahl bekommen Computer „high“ und Handys „low“",
     },
     next: {
-      callKey: "S (kurz)",
-      call: "dein Auto rufen: es fährt zu dir; S halten: rückwärts gehen",
       repair: "das Auto reparieren: von 0 auf 100\u00a0% in 3 s",
       chute: "den Fallschirm lenken",
     },

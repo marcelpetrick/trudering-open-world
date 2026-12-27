@@ -2664,7 +2664,7 @@ To add something that is drawn in many copies: use `createPacking` or `createSlo
 
 **Parachute.** `steerChute` in [chute.ts](../src/plane/chute.ts) glides ahead at 2.5 m/s, sinks at 4 m/s and turns gently with the keys. It never rises. A place is open when the figure can stand there and nothing is between it and the height of the figure. Over a closed place the parachute drifts to the nearest open one, so it never goes through a house. The search takes about 2 ms per picture and goes on in the next one; the figure hangs still until then. [landingPose.ts](../src/plane/landingPose.ts) bends the knees at the ground and lets the canopy fall beside the figure ([D-047](decisions.md#decisions)): the landing takes 0.9 s, and the canopy is gone after 2.9 s. **F**, **J**, **P**, **V** or an arrest end the landing at once. The numbers are in [A-70](requirements.md#assumptions-to-confirm). The walker moves with the parachute, so the streets, the map and the camera see the player there. `playerPlace` calls this state `chute`: the police cannot catch it and no checkpoint counts.
 
-**Call.** The keys go through [doubleTap.ts](../src/game/doubleTap.ts); the second tap calls. `callProblem` in [call.ts](../src/game/call.ts) says why the car does not come. `createCarCaller` looks for a lane beside the player, follows the lanes backwards from there for 25 to 75 m and takes a way whose start the camera does not see and along which the vehicle fits (`isBlocked`, houses, area). The car then moves along this way by itself, not through the physics of driving, so it breaks nothing and takes no damage. Without such a way, or after 12 s, it takes the nearest free place. Scene mode has no call.
+**Call.** The keys go through [shortTap.ts](../src/game/shortTap.ts); a press shorter than 0.2 s calls, a longer one walks. `callProblem` in [call.ts](../src/game/call.ts) says why the car does not come. `createCarCaller` looks for a lane beside the player, follows the lanes backwards from there for 25 to 75 m and takes a way whose start the camera does not see and along which the vehicle fits (`isBlocked`, houses, area). The car then moves along this way by itself, not through the physics of driving, so it breaks nothing and takes no damage. Without such a way, or after 12 s, it takes the nearest free place. Scene mode has no call.
 
 **The search in parts.** The lanes are sorted while the game loads. One picture makes at most 100 tries (`CALL.tries`); a try is one place of the car. Nearly every call has its answer at once. In a narrow place the search goes on in the next pictures, with the place of the player at the call. Until it ends the car stays where it is, and a second call says that it is on its way. If no place is free, the hint comes at the end of the search. A way that is found is checked once more: its start must still be out of view and free. After 12 s without an arrival the car stands still while the nearest free place is searched in the same way.
 
@@ -2674,13 +2674,13 @@ To add something that is drawn in many copies: use `createPacking` or `createSlo
 | [src/plane/landingPose.ts](../src/plane/landingPose.ts) | The landing and the falling canopy over time. Not in the game yet. |
 | [src/plane/chuteModel.ts](../src/plane/chuteModel.ts) | The canopy and its lines, made in code. |
 | [src/game/call.ts](../src/game/call.ts) | The hints, the way up the street, the drive and the free place. |
-| [src/game/doubleTap.ts](../src/game/doubleTap.ts) | The double tap, and which elements take text. |
+| [src/game/shortTap.ts](../src/game/shortTap.ts) | The short tap of a key that also walks, and which elements take text. |
 | [src/ui/notes.ts](../src/ui/notes.ts) | The short notes on the screen, in one lane. At most three show, two on touch and in a low window. Order: police, ticket, car call, door, jump, load, bus. The lane keeps its height while it is empty. |
 | [src/ui/gauges.ts](../src/ui/gauges.ts) | The bars beside the dial. |
 
 **Check it.**
 
-1. Run `npx vitest run tests/unit/plane/chute.test.ts tests/unit/game/call.test.ts tests/unit/game/doubleTap.test.ts`. All tests pass.
+1. Run `npx vitest run tests/unit/plane/chute.test.ts tests/unit/game/call.test.ts tests/unit/game/shortTap.test.ts`. All tests pass.
 2. Run `npm run build`, then `npx playwright test tests/e2e/leave_call.spec.ts`. All tests pass.
 3. Press **V**, hold **W** for some seconds and press **V** again. The figure comes down with a parachute. Tap **S** twice. The car drives up.
 

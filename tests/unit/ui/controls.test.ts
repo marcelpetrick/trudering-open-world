@@ -6,7 +6,7 @@ import { ACTION_IDS, ALL_VEHICLES, rowOf } from "../../../src/game/actionTable";
 import { GAME_KEY_CODES } from "../../../src/game/input";
 import type { Seat } from "../../../src/game/play";
 import { enMenus } from "../../../src/text/enMenus";
-import { KEY_LINES } from "../../../src/ui/controls";
+import { KEY_LINES, KEY_ROWS } from "../../../src/ui/controls";
 import { lineText } from "../text/lines";
 import { controlRows, controlsMarkdown, settingRows, touchRows } from "../../../src/ui/helpTables";
 import { isBigMapToggle } from "../../../src/ui/bigMap";
@@ -161,8 +161,13 @@ describe("the shared controls table", () => {
     }
   });
 
-  it("gives each key to one row only", () => {
-    expect(new Set(listed).size).toBe(listed.length);
+  it("gives each key to one row only, but S walks and calls the car", () => {
+    const twice = listed.filter((code, i) => listed.indexOf(code) !== i);
+    expect(twice).toEqual(["KeyS"]);
+    expect(KEY_ROWS.filter(({ codes }) => codes.includes("KeyS")).map(({ id }) => id)).toEqual([
+      "move",
+      "call",
+    ]);
   });
 
   it("says what every row does in at least one mode and names its keys", () => {

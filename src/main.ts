@@ -23,7 +23,6 @@ import {
   hornPlaces,
   landings,
   moveHorns,
-  OWN_CAR,
   soundMode,
 } from "./audio/bridge";
 import { crowSounds, sirenCredit } from "./audio/credits";
@@ -82,7 +81,6 @@ import {
   START_MODE,
   canEnterCar,
   currentMode,
-  distanceToCar,
   exitPlacement,
   isStandable,
   keysOf,
@@ -98,7 +96,6 @@ import {
   STEP,
   WALK_SPEED,
   type MoveInput,
-  type WalkerState,
   blendWalker,
   spawnWalker,
   stepWalker,
@@ -145,8 +142,8 @@ import { createPieces } from "./street/pieces";
 import { collectPosts, createPostField } from "./street/posts";
 import { createFrameProfile } from "./perf/frameProfile";
 import { createPicnicModel } from "./picnic/model";
-import { CALL, callProblem, createCarCaller, type Arrival, type CallAnswer } from "./game/call";
-import { createDoubleTap, typing } from "./game/doubleTap";
+import { createCarCall } from "./game/carCall";
+import { typing } from "./game/shortTap";
 import { createChuteModel } from "./plane/chuteModel";
 import { createPlaneModel } from "./plane/model";
 import { createPlaneScene } from "./plane/scene";
@@ -899,27 +896,28 @@ async function start() {
   const actions = createActions({ seat, held: () => police.holds });
   // Touch controls (REQ-015): the stick walks and steers, a drag on the right looks, a pinch zooms.
   const { pressed: keys, touched: touch } = actions;
+  // REQ-071: a short tap of S on foot, or the touch button, calls the car. Scene mode has no call.
+  const call = createCarCall(
+    { ...host, actions },
+    {
+      ...{ graph: manual ? undefined : lanes, police, honk, notes },
+      grid: () => breakables.grid,
+      house: () => porch?.house !== undefined,
+      place: (seconds) => {
+        driving.place(seconds);
+      },
+    },
+  );
   const driving = createDriving(host, {
     ...{ page: window, police, posts: postScene, breakables, breaking, streetLife, otherShapes },
     ...{ panelDebris, scrape, stunts, effectsPart, jumpNotice, notes, canStand, home },
     ...{ policeModel, carSpawn, keys, touch, profile, setFov, placeCamera, readSoftGround },
+    call,
     observe: contacts?.car,
     showKeys: showControls,
     now: () => streetNow,
     stepErrands: () => {
       stepMissions();
-    },
-    call: {
-      cancel: cancelCall,
-      drives() {
-        // Until a place is found, the car stays in its own steps.
-        if (caller?.searching) answerCall(caller.search());
-        return caller?.coming === true && !caller.searching;
-      },
-      step() {
-        const next = caller?.step(play.walker);
-        if (next) moveCalled(next);
-      },
     },
   });
   const carEvents = driving.events;
@@ -939,7 +937,10 @@ async function start() {
     camera.lookAt(lookAt);
   }
   const changeVehicle = createVehicleChange(host, {
-    ...{ garage, police, breakables, breaking, canStand, cancelCall },
+    ...{ garage, police, breakables, breaking, canStand },
+    cancelCall: () => {
+      call.cancel();
+    },
     ...{ resetCar: driving.reset, placeCar: driving.place },
     applySession: carEvents.apply,
   });
@@ -1055,88 +1056,6 @@ async function start() {
   /** What the errands show in this picture. */
   let errands: ReturnType<MissionGame["frame"]> | undefined;
   const pointer = createPointer(renderer.domElement, play);
-  // REQ-071: S twice on foot, or the touch button, calls the car. Scene mode has no call.
-  const callTap = createDoubleTap("KeyS");
-  /** The walker before the first tap, so that the double tap makes no step back. */
-  let beforeTap: WalkerState | undefined;
-  const callPart = guard.part("car call", {
-    off() {
-      cancelCall();
-      caller = undefined;
-    },
-  });
-  let caller =
-    lanes && !manual
-      ? createCarCaller({
-          graph: lanes,
-          spec: () => play.vehicle.spec,
-          grid: () => breakables.grid,
-          contains: world.area.contains,
-          inHouse: world.collider.insideFootprint,
-          seen: (x, z) => sight.canSee(x, z),
-          bodies: () => bodiesNow({ without: ["vehicle"] }),
-        })
-      : undefined;
-  caller &&= callPart.wrap(caller, {
-    call: () => undefined,
-    search: () => undefined,
-    step: () => undefined,
-  });
-  /** Puts the car where its drive has it; the damage comes along. */
-  function moveCalled({ pose, speed, arrived }: Arrival) {
-    const moved = newCarSession(pose);
-    play.session = { ...moved, car: { ...moved.car, speed }, damage: play.session.damage };
-    play.vehicle.ride?.(play.car, world.heightAt);
-    if (!arrived) return;
-    const { x, z } = play.car;
-    honk({ id: OWN_CAR, variant: 0, pattern: "normal", seconds: 0.5, x, z });
-  }
-  /** The car that was on its way stays where it is. */
-  function cancelCall() {
-    if (!caller?.coming) return;
-    const { searching } = caller;
-    caller.cancel();
-    if (searching) return;
-    play.session = { ...play.session, car: { ...play.car, speed: 0 } };
-  }
-  function callCar() {
-    if (!caller) return;
-    const problem = callProblem({
-      police: police.holds,
-      indoors: porch?.house !== undefined,
-      // No vehicle tows yet.
-      towing: false,
-      airborne: play.flight !== undefined || play.chute !== undefined,
-      wreck: play.session.wreck !== undefined,
-      coming: caller.coming,
-      distance: distanceToCar(play.walker, play.car, play.vehicle.spec),
-    });
-    if (problem) {
-      notes.show("call", say().call[problem]);
-      return;
-    }
-    answerCall(caller.call(play.walker));
-  }
-  /** What the search for the car found; undefined while it goes on in the next picture. */
-  function answerCall(answer: CallAnswer | undefined) {
-    if (!answer) return;
-    if (answer === "nowhere") {
-      notes.show("call", say().call.nowhere);
-      return;
-    }
-    // It leaves its old place at once.
-    moveCalled(answer);
-    driving.place(0);
-    play.chase = undefined;
-  }
-  /** Whether the touch button to call the car shows. */
-  const callOffered = () =>
-    caller !== undefined &&
-    currentMode(play.mode) === "walk" &&
-    !play.chute &&
-    porch?.house === undefined &&
-    play.session.wreck === undefined &&
-    distanceToCar(play.walker, play.car, play.vehicle.spec) > CALL.near;
   const touchControls: TouchControls = mountTouchControls(
     document.body,
     {
@@ -1256,7 +1175,6 @@ async function start() {
   actions.give("fly", { press: () => air.toggle() });
   actions.give("picnic", { press: togglePicnic });
   actions.give("pogo", { press: togglePogo });
-  actions.give("call", { press: callCar, button: callOffered });
   actions.give("enter", {
     press: useCar,
     button: (button) => button !== "enterCar" || play.session.wreck === undefined,
@@ -1292,7 +1210,7 @@ async function start() {
     placeCamera({ eye: { x, y, z }, target: { x: tx, y: ty, z: tz } });
   }
 
-  // F or Enter: get in within 3 m of the car; get out beside the driver door. A moving car
+  // F or Enter: get in within 4 m of the car; get out beside the driver door. A moving car
   // then brakes to a stop by itself (see the walk branch of the frame loop).
   function useCar() {
     if (police.busy || play.chute) return;
@@ -1373,7 +1291,6 @@ async function start() {
     }),
     letGo() {
       actions.clear();
-      callTap.reset();
       touchControls.release();
     },
     mayChangeVehicle: () => !porch?.refuse(),
@@ -1443,36 +1360,14 @@ async function start() {
     if (route.toPage) return;
     if (!isGameKey(event.code) || event.ctrlKey || event.metaKey || event.altKey) return;
     event.preventDefault();
-    if (isMoveKey(event.code) && play.picnic.phase !== "idle") {
-      if (event.repeat) return;
-      play.picnic = endPicnic(play.picnic);
-    }
-    // REQ-071: S tapped twice on foot calls the car.
-    if (
-      !caller ||
-      currentMode(play.mode) !== "walk" ||
-      play.pogo ||
-      play.chute ||
-      typing(event.target)
-    ) {
-      callTap.reset();
-    } else {
-      const tap = callTap.down(event.code, event.repeat, event.timeStamp);
-      if (tap === "first") beforeTap = play.walker.speed === 0 ? play.walker : undefined;
-      if (tap === "second") {
-        // The first tap may have begun a step back: the figure is where it was.
-        if (beforeTap) {
-          play.walker = beforeTap;
-          play.previousWalker = beforeTap;
-        }
-        callCar();
-      }
-      if (tap === "second" || tap === "held") return;
-    }
-    actions.down(event.code, event.repeat);
+    // A key that would walk ends the picnic first; its repeats do not walk either.
+    const picnic = isMoveKey(event.code) && play.picnic.phase !== "idle";
+    if (picnic && event.repeat) return;
+    actions.down(event.code, event.repeat, typing(event.target) ? undefined : event.timeStamp);
+    if (picnic) play.picnic = endPicnic(play.picnic);
   });
   window.addEventListener("keyup", (event) => {
-    actions.up(event.code);
+    actions.up(event.code, event.timeStamp);
     // A button can also be pressed by the Space keyup; keep it for the handbrake.
     if (!menus.open && !navigating && event.code === "Space" && onControl(event)) {
       event.preventDefault();
@@ -1480,7 +1375,6 @@ async function start() {
   });
   window.addEventListener("blur", () => {
     actions.clear();
-    callTap.reset();
   });
 
   // A slow GPU (software WebGL in CI) shows fewer frames instead of falling seconds behind the
@@ -1879,7 +1773,7 @@ async function start() {
       },
       input: {
         run() {
-          actions.step();
+          actions.step(performance.now());
           wish = police.busy || porch?.busy ? NO_MOVE : moveInput(keys, touch);
         },
       },

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// REQ-071: out of the airplane always on foot, and S twice (or the Call car button) brings the
-// vehicle to the player.
+// REQ-071: out of the airplane always on foot, and a short tap of S (or the Call car button) brings
+// the vehicle to the player.
 import { expect as baseExpect, test, type Page } from "./helpers/test";
 import { outsideScreen, overlappingPairs, shownParts, withoutPicture } from "./helpers/layout";
 import { drawnNow, ticks, ticksPassed } from "./helpers/simTime";
@@ -47,10 +47,10 @@ const put = (page: Page, x: number, z: number, heading: number) =>
     { x, z, heading },
   );
 
-/** Two presses of S within 0.35 s of each other, at once, so that a slow machine counts them. */
-const twiceS = (page: Page) =>
+/** One short tap of S, at once, so that a slow machine does not hold it. */
+const tapS = (page: Page) =>
   page.evaluate(() => {
-    for (const type of ["keydown", "keyup", "keydown", "keyup"]) {
+    for (const type of ["keydown", "keyup"]) {
       window.dispatchEvent(new KeyboardEvent(type, { code: "KeyS", cancelable: true }));
     }
     return { ...(window.__game?.car as Spot) };
@@ -106,19 +106,21 @@ test("REQ-071 high up, V leaves the airplane with a parachute and the car stays 
   expect(errors).toEqual([]);
 });
 
-test("REQ-071 S twice calls the car, which drives up with a honk; one S walks backwards", async ({
+test("REQ-071 a tap of S calls the car, which drives up with a honk; a held S walks backwards", async ({
   page,
 }, testInfo) => {
   test.setTimeout(240_000);
   const errors = await load(page, "./?teleport&mute=0&volume=0");
   const start = await now(page);
-  // One S, held: the figure walks, the car stays.
+  await put(page, FAR.x, FAR.z, FAR.heading);
+  await ticksPassed(page, await ticks(page), 30);
+  // Held, far from the car: the figure walks, and the end of it calls nothing.
   await page.keyboard.down("KeyS");
   await ticksPassed(page, await ticks(page), 60);
   await page.keyboard.up("KeyS");
   await ticksPassed(page, await ticks(page), 30);
   const back = await now(page);
-  expect(apart(back.player, start.player)).toBeGreaterThan(0.5);
+  expect(apart(back.player, FAR)).toBeGreaterThan(0.5);
   expect(back.car).toMatchObject({ x: start.car.x, z: start.car.z });
 
   await put(page, FAR.x, FAR.z, FAR.heading);
@@ -127,16 +129,16 @@ test("REQ-071 S twice calls the car, which drives up with a honk; one S walks ba
   // Behind an open dialog S is not for the game.
   await page.keyboard.press("KeyH");
   await expect(page.getByRole("dialog")).toBeVisible();
-  expect(await twiceS(page)).toMatchObject({ x: start.car.x, z: start.car.z });
+  expect(await tapS(page)).toMatchObject({ x: start.car.x, z: start.car.z });
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toBeHidden();
-  const first = await twiceS(page);
+  const first = await tapS(page);
   // It leaves its old place at once, and starts up the street.
   expect(apart(first, start.car)).toBeGreaterThan(100);
   expect(apart(first, far.player)).toBeGreaterThan(24);
   expect(apart(first, far.player)).toBeLessThan(61);
-  // Called twice in a row: it is already coming.
-  await twiceS(page);
+  // Called again: it is already coming.
+  await tapS(page);
   await expect(page.locator("#call-hint")).toHaveText("Your car is on its way.");
   await page.waitForFunction(
     ([count]) => (window.__game?.audio.honks ?? 0) > (count as number),
@@ -146,16 +148,22 @@ test("REQ-071 S twice calls the car, which drives up with a honk; one S walks ba
   const here = await now(page);
   expect(here.car.speed).toBe(0);
   expect(apart(here.car, far.player)).toBeLessThan(BROUGHT);
-  // The double tap made no step.
+  // The taps made no step.
   expect(apart(here.player, far.player)).toBeLessThan(0.05);
   await drawnNow(page);
   await page.screenshot({ path: testInfo.outputPath("arrived.png"), timeout: 60_000 });
 
-  // Called again: it is here already, and a hint says so.
-  await twiceS(page);
+  // Called from a few steps away, back on its way: it is here already, and a hint says so.
+  const way = apart(first, here.car);
+  const beside = (from: number, to: number) => to + ((from - to) / way) * 8;
+  await put(page, beside(first.x, here.car.x), beside(first.z, here.car.z), FAR.heading);
+  await ticksPassed(page, await ticks(page), 30);
+  await tapS(page);
   await expect(page.locator("#call-hint")).toHaveText("Your car is right here.");
   expect((await now(page)).car).toMatchObject({ x: here.car.x, z: here.car.z });
-  // And it can be driven.
+  // It stopped where the player who called it can get in.
+  await put(page, far.player.x, far.player.z, FAR.heading);
+  await ticksPassed(page, await ticks(page), 30);
   await page.keyboard.press("KeyF");
   await expect.poll(async () => (await now(page)).mode).toBe("car");
   expect(errors).toEqual([]);

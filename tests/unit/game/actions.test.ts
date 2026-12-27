@@ -15,10 +15,13 @@ const [BOOST, HONK, FIRE, DROP] = ["boost", "honk", "fire", "drop"] as unknown a
 
 let seat: Seat = "walk";
 let caught = false;
+/** The time of the key events and of the steps (ms). */
+let now = 0;
 let actions: ReturnType<typeof createActions>;
 beforeEach(() => {
   seat = "hatchback";
   caught = false;
+  now = 1000;
   actions = createActions({ seat: () => seat, held: () => caught });
 });
 const work = () => ({ press: vi.fn(), release: vi.fn() });
@@ -31,9 +34,9 @@ describe("an action that happens once", () => {
   it("happens at the press, not at a repeat, and says which button it was", () => {
     const paint = work();
     actions.give("paint", paint);
-    actions.down("KeyC", false);
-    actions.down("KeyC", true);
-    actions.up("KeyC");
+    actions.down("KeyC", false, now);
+    actions.down("KeyC", true, now);
+    actions.up("KeyC", now);
     expect(paint.press.mock.calls).toEqual([[undefined]]);
     actions.touch("paint", true);
     actions.touch("paint", false);
@@ -48,20 +51,20 @@ describe("an action that happens once", () => {
     const fire = work();
     let ready = false;
     const takeAway = actions.give(FIRE, { ...fire, allowed: () => ready });
-    actions.down("KeyT", false);
+    actions.down("KeyT", false, now);
     seat = "tank";
-    actions.down("KeyT", false);
+    actions.down("KeyT", false, now);
     expect(fire.press).not.toHaveBeenCalled();
     ready = true;
-    actions.down("KeyT", false);
+    actions.down("KeyT", false, now);
     expect(fire.press).toHaveBeenCalledOnce();
     caught = true;
-    actions.down("KeyT", false);
+    actions.down("KeyT", false, now);
     actions.touch("fire", true);
     expect(fire.press).toHaveBeenCalledOnce();
     caught = false;
     takeAway();
-    actions.down("KeyT", false);
+    actions.down("KeyT", false, now);
     expect(fire.press).toHaveBeenCalledOnce();
   });
 
@@ -69,7 +72,7 @@ describe("an action that happens once", () => {
     const enter = work();
     actions.give("enter", enter);
     caught = true;
-    actions.down("KeyF", false);
+    actions.down("KeyF", false, now);
     expect(enter.press).toHaveBeenCalledOnce();
   });
 });
@@ -82,22 +85,22 @@ describe("an action that is held", () => {
 
   it("begins at the press and ends at the release; repeats change nothing", () => {
     actions.give(HONK, honk);
-    actions.down("KeyB", false);
-    actions.down("KeyB", true);
+    actions.down("KeyB", false, now);
+    actions.down("KeyB", true, now);
     expect([calls(honk), actions.held("honk")]).toEqual([[1, 0], true]);
-    actions.up("KeyB");
-    actions.up("KeyB");
+    actions.up("KeyB", now);
+    actions.up("KeyB", now);
     expect([calls(honk), actions.held("honk")]).toEqual([[1, 1], false]);
   });
 
   it("is one press for a key and a finger together, or for both Shift keys", () => {
     const boost = work();
     actions.give(BOOST, boost);
-    actions.down("ShiftLeft", false);
-    actions.down("ShiftRight", false);
+    actions.down("ShiftLeft", false, now);
+    actions.down("ShiftRight", false, now);
     actions.touch("boost", true);
-    actions.up("ShiftLeft");
-    actions.up("ShiftRight");
+    actions.up("ShiftLeft", now);
+    actions.up("ShiftRight", now);
     expect([calls(boost), actions.held("boost")]).toEqual([[1, 0], true]);
     actions.touch("boost", false);
     expect([calls(boost), actions.held("boost")]).toEqual([[1, 1], false]);
@@ -108,51 +111,51 @@ describe("an action that is held", () => {
     ["the police hold the player", () => void (caught = true)],
   ])("ends once when %s, and a key that stays down does not begin it again", (_what, change) => {
     actions.give(HONK, honk);
-    actions.down("KeyB", false);
-    actions.step();
+    actions.down("KeyB", false, now);
+    actions.step(now);
     expect(calls(honk)).toEqual([1, 0]);
     change();
     // Nobody hears it from that moment, also before the next step.
     expect(actions.held("honk")).toBe(false);
-    actions.step();
-    actions.step();
+    actions.step(now);
+    actions.step(now);
     seat = "hatchback";
     caught = false;
-    actions.down("KeyB", true);
-    actions.step();
-    actions.up("KeyB");
+    actions.down("KeyB", true, now);
+    actions.step(now);
+    actions.up("KeyB", now);
     expect([calls(honk), actions.held("honk")]).toEqual([[1, 1], false]);
-    actions.down("KeyB", false);
+    actions.down("KeyB", false, now);
     expect(calls(honk)).toEqual([2, 1]);
   });
 
   it("ends when it is no longer allowed", () => {
     let full = true;
     actions.give(HONK, { ...honk, allowed: () => full });
-    actions.down("KeyB", false);
+    actions.down("KeyB", false, now);
     full = false;
-    actions.step();
+    actions.step(now);
     expect(calls(honk)).toEqual([1, 1]);
   });
 
   it("ends when everything is let go, such as for a dialog", () => {
     actions.give(HONK, honk);
-    actions.down("KeyB", false);
-    actions.down("KeyW", false);
+    actions.down("KeyB", false, now);
+    actions.down("KeyW", false, now);
     actions.clear();
-    actions.up("KeyB");
+    actions.up("KeyB", now);
     expect([calls(honk), [...actions.pressed]]).toEqual([[1, 1], []]);
   });
 
   it("ends when its work is taken away or replaced, and then a late part can bring a new one", () => {
     const takeAway = actions.give(HONK, honk);
-    actions.down("KeyB", false);
+    actions.down("KeyB", false, now);
     const next = work();
     actions.give(HONK, next);
     expect(calls(honk)).toEqual([1, 1]);
     // The old part goes: that is no longer its action.
     takeAway();
-    actions.down("KeyB", false);
+    actions.down("KeyB", false, now);
     expect([calls(honk), calls(next)]).toEqual([
       [1, 1],
       [1, 0],
@@ -161,22 +164,158 @@ describe("an action that is held", () => {
 
   it("needs neither a press nor a release", () => {
     actions.give(HONK, {});
-    actions.down("KeyB", false);
+    actions.down("KeyB", false, now);
     expect(actions.held("honk")).toBe(true);
-    actions.up("KeyB");
+    actions.up("KeyB", now);
     expect(actions.held("honk")).toBe(false);
+  });
+});
+
+describe("a short tap of a key that also walks (REQ-071)", () => {
+  let call: { press: ReturnType<typeof vi.fn<() => void>> };
+  let far = true;
+  beforeEach(() => {
+    seat = "walk";
+    far = true;
+    call = { press: vi.fn<() => void>() };
+  });
+  const give = () => actions.give("call", { ...call, tap: () => far });
+  const down = () => {
+    actions.down("KeyS", false, now);
+  };
+  /** S goes down now and up after so many ms, with a step of the game in between. */
+  const press = (ms: number) => {
+    down();
+    actions.step(now + ms);
+    const walked = actions.pressed.has("KeyS");
+    now += ms;
+    actions.up("KeyS", now);
+    return walked;
+  };
+
+  it("does its action when the key goes up, and the figure does not move", () => {
+    give();
+    down();
+    now += 199;
+    actions.step(now);
+    expect([[...actions.pressed], call.press.mock.calls.length]).toEqual([[], 0]);
+    actions.up("KeyS", now);
+    actions.step(now + 500);
+    expect([[...actions.pressed], call.press.mock.calls.length]).toEqual([[], 1]);
+  });
+
+  it("walks from 200 ms on, and then calls nothing", () => {
+    give();
+    expect(press(200)).toBe(true);
+    expect([[...actions.pressed], call.press.mock.calls.length]).toEqual([[], 0]);
+  });
+
+  it("does not begin to walk with a repeat, but with the time", () => {
+    give();
+    down();
+    actions.down("KeyS", true, now + 150);
+    expect([...actions.pressed]).toEqual([]);
+    actions.step(now + 200);
+    actions.down("KeyS", true, now + 250);
+    expect([...actions.pressed]).toEqual(["KeyS"]);
+    actions.up("KeyS", now + 300);
+    expect([[...actions.pressed], call.press.mock.calls.length]).toEqual([[], 0]);
+  });
+
+  it("walks at once with a second key; letting go of S early then calls nothing", () => {
+    give();
+    down();
+    actions.down("KeyF", true, now + 40);
+    expect([...actions.pressed]).toEqual([]);
+    actions.down("KeyA", false, now + 50);
+    expect([...actions.pressed]).toEqual(["KeyS", "KeyA"]);
+    actions.up("KeyS", now + 100);
+    expect([[...actions.pressed], call.press.mock.calls.length]).toEqual([["KeyA"], 0]);
+  });
+
+  it("is only looked for while nothing else moves the player", () => {
+    give();
+    actions.down("ShiftLeft", false, now);
+    expect(press(50)).toBe(true);
+    actions.up("ShiftLeft", now);
+    actions.touched.stick = { x: 0, y: 0.5 };
+    expect(press(50)).toBe(true);
+    actions.touched.stick = { x: -0.5, y: 0 };
+    expect(press(50)).toBe(true);
+    actions.touched.stick = { x: 0, y: 0 };
+    actions.touch("run", true);
+    expect(press(50)).toBe(true);
+    actions.touch("run", false);
+    expect(call.press).not.toHaveBeenCalled();
+    expect(press(50)).toBe(false);
+    expect(call.press).toHaveBeenCalledOnce();
+  });
+
+  it("walks at once where the action does not count: the seat, its work, a text field", () => {
+    expect(press(50)).toBe(true);
+    const takeAway = give();
+    far = false;
+    expect(press(50)).toBe(true);
+    far = true;
+    seat = "hatchback";
+    expect(press(50)).toBe(true);
+    seat = "walk";
+    actions.down("KeyS", false, undefined);
+    expect([...actions.pressed]).toEqual(["KeyS"]);
+    actions.up("KeyS", now + 50);
+    takeAway();
+    expect(press(50)).toBe(true);
+    // A part that says nothing about taps has none, only its button.
+    actions.give("call", call);
+    expect(press(50)).toBe(true);
+    expect(call.press).not.toHaveBeenCalled();
+  });
+
+  it("never comes from the arrow key", () => {
+    give();
+    actions.down("ArrowDown", false, now);
+    expect([...actions.pressed]).toEqual(["ArrowDown"]);
+    actions.up("ArrowDown", now + 50);
+    expect(call.press).not.toHaveBeenCalled();
+  });
+
+  it("is forgotten when a dialog opens or the player gets in meanwhile", () => {
+    give();
+    down();
+    actions.clear();
+    actions.up("KeyS", now + 50);
+    down();
+    seat = "hatchback";
+    actions.up("KeyS", now + 50);
+    actions.step(now + 500);
+    expect([[...actions.pressed], call.press.mock.calls.length]).toEqual([[], 0]);
+  });
+
+  it("is still a tap when one slow picture came between the two events", () => {
+    give();
+    down();
+    actions.step(now + 700);
+    actions.up("KeyS", now + 80);
+    expect([[...actions.pressed], call.press.mock.calls.length]).toEqual([[], 1]);
+  });
+
+  it("is told by the button too", () => {
+    give();
+    far = false;
+    actions.touch("callCar", true);
+    expect(call.press).toHaveBeenCalledExactlyOnceWith("callCar");
   });
 });
 
 describe("what the game reads (src/game/input.ts)", () => {
   it("is the keys that are down, also again after a dialog, and the buttons under a finger", () => {
-    actions.down("KeyW", false);
-    actions.down("Space", false);
+    actions.down("KeyW", false, now);
+    actions.down("Space", false, now);
     expect([...actions.pressed]).toEqual(["KeyW", "Space"]);
     actions.clear();
-    actions.down("KeyW", true);
+    actions.down("KeyW", true, now);
     expect([...actions.pressed]).toEqual(["KeyW"]);
-    actions.up("KeyW");
+    actions.up("KeyW", now);
     expect([...actions.pressed]).toEqual([]);
     actions.touch("accelerate", true);
     actions.touch("run", true);
@@ -187,13 +326,13 @@ describe("what the game reads (src/game/input.ts)", () => {
 
   it("has Shift also when a feature uses it here: the player may get out and run on", () => {
     actions.give(BOOST, work());
-    actions.down("ShiftLeft", false);
+    actions.down("ShiftLeft", false, now);
     expect([...actions.pressed]).toEqual(["ShiftLeft"]);
   });
 
   it("has a key that means nothing here: it may mean something in the next seat", () => {
     seat = "walk";
-    actions.down("Space", false);
+    actions.down("Space", false, now);
     expect([...actions.pressed]).toEqual(["Space"]);
   });
 });

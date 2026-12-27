@@ -54,7 +54,10 @@ export const enMenus = {
         car: "accelerate, brake and reverse",
         fly: "fly forwards and backwards",
       },
-      call: { keys: "S twice", walk: "call your car: it drives up to you" },
+      call: {
+        keys: "S (tap)",
+        walk: "call your car: it drives up to you; hold S to walk backwards",
+      },
       turn: {
         keys: "A D ← →",
         walk: "step left and right",
@@ -89,7 +92,7 @@ export const enMenus = {
       load: { keys: "X", fly: "water or paint in the balloons" },
       enter: {
         keys: "F or Enter",
-        walk: "get in (within 3 m of the car, also from the pogo stick)",
+        walk: "get in (within 4 m of the car, also from the pogo stick)",
         car: "get out",
       },
       vehicles: { keys: "G", ...everywhere(vehicles) },
@@ -187,8 +190,6 @@ export const enMenus = {
     },
     /** What comes next: the task that builds it moves its text into `rows`. */
     next: {
-      callKey: "S (tap)",
-      call: "call your car: it drives up to you; hold S to walk backwards",
       repair: "repair the car: from 0 to 100 % in 3 s",
       chute: "steer the parachute",
     },

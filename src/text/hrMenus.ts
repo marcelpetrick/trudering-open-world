@@ -43,7 +43,7 @@ export const hrMenus: MenuTexts = {
         car: "dodaj gas, koči i vozi unatrag",
         fly: "leti naprijed i natrag",
       },
-      call: { keys: "S dvaput", walk: "pozovi auto: dolazi do tebe" },
+      call: { keys: "S (kratko)", walk: "pozovi auto: dolazi do tebe; drži S za hod unatrag" },
       turn: {
         keys: "A D ← →",
         walk: "korak lijevo i desno",
@@ -82,7 +82,7 @@ export const hrMenus: MenuTexts = {
       load: { keys: "X", fly: "voda ili boja u balonima" },
       enter: {
         keys: "F ili Enter",
-        walk: "uđi u auto (najviše 3 m od njega, i s pogo štapa)",
+        walk: "uđi u auto (najviše 4 m od njega, i s pogo štapa)",
         car: "izađi",
       },
       vehicles: { keys: "G", ...everywhere(vehicles) },
@@ -175,8 +175,6 @@ export const hrMenus: MenuTexts = {
       high: "nebeski svod, svjetlo neba i detalji na tlu; preglednik to pamti; bez izbora računala dobivaju „high“, a mobiteli „low“",
     },
     next: {
-      callKey: "S (kratko)",
-      call: "pozovi auto: dolazi do tebe; drži S za hod unatrag",
       repair: "popravi auto: od 0 do 100\u00a0% za 3 s",
       chute: "upravljaj padobranom",
     },

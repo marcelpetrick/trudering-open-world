@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-084: the subtitles in the game: who is heard, in which language, and where the line stands.
 import { PerspectiveCamera } from "three";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi, beforeAll } from "vitest";
 import type { Game } from "../../../src/game/features";
 import type { Moment, Work } from "../../../src/game/frame";
 import { createParts } from "../../../src/guard/parts";
@@ -47,6 +47,15 @@ const choose = (language: Language) =>
   setLanguage({ language, start: en, numbers: words(language) });
 /** The files of the languages come in a moment. */
 const loaded = () => new Promise((done) => setTimeout(done, 20));
+// Read once before, the tables come at once, also on a busy computer.
+beforeAll(() =>
+  Promise.all([
+    import("../../../src/text/spoken/en"),
+    import("../../../src/text/spoken/hr"),
+    import("../../../src/text/spoken/zh"),
+    import("../../../src/text/spoken/de"),
+  ]),
+);
 
 afterEach(() => {
   setLanguage();

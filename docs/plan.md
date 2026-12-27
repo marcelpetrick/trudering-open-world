@@ -347,7 +347,7 @@ State on 2026-12-27. *Built* means: committed with its tests; it comes with v0.3
 | CR-09 · Recheck aerial and map features around all three schools | REQ-089, REQ-018, REQ-049, REQ-069, REQ-070 | 1 | in the game, with [the check of the three schools](schools.md) | SC1 to SC9 | – | – | v0.32.0 |
 | CR-10 · A horn for every vehicle type | REQ-086 | 1, 2, 3 | part built, not in the game yet | S1 | – | S3, S7 | v0.33.0; S7 in v0.34.0, or not at all |
 | CR-11 · Blue regular car with twin white stripes | REQ-083 | 2 | in the game since 0.32.28 | S4 | – | – | v0.33.0 |
-| CR-12 · Tap S on foot to summon the car | REQ-071, REQ-006, REQ-030 | 1 | open | – | – | B8 | after v0.32.0; not decided |
+| CR-12 · Tap S on foot to summon the car | REQ-071, REQ-006, REQ-030 | 1 | in the game since 0.32.44 | B4, B8 | – | – | v0.33.0 |
 | CR-13 · Drive a school bus and carry passengers between bus stops | REQ-090, REQ-058 | 1, 2, 3 | part built, not in the game yet | AU3, R1, R3 | – | R5, R6, R8 | v0.34.0 |
 | CR-14 · All cars can crush hedges at 10 km/h | REQ-059 | 1, 2 | in the game, without the bus | T4 | – | R5 (the bus) | v0.32.0; with the bus v0.33.0 |
 | CR-15 · Steer the parachute and animate the landing | REQ-071 | 2 | built, in the game since 0.32.22 | A2, A3 | – | – | v0.33.0 |

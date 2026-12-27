@@ -39,7 +39,7 @@ export const zhMenus: MenuTexts = {
         car: "加油、刹车和倒车",
         fly: "向前飞和向后飞",
       },
-      call: { keys: "S 按两次", walk: "叫车：车会开到你身边" },
+      call: { keys: "S（短按）", walk: "叫车：车会开到你身边；按住 S 向后走" },
       turn: { keys: "A D ← →", walk: "向左走和向右走", car: "转向", fly: "向左转和向右转" },
       run: {
         keys: "Shift",
@@ -64,7 +64,7 @@ export const zhMenus: MenuTexts = {
       load: { keys: "X", fly: "气球里装水或颜料" },
       enter: {
         keys: "F 或回车",
-        walk: "上车（离车 3 m 以内，在弹跳杆上也可以）",
+        walk: "上车（离车 4 m 以内，在弹跳杆上也可以）",
         car: "下车",
       },
       vehicles: { keys: "G", ...everywhere(vehicles) },
@@ -143,8 +143,6 @@ export const zhMenus: MenuTexts = {
       high: "立体的天空、天空光和地面细节；浏览器会记住；没有选择时，电脑用 high，手机用 low",
     },
     next: {
-      callKey: "S（短按）",
-      call: "叫车：车会开到你身边；按住 S 向后走",
       repair: "修车：3 秒内从 0 到 100%",
       chute: "操控降落伞",
     },

@@ -26,7 +26,7 @@ const parked = { x: 0, z: 0, heading: 0 };
 const RADIUS = 0.35;
 
 describe("the size of the vehicle", () => {
-  it.each(VEHICLES)("$id: the player gets in within 3 m of its body", (spec) => {
+  it.each(VEHICLES)("$id: the player gets in within 4 m of its body", (spec) => {
     const beside = (gap: number) => ({ x: spec.width / 2 + gap, z: 0 });
     const ahead = (gap: number) => ({ x: 0, z: spec.length / 2 + gap });
     for (const place of [beside, ahead]) {

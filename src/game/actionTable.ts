@@ -37,9 +37,10 @@ export interface ActionRow {
   readonly codes: readonly string[];
   /**
    * How it works: `once` at the press; `held` from the press to the release; `read` by input.ts from
-   * the keys that are down; `menu` by the menus and the sound, in every seat.
+   * the keys that are down; `menu` by the menus and the sound, in every seat; `tap` when a key that
+   * is also `read` goes up at once (shortTap.ts).
    */
-  readonly press: "once" | "held" | "read" | "menu";
+  readonly press: "once" | "held" | "read" | "menu" | "tap";
   /** Where the player must be; in another seat it does nothing. */
   readonly seats: readonly Seat[];
   /** Its row of the help (src/text/enMenus.ts). Rows with the same key share one. */
@@ -62,8 +63,8 @@ export const ACTIONS = {
     ...{ press: "read", seats: SEATS, help: "move" },
     line: { walk: "walk", car: "drive", fly: "flight" },
   },
-  /** S twice (REQ-071): doubleTap.ts sees the two taps, so there is no key of its own. */
-  call: { codes: [], press: "once", seats: ["walk"], help: "call" },
+  /** S held walks backwards (REQ-071). */
+  call: { codes: ["KeyS"], press: "tap", seats: ["walk"], help: "call" },
   turn: {
     codes: [...WAYS.left, ...WAYS.right],
     ...{ press: "read", seats: SEATS, help: "turn", line: { car: "steer" } },
@@ -146,7 +147,13 @@ export const ACTION_IDS = Object.keys(ACTIONS) as readonly ActionId[];
 
 /** What a key does in a seat. */
 export const actionOf = (code: string, seat: Seat): ActionId | undefined =>
-  ACTION_IDS.find((id) => rowOf(id).codes.includes(code) && rowOf(id).seats.includes(seat));
+  ACTION_IDS.find((id) => {
+    const { codes, press, seats } = rowOf(id);
+    return press !== "tap" && codes.includes(code) && seats.includes(seat);
+  });
+/** What a short tap of a key does. */
+export const tapOf = (code: string): ActionId | undefined =>
+  ACTION_IDS.find((id) => rowOf(id).press === "tap" && rowOf(id).codes.includes(code));
 
 /** The keys of src/text/en.ts for the word on a button and for its name for screen readers. */
 export interface ButtonText {
