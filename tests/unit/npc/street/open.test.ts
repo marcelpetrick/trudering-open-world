@@ -95,12 +95,18 @@ describe("REQ-080 the life of the streets in the game", () => {
     const parts = {
       ...{ guard: createParts(vi.fn()), view: { add: vi.fn() } },
       ...{ lanes: graph, collider: { insideFootprint: () => false } },
+      compile: () => Promise.resolve(),
     };
     streetLife({ ...game, ...parts, onPeople, scenes: false } as unknown as Game);
     expect(add.mock.calls.map(([name]) => name as string)).toEqual(["the life of the streets"]);
     vi.stubGlobal("location", { search: "" });
     await (add.mock.calls[0]?.[1] as () => Promise<void>)();
     expect(onPeople).toHaveBeenCalledOnce();
+    // The long bubbles are written on a canvas of the page.
+    const createElement = vi.fn(longCanvas);
+    vi.stubGlobal("document", { createElement });
+    (onPeople.mock.calls[0]?.[0] as (layer: People) => void)(peopleLayer());
+    expect(createElement.mock.calls).toEqual([["canvas"]]);
   });
 
   it("joins the layer of the people once its shaders are built", async () => {
