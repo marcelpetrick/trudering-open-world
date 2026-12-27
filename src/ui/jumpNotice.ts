@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /** REQ-067: a short notice with the length and the time of a jump, and the longest one so far. */
 import type { OverlayElement } from "../street/overlay";
+import { say } from "../text/language";
 
 /** How long the notice stays on screen. */
 export const JUMP_MS = 4000;
@@ -11,8 +12,6 @@ export interface Jump {
   readonly length: number;
   readonly seconds: number;
 }
-
-const measure = ({ length, seconds }: Jump) => `${length.toFixed(1)} m in ${seconds.toFixed(1)} s`;
 
 /** Pass `() => document.createElement("div")` and what puts it with the other notices (index.html). */
 export function createJumpNotice<E extends OverlayElement>(
@@ -33,11 +32,11 @@ export function createJumpNotice<E extends OverlayElement>(
     land({ length, seconds }: Jump, now: number) {
       if (length < HOP) return;
       const jump = { length, seconds };
-      const record = !longest || length > longest.length;
-      notice.textContent = record
-        ? `Longest jump: ${measure(jump)}`
-        : `Jump: ${measure(jump)} · longest: ${measure(longest as Jump)}`;
-      if (record) longest = jump;
+      const best = longest && length <= longest.length ? longest : undefined;
+      notice.textContent = best
+        ? say().jump.next({ ...jump, best: best.length, bestSeconds: best.seconds })
+        : say().jump.longest(jump);
+      longest = best ?? jump;
       Object.assign(notice.style, { display: "block" });
       shownAt = now;
     },

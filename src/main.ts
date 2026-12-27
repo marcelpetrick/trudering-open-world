@@ -105,19 +105,22 @@ import { createFpsMeter, type FpsReading } from "./ui/fps";
 import { createFpsBox } from "./ui/fpsBox";
 import "./ui/fpsBox.css";
 import { createKeyHint } from "./ui/keyHint";
+import { KEY_LINES } from "./ui/controls";
 import { createKeyLine } from "./ui/keyLine";
+import { onLanguage, say } from "./text/language";
+import { applyTexts } from "./text/page";
 import { createTextScale } from "./ui/textSize";
 import { worldText } from "./ui/worldText";
 import {
   DRIVERLESS,
   START_MODE,
   canEnterCar,
-  controlsText,
   currentMode,
   distanceToCar,
   exitPlacement,
-  hudText,
   isStandable,
+  keysOf,
+  modeWords,
   planeStart,
   pressFly,
   pressUse,
@@ -138,7 +141,7 @@ import {
 } from "./game/walker";
 import { createWalkerWorld, standWalker } from "./game/walkerPlace";
 import { createDoorIndex, readDoors } from "./inside/doors";
-import { errandWaits, INSIDE_CONTROLS, useKey } from "./inside/doorKey";
+import { errandWaits, useKey } from "./inside/doorKey";
 import { createPorch, errandPlace } from "./inside/porch";
 import type { House } from "./inside/house";
 import { createPorchView } from "./inside/porchView";
@@ -201,14 +204,7 @@ import {
   type PlaneInput,
   type PlaneWorld,
 } from "./plane/flight";
-import {
-  CALL,
-  CALL_HINTS,
-  callProblem,
-  createCarCaller,
-  type Arrival,
-  type CallAnswer,
-} from "./game/call";
+import { CALL, callProblem, createCarCaller, type Arrival, type CallAnswer } from "./game/call";
 import { createDoubleTap, typing } from "./game/doubleTap";
 import { createCallHint, LONG_HINT_MS } from "./ui/callHint";
 import { exitPlane, stepChute, type Chute, type ChuteWorld } from "./plane/chute";
@@ -298,7 +294,7 @@ const modeLabel = requireElement("#mode");
 const controlsLabel = requireElement("#controls");
 const showControlsLine = createKeyLine(controlsLabel);
 // The line of the page gets its key caps before the game has loaded.
-showControlsLine(controlsLabel.textContent.replaceAll(/\s+/g, " ").trim());
+showControlsLine(KEY_LINES.page);
 const hudLayer = requireElement(".hud");
 const sourcesButton = requireElement("#sources-button");
 const sourcesContainer = requireElement("#sources");
@@ -390,7 +386,7 @@ async function start() {
   const manual = testBuild && new URLSearchParams(location.search).get("scene") === "1";
   installShadowPatch();
   installGrade();
-  progress.say("Loading the world…");
+  progress.say(say().loading.world);
   // The stencil buffer keeps tracks from adding up where they cross (REQ-081, src/fx/tyreMarks.ts).
   const renderer = new WebGLRenderer({ antialias: true, stencil: true });
   renderer.shadowMap.enabled = true;
@@ -475,7 +471,7 @@ async function start() {
       look.quality,
       guard.missing,
       () => {
-        progress.say("Building the houses and the trees…");
+        progress.say(say().loading.houses);
       },
       compile,
     ),
@@ -488,7 +484,7 @@ async function start() {
       guard.missing,
     ),
   ]);
-  progress.say("Placing the streets, the people and the cars…");
+  progress.say(say().loading.streets);
   // REQ-073: the long steps from here on are tasks of their own, so that the page can answer.
   await nextTurn();
   const world = rampWorld(loaded, ramps);
@@ -1296,7 +1292,7 @@ async function start() {
       distance: distanceToCar(play.walker, play.car, play.vehicle.spec),
     });
     if (problem) {
-      callHint.show(CALL_HINTS[problem]);
+      callHint.show(say().call[problem]);
       return;
     }
     answerCall(caller.call(play.walker));
@@ -1305,7 +1301,7 @@ async function start() {
   function answerCall(answer: CallAnswer | undefined) {
     if (!answer) return;
     if (answer === "nowhere") {
-      callHint.show(CALL_HINTS.nowhere);
+      callHint.show(say().call.nowhere);
       return;
     }
     // It leaves its old place at once.
@@ -1394,9 +1390,13 @@ async function start() {
   function showControls(view: Mode) {
     const indoors = porch?.phase === "inside";
     touchControls.setMode(indoors ? "inside" : touchView(view, play.pogo !== undefined));
-    showControlsLine(indoors ? INSIDE_CONTROLS : controlsText(view, play.pogo !== undefined));
+    showControlsLine(indoors ? KEY_LINES.inside : keysOf(view, play.pogo !== undefined));
     keyHint?.mode(indoors || play.pogo ? undefined : view);
   }
+  onLanguage(() => {
+    applyTexts(document);
+    showControls(currentMode(play.mode));
+  });
   function setMode(next: typeof play.mode) {
     showControls(currentMode(next));
     if (next === play.mode) return;
@@ -2563,10 +2563,10 @@ async function start() {
 
   /** The line of the page with the mode, the health of the car, and what the speedometer missed. */
   function showLine({ steps, view }: Moment) {
-    const hud =
-      hudText(view, play.car.speed, play.pogo !== undefined, play.vehicle.spec.id) +
-      (repairing ? " · Repairing" : "");
-    showMode(modeLabel, hud);
+    showMode(modeLabel, {
+      ...modeWords(view, play.car.speed, play.pogo !== undefined, play.vehicle.spec.id),
+      note: repairing ? say().mode.repairing : undefined,
+    });
     undialed.seconds += steps * STEP;
     if (driving) undialed.driven += Math.abs(play.car.speed) * steps * STEP;
     healthBar.set(play.session.damage.health, view === "car" || repairing);
@@ -2857,7 +2857,7 @@ async function start() {
           // Nobody moves the horns in a house, so they stop at the door (REQ-078).
           moveHorns(audio, hornEar, () => undefined);
           healthBar.set(play.session.damage.health, false);
-          if (modeLabel.textContent !== "Inside") modeLabel.textContent = "Inside";
+          showMode(modeLabel, { name: say().mode.inside });
         },
       },
       mix: { run: () => audio.flush() },
@@ -3026,7 +3026,7 @@ async function start() {
   if (!graphics.lost) runAnimation();
 
   async function settleStart() {
-    progress.say("Preparing the first picture…");
+    progress.say(say().loading.picture);
     const startEye = cameraPosition(
       play.orbit,
       { x: play.walker.x, y: play.walker.y + EYE_HEIGHT, z: play.walker.z },

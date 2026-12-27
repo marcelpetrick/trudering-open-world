@@ -2,14 +2,8 @@
 // What the HUD and a screen reader say about an errand (REQ-050). Pure texts; the names of the
 // places come from the map and are shown as plain text only.
 import type { MissionNews, MissionView } from "../missions/director";
-import type { ErrandId } from "../missions/errands";
-
-export const ERRAND_NAMES: Readonly<Record<ErrandId, string>> = {
-  bread: "Bread",
-  groceries: "Groceries",
-  medicine: "Medicine",
-  school: "Lunch box",
-};
+import type { Checkpoint, Errand } from "../missions/errands";
+import { numbers, say } from "../text/language";
 
 /** Whole seconds as minutes and seconds, for example 1:23. */
 export function clock(seconds: number): string {
@@ -19,21 +13,27 @@ export function clock(seconds: number): string {
 
 export function distance(metres: number): string {
   const whole = Math.round(metres);
-  return whole < 1000 ? `${whole} m` : `${(metres / 1000).toFixed(1)} km`;
+  return whole < 1000 ? `${whole} m` : `${numbers().num(metres / 1000, 1)} km`;
 }
+
+/** What the player has to do, as a sentence. */
+export const taskText = ({ id, place }: Errand) => say().mission.tasks[id]({ place: place.name });
+
+/** The name of a checkpoint; the start of the errand has none on the map. */
+export const nameOf = ({ kind, name }: Checkpoint) => (kind === "home" ? say().mission.home : name);
 
 /** The short line in the HUD; empty while there is nothing to do. */
 export function missionText({ phase, errand, target, seconds, metres }: MissionView): string {
-  if (phase === "offered" && errand) return errand.text;
+  if (phase === "offered" && errand) return taskText(errand);
   if (phase !== "running" || !errand || !target) return "";
-  const parts = [`${ERRAND_NAMES[errand.id]} → ${target.name}`, clock(seconds)];
+  const parts = [`${say().mission.names[errand.id]} → ${nameOf(target)}`, clock(seconds)];
   return [...parts, ...(metres === undefined ? [] : [distance(metres)])].join(" · ");
 }
 
-/** The label of the touch button for the errands; undefined hides it. */
-export function errandButton({ phase }: MissionView): "Errand" | "Stop" | undefined {
-  if (phase === "offered") return "Errand";
-  return phase === "running" ? "Stop" : undefined;
+/** What the touch button for the errands does now; undefined hides it. */
+export function errandButton({ phase }: MissionView): "accept" | "stop" | undefined {
+  if (phase === "offered") return "accept";
+  return phase === "running" ? "stop" : undefined;
 }
 
 /**
@@ -45,10 +45,12 @@ export function hintText(
   touch: boolean,
   atDoor = false,
 ): string {
+  const { accept, stop, paint } = say().mission;
+  const by = touch ? "touch" : "keys";
   const free = touch || !atDoor;
-  if (free && phase === "offered") return touch ? "Tap Errand to accept" : "Press E to accept";
-  if (free && confirming) return `${touch ? "Tap Stop" : "Press E"} again to stop the errand`;
-  return workshop ? `${touch ? "Tap Paint" : "Press C"} to paint the car` : "";
+  if (free && phase === "offered") return accept[by];
+  if (free && confirming) return stop[by];
+  return workshop ? paint[by] : "";
 }
 
 /** The sentence for a screen reader; it is read out once per event. */
@@ -57,23 +59,25 @@ export function announcement(
   touch: boolean,
   atDoor = false,
 ): string {
-  const key = atDoor ? "Step away from the door and press E" : "Press E";
+  const texts = say().mission.news;
+  const by = touch ? "touch" : "keys";
+  const errandBy = atDoor && !touch ? "door" : by;
   switch (news?.kind) {
     case undefined:
       return "";
     case "offer":
-      return `New errand: ${news.errand.text} ${touch ? "Tap Errand" : key} to accept.`;
+      return texts.offer[errandBy]({ task: taskText(news.errand) });
     case "start":
-      return `The errand has started. Next: ${news.target.name}.`;
+      return texts.start({ next: nameOf(news.target) });
     case "checkpoint":
-      return `${news.name} reached. Next: ${news.next.name}.`;
+      return texts.reached({ place: news.name, next: nameOf(news.next) });
     case "confirm":
-      return `${touch ? "Tap Stop" : key} again within 3 seconds to stop the errand.`;
+      return texts.confirm[errandBy];
     case "aborted":
-      return "The errand has stopped.";
+      return texts.stopped;
     case "finished":
-      return `Errand done in ${clock(news.result.seconds)}: ${news.result.points} points.`;
+      return texts.done({ time: clock(news.result.seconds), points: news.result.points });
     case "workshop":
-      return `${news.place.name} can paint your car. ${touch ? "Tap Paint" : "Press C"} to choose a colour.`;
+      return texts.workshop[by]({ place: news.place.name });
   }
 }

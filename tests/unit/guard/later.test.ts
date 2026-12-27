@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-073, REQ-080: a part of the game that loads after the start.
 import { describe, expect, it, vi } from "vitest";
-import { createLater, IDLE_WAIT, notLoaded, whenIdle } from "../../../src/guard/later";
+import { createLater, IDLE_WAIT, whenIdle } from "../../../src/guard/later";
 
 /** A part whose loads the test ends by hand. */
 function part() {
@@ -72,12 +72,6 @@ describe("a part that loads later", () => {
     // The player has read that the wish before is gone.
     expect(lost).not.toHaveBeenCalled();
     expect(load).toHaveBeenCalledTimes(3);
-  });
-
-  it("names the part and what the player can do", () => {
-    expect(notLoaded("The menu")).toBe(
-      "The menu did not load. Check the connection and try again, or load the page again.",
-    );
   });
 });
 

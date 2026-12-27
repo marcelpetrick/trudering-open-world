@@ -4,13 +4,13 @@
  * colours are in index.html. It is a status region that stays in the page: a screen reader
  * announces a new text only in a region that was there before.
  */
-import { CAUGHT_TEXT, type ChasePhase } from "../police/chase";
-
-export const CHASE_TEXT = "Polizei: Bitte anhalten!";
+import type { ChasePhase } from "../police/chase";
+import { say } from "../text/language";
 
 export function bannerText(phase: ChasePhase): string {
-  if (phase === "chasing") return CHASE_TEXT;
-  return phase === "caught" ? CAUGHT_TEXT : "";
+  const { stop, caught } = say().police;
+  if (phase === "chasing") return stop;
+  return phase === "caught" ? caught : "";
 }
 
 /** Adds the empty banner to the page. Without a text it shows nothing. */

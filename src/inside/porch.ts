@@ -4,7 +4,8 @@
  * game; the houses themselves (open.ts) load when the first door is near.
  */
 import type { DoorIndex, HouseDoor } from "./doors";
-import { doorHint, NOT_INSIDE } from "./doorKey";
+import { doorHint } from "./doorKey";
+import { say } from "../text/language";
 
 /** Seconds until the picture is dark, and until it is bright again. */
 export const FADE = 0.16;
@@ -12,7 +13,6 @@ export const FADE = 0.16;
 export const NOTICE_TIME = 2.5;
 /** Seconds that the picture stays dark for code that does not come. */
 export const LOAD_WAIT = 8;
-export const STUCK = "The door is stuck. Try again";
 
 export type PorchPhase = "outside" | "entering" | "inside" | "leaving";
 
@@ -48,7 +48,7 @@ export function createPorch<H extends OpenHouse>(options: PorchOptions<H>) {
   let pictures = 0;
   const stats = { visits: 0, enterMs: 0, freed: { geometries: 0, textures: 0 } };
 
-  const say = (text: string) => (notice = { text, left: NOTICE_TIME });
+  const answer = (text: string) => (notice = { text, left: NOTICE_TIME });
   function load() {
     failed = false;
     loading ??= options.load().then(
@@ -69,7 +69,7 @@ export function createPorch<H extends OpenHouse>(options: PorchOptions<H>) {
   }
   function stuck() {
     outside();
-    say(STUCK);
+    answer(say().door.stuck);
   }
   /** The house goes and the world is there again, whatever happens to the house (REQ-080). */
   function leave() {
@@ -154,7 +154,8 @@ export function createPorch<H extends OpenHouse>(options: PorchOptions<H>) {
     /** Answers a key without a use in a house; false outside, where the key has its meaning. */
     refuse(): boolean {
       if (phase === "outside") return false;
-      say(NOT_INSIDE);
+      // The car, the airplane, the picnic and so on have no use in there.
+      answer(say().door.notInside);
       return true;
     },
     /** REQ-080: out of a house that failed, at once. */

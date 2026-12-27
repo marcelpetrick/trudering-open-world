@@ -2,7 +2,9 @@
 /** The glue between walking, driving a vehicle and flying the toy airplane (REQ-006, REQ-057, REQ-058). */
 import type { CarInput, CarState } from "../car/physics";
 import { redHatchback, type VehicleId, type VehicleSpec } from "../car/spec";
-import { hudHint } from "../ui/controls";
+import { say } from "../text/language";
+import { KEY_LINES, type LineEntry } from "../ui/controls";
+import type { ModeWords } from "../ui/modeLabel";
 import { createCollider, type Collider, type Point } from "./collision";
 import { STEP } from "./walker";
 
@@ -153,25 +155,21 @@ export function speedKmh(speed: number): number {
   return Math.round(Math.abs(speed) * 3.6);
 }
 
-const MODE_NAMES: Record<Mode, string> = { walk: "Walk", car: "Car", fly: "Fly" };
-/** The word for each vehicle in the HUD (REQ-058). */
-const VEHICLE_NAMES: Record<VehicleId, string> = { hatchback: "Car", buggy: "Buggy", tank: "Tank" };
-
-/** The HUD mode line: the mode, and the speed while driving; "Pogo" on the stick (REQ-047). */
-export function hudText(
+/** The words for the mode: the vehicle with its speed, "Pogo" on the stick (REQ-047, REQ-058). */
+export function modeWords(
   mode: Mode,
   speed: number,
   pogo = false,
   vehicle: VehicleId = "hatchback",
-): string {
-  if (mode === "car") return `${VEHICLE_NAMES[vehicle]} · ${speedKmh(speed)} km/h`;
-  return pogo && mode === "walk" ? "Pogo" : MODE_NAMES[mode];
+): ModeWords {
+  const texts = say().mode;
+  if (mode === "car") {
+    return { name: texts[vehicle], speed: texts.speed({ kmh: speedKmh(speed) }) };
+  }
+  return { name: texts[pogo && mode === "walk" ? "pogo" : mode] };
 }
 
-const POGO_CONTROLS =
-  "WASD steer · Shift fast · hold Space big jump · J get off · F car · G vehicles · P picnic · V fly · H help";
-
-/** The key help of the mode from the shared controls table (src/ui/controls.ts), or of the pogo stick on foot (REQ-047). */
-export function controlsText(mode: Mode, pogo = false): string {
-  return pogo && mode === "walk" ? POGO_CONTROLS : hudHint(mode);
+/** The line of keys of the mode (src/ui/controls.ts), or of the pogo stick on foot (REQ-047). */
+export function keysOf(mode: Mode, pogo = false): readonly LineEntry[] {
+  return KEY_LINES[pogo && mode === "walk" ? "pogo" : mode];
 }

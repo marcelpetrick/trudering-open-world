@@ -3,7 +3,7 @@
 // Touches go through the Chromium DevTools protocol, so the page sees real touch pointers.
 import { expect, test, type CDPSession, type Locator, type Page } from "./helpers/test";
 import { VEHICLES } from "../../src/car/spec";
-import { hudText } from "../../src/game/mode";
+import { modeWords } from "../../src/game/mode";
 import { ABOUT } from "../../src/ui/about";
 import {
   coveredControls,
@@ -393,7 +393,10 @@ test("REQ-015 in the car with the map open the HUD box and its texts stay in the
     bar.classList.remove("whole");
     bar.style.setProperty("display", "flex", "important");
   });
-  const lines = VEHICLES.map(({ id }) => hudText("car", 200 / 3.6, false, id));
+  const lines = VEHICLES.map(({ id }) => {
+    const { name, speed } = modeWords("car", 200 / 3.6, false, id);
+    return `${name} · ${speed}`;
+  });
   expect(lines).toEqual(["Car · 200 km/h", "Buggy · 200 km/h", "Tank · 200 km/h"]);
   // Wider letters stand for the wide fonts of other systems.
   for (const spacing of ["normal", "0.06em"]) {

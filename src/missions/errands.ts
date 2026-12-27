@@ -10,7 +10,6 @@ export type ErrandId = (typeof ERRAND_IDS)[number];
 interface ErrandKind {
   /** Not a workshop: its visit point can lie on a lane, where a walker is in the way of the cars. */
   readonly place: Exclude<PlaceKind, "car_repair">;
-  readonly text: (name: string) => string;
   /** The errand ends at the start; the task of a pedestrian ends at the place. */
   readonly andBack: boolean;
   /** The nearest and the farthest place, in metres along the streets. */
@@ -24,37 +23,34 @@ const SCHOOL_REACH = [100, 3000] as const;
 const ERRAND_KINDS: Readonly<Record<ErrandId, ErrandKind>> = {
   bread: {
     place: "bakery",
-    text: (name) => `Buy bread at ${name} and bring it home.`,
     andBack: true,
     reach: SHOP_REACH,
   },
   groceries: {
     place: "supermarket",
-    text: (name) => `Buy groceries at ${name} and bring them home.`,
     andBack: true,
     reach: SHOP_REACH,
   },
   medicine: {
     place: "pharmacy",
-    text: (name) => `Fetch medicine from ${name} and bring it home.`,
     andBack: true,
     reach: SHOP_REACH,
   },
   school: {
     place: "school",
-    text: (name) => `Take a forgotten lunch box to ${name}.`,
     andBack: false,
     reach: SCHOOL_REACH,
   },
 };
 
 export interface Checkpoint extends Spot {
+  /** The end at the start of the errand; the player reads its name in their language (REQ-084). */
+  readonly kind?: "home";
   readonly name: string;
 }
 
 export interface Errand {
   readonly id: ErrandId;
-  readonly text: string;
   readonly place: Place;
   /** The errand can be accepted only here. */
   readonly start: Spot;
@@ -118,17 +114,16 @@ export function errandsFrom(start: Spot, places: readonly Place[], streets: Stre
   }
 
   function errandTo({ id, place, way }: Choice): Errand {
-    const { text, andBack } = ERRAND_KINDS[id];
+    const { andBack } = ERRAND_KINDS[id];
     // Every lane works in both directions, so a way back means that there is a way out.
     const out = andBack ? (wayOut(place) as StreetRoute) : way;
     return {
       id,
-      text: text(place.name),
       place,
       start: { x: start.x, z: start.z },
       checkpoints: [
         { name: place.name, x: place.visit.x, z: place.visit.z },
-        ...(andBack ? [{ name: "Home", x: start.x, z: start.z }] : []),
+        ...(andBack ? [{ kind: "home" as const, name: "Home", x: start.x, z: start.z }] : []),
       ],
       streetMetres: Math.round(out.metres) + (andBack ? Math.round(way.metres) : 0),
       limitSeconds: out.seconds + (andBack ? way.seconds : 0),

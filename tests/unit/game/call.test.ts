@@ -3,7 +3,6 @@
 import { describe, expect, it } from "vitest";
 import {
   CALL,
-  CALL_HINTS,
   callProblem,
   createCarCaller,
   type Arrival,
@@ -14,6 +13,7 @@ import { createCarCollisionGrid } from "../../../src/car/collision";
 import { redHatchback, tank } from "../../../src/car/spec";
 import { distanceToCar, type CarPose } from "../../../src/game/mode";
 import { STEP } from "../../../src/game/walker";
+import { say } from "../../../src/text/language";
 import type { Lane } from "../../../src/npc/graph";
 import { boxContact, type Box } from "../../../src/cars/collision";
 import { RAMP_WIDTH, rampObstacle } from "../../../src/street/ramps";
@@ -112,7 +112,7 @@ describe("why the car does not come", () => {
     ["near", { distance: CALL.near }],
   ] as const)("says %s", (problem, changes) => {
     expect(callProblem({ ...fine, ...changes })).toBe(problem);
-    expect(CALL_HINTS[problem].length).toBeGreaterThan(10);
+    expect(say().call[problem].length).toBeGreaterThan(10);
   });
 });
 

@@ -55,7 +55,7 @@ describe("the phases of a mission", () => {
     expect(missionTarget(start)).toEqual({ name: "Shop", x: 300, z: 0 });
     const shop = play(start, [foot(300)]);
     expect(shop.events).toEqual(["checkpoint"]);
-    expect(missionTarget(shop.mission)).toEqual({ name: "Home", x: 0, z: 0 });
+    expect(missionTarget(shop.mission)).toEqual({ kind: "home", name: "Home", x: 0, z: 0 });
     const home = play(shop.mission, [foot(0)]);
     expect(home.events).toEqual(["finished"]);
     expect(home.mission.phase).toBe("finished");

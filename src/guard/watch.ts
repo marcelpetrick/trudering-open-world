@@ -4,16 +4,13 @@
  * counted. When no picture follows such an error, the game stands still for good; the player then
  * reads that and can load again. The same box helps when the start takes very long.
  */
+import { say } from "../text/language";
 import type { Notice } from "./notice";
 
 /** No picture for so long after an error means that the game stands still (ms). */
 export const STILL = 6000;
 /** After so long the start offers to load again; the loading goes on meanwhile (ms). */
 export const LONG_START = 60_000;
-
-export const STOPPED = "The game stopped because of an error. Load it again.";
-export const SLOW_START =
-  "The game still loads. If nothing happens, check the connection and load again.";
 
 export interface WatchOptions {
   readonly page: Pick<Window, "addEventListener"> & {
@@ -29,12 +26,15 @@ export function createWatch({ page, notice, rests }: WatchOptions) {
   let errors = 0;
   let playing = false;
   let still: number | undefined;
-  const start = page.setTimeout(() => notice.say("loading", SLOW_START, true), LONG_START);
+  const start = page.setTimeout(
+    () => notice.say("loading", say().guard.slowStart, true),
+    LONG_START,
+  );
 
   function check() {
     still = undefined;
     if (rests()) wait();
-    else notice.say("stopped", STOPPED, true);
+    else notice.say("stopped", say().guard.stopped, true);
   }
   function wait() {
     still ??= page.setTimeout(check, STILL);

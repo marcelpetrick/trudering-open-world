@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-080: a part that does not load may belong to a newer release; then the player hears it once.
 import { describe, expect, it, vi } from "vitest";
-import { AGAIN, createReleaseCheck, NEW_RELEASE } from "../../../src/guard/newRelease";
+import { AGAIN, createReleaseCheck } from "../../../src/guard/newRelease";
 import { fakePage } from "./fakePage";
+
+const NEW_RELEASE = "There is a new version of the game. Load the page again.";
 
 const html = (script: string) => `<script type="module" crossorigin src="${script}"></script>`;
 const OWN = "./assets/index-ON9k_J-R.js";
@@ -42,7 +44,6 @@ describe("REQ-080 the hint about a newer release", () => {
     ]);
     expect(querySelectorAll).toHaveBeenCalledWith("script[src]");
     expect(show.mock.calls).toEqual([[NEW_RELEASE]]);
-    expect(NEW_RELEASE).toBe("There is a new version of the game. Load the page again.");
   });
 
   it("waits until the game can show it", async () => {

@@ -19,12 +19,7 @@ const blocked = (): never => {
 describe("kilometres", () => {
   it("has one decimal and never shows more than was driven", () => {
     expect([0, 99.9, 100, 1234, 1299.9, 12_345_678].map(kilometres)).toEqual([
-      "0.0",
-      "0.0",
-      "0.1",
-      "1.2",
-      "1.2",
-      "12345.6",
+      0, 0, 0.1, 1.2, 1.2, 12345.6,
     ]);
   });
 });

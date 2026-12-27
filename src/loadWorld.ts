@@ -72,7 +72,7 @@ export async function loadWorld(
         new Texture(),
         warn,
       ),
-      needed("The houses", async () => readHouses(await buffer("buildings"))),
+      needed("houses", async () => readHouses(await buffer("buildings"))),
       readTrees(() => buffer("trees"), loadTreeClasses(manifest, manifestUrl, fetchFile), warn),
       readCollision(() => buffer("collision")),
       roadPromise,

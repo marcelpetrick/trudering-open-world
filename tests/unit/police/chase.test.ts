@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { describe, expect, it } from "vitest";
 import {
-  CAUGHT_TEXT,
   hitKey,
   NO_CHASE,
   parkedCarAt,
@@ -63,7 +62,6 @@ describe("the rules of the chase (REQ-051)", () => {
     expect(POLICE.maxSpeed * 3.6).toBeCloseTo(90, 9);
     expect(POLICE.catchSpeed * 3.6).toBeCloseTo(10, 9);
     expect(steps(1.5)).toBe(90);
-    expect(CAUGHT_TEXT).toBe("Polizei: Angehalten!");
   });
 });
 

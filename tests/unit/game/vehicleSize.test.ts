@@ -12,7 +12,7 @@ import {
   distanceToCar,
   ENTER_DISTANCE,
   exitPlacement,
-  hudText,
+  modeWords,
   PLANE_CLEARANCE,
   planeStart,
   walkerCollision,
@@ -20,6 +20,7 @@ import {
 
 import { launchPlane, PLANE_RADIUS } from "../../../src/plane/flight";
 import { createSolids } from "../../../src/plane/solids";
+import { modeText } from "../text/lines";
 
 const parked = { x: 0, z: 0, heading: 0 };
 const RADIUS = 0.35;
@@ -97,9 +98,9 @@ describe("the size of the vehicle", () => {
   });
 
   it("the HUD names the vehicle", () => {
-    expect(hudText("car", 10)).toBe("Car · 36 km/h");
-    expect(hudText("car", 10, false, "buggy")).toBe("Buggy · 36 km/h");
-    expect(hudText("car", -10, false, "tank")).toBe("Tank · 36 km/h");
-    expect(hudText("walk", 0, false, "tank")).toBe("Walk");
+    expect(modeText(modeWords("car", 10))).toBe("Car · 36 km/h");
+    expect(modeText(modeWords("car", 10, false, "buggy"))).toBe("Buggy · 36 km/h");
+    expect(modeText(modeWords("car", -10, false, "tank"))).toBe("Tank · 36 km/h");
+    expect(modeText(modeWords("walk", 0, false, "tank"))).toBe("Walk");
   });
 });

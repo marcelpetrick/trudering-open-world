@@ -5,10 +5,6 @@
  * wish loads again.
  */
 
-/** What the player reads when they asked for a part that does not load. */
-export const notLoaded = (what: string) =>
-  `${what} did not load. Check the connection and try again, or load the page again.`;
-
 export interface LaterOptions<T> {
   readonly load: () => Promise<T>;
   /** Says that the part did not load; `asked` is true when the player waits for it. */

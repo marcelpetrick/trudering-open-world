@@ -38,14 +38,14 @@ function checkManifest(value: unknown): Manifest {
 
 /** The list of the files; the name of each one ends with its short hash, for its address. */
 export const readManifest = (load: () => Promise<unknown>): Promise<Manifest> =>
-  needed("The list of the world files", async () => withVersions(checkManifest(await load())));
+  needed("list", async () => withVersions(checkManifest(await load())));
 
 /** The heights of the ground, as parseTerrain reads them. */
 export const readTerrain = (grid: Manifest["terrain"], load: Bytes): Promise<ArrayBuffer> =>
-  needed("The shape of the ground", async () => unpackTerrain(grid, await load()));
+  needed("ground", async () => unpackTerrain(grid, await load()));
 
 export const readCollision = (load: Bytes): Promise<ArrayBuffer> =>
-  needed("The walls of the houses", async () => {
+  needed("walls", async () => {
     const bytes = await load();
     const rings = parseCollision(bytes);
     if (!rings.every((ring) => ring.every(({ x, z }) => Number.isFinite(x + z)))) {

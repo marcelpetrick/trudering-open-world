@@ -1,0 +1,241 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/**
+ * REQ-084: the English texts that the game needs from the start, and the pattern for every other
+ * language: whole sentences, and a function with one object where a value goes in. The texts of the
+ * dialogs are in enMenus.ts and load with them.
+ */
+import { words } from "./words";
+
+export const english = words("en");
+const { num, plural } = english;
+
+/** What to press: a key, or a button on a touch screen. */
+interface Press {
+  readonly keys: string;
+  readonly touch: string;
+}
+
+export const en = {
+  page: {
+    title: "Trudering open world – early preview",
+    help: "help",
+    sources: "Sources",
+  },
+  close: "Close",
+  loading: {
+    world: "Loading the world…",
+    houses: "Building the houses and the trees…",
+    streets: "Placing the streets, the people and the cars…",
+    picture: "Preparing the first picture…",
+  },
+  /** The boxes that say why the game waits (REQ-080). */
+  guard: {
+    again: "Load again",
+    lost: "The graphics card took the picture away. The game waits for it.",
+    notBack: "The graphics card does not give the picture back. Load the game again.",
+    stopped: "The game stopped because of an error. Load it again.",
+    slowStart: "The game still loads. If nothing happens, check the connection and load again.",
+    newRelease: "There is a new version of the game. Load the page again.",
+    menu: "The menu did not load. Check the connection and try again, or load the page again.",
+    /** A file that the game cannot start without. */
+    needed: {
+      list: "The game cannot start. The list of the world files did not load. Check the connection, then load again.",
+      ground:
+        "The game cannot start. The shape of the ground did not load. Check the connection, then load again.",
+      walls:
+        "The game cannot start. The walls of the houses did not load. Check the connection, then load again.",
+      houses:
+        "The game cannot start. The houses did not load. Check the connection, then load again.",
+    },
+    noPicture:
+      "The game cannot start. This browser gives no 3D picture (WebGL 2). Switch on hardware acceleration or use another browser, then load again.",
+    failed: "The game cannot start because of an error. Load again.",
+  },
+  /** How the player moves, for screen readers and beside a hidden dial. */
+  mode: {
+    walk: "Walk",
+    fly: "Fly",
+    pogo: "Pogo",
+    inside: "Inside",
+    hatchback: "Car",
+    buggy: "Buggy",
+    tank: "Tank",
+    speed: ({ kmh }: { kmh: number }) => `${num(kmh)} km/h`,
+    repairing: "Repairing",
+  },
+  /** The line of keys: the key cap, and what it does there. An entry without a cap has no key. */
+  line: {
+    walk: { key: "WASD", words: "walk" },
+    drive: { key: "W/S", words: "drive" },
+    flight: { key: "WASD", words: "fly" },
+    steer: { key: "A/D", words: "steer" },
+    run: { key: "Shift", words: "run" },
+    faster: { key: "Shift", words: "faster" },
+    look: { key: "", words: "drag to look" },
+    handbrake: { key: "Space", words: "handbrake" },
+    climb: { key: "Space", words: "up" },
+    sink: { key: "C", words: "down" },
+    repair: { key: "R", words: "repair" },
+    enter: { key: "F", words: "car" },
+    leave: { key: "F", words: "leave" },
+    vehicles: { key: "G", words: "vehicles" },
+    pogo: { key: "J", words: "pogo" },
+    picnic: { key: "P", words: "picnic" },
+    fly: { key: "V", words: "fly" },
+    land: { key: "V", words: "land" },
+    sound: { key: "U", words: "sound" },
+    map: { key: "M", words: "map" },
+    help: { key: "H", words: "help" },
+    hop: { key: "WASD", words: "steer" },
+    bounce: { key: "Shift", words: "fast" },
+    jump: { key: "", words: "hold Space big jump" },
+    getOff: { key: "J", words: "get off" },
+    goOut: { key: "E", words: "at the door go out" },
+  },
+  health: {
+    name: "Car health",
+    now: ({ percent }: { percent: number }) => `Health ${num(percent)} %`,
+  },
+  sound: {
+    muted: ({ key }: { key: string }) => `Muted (${key})`,
+    on: ({ key }: { key: string }) => `Sound on (${key})`,
+  },
+  fps: { name: "Frames per second", unit: "fps", smooth: "smooth", fair: "fair", slow: "slow" },
+  dial: {
+    unit: "km/h",
+    airspeed: "airspeed",
+    total: ({ km }: { km: number }) => `${num(km, 1)} km`,
+    trip: ({ km }: { km: number }) => `trip ${num(km, 1)}`,
+  },
+  jump: {
+    longest: ({ length, seconds }: { length: number; seconds: number }) =>
+      `Longest jump: ${num(length, 1)} m in ${num(seconds, 1)} s`,
+    next: (jump: { length: number; seconds: number; best: number; bestSeconds: number }) =>
+      `Jump: ${num(jump.length, 1)} m in ${num(jump.seconds, 1)} s · longest: ${num(jump.best, 1)} m in ${num(jump.bestSeconds, 1)} s`,
+  },
+  /** German on purpose until the game has other languages; the banner says so to a screen reader. */
+  police: { stop: "Polizei: Bitte anhalten!", caught: "Polizei: Angehalten!" },
+  ticket: {
+    speed: (ticket: { speed: number; limit: number }) => `Blitzer: ${num(ticket.speed)} km/h`,
+  },
+  /** Why the called car does not come (REQ-071). */
+  call: {
+    police: "Your car cannot come while the police hold you.",
+    indoors: "Your car cannot come into a building. Go outside first.",
+    air: "Come down first, then call your car.",
+    towing: "Your car cannot come while it tows.",
+    wreck: "Your car is a wreck. A new one waits at the start.",
+    coming: "Your car is on its way.",
+    near: "Your car is right here.",
+    nowhere: "There is no room for your car here.",
+  },
+  /** The hint box at a door and at the crows (REQ-065, REQ-070). */
+  door: {
+    in: { keys: "Press E to go in", touch: "Tap Door to go in" } satisfies Press,
+    out: { keys: "Press E to go out", touch: "Tap Door to go out" } satisfies Press,
+    /** An errand waits for the same key. */
+    inFirst: "Press E to go in · step away from the door for the errand",
+    outFirst: "Press E to go out · step away from the door for the errand",
+    feed: {
+      keys: "Press E to feed the crows",
+      touch: "Tap Feed to feed the crows",
+    } satisfies Press,
+    stuck: "The door is stuck. Try again",
+    notInside: "Not in the house: go out first",
+  },
+  mission: {
+    names: { bread: "Bread", groceries: "Groceries", medicine: "Medicine", school: "Lunch box" },
+    tasks: {
+      bread: ({ place }: { place: string }) => `Buy bread at ${place} and bring it home.`,
+      groceries: ({ place }: { place: string }) => `Buy groceries at ${place} and bring them home.`,
+      medicine: ({ place }: { place: string }) => `Fetch medicine from ${place} and bring it home.`,
+      school: ({ place }: { place: string }) => `Take a forgotten lunch box to ${place}.`,
+    },
+    home: "Home",
+    accept: { keys: "Press E to accept", touch: "Tap Errand to accept" } satisfies Press,
+    stop: {
+      keys: "Press E again to stop the errand",
+      touch: "Tap Stop again to stop the errand",
+    } satisfies Press,
+    paint: {
+      keys: "Press C to paint the car",
+      touch: "Tap Paint to paint the car",
+    } satisfies Press,
+    /** What a screen reader reads out; `door`: E is the door there. */
+    news: {
+      offer: {
+        keys: ({ task }: { task: string }) => `New errand: ${task} Press E to accept.`,
+        touch: ({ task }: { task: string }) => `New errand: ${task} Tap Errand to accept.`,
+        door: ({ task }: { task: string }) =>
+          `New errand: ${task} Step away from the door and press E to accept.`,
+      },
+      start: ({ next }: { next: string }) => `The errand has started. Next: ${next}.`,
+      reached: ({ place, next }: { place: string; next: string }) =>
+        `${place} reached. Next: ${next}.`,
+      confirm: {
+        keys: "Press E again within 3 seconds to stop the errand.",
+        touch: "Tap Stop again within 3 seconds to stop the errand.",
+        door: "Step away from the door and press E again within 3 seconds to stop the errand.",
+      },
+      stopped: "The errand has stopped.",
+      done: ({ time, points }: { time: string; points: number }) =>
+        `Errand done in ${time}: ${plural(points, { one: "# point", other: "# points" })}.`,
+      workshop: {
+        keys: ({ place }: { place: string }) =>
+          `${place} can paint your car. Press C to choose a colour.`,
+        touch: ({ place }: { place: string }) =>
+          `${place} can paint your car. Tap Paint to choose a colour.`,
+      },
+    },
+    result: {
+      name: "Errand result",
+      title: "Errand done",
+      points: "Points",
+      time: "Time",
+      target: "Target time",
+      best: "Best results",
+    },
+  },
+  /** The touch buttons (REQ-015): what stands on them, and their name for a screen reader. */
+  touch: {
+    fly: { name: "Fly", label: "Start the toy airplane" },
+    land: { name: "Walk", label: "Land the toy airplane" },
+    picnic: { name: "Picnic", label: "Picnic" },
+    pogo: { name: "Pogo", label: "Pogo stick" },
+    getOff: { name: "Walk", label: "Get off the pogo stick" },
+    jump: { name: "Jump", label: "Hold to charge a big jump" },
+    ascend: { name: "▲", label: "Fly up" },
+    descend: { name: "▼", label: "Fly down" },
+    enterCar: { name: "Car", label: "Get in the car" },
+    exitCar: { name: "Exit", label: "Get out of the car" },
+    accelerate: { name: "Gas", label: "Gas pedal" },
+    brake: { name: "Brake", label: "Brake pedal" },
+    /** A soft hyphen shows only where the word breaks. */
+    handbrake: { name: "Hand\u00adbrake", label: "Handbrake" },
+    repair: { name: "Fix", label: "Hold to repair the car" },
+    accept: { name: "Errand", label: "Accept the errand" },
+    stop: { name: "Stop", label: "Stop the errand" },
+    door: { name: "Door", label: "Go through the door" },
+    feed: { name: "Feed", label: "Feed the crows" },
+    paint: { name: "Paint", label: "Paint the car" },
+    callCar: { name: "Call car", label: "Call your car" },
+    fullscreen: "Fullscreen",
+    help: "Help",
+    settings: "Touch settings",
+    sensitivity: "Look sensitivity",
+    opacity: "Button opacity",
+    sound: "Sound",
+    vibration: "Vibration",
+    vehicles: "Vehicles",
+    options: "Game options",
+    install: "For fullscreen, add the game to the Home Screen from the browser menu.",
+    groups: {
+      walk: "Walk controls",
+      pogo: "Pogo stick controls",
+      inside: "House controls",
+      fly: "Fly controls",
+      car: "Car controls",
+    },
+    rotate: "Turn the phone for a wider view",
+  },
+};

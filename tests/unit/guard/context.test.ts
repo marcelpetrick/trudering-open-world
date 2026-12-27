@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-080: the graphics card takes the picture away and gives it back, or not.
 import { describe, expect, it, vi } from "vitest";
-import { guardContext, LOST, NOT_BACK, RESTORE_WAIT } from "../../../src/guard/context";
+import { guardContext, RESTORE_WAIT } from "../../../src/guard/context";
 import { fakeNotice, fakePage } from "./fakePage";
+
+const LOST = "The graphics card took the picture away. The game waits for it.";
+const NOT_BACK = "The graphics card does not give the picture back. Load the game again.";
 
 function setup(restore: () => void = () => undefined) {
   const fake = fakePage();

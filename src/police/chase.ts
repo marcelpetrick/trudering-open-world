@@ -17,9 +17,6 @@ import { POLICE, steps } from "./rules";
 
 export type ChasePhase = "idle" | "chasing" | "caught" | "leaving";
 
-/** What the banner says while the player's car is held. */
-export const CAUGHT_TEXT = "Polizei: Angehalten!";
-
 /** One counted hit: the object (see hitKey) and the step in which it was hit. */
 export interface CountedHit {
   readonly key: string;

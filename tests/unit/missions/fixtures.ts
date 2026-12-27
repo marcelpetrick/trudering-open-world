@@ -51,12 +51,11 @@ export function breadErrand(): Errand {
   const shop = place("bakery", 300, 0);
   return {
     id: "bread",
-    text: "Buy bread",
     place: shop,
     start: { x: 0, z: 0 },
     checkpoints: [
       { name: "Shop", x: 300, z: 0 },
-      { name: "Home", x: 0, z: 0 },
+      { kind: "home", name: "Home", x: 0, z: 0 },
     ],
     streetMetres: 600,
     // 48 km/h.

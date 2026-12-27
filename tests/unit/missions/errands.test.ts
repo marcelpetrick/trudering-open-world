@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-050: which errands the area offers and which real place an errand goes to.
 import { describe, expect, it } from "vitest";
-import { ERRAND_IDS, errandsFrom } from "../../../src/missions/errands";
+import { ERRAND_IDS, errandsFrom, type Errand } from "../../../src/missions/errands";
 import type { PlaceKind } from "../../../src/missions/places";
 import { createRng } from "../../../src/rng";
+import { taskText } from "../../../src/ui/missionText";
 import { longStreet, place } from "./fixtures";
 
 const HOME = { x: 0, z: -1.5 };
@@ -80,12 +81,11 @@ describe("a chosen errand", () => {
     expect(errand?.limitSeconds).toBeCloseTo(806 / (30 / 3.6), 6);
     expect(errand).toEqual({
       id: "bread",
-      text: "Buy bread at bakery 400 and bring it home.",
       place: all[0],
       start: HOME,
       checkpoints: [
         { name: "bakery 400", x: 400, z: -1.5 },
-        { name: "Home", x: 0, z: -1.5 },
+        { kind: "home", name: "Home", x: 0, z: -1.5 },
       ],
       // Out on the eastbound lane, 3 m to the side at both ends, and back on the westbound lane.
       streetMetres: 806,
@@ -95,7 +95,9 @@ describe("a chosen errand", () => {
 
   it("names the goods of each errand", () => {
     const errands = errandsFrom(HOME, all, streets);
-    const text = (id: (typeof ERRAND_IDS)[number]) => errands.choose(id, createRng(1))?.text;
+    const text = (id: (typeof ERRAND_IDS)[number]) =>
+      taskText(errands.choose(id, createRng(1)) as Errand);
+    expect(text("bread")).toBe("Buy bread at bakery 400 and bring it home.");
     expect(text("groceries")).toBe("Buy groceries at supermarket 500 and bring them home.");
     expect(text("medicine")).toBe("Fetch medicine from pharmacy 600 and bring it home.");
     expect(text("school")).toBe("Take a forgotten lunch box to school 700.");

@@ -8,17 +8,20 @@ const lost = () => Promise.reject(new Error("HTTP 404"));
 describe("REQ-080 files", () => {
   it("gives what was loaded", async () => {
     const warn = vi.fn();
-    expect(await needed("The map", () => Promise.resolve(3))).toBe(3);
+    expect(await needed("ground", () => Promise.resolve(3))).toBe(3);
     expect(await optional("The trees", () => 4, 0, warn)).toBe(4);
     expect(warn).not.toHaveBeenCalled();
   });
 
   it("names a needed file that is missing, and keeps the cause", async () => {
-    const error: unknown = await needed("The map", lost).catch((one: unknown) => one);
+    const error: unknown = await needed("ground", lost).catch((one: unknown) => one);
     expect(error).toBeInstanceOf(NeededFileError);
-    expect(error).toMatchObject({ what: "The map", message: "The map did not load: HTTP 404" });
+    expect(error).toMatchObject({
+      what: "ground",
+      message: 'The needed file "ground" did not load: HTTP 404',
+    });
     expect(startProblem(error)).toBe(
-      "The game cannot start. The map did not load. Check the connection, then load again.",
+      "The game cannot start. The shape of the ground did not load. Check the connection, then load again.",
     );
   });
 

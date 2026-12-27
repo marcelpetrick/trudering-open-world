@@ -3,6 +3,7 @@
  * REQ-080: the box that says why the game waits or cannot go on. It is an alert region, so a screen
  * reader reads it at once. The newest reason shows; when it is gone, the one before shows again.
  */
+import { inLanguage, say } from "../text/language";
 
 export type Reason = "loading" | "start" | "graphics" | "stopped";
 
@@ -29,7 +30,7 @@ export function createNotice(
   const line = make("p", "margin:0");
   const button = make("button", BUTTON);
   button.setAttribute("type", "button");
-  button.textContent = "Load again";
+  inLanguage(() => (button.textContent = say().guard.again));
   button.addEventListener("click", reload);
   box.append(line, button);
   box.hidden = true;

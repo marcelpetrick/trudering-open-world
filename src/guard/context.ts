@@ -4,13 +4,11 @@
  * wakes up, too many tabs draw). The game then waits, says so, and goes on when the browser gives
  * the picture back. If that takes too long, it offers to load again.
  */
+import { say } from "../text/language";
 import type { Notice } from "./notice";
 
 /** So long the game only waits, before it offers to load again (ms). */
 export const RESTORE_WAIT = 8000;
-
-export const LOST = "The graphics card took the picture away. The game waits for it.";
-export const NOT_BACK = "The graphics card does not give the picture back. Load the game again.";
 
 export interface ContextOptions {
   /** The canvas; three.js listens on it first, so it is ready again when `restore` runs. */
@@ -39,8 +37,11 @@ export function guardContext(options: ContextOptions) {
     event.preventDefault();
     losses++;
     timers.clearTimeout(timer);
-    timer = timers.setTimeout(() => notice.say("graphics", NOT_BACK, true), RESTORE_WAIT);
-    notice.say("graphics", LOST, false);
+    timer = timers.setTimeout(
+      () => notice.say("graphics", say().guard.notBack, true),
+      RESTORE_WAIT,
+    );
+    notice.say("graphics", say().guard.lost, false);
     if (lost) return;
     lost = true;
     options.pause();
@@ -51,7 +52,7 @@ export function guardContext(options: ContextOptions) {
       options.restore();
     } catch (error) {
       options.warn(error);
-      notice.say("graphics", NOT_BACK, true);
+      notice.say("graphics", say().guard.notBack, true);
       return;
     }
     lost = false;

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Touch controls (REQ-015): the floating stick, the look drag with pinch zoom and the buttons,
 // as an overlay over the game. The maths and layout rules live in core.ts (unit-tested).
+import { onLanguage } from "../text/language";
+import { applyTexts } from "../text/page";
 import {
   MOVE_SHARE,
   PointerRegistry,
@@ -82,8 +84,8 @@ export interface TouchControls {
   setDisplayMode(mode: TouchDisplayMode): void;
   /** Shows the mute state (U or the Sound box) in the Sound box. */
   setMuted(muted: boolean): void;
-  /** The label of the errand button and whether the paint button shows (REQ-050). */
-  setMissions(errand: string | undefined, paint: boolean): void;
+  /** What the errand button does, if it shows, and whether the paint button shows (REQ-050). */
+  setMissions(errand: "accept" | "stop" | undefined, paint: boolean): void;
   /** Whether the Call car button shows: on foot, with the car far away (REQ-071). */
   setCallCar(shown: boolean): void;
   /** Shows the Door button while the player can open a house door (REQ-065). */
@@ -105,74 +107,55 @@ interface Pointer {
 /** How long the landscape hint stays after the first touch, in ms. */
 const HINT_MS = 8000;
 
-const LABELS = {
-  run: ["Run", "Run"],
-  fly: ["Fly", "Start the toy airplane"],
-  picnic: ["Picnic", "Picnic"],
-  pogo: ["Pogo", "Pogo stick"],
-  jump: ["Jump", "Hold to charge a big jump"],
-  ascend: ["▲", "Fly up"],
-  descend: ["▼", "Fly down"],
-  enterCar: ["Car", "Get in the car"],
-  exitCar: ["Exit", "Get out of the car"],
-  accelerate: ["Gas", "Gas pedal"],
-  brake: ["Brake", "Brake pedal"],
-  handbrake: ["Hand&shy;brake", "Handbrake"],
-  repair: ["Fix", "Hold to repair the car"],
-  errand: ["Errand", "Errand"],
-  door: ["Door", "Go through the door"],
-  feed: ["Feed", "Feed the crows"],
-  paint: ["Paint", "Paint the car"],
-  callCar: ["Call car", "Call your car"],
-} satisfies Record<TouchButton, [string, string]>;
-
-function button(action: TouchButton, extra = "", [text, label] = LABELS[action]): string {
+/** A button; its name and its label are the texts `touch.<named>` (src/text/en.ts). */
+function button(action: TouchButton, extra = "", named: string = action): string {
   return `<button type="button" class="touch-button ${extra}" data-touch-button="${action}"
-    aria-label="${label}">${text}</button>`;
+    data-text="touch.${named}.name" data-label="touch.${named}.label"></button>`;
 }
 
-const MARKUP = `
+/** Exported for the unit test that looks up every text in it. */
+export const MARKUP = `
   <div class="touch-stick" hidden aria-hidden="true"><span></span></div>
   <div class="touch-top">
-    <button type="button" class="touch-button touch-small" data-fullscreen aria-label="Fullscreen">⛶</button>
-    <button type="button" class="touch-button touch-small" data-help aria-label="Help">?</button>
+    <button type="button" class="touch-button touch-small" data-fullscreen data-label="touch.fullscreen">⛶</button>
+    <button type="button" class="touch-button touch-small" data-help data-label="touch.help">?</button>
     <details class="touch-settings">
-      <summary class="touch-small" aria-label="Touch settings">⚙</summary>
+      <summary class="touch-small" data-label="touch.settings">⚙</summary>
       <div class="touch-settings-panel">
-        <label>Look sensitivity <input name="sensitivity" type="range" min="0.5" max="2" step="0.1" value="1"></label>
-        <label>Button opacity <input name="opacity" type="range" min="0.4" max="1" step="0.05" value="0.85"></label>
+        <label><span data-text="touch.sensitivity"></span> <input name="sensitivity" type="range" min="0.5" max="2" step="0.1" value="1"></label>
+        <label><span data-text="touch.opacity"></span> <input name="opacity" type="range" min="0.4" max="1" step="0.05" value="0.85"></label>
         <div class="touch-settings-row">
-          <label><input name="sound" type="checkbox"> Sound</label>
-          <label><input name="haptics" type="checkbox" checked> Vibration</label>
+          <label><input name="sound" type="checkbox"> <span data-text="touch.sound"></span></label>
+          <label><input name="haptics" type="checkbox" checked> <span data-text="touch.vibration"></span></label>
         </div>
         <div class="touch-settings-pair">
-          <button type="button" class="touch-button touch-options" data-vehicles>Vehicles</button>
-          <button type="button" class="touch-button touch-options" data-options>Game options</button>
+          <button type="button" class="touch-button touch-options" data-vehicles data-text="touch.vehicles"></button>
+          <button type="button" class="touch-button touch-options" data-options data-text="touch.options"></button>
         </div>
-        <p data-install>For fullscreen, add the game to the Home Screen from the browser menu.</p>
+        <p data-install data-text="touch.install"></p>
       </div>
     </details>
-    ${button("errand", "touch-errand")}
+    ${button("errand", "touch-errand", "accept")}
   </div>
-  <div class="touch-arc" data-touch-mode="walk" role="group" aria-label="Walk controls">
+  <div class="touch-arc" data-touch-mode="walk" role="group" data-label="touch.groups.walk">
     ${button("callCar")}${button("door")}${button("picnic")}${button("feed")}${button("pogo")}${button("fly")}${button("enterCar", "touch-primary")}
   </div>
-  <div class="touch-arc" data-touch-mode="pogo" role="group" aria-label="Pogo stick controls">
-    ${button("pogo", "", ["Walk", "Get off the pogo stick"])}${button("fly")}${button("jump", "touch-primary")}
+  <div class="touch-arc" data-touch-mode="pogo" role="group" data-label="touch.groups.pogo">
+    ${button("pogo", "", "getOff")}${button("fly")}${button("jump", "touch-primary")}
   </div>
-  <div class="touch-arc" data-touch-mode="inside" role="group" aria-label="House controls">
+  <div class="touch-arc" data-touch-mode="inside" role="group" data-label="touch.groups.inside">
     ${button("door", "touch-primary")}
   </div>
-  <div class="touch-arc" data-touch-mode="fly" role="group" aria-label="Fly controls">
-    ${button("fly", "", ["Walk", "Land the toy airplane"])}${button("ascend")}${button("descend")}
+  <div class="touch-arc" data-touch-mode="fly" role="group" data-label="touch.groups.fly">
+    ${button("fly", "", "land")}${button("ascend")}${button("descend")}
   </div>
-  <div class="touch-arc touch-pedals" data-touch-mode="car" role="group" aria-label="Car controls">
+  <div class="touch-arc touch-pedals" data-touch-mode="car" role="group" data-label="touch.groups.car">
     ${button("repair", "touch-wide")}${button("paint")}${button("exitCar")}${button("handbrake")}${button("brake", "touch-primary")}${button(
       "accelerate",
       "touch-primary",
     )}
   </div>
-  <p class="touch-rotate" role="status">Turn the phone for a wider view</p>
+  <p class="touch-rotate" role="status" data-text="touch.rotate"></p>
   <div class="touch-safe" aria-hidden="true"></div>`;
 
 function required(root: Element, selector: string): Element {
@@ -212,6 +195,7 @@ export function mountTouchControls(
   const panel = document.createElement("div");
   panel.className = "touch-controls";
   panel.innerHTML = MARKUP;
+  applyTexts(panel);
   root.classList.add("touch-game");
   root.append(panel);
 
@@ -251,6 +235,7 @@ export function mountTouchControls(
   let lastInput: InputMode | undefined;
   let displayMode: TouchDisplayMode = "Auto";
   let enabled = false;
+  let errandNow: "accept" | "stop" | undefined;
   let mode: TouchMode = "walk";
   let rotateDismissed = false;
   let running = false;
@@ -594,6 +579,12 @@ export function mountTouchControls(
   );
 
   updateDisplay();
+  // Other words need another room.
+  const stopListening = onLanguage(() => {
+    applyTexts(panel);
+    updateDisplay();
+  });
+  signal.addEventListener("abort", stopListening);
 
   return {
     setMode(next) {
@@ -612,16 +603,14 @@ export function mountTouchControls(
       sound.checked = !muted;
     },
     setMissions(errand, paint) {
-      const label = errand ?? "";
-      if (errandButton.hidden === (label === "") && paintButton.hidden === !paint) {
-        if (label === "" || errandButton.textContent === label) return;
+      if (errand === errandNow && paintButton.hidden === !paint) return;
+      errandNow = errand;
+      errandButton.hidden = !errand;
+      if (errand) {
+        errandButton.setAttribute("data-text", `touch.${errand}.name`);
+        errandButton.setAttribute("data-label", `touch.${errand}.label`);
+        applyTexts(top);
       }
-      errandButton.hidden = label === "";
-      errandButton.textContent = label;
-      errandButton.setAttribute(
-        "aria-label",
-        label === "Stop" ? "Stop the errand" : "Accept the errand",
-      );
       paintButton.hidden = !paint;
       // The row at the top and the pedals have a new size.
       updateDisplay();

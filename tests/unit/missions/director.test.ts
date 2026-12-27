@@ -11,6 +11,7 @@ import type { MissionPlayer } from "../../../src/missions/mission";
 import type { Place } from "../../../src/missions/places";
 import { createHighScores } from "../../../src/missions/score";
 import { createRng } from "../../../src/rng";
+import { taskText } from "../../../src/ui/missionText";
 import { createStreets, type StreetSearches } from "../../../src/missions/streets";
 import { graphOf, lane } from "../npc/fixtures";
 import { longStreet, memory, place } from "./fixtures";
@@ -67,7 +68,7 @@ describe("the offer at the start place", () => {
     const { view } = director;
     expect(view.phase).toBe("offered");
     expect(view.from).toBe("home");
-    expect(view.errand?.text).toBe("Buy bread at bakery 300 and bring it home.");
+    expect(view.errand && taskText(view.errand)).toBe("Buy bread at bakery 300 and bring it home.");
     expect(view.news).toEqual({ kind: "offer", errand: view.errand });
     stand(walking(6.1));
     expect(director.view).toMatchObject({ phase: "idle", errand: undefined, from: undefined });
@@ -289,7 +290,7 @@ describe("the task of a pedestrian", () => {
       phase: "offered",
       from: "person",
       errand: {
-        text: "Take a forgotten lunch box to school -500.",
+        id: "school",
         start: { x: 102.9, z: 0 },
         checkpoints: [{ name: "school -500", x: -500, z: 0 }],
       },

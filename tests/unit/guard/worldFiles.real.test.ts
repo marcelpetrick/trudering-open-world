@@ -41,7 +41,7 @@ describe("REQ-080 the files that the game needs", () => {
     ["without a start", () => Promise.resolve({ ...manifest, spawn: undefined })],
     ["without its tiles", () => Promise.resolve({ ...manifest, groundTiles: undefined })],
   ])("names the list of the files when it is %s", async (_, load) => {
-    await expect(readManifest(load)).rejects.toMatchObject({ what: "The list of the world files" });
+    await expect(readManifest(load)).rejects.toMatchObject({ what: "list" });
   });
 
   it.each([
@@ -52,7 +52,7 @@ describe("REQ-080 the files that the game needs", () => {
   ])("names the ground and the walls when their file is %s", async (_, terrain, collision) => {
     await expect(readTerrain(manifest.terrain, terrain)).rejects.toBeInstanceOf(NeededFileError);
     await expect(readCollision(collision)).rejects.toMatchObject({
-      what: "The walls of the houses",
+      what: "walls",
     });
   });
 
@@ -67,7 +67,7 @@ describe("REQ-080 the files that the game needs", () => {
     const bytes = worldFile(files.collision);
     new DataView(bytes).setFloat32(6, NaN, true);
     await expect(readCollision(give(bytes))).rejects.toMatchObject({
-      message: "The walls of the houses did not load: a wall has no place",
+      message: 'The needed file "walls" did not load: a wall has no place',
     });
   });
 });

@@ -8,18 +8,22 @@ import {
   ENTER_DISTANCE,
   START_MODE,
   canEnterCar,
-  controlsText,
   currentMode,
   distanceToCar,
   exitPlacement,
-  hudText,
   isStandable,
+  keysOf,
+  modeWords,
   pressFly,
   pressUse,
   speedKmh,
   walkerCollision,
 } from "../../src/game/mode";
 import { STEP } from "../../src/game/walker";
+import { lineText, modeText } from "./text/lines";
+
+const hudText = (...of: Parameters<typeof modeWords>) => modeText(modeWords(...of));
+const controlsText = (...of: Parameters<typeof keysOf>) => lineText(keysOf(...of));
 
 const car = { x: 10, z: 20, heading: 0 };
 

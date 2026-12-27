@@ -3,9 +3,10 @@
 // REQ-053: I or the About button opens the separate About overlay, also from the open help.
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "./helpers/test";
-import { POLICE_NOTE, policeRows } from "../../src/police/table";
+import { policeRows } from "../../src/police/table";
+import { enMenus } from "../../src/text/enMenus";
 import { ABOUT } from "../../src/ui/about";
-import { CONTROL_ROWS } from "../../src/ui/controls";
+import { controlRows } from "../../src/ui/helpTables";
 import { withoutPicture } from "./helpers/layout";
 import { holdFor, ticks, ticksPassed } from "./helpers/simTime";
 
@@ -100,8 +101,8 @@ test("the help lists every key of the shared table and the touch gestures", asyn
   const dialog = helpDialog(page);
   await expect(dialog).toBeVisible();
   const keys = dialog.locator("table").first();
-  await expect(keys.locator("tbody tr")).toHaveCount(CONTROL_ROWS.length);
-  for (const row of CONTROL_ROWS) {
+  await expect(keys.locator("tbody tr")).toHaveCount(controlRows().length);
+  for (const row of controlRows()) {
     const line = keys
       .locator("tbody tr")
       .filter({ has: page.getByRole("cell", { name: row.keys, exact: true }) });
@@ -135,7 +136,7 @@ test("REQ-051 the help explains the police chase and how to turn it off", async 
       .filter({ has: page.getByRole("cell", { name: when, exact: true }) });
     await expect(line.getByRole("cell", { name: rule, exact: true })).toBeVisible();
   }
-  await expect(dialog.getByText(POLICE_NOTE)).toBeVisible();
+  await expect(dialog.getByText(enMenus.police.note)).toBeVisible();
 });
 
 const aboutDialog = (page: Page) => page.getByRole("dialog", { name: "About" });

@@ -17,9 +17,9 @@ export interface Odometer {
   save(): void;
 }
 
-/** The text of a distance in metres: kilometres with one decimal, not rounded up. */
-export function kilometres(metres: number): string {
-  return (Math.floor(metres / TENTH) / 10).toFixed(1);
+/** A distance in metres as whole tenths of a kilometre, not rounded up. */
+export function kilometres(metres: number): number {
+  return Math.floor(metres / TENTH) / 10;
 }
 
 /** The storage comes from a getter, because reading window.localStorage itself can throw. */

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-079, A-82: the short line with the most important keys, the first time in each state.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CONTROL_ROWS } from "../../../src/ui/controls";
+import { KEY_ROWS } from "../../../src/ui/controls";
 import { FIRST_KEYS, KEYS_SEEN, KEY_HINT_MS, createKeyHint } from "../../../src/ui/keyHint";
 import { TestElement, all, textOf } from "./testDom";
 
@@ -51,7 +51,7 @@ afterEach(() => void vi.useRealTimers());
 describe("the first keys of a state", () => {
   it("are entries of the key line of that state, so they always have a key that works", () => {
     for (const mode of ["walk", "car", "fly"] as const) {
-      const line = CONTROL_ROWS.flatMap((row) => row.hud?.[mode] ?? []);
+      const line = KEY_ROWS.flatMap((row) => row.hud?.[mode] ?? []);
       expect(line).toEqual(expect.arrayContaining([...FIRST_KEYS[mode]]));
     }
   });

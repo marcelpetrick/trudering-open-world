@@ -4,6 +4,7 @@
  * the speed as text. It writes to the page only when something moved by a visible amount, and
  * measures the page only when a part of it can have moved (REQ-073).
  */
+import { onLanguage, say } from "../text/language";
 import { createOdometer, kilometres } from "./odometer";
 import { LIVE_PARTS, faceMarkup, livePart, type LivePart } from "./speedoFace";
 import { approach, dialAngle, ease, type DialScale, type Gauge } from "./speedoGauge";
@@ -150,6 +151,8 @@ export function createSpeedometer(
   let rpm = 0;
   let writes = 0;
   let face = "";
+  // The words of the face are part of its picture.
+  onLanguage(() => (face = ""));
   const live = new Map<LivePart, { readonly node: HTMLElement; value: string }>();
 
   function show(shown: boolean) {
@@ -240,8 +243,8 @@ export function createSpeedometer(
       put("speed", String(Math.round(speed)));
       put("gear", gauge.gear ?? "");
       put("engine", share(rpm, scale.engine?.max ?? 1));
-      put("total", `${kilometres(odometer.total)} km`);
-      put("trip", `trip ${kilometres(odometer.trip)}`);
+      put("total", say().dial.total({ km: kilometres(odometer.total) }));
+      put("trip", say().dial.trip({ km: kilometres(odometer.trip) }));
       // What the dial wrote on itself moves nothing else.
       watch.takeRecords();
     },

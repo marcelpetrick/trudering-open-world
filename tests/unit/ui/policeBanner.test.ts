@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-051: the banner of a police chase and what it says to a screen reader.
 import { describe, expect, it } from "vitest";
-import { CAUGHT_TEXT } from "../../../src/police/chase";
-import { CHASE_TEXT, bannerText, createPoliceBanner } from "../../../src/ui/policeBanner";
+import { bannerText, createPoliceBanner } from "../../../src/ui/policeBanner";
 import { TestElement } from "./testDom";
+
+const CHASE_TEXT = "Polizei: Bitte anhalten!";
+const CAUGHT_TEXT = "Polizei: Angehalten!";
 
 describe("the police banner (REQ-051)", () => {
   it("says what the police want, and nothing without a chase or while they drive off", () => {
-    expect(CHASE_TEXT).toBe("Polizei: Bitte anhalten!");
     expect(bannerText("idle")).toBe("");
     expect(bannerText("chasing")).toBe(CHASE_TEXT);
     expect(bannerText("caught")).toBe(CAUGHT_TEXT);

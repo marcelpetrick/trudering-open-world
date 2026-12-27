@@ -6,14 +6,15 @@
  * fade are in index.html.
  */
 import type { Mode } from "../game/mode";
-import { CONTROL_ROWS } from "./controls";
+import { onLanguage } from "../text/language";
+import { KEY_ROWS, type LineEntry } from "./controls";
 import { createKeyLine } from "./keyLine";
 
 /** Entries of the key line of each state (controls.ts); the last one ends the state. */
-export const FIRST_KEYS: Readonly<Record<Mode, readonly string[]>> = {
-  walk: ["WASD walk", "Shift run", "drag to look", "F car"],
-  car: ["W/S drive", "A/D steer", "Space handbrake", "F leave"],
-  fly: ["WASD fly", "Space up", "C down", "V land"],
+export const FIRST_KEYS: Readonly<Record<Mode, readonly LineEntry[]>> = {
+  walk: ["walk", "run", "look", "enter"],
+  car: ["drive", "steer", "handbrake", "leave"],
+  fly: ["flight", "climb", "sink", "land"],
 };
 /** The states that the player has seen, with a space between them. */
 export const KEYS_SEEN = "trudering-open-world.keys-seen";
@@ -39,6 +40,8 @@ export function createKeyHint(footer: HTMLElement, { storage, touch }: KeyHintOp
   } catch {
     // Blocked storage: each state shows once per visit.
   }
+  let entries: readonly LineEntry[] = [];
+  onLanguage(() => write(entries));
   let started = false;
   let mode: Mode | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -60,11 +63,13 @@ export function createKeyHint(footer: HTMLElement, { storage, touch }: KeyHintOp
     } catch {
       // As above.
     }
-    const entries = FIRST_KEYS[state];
-    write(entries.join(" · "));
-    unused = CONTROL_ROWS.filter(
-      ({ codes, hud }) => codes.length > 0 && entries.slice(0, -1).includes(hud?.[state] ?? ""),
-    ).map(({ codes }) => codes);
+    entries = FIRST_KEYS[state];
+    write(entries);
+    const wanted = entries.slice(0, -1);
+    unused = KEY_ROWS.flatMap(({ codes, hud }) => {
+      const entry = hud?.[state];
+      return codes.length > 0 && entry && wanted.includes(entry) ? [codes] : [];
+    });
     element.className = "";
     timer = setTimeout(hide, KEY_HINT_MS);
   }

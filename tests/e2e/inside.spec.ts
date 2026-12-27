@@ -2,7 +2,6 @@
 // REQ-065: into a house with E, through an inner door, up the stairs and out again, in the built
 // game. The waits count game ticks, never wall-clock time.
 import { expect as baseExpect, test, type Page } from "./helpers/test";
-import { NOT_INSIDE } from "../../src/inside/doorKey";
 import { POLICE } from "../../src/police/rules";
 import { doorWay, HOME_DOOR, house, inside, phase, place, toDoor } from "./helpers/house";
 import { drawnNow, holdFor, ticks, TICKS_PER_SECOND, ticksPassed } from "./helpers/simTime";
@@ -87,7 +86,7 @@ test("REQ-065 E leads into a house, through its rooms, up the stairs and out aga
   // No airplane, vehicle, pogo stick or picnic in here.
   for (const key of ["KeyV", "KeyJ", "KeyP", "KeyF", "KeyG"]) {
     await page.keyboard.press(key);
-    await expect(hint(page)).toHaveText(NOT_INSIDE);
+    await expect(hint(page)).toHaveText("Not in the house: go out first");
   }
   expect((await game(page)).mode).toBe("walk");
   await expect(page.getByRole("dialog", { name: "Vehicles" })).toBeHidden();

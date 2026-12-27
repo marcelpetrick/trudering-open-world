@@ -2,10 +2,9 @@
 // REQ-080: the guard as main.ts uses it, and what the browser tests read of it.
 import { describe, expect, it, vi } from "vitest";
 import { createGuard, type GuardState } from "../../../src/guard";
-import { LOST } from "../../../src/guard/context";
 import { NeededFileError } from "../../../src/guard/files";
-import { NEW_RELEASE } from "../../../src/guard/newRelease";
-import { LONG_START, SLOW_START, STILL, STOPPED } from "../../../src/guard/watch";
+import { LONG_START, STILL } from "../../../src/guard/watch";
+import { say } from "../../../src/text/language";
 import { button, TestElement } from "../ui/testDom";
 import { fakePage } from "./fakePage";
 
@@ -65,13 +64,13 @@ describe("REQ-080 the guard of the game", () => {
     guard.tellNewRelease(show);
     guard.missing("The crows did not load");
     guard.missing("The menus did not load");
-    await vi.waitFor(() => expect(show.mock.calls).toEqual([[NEW_RELEASE]]));
+    await vi.waitFor(() => expect(show.mock.calls).toEqual([[say().guard.newRelease]]));
     expect(fetch).toHaveBeenCalledOnce();
   });
 
   it("says why the game cannot start and loads again on request", () => {
     const { body, guard, pass, reload, state } = setup();
-    guard.failed(new NeededFileError("The shape of the ground", "HTTP 404"));
+    guard.failed(new NeededFileError("ground", "HTTP 404"));
     expect(state.notice).toContain("The shape of the ground did not load");
     button(body, "Load again").listeners.get("click")?.();
     expect(reload).toHaveBeenCalledOnce();
@@ -83,7 +82,7 @@ describe("REQ-080 the guard of the game", () => {
   it("says that a start takes long until the game runs", () => {
     const { guard, pass, state } = setup();
     pass(LONG_START);
-    expect(state.notice).toBe(SLOW_START);
+    expect(state.notice).toBe(say().guard.slowStart);
     guard.started();
     expect(state.notice).toBeUndefined();
   });
@@ -105,9 +104,9 @@ describe("REQ-080 the guard of the game", () => {
     expect([state.errors, state.notice]).toEqual([1, undefined]);
     document.hidden = false;
     canvas.webglcontextlost?.(new Event("webglcontextlost"));
-    expect([graphics.lost, state.losses, state.notice]).toEqual([true, 1, LOST]);
+    expect([graphics.lost, state.losses, state.notice]).toEqual([true, 1, say().guard.lost]);
     pass(STILL);
-    expect(state.notice).toBe(LOST);
+    expect(state.notice).toBe(say().guard.lost);
     canvas.webglcontextrestored?.(new Event("webglcontextrestored"));
     expect(state.caught).toEqual([{ part: "graphics", message: "no memory", count: 1 }]);
   });
@@ -117,7 +116,7 @@ describe("REQ-080 the guard of the game", () => {
     guard.drawn();
     send("error", { message: "boom" });
     pass(STILL);
-    expect(state.notice).toBe(STOPPED);
+    expect(state.notice).toBe(say().guard.stopped);
   });
 });
 

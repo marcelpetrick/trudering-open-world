@@ -10,8 +10,9 @@
  *
  * The dialogs load after the start (REQ-073), so this file may import only the types of dialogs.ts.
  */
-import { createLater, notLoaded } from "../guard/later";
+import { createLater } from "../guard/later";
 import { messageOf, type Part, type PartOptions } from "../guard/parts";
+import { say } from "../text/language";
 import type { Dialogs, DialogsModel } from "./dialogs";
 import { createMaps, type MapsFrame, type MapsOptions } from "./maps";
 import { createMinimap, type MinimapOptions } from "./minimap";
@@ -71,7 +72,7 @@ export function createMenus(options: MenusOptions) {
     },
     failed(error, asked) {
       options.missing(`The menus did not load: ${messageOf(error)}`);
-      if (asked) options.hint(notLoaded("The menu"));
+      if (asked) options.hint(say().guard.menu);
     },
   });
 

@@ -6,6 +6,7 @@ import { createMissionHud } from "../../../src/ui/missionHud";
 import { breadErrand } from "../missions/fixtures";
 import { TestElement } from "./testDom";
 
+const TASK = "Buy bread at bakery 300 and bring it home.";
 const errand = breadErrand();
 const offered = {
   phase: "offered",
@@ -40,9 +41,11 @@ describe("the errand in the HUD (REQ-050)", () => {
     const { hud, box, line, hint, status } = setup();
     hud.show(offered, false);
     expect(box.hidden).toBe(false);
-    expect([line.textContent, hint.textContent]).toEqual(["Buy bread", "Press E to accept"]);
+    expect([line.textContent, hint.textContent]).toEqual([TASK, "Press E to accept"]);
     expect([line.hidden, hint.hidden]).toEqual([false, false]);
-    expect(status.textContent).toBe("New errand: Buy bread Press E to accept.");
+    expect(status.textContent).toBe(
+      "New errand: Buy bread at bakery 300 and bring it home. Press E to accept.",
+    );
     hud.show({ ...offered, phase: "running", target: errand.checkpoints[0], seconds: 5 }, true);
     expect([line.textContent, hint.hidden]).toEqual(["Bread → Shop · 0:05", true]);
     hud.show(idle, false);
@@ -52,9 +55,9 @@ describe("the errand in the HUD (REQ-050)", () => {
   it("does not offer E for the errand at a house door, where E is the door (REQ-065)", () => {
     const { hud, line, hint, status } = setup();
     hud.show(offered, false, true);
-    expect([line.textContent, hint.hidden]).toEqual(["Buy bread", true]);
+    expect([line.textContent, hint.hidden]).toEqual([TASK, true]);
     expect(status.textContent).toBe(
-      "New errand: Buy bread Step away from the door and press E to accept.",
+      "New errand: Buy bread at bakery 300 and bring it home. Step away from the door and press E to accept.",
     );
     hud.show(offered, false, false);
     expect(hint.textContent).toBe("Press E to accept");
@@ -106,7 +109,7 @@ describe("the errand in the HUD (REQ-050)", () => {
     hud.show({ ...running, seconds: 6 }, true);
     expect(written).toEqual([
       "Bread → Shop · 0:05",
-      "New errand: Buy bread Press E to accept.",
+      "New errand: Buy bread at bakery 300 and bring it home. Press E to accept.",
       "Bread → Shop · 0:06",
     ]);
   });

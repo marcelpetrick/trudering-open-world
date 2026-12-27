@@ -3,7 +3,8 @@
 // does not take the focus, so the game goes on. The status region of missionHud.ts announces it.
 import type { MissionResult } from "../missions/director";
 import type { HighScore } from "../missions/score";
-import { ERRAND_NAMES, clock } from "./missionText";
+import { numbers, say, type Texts } from "../text/language";
+import { clock } from "./missionText";
 
 /** The box shows this many of the ten stored results. */
 const SHOWN = 5;
@@ -23,45 +24,52 @@ export function createMissionResult(parent: HTMLElement, onClose: () => void): M
   const box = make("section");
   box.setAttribute("id", "mission-result");
   box.setAttribute("role", "region");
-  box.setAttribute("aria-label", "Errand result");
+  box.setAttribute("aria-label", say().mission.result.name);
   box.hidden = true;
   parent.append(box);
 
   function best(scores: readonly HighScore[], rank: number | undefined) {
     const list = make("ol");
     scores.slice(0, SHOWN).forEach(({ errand, place, points, seconds }, index) => {
-      const item = make("li", `${points} · ${clock(seconds)} · ${ERRAND_NAMES[errand]}, ${place}`);
+      const item = make(
+        "li",
+        `${numbers().num(points)} · ${clock(seconds)} · ${say().mission.names[errand]}, ${place}`,
+      );
       if (index + 1 === rank) item.setAttribute("aria-current", "true");
       list.append(item);
     });
-    return [make("h3", "Best results"), list];
+    return [make("h3", say().mission.result.best), list];
   }
 
   function build(result: MissionResult, scores: readonly HighScore[]) {
     const { points, seconds, targetSeconds, rank } = result;
+    const texts = say().mission.result;
+    box.setAttribute("aria-label", texts.name);
     const facts = make("dl");
     for (const [name, value] of [
-      ["Points", String(points)],
-      ["Time", clock(seconds)],
-      ["Target time", targetSeconds > 0 ? clock(targetSeconds) : "–"],
+      [texts.points, numbers().num(points)],
+      [texts.time, clock(seconds)],
+      [texts.target, targetSeconds > 0 ? clock(targetSeconds) : "–"],
     ] as const) {
       const row = make("div");
       row.append(make("dt", name), make("dd", value));
       facts.append(row);
     }
-    const close = make("button", "Close");
+    const close = make("button", say().close);
     close.setAttribute("type", "button");
     close.addEventListener("click", onClose);
     const bar = make("div");
-    bar.append(make("h2", "Errand done"), close);
+    bar.append(make("h2", texts.title), close);
     box.replaceChildren(bar, facts, ...(scores.length > 0 ? best(scores, rank) : []));
   }
 
   let shown: MissionResult | undefined;
+  let language: Texts | undefined;
   return {
     show(result, scores) {
-      if (result === shown) return;
+      if (result === shown && say() === language) return;
       shown = result;
+      language = say();
       box.hidden = !result;
       if (result) build(result, scores);
     },

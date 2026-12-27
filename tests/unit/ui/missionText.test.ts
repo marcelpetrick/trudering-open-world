@@ -71,12 +71,14 @@ describe("E at a house door (REQ-065, A-64)", () => {
   it("tells a screen reader to step away first", () => {
     const offer = { kind: "offer", errand } as const;
     expect(announcement(offer, false, true)).toBe(
-      "New errand: Buy bread Step away from the door and press E to accept.",
+      "New errand: Buy bread at bakery 300 and bring it home. Step away from the door and press E to accept.",
     );
     expect(announcement({ kind: "confirm" }, false, true)).toBe(
       "Step away from the door and press E again within 3 seconds to stop the errand.",
     );
-    expect(announcement(offer, true, true)).toBe("New errand: Buy bread Tap Errand to accept.");
+    expect(announcement(offer, true, true)).toBe(
+      "New errand: Buy bread at bakery 300 and bring it home. Tap Errand to accept.",
+    );
   });
 });
 
@@ -87,7 +89,7 @@ describe("the HUD line", () => {
   });
 
   it("says what to do while an errand is offered", () => {
-    expect(missionText(offered)).toBe("Buy bread");
+    expect(missionText(offered)).toBe("Buy bread at bakery 300 and bring it home.");
   });
 
   it("shows the task, the next checkpoint, the clock and the distance", () => {
@@ -136,8 +138,8 @@ describe("the hint below it", () => {
 
 describe("the touch button", () => {
   it("accepts an offer, stops a running errand, and hides in between", () => {
-    expect(errandButton(offered)).toBe("Errand");
-    expect(errandButton(running)).toBe("Stop");
+    expect(errandButton(offered)).toBe("accept");
+    expect(errandButton(running)).toBe("stop");
     expect(errandButton(IDLE)).toBeUndefined();
     expect(errandButton({ ...IDLE, phase: "finished", errand })).toBeUndefined();
   });
@@ -154,8 +156,8 @@ describe("the announcement for a screen reader", () => {
   const cases: [MissionNews, string, string][] = [
     [
       { kind: "offer", errand },
-      "New errand: Buy bread Press E to accept.",
-      "New errand: Buy bread Tap Errand to accept.",
+      "New errand: Buy bread at bakery 300 and bring it home. Press E to accept.",
+      "New errand: Buy bread at bakery 300 and bring it home. Tap Errand to accept.",
     ],
     [
       { kind: "start", target: shop },
@@ -188,6 +190,11 @@ describe("the announcement for a screen reader", () => {
   it.each(cases)("%o", (news, keys, touch) => {
     expect(announcement(news, false)).toBe(keys);
     expect(announcement(news, true)).toBe(touch);
+  });
+
+  it("counts a single point as one", () => {
+    const news = { kind: "finished", result: { ...result, points: 1 } } as const;
+    expect(announcement(news, false)).toBe("Errand done in 2:28: 1 point.");
   });
 
   it("is empty before the first event", () => {

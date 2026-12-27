@@ -4,6 +4,7 @@
 import { expect as baseExpect, test, type Page } from "./helpers/test";
 import { PAINT_STORAGE_KEY } from "../../src/missions/paint";
 import { HIGH_SCORE_KEY, type HighScore } from "../../src/missions/score";
+import { taskText } from "../../src/ui/missionText";
 import { MAX_CALLS } from "./helpers/budget";
 import {
   outsideScreen,
@@ -151,9 +152,9 @@ test("REQ-050 an errand on foot and a car repair shop: points, high score and co
   expect(offer).toMatchObject({ from: "home", signs: 46, scores: [], marker: undefined });
   if (!offer.errand) throw new Error("no offer");
   const line = page.locator("#mission");
-  await expect(line).toHaveText(`${offer.errand.text}Press E to accept`);
+  await expect(line).toHaveText(`${taskText(offer.errand)}Press E to accept`);
   await expect(page.locator("#mission-news")).toHaveText(
-    `New errand: ${offer.errand.text} Press E to accept.`,
+    `New errand: ${taskText(offer.errand)} Press E to accept.`,
   );
   const { shaderPrograms } = await game(page);
 

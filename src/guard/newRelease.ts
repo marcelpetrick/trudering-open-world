@@ -4,9 +4,9 @@
  * each file that did not load this asks the server whether its page still names the script that runs
  * here. If it names another one, the player reads once that a newer version is there.
  */
-type Page = Pick<Window, "document" | "fetch" | "location" | "setTimeout">;
+import { say } from "../text/language";
 
-export const NEW_RELEASE = "There is a new version of the game. Load the page again.";
+type Page = Pick<Window, "document" | "fetch" | "location" | "setTimeout">;
 
 /** So long it asks no more after an answer without a newer release (ms). */
 export const AGAIN = 60_000;
@@ -22,7 +22,7 @@ export function createReleaseCheck(page: Page) {
   function tellOnce() {
     if (!found || !show) return;
     found = false;
-    show(NEW_RELEASE);
+    show(say().guard.newRelease);
   }
 
   return {

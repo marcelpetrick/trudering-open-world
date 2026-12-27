@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /** The car's health in the HUD: a small bar with the percent (owner 2026-12-15). */
 import { FIRE_BELOW, SMOKE_BELOW } from "../fx/explosion";
+import { inLanguage, say } from "../text/language";
 
 /** Green while healthy, amber when the car smokes, red when it burns. */
 export function healthColour(health: number): string {
@@ -23,7 +24,6 @@ export function createHealthBar(container: HTMLElement): HealthBar {
   const meter = document.createElement("div");
   meter.setAttribute("id", "car-health");
   meter.setAttribute("role", "meter");
-  meter.setAttribute("aria-label", "Car health");
   meter.setAttribute("aria-valuemin", "0");
   meter.setAttribute("aria-valuemax", "100");
   // Shown and hidden by its display style: an inline display would override the hidden attribute.
@@ -46,6 +46,10 @@ export function createHealthBar(container: HTMLElement): HealthBar {
   container.append(meter);
 
   let shown: number | undefined;
+  inLanguage(() => {
+    meter.setAttribute("aria-label", say().health.name);
+    shown = undefined;
+  });
   return {
     set(health, visible) {
       meter.style.display = visible ? "flex" : "none";
@@ -55,7 +59,7 @@ export function createHealthBar(container: HTMLElement): HealthBar {
       meter.setAttribute("aria-valuenow", String(health));
       fill.style.width = `${health}%`;
       fill.style.background = healthColour(health);
-      label.textContent = `Health ${health} %`;
+      label.textContent = say().health.now({ percent: health });
     },
   };
 }

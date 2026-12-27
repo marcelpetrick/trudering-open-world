@@ -5,6 +5,7 @@
  * changes only once per second. It is not read out; a screen reader can go to it.
  */
 import type { FpsBoxSize } from "../game/options";
+import { inLanguage, numbers, say } from "../text/language";
 import type { FpsReading } from "./fps";
 
 export type FpsLevel = "smooth" | "fair" | "slow";
@@ -75,11 +76,15 @@ export function createFpsBox(parent: HTMLElement): FpsBox {
   const box = make("div");
   box.setAttribute("id", "fps");
   box.setAttribute("role", "group");
-  box.setAttribute("aria-label", "Frames per second");
   box.setAttribute("data-size", "large");
   const value = make("p", "fps-value");
   const number = make("b", "", "–");
-  value.append(number, make("span", "", "fps"));
+  const unit = make("span");
+  value.append(number, unit);
+  inLanguage(() => {
+    box.setAttribute("aria-label", say().fps.name);
+    unit.textContent = say().fps.unit;
+  });
   const time = make("p", "fps-ms");
   const word = make("p", "fps-word");
   const graph = make("div", "fps-graph");
@@ -96,8 +101,8 @@ export function createFpsBox(parent: HTMLElement): FpsBox {
       const level = fpsLevel(fps);
       box.setAttribute("data-level", level);
       number.textContent = String(Math.round(fps));
-      time.textContent = `${ms.toFixed(1)} ms`;
-      word.textContent = `${SIGNS[level]} ${level}`;
+      time.textContent = `${numbers().num(ms, 1)} ms`;
+      word.textContent = `${SIGNS[level]} ${say().fps[level]}`;
       picture.innerHTML = graphMarkup(columns);
       const label = spikeLabel(columns);
       spike.hidden = !label;

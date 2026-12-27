@@ -2,9 +2,10 @@
 /** The sound state in the HUD (REQ-019): muted or on, and the key that toggles it. */
 
 import { MUTE_KEY } from "../audio/settings";
+import { onLanguage, say } from "../text/language";
 
 export function soundText(muted: boolean): string {
-  return `${muted ? "Muted" : "Sound on"} (${MUTE_KEY.slice("Key".length)})`;
+  return say().sound[muted ? "muted" : "on"]({ key: MUTE_KEY.slice("Key".length) });
 }
 
 export interface SoundLabel {
@@ -17,11 +18,14 @@ export function createSoundLabel(line: HTMLElement, muted: boolean): SoundLabel 
   span.setAttribute("id", "sound");
   span.setAttribute("aria-live", "polite");
   line.append(span);
+  let now = muted;
   const set = (next: boolean) => {
+    now = next;
     span.textContent = soundText(next);
     span.setAttribute("data-muted", String(next));
   };
   set(muted);
+  onLanguage(() => set(now));
   return { set };
 }
 

@@ -1,14 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { describe, expect, it } from "vitest";
-import {
-  CROW_RULE,
-  DOOR_RULE,
-  INSIDE_CONTROLS,
-  NOT_INSIDE,
-  doorHint,
-  errandWaits,
-  useKey,
-} from "../../../src/inside/doorKey";
+import { doorHint, errandWaits, useKey } from "../../../src/inside/doorKey";
+import { enMenus } from "../../../src/text/enMenus";
+import { KEY_LINES } from "../../../src/ui/controls";
+import { lineText } from "../text/lines";
 
 describe("the key E (REQ-065, A-64)", () => {
   it("means the door at a door, and the errand everywhere else", () => {
@@ -37,7 +32,7 @@ describe("the key E (REQ-065, A-64)", () => {
     expect(doorHint({ ...hint, touch: true })).toBe("Tap Feed to feed the crows");
     expect(doorHint({ ...hint, errand: true, touch: false })).toBe("");
     expect(doorHint({ ...hint, door: "in", touch: false })).toBe("Press E to go in");
-    expect(CROW_RULE).toContain("unless an errand is offered or done");
+    expect(enMenus.help.rows.errand.walk).toContain("unless an errand is offered or done");
   });
 
   it.each([
@@ -58,11 +53,7 @@ describe("the key E (REQ-065, A-64)", () => {
   });
 
   it("is explained in the help and in the key help of the house", () => {
-    expect(DOOR_RULE).toContain("E is only the door");
-    expect(INSIDE_CONTROLS).toContain("E at the door go out");
-  });
-
-  it("has an answer for the keys without a use inside", () => {
-    expect(NOT_INSIDE).toBe("Not in the house: go out first");
+    expect(enMenus.help.rows.errand.walk).toContain("E is only the door");
+    expect(lineText(KEY_LINES.inside)).toContain("E at the door go out");
   });
 });

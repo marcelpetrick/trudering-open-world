@@ -3,14 +3,9 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { isMuteToggle } from "../../../src/audio/settings";
 import { GAME_KEY_CODES } from "../../../src/game/input";
-import {
-  CONTROL_ROWS,
-  SETTING_ROWS,
-  TOUCH_ROWS,
-  controlsMarkdown,
-  hudHint,
-} from "../../../src/ui/controls";
-import { CROW_RULE, DOOR_RULE } from "../../../src/inside/doorKey";
+import { KEY_LINES } from "../../../src/ui/controls";
+import { lineText } from "../text/lines";
+import { controlRows, controlsMarkdown, settingRows, touchRows } from "../../../src/ui/helpTables";
 import { isBigMapToggle } from "../../../src/ui/bigMap";
 import { isMinimapToggle } from "../../../src/ui/minimap";
 import { clock } from "../../../src/ui/missionText";
@@ -21,6 +16,14 @@ import {
   isOptionsToggle,
   isVehiclesToggle,
 } from "../../../src/ui/overlayKeys";
+
+const CONTROL_ROWS = controlRows();
+const TOUCH_ROWS = touchRows();
+const SETTING_ROWS = settingRows();
+const DOOR_RULE =
+  "at a house door you face: go in, or out again; there E is only the door, so step away from it for an errand";
+const CROW_RULE =
+  "on the sports ground: throw peanuts to the crows, unless an errand is offered or done; leave the ground first to stop a running errand";
 
 const press = (code: string) => ({
   code,
@@ -87,7 +90,7 @@ describe("the shared controls table", () => {
       keys: "G",
       codes: ["KeyG"],
       does: { walk: menu, car: menu, fly: menu },
-      hud: { walk: "G vehicles", car: "G vehicles" },
+      hud: { walk: "vehicles", car: "vehicles" },
     });
   });
 
@@ -106,7 +109,7 @@ describe("the shared controls table", () => {
       keys: "M",
       codes: ["KeyM"],
       does: { walk: map, car: map, fly: map },
-      hud: { walk: "M map", car: "M map" },
+      hud: { walk: "map", car: "map" },
     });
   });
 
@@ -127,7 +130,7 @@ describe("the shared controls table", () => {
       keys: "C",
       codes: ["KeyC"],
       does: { car: "paint the car at a car repair shop", fly: "sink (hold)" },
-      hud: { fly: "C down" },
+      hud: { fly: "sink" },
     });
   });
 
@@ -198,13 +201,13 @@ describe("the shared controls table", () => {
 
 describe("the HUD hint line", () => {
   it("is built from the table, ends with the help key and keeps the order of the rows", () => {
-    expect(hudHint("walk")).toBe(
+    expect(lineText(KEY_LINES.walk)).toBe(
       "WASD walk · Shift run · drag to look · F car · G vehicles · J pogo · P picnic · V fly · M map · H help",
     );
-    expect(hudHint("car")).toBe(
+    expect(lineText(KEY_LINES.car)).toBe(
       "W/S drive · A/D steer · Space handbrake · R repair · F leave · G vehicles · V fly · M map · H help",
     );
-    expect(hudHint("fly")).toBe(
+    expect(lineText(KEY_LINES.fly)).toBe(
       "WASD fly · Shift faster · drag to look · Space up · C down · V land · H help",
     );
   });

@@ -6,15 +6,7 @@
  * the errand. Help, the README and the hints say the same. Touch screens have a button for each.
  */
 
-/** The rule in words for the player (src/ui/controls.ts). */
-export const DOOR_RULE =
-  "at a house door you face: go in, or out again; there E is only the door, so step away from it for an errand";
-export const CROW_RULE =
-  "on the sports ground: throw peanuts to the crows, unless an errand is offered or done; leave the ground first to stop a running errand";
-
-/** The key help of the footer in a house. */
-export const INSIDE_CONTROLS =
-  "WASD walk · Shift run · drag to look · E at the door go out · M map · U sound · H help";
+import { say } from "../text/language";
 
 /** What wants E at the place where the player is. */
 export interface KeyWishes {
@@ -47,12 +39,11 @@ export interface DoorHint extends KeyWishes {
 export function doorHint({ touch, ...wishes }: DoorHint): string {
   const use = useKey(wishes);
   if (use === "errand") return "";
-  if (use === "crows") return touch ? "Tap Feed to feed the crows" : "Press E to feed the crows";
-  const { door, errand } = wishes;
-  const text = `${touch ? "Tap Door" : "Press E"} to go ${door}`;
+  const texts = say().door;
+  const by = touch ? "touch" : "keys";
+  if (use === "crows") return texts.feed[by];
+  const inwards = wishes.door === "in";
   // On a touch screen the errand has a button of its own.
-  return errand && !touch ? `${text} · step away from the door for the errand` : text;
+  if (wishes.errand && !touch) return inwards ? texts.inFirst : texts.outFirst;
+  return (inwards ? texts.in : texts.out)[by];
 }
-
-/** The answer to a key that has no use in a house: the car, the airplane, the picnic and so on. */
-export const NOT_INSIDE = "Not in the house: go out first";

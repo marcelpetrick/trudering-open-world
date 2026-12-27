@@ -2,7 +2,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { POLICE } from "../../../src/police/rules";
-import { POLICE_HEADS, POLICE_NOTE, policeMarkdown, policeRows } from "../../../src/police/table";
+import { policeMarkdown, policeRows } from "../../../src/police/table";
+import { enMenus } from "../../../src/text/enMenus";
+
+const { heads: POLICE_HEADS, note: POLICE_NOTE } = enMenus.police;
 
 describe("the police rules for the player (REQ-051, REQ-061)", () => {
   it("says when a chase starts and how it ends, with the numbers of the rules", () => {

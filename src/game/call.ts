@@ -46,18 +46,8 @@ const ALONG_RING = 2;
 /** Room that the driving car keeps from cars and people, in metres. */
 const MARGIN = 0.3;
 
+/** The player reads why: `say().call`. */
 export type CallProblem = "police" | "indoors" | "air" | "towing" | "wreck" | "coming" | "near";
-
-export const CALL_HINTS: Readonly<Record<CallProblem | "nowhere", string>> = {
-  police: "Your car cannot come while the police hold you.",
-  indoors: "Your car cannot come into a building. Go outside first.",
-  air: "Come down first, then call your car.",
-  towing: "Your car cannot come while it tows.",
-  wreck: "Your car is a wreck. A new one waits at the start.",
-  coming: "Your car is on its way.",
-  near: "Your car is right here.",
-  nowhere: "There is no room for your car here.",
-};
 
 export interface CallState {
   readonly police: boolean;

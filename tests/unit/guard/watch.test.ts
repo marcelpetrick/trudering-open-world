@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-080: an error that nobody caught, and a start that takes very long.
 import { describe, expect, it } from "vitest";
-import { createWatch, LONG_START, SLOW_START, STILL, STOPPED } from "../../../src/guard/watch";
+import { createWatch, LONG_START, STILL } from "../../../src/guard/watch";
 import { fakeNotice, fakePage } from "./fakePage";
+
+const STOPPED = "The game stopped because of an error. Load it again.";
+const SLOW_START = "The game still loads. If nothing happens, check the connection and load again.";
 
 function setup() {
   const fake = fakePage();

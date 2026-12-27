@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * The picture of the speedometer (REQ-064, A-63) as SVG text. The game makes it once per scale and
- * form. After that it changes only the live parts. The colours are in speedometer.css. Pure.
+ * form. After that it changes only the live parts. The colours are in speedometer.css.
  */
+import { say } from "../text/language";
 import { SWEEP, dialAngle, dialMarks, type DialScale } from "./speedoGauge";
 import { COMPACT, type DialKind } from "./speedoLayout";
 
@@ -115,8 +116,8 @@ function dial(style: Style, scale: DialScale): string {
     ),
     engine ? text("gear", MIDDLE, style.gear, "", "gear") : "",
     text("speed", MIDDLE, style.speed, "", "speed"),
-    text("unit", MIDDLE, style.unit, "km/h"),
-    total && !engine ? text("note", MIDDLE, total, "airspeed") : "",
+    text("unit", MIDDLE, style.unit, say().dial.unit),
+    total && !engine ? text("note", MIDDLE, total, say().dial.airspeed) : "",
     total && engine ? text("total", MIDDLE, total, "", "total") : "",
     trip && engine ? text("trip", MIDDLE, trip, "", "trip") : "",
   ];
@@ -138,7 +139,7 @@ function compact({ max, limit, engine }: DialScale): string {
     `<path class="value" ${arc} stroke-dasharray="0 100" data-live="arc"/>`,
     limit === undefined ? "" : `<path class="red" ${arc} ${dash((100 * limit) / max - 1.5, "3")}/>`,
     text("speed", 38, 34, "", "speed"),
-    text("unit", 38, 44, "km/h"),
+    text("unit", 38, 44, say().dial.unit),
     engine ? text("gear", 66, 43, "", "gear") : "",
   ];
   return svg(COMPACT.width, COMPACT.height, content.join(""));

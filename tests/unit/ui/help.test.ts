@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { describe, expect, it } from "vitest";
 import { ABOUT } from "../../../src/ui/about";
-import { POLICE_HEADS, POLICE_NOTE, policeRows } from "../../../src/police/table";
-import { CONTROL_ROWS, SETTING_ROWS, TOUCH_ROWS } from "../../../src/ui/controls";
-import { DECAL_NOTE, PROJECT_SUMMARY, renderHelp } from "../../../src/ui/help";
+import { policeRows } from "../../../src/police/table";
+import { enMenus } from "../../../src/text/enMenus";
+import { renderHelp } from "../../../src/ui/help";
+import { controlRows, settingRows, touchRows } from "../../../src/ui/helpTables";
 import { TestElement, all, button, section, textOf } from "./testDom";
+
+const { summary: PROJECT_SUMMARY, decals: DECAL_NOTE } = enMenus.help;
+const { heads: POLICE_HEADS, note: POLICE_NOTE } = enMenus.police;
+const CONTROL_ROWS = controlRows();
 
 const rowsOf = (table: TestElement) =>
   all(table, "tbody")[0]?.children.map((row) => row.children.map((cell) => cell.textContent));
@@ -105,10 +110,10 @@ describe("renderHelp", () => {
   it("explains the touch gestures and the settings, and ends there", () => {
     const { element } = render();
     expect(rowsOf(section(element, "Touch"))).toEqual(
-      TOUCH_ROWS.map(({ gesture, effect }) => [gesture, effect]),
+      touchRows().map(({ gesture, effect }) => [gesture, effect]),
     );
     expect(rowsOf(section(element, "Settings"))).toEqual(
-      SETTING_ROWS.map(({ setting, effect }) => [setting, effect]),
+      settingRows().map(({ setting, effect }) => [setting, effect]),
     );
     expect(all(element, "h3").map((heading) => heading.textContent)).toEqual([
       "Keys",

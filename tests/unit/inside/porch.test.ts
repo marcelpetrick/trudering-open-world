@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { describe, expect, it, vi } from "vitest";
 import { DOOR_NEAR, createDoorIndex, type HouseDoor } from "../../../src/inside/doors";
-import { NOT_INSIDE } from "../../../src/inside/doorKey";
 import {
   createPorch,
   errandPlace,
   FADE,
   LOAD_WAIT,
   NOTICE_TIME,
-  STUCK,
   type OpenHouse,
 } from "../../../src/inside/porch";
 
@@ -192,7 +190,7 @@ describe("the porch: through a door and back (REQ-065)", () => {
     expect(porch.phase).toBe("entering");
     run(1.5);
     expect([porch.phase, porch.busy]).toEqual(["outside", false]);
-    expect(porch.text(false, false)).toBe(STUCK);
+    expect(porch.text(false, false)).toBe("The door is stuck. Try again");
     // The next press waits again, for the same code.
     porch.press();
     run(1);
@@ -238,7 +236,7 @@ describe("the porch: through a door and back (REQ-065)", () => {
     await settled();
     run(FADE + 0.1);
     expect(porch.phase).toBe("outside");
-    expect(porch.text(false, false)).toBe(STUCK);
+    expect(porch.text(false, false)).toBe("The door is stuck. Try again");
     run(NOTICE_TIME + 0.1);
     expect(porch.text(false, false)).toBe("Press E to go in");
     online = true;
@@ -262,7 +260,7 @@ describe("the porch: through a door and back (REQ-065)", () => {
     run(FADE + 0.1);
     expect(porch.phase).toBe("outside");
     expect(calls).toEqual(["sound", "warn Error: no rooms"]);
-    expect(porch.text(false, false)).toBe(STUCK);
+    expect(porch.text(false, false)).toBe("The door is stuck. Try again");
     run(FADE + 0.1);
     expect(porch.dark).toBe(0);
   });
@@ -275,7 +273,7 @@ describe("the porch: through a door and back (REQ-065)", () => {
     porch.press();
     run(3 * FADE);
     expect(porch.refuse()).toBe(true);
-    expect(porch.text(true, false)).toBe(NOT_INSIDE);
+    expect(porch.text(true, false)).toBe("Not in the house: go out first");
     run(NOTICE_TIME + 0.1);
     expect(porch.text(true, false)).toBe(
       "Press E to go out · step away from the door for the errand",

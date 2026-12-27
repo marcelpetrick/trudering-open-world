@@ -3,20 +3,24 @@
  * REQ-080: what happens when a file of the game is missing, cut short or broken. The game cannot
  * start without a needed file and says which one; every other file has a simpler replacement.
  */
+import { say, type Texts } from "../text/language";
 import { messageOf } from "./parts";
+
+/** The files that the game needs; the player reads which one is missing. */
+export type NeededFile = keyof Texts["guard"]["needed"];
 
 /** A file that the game needs did not load. */
 export class NeededFileError extends Error {
-  constructor(what: string, cause: unknown) {
-    super(`${what} did not load: ${messageOf(cause)}`, { cause });
+  constructor(what: NeededFile, cause: unknown) {
+    super(`The needed file "${what}" did not load: ${messageOf(cause)}`, { cause });
     this.name = "NeededFileError";
     this.what = what;
   }
-  readonly what: string;
+  readonly what: NeededFile;
 }
 
-/** Loads and reads a file that the game needs; `what` is a name that a player understands. */
-export async function needed<T>(what: string, load: () => T | Promise<T>): Promise<T> {
+/** Loads and reads a file that the game needs. */
+export async function needed<T>(what: NeededFile, load: () => T | Promise<T>): Promise<T> {
   try {
     return await load();
   } catch (error) {
@@ -41,11 +45,7 @@ export async function optional<T, R>(
 
 /** What the player reads when the game cannot start. */
 export function startProblem(error: unknown): string {
-  if (error instanceof NeededFileError) {
-    return `The game cannot start. ${error.what} did not load. Check the connection, then load again.`;
-  }
-  if (/webgl/i.test(messageOf(error))) {
-    return "The game cannot start. This browser gives no 3D picture (WebGL 2). Switch on hardware acceleration or use another browser, then load again.";
-  }
-  return "The game cannot start because of an error. Load again.";
+  const texts = say().guard;
+  if (error instanceof NeededFileError) return texts.needed[error.what];
+  return /webgl/i.test(messageOf(error)) ? texts.noPicture : texts.failed;
 }
