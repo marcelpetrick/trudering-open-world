@@ -68,8 +68,8 @@ export const enMenus = {
       },
       repair: {
         keys: "R (hold)",
-        walk: "repair the car within 3 m",
-        car: "repair the car, +10 % per second",
+        walk: "repair the car within 4 m",
+        car: "repair the car: from 0 to 100 % in 3 s",
       },
       enter: {
         keys: "F or Enter",

@@ -336,7 +336,7 @@ State on 2026-12-27. *Built* means: committed with its tests; it comes with v0.3
 
 | Request | Requirements | Waves | State | Built | In work | Open | Release |
 |---|---|---|---|---|---|---|---|
-| CR-01 · Hold to repair in three seconds | REQ-030, REQ-036 | 2 | open | – | – | T1 | v0.33.0 |
+| CR-01 · Hold to repair in three seconds | REQ-030, REQ-036 | 2 | in the game since 0.32.27 | T1 | – | – | v0.33.0 |
 | CR-02 · Random roadside speed checks | REQ-094, REQ-022 | 1, 2 | part built, not in the game yet | PO2 | – | PO4 | v0.33.0 |
 | CR-03 · Escalating police reinforcements | REQ-061, REQ-051, REQ-082 | 1, 2, 3 | part built, part in work | AU2 | PO1 | P3, PO5 | v0.34.0 |
 | CR-04 · Officers can pull the player from a stopped tank | REQ-095, REQ-051 | 1, 3 | part built, not in the game yet | PO3 | – | PO6 | v0.34.0 |

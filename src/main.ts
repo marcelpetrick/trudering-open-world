@@ -1961,7 +1961,7 @@ async function start() {
     if (steps > 0) audio.squeal(driving && effectsPart.on ? stunts?.slide : undefined);
   }
 
-  /** REQ-030: hold R in the car or within 3 m of it to repair, 10 % per second. */
+  /** REQ-030: hold R in the car or within 4 m of it: from 0 to 100 % in 3 s. */
   function repair({ seconds, view }: Moment) {
     repairing =
       repairPressed(keys, touch) &&

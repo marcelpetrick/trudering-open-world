@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-/** Free repair while R is held (REQ-030, owner 2026-12-16): 10 % health per second. */
+/** Free repair while R is held (REQ-030, owner 2026-12-26): from 0 to 100 % in 3 s. */
 import type { Mode } from "../game/mode";
 import { restoreWear, type DamageState } from "./damage";
 
-/** Health points per second while R is held. */
-export const REPAIR_PER_SECOND = 10;
+/** Held time (s) from 0 to 100 %. */
+export const REPAIR_SECONDS = 3;
 /** On foot, the player repairs within this distance (m) of the car, like getting in. */
-export const REPAIR_REACH = 3;
-/** Avoid losing a point to roundoff when adding 6 steps of 1/60 s. */
+export const REPAIR_REACH = 4;
+/** Avoid losing a point to roundoff when adding steps of 1/60 s. */
 const TOLERANCE = 1e-9;
 
 export interface RepairStep {
@@ -41,7 +41,7 @@ export function stepRepair(
       ? { damage: { ...damage, wear: undefined }, carry: 0, restored: 0, fraction: 1 }
       : { damage, carry: 0, restored: 0, fraction: 0 };
   }
-  const total = carry + dt * REPAIR_PER_SECOND;
+  const total = carry + (dt * 100) / REPAIR_SECONDS;
   const points = Math.floor(total + TOLERANCE);
   const restored = Math.min(points, missing);
   const health = damage.health + restored;

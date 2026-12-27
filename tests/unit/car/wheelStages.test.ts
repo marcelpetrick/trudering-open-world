@@ -2,7 +2,7 @@
 import { expect, test } from "vitest";
 import type { CrashContact } from "../../../src/car/collision";
 import { FULL_HEALTH, conditionOf, stepDamage, wheelStage } from "../../../src/car/damage";
-import { stepRepair } from "../../../src/car/repair";
+import { REPAIR_SECONDS, stepRepair } from "../../../src/car/repair";
 import { bendFromDrift, wheelPull } from "../../../src/car/wheelDamage";
 
 const pose = { x: 0, z: 0, heading: 0 };
@@ -67,13 +67,17 @@ test("A-35 pull per stage: none, 3 degrees, 6 degrees, to the side of the wheel"
   expect(wheelPull(right)).toBeCloseTo((-6 * Math.PI) / 180, 12);
 });
 
+/** R held as long as it takes to win back this many points (REQ-030). */
+const repairBy = (damage: Parameters<typeof stepRepair>[0], points: number) =>
+  stepRepair(damage, 0, (points * REPAIR_SECONDS) / 100, true).damage;
+
 test("R walks a dangling wheel back through bent to straight in step with health", () => {
   const dangling = strike(wheelHit(60));
   expect(dangling.health).toBe(81);
   const stages = [];
   let damage = dangling;
-  for (const seconds of [0.4, 0.1, 1.3]) {
-    damage = stepRepair(damage, 0, seconds, true).damage;
+  for (const points of [4, 1, 13]) {
+    damage = repairBy(damage, points);
     stages.push([damage.health, stage(damage)]);
   }
   expect(stages).toEqual([
@@ -81,5 +85,5 @@ test("R walks a dangling wheel back through bent to straight in step with health
     [86, "bent"],
     [99, "bent"],
   ]);
-  expect(stage(stepRepair(damage, 0, 0.1, true).damage)).toBe("straight");
+  expect(stage(repairBy(damage, 1))).toBe("straight");
 });

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// REQ-030: holding R repairs the car, 10 % health per second, for free.
+// REQ-030: holding R repairs the car, from 0 to 100 % in 3 s, for free.
 // REQ-029: the HUD shows the frames per second the game actually draws.
 // REQ-072: the box of the frame rate costs next to nothing, because it changes once per second.
 import { graphics, SLOW } from "./helpers/guard";
@@ -210,7 +210,7 @@ test("REQ-072 the box keeps its height at each speed, so the touch buttons below
   expect(new Set(heights).size, heights.join(", ")).toBe(1);
 });
 
-test("holding R repairs a crashed car by 10 % per second and stops at 100 %", async ({ page }) => {
+test("holding R repairs a crashed car point by point and stops at 100 %", async ({ page }) => {
   // The crash and the repair wait for health values, not for wall time.
   test.setTimeout(120_000);
   const errors: string[] = [];

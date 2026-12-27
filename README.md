@@ -88,7 +88,7 @@ Eight types of cars drive through the streets, from the small car to the deliver
 | Shift | run; on the pogo stick: bounce faster | | fly faster |
 | Mouse drag, wheel | look around, zoom | | look around, zoom |
 | Space | on the pogo stick: hold to charge a big jump | handbrake | climb (hold) |
-| R (hold) | repair the car within 3 m | repair the car, +10 % per second | |
+| R (hold) | repair the car within 4 m | repair the car: from 0 to 100 % in 3 s | |
 | F or Enter | get in (within 3 m of the car, also from the pogo stick) | get out | |
 | G | choose the red car, the buggy or the tank, and its colour (while it stands) | choose the red car, the buggy or the tank, and its colour (while it stands) | choose the red car, the buggy or the tank, and its colour (while it stands) |
 | J | get on or off the pogo stick | | |

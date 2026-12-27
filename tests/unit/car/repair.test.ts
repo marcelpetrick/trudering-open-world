@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// REQ-030: hold R to repair the car, 10 % health per second, free.
+// REQ-030: hold R to repair the car, from 0 to 100 % in 3 s, free.
 import { describe, expect, it } from "vitest";
 import { FULL_HEALTH, type DamageState } from "../../../src/car/damage";
-import { REPAIR_PER_SECOND, REPAIR_REACH, canRepair, stepRepair } from "../../../src/car/repair";
+import { REPAIR_REACH, REPAIR_SECONDS, canRepair, stepRepair } from "../../../src/car/repair";
 
 const damaged = (health: number): DamageState => ({ ...FULL_HEALTH, health });
 const STEP = 1 / 60;
@@ -22,16 +22,48 @@ function hold(health: number, seconds: number) {
 }
 
 describe("repair", () => {
-  it("gives back 10 points per second held", () => {
-    expect(REPAIR_PER_SECOND).toBe(10);
-    expect(hold(40, 1).health).toBe(50);
-    expect(hold(40, 3).health).toBe(70);
-    expect(hold(40, 0.5).health).toBe(45);
+  /** Pictures until the car is whole. A picture takes as long as `frame` says. */
+  function untilWhole(health: number, frame: (n: number) => number) {
+    let damage = damaged(health);
+    let carry = 0;
+    let seconds = 0;
+    for (let n = 0; damage.health < 100 && n < 10_000; n++) {
+      seconds += frame(n);
+      ({ damage, carry } = stepRepair(damage, carry, frame(n), true));
+    }
+    return seconds;
+  }
+
+  it.each([10, 30, 60, 144])(
+    "makes the car whole in 3 s, and in 1.5 s from half, at %i Hz",
+    (hz) => {
+      for (const [health, seconds] of [
+        [0, REPAIR_SECONDS],
+        [50, 1.5],
+      ] as const) {
+        const took = untilWhole(health, () => 1 / hz);
+        expect(took).toBeGreaterThan(seconds - 1e-6);
+        expect(took).toBeLessThan(seconds + 1 / hz + 1e-6);
+      }
+      expect(REPAIR_SECONDS).toBe(3);
+    },
+  );
+
+  it("takes as long when the pictures come unevenly", () => {
+    const took = untilWhole(0, (n) => (n % 7 === 0 ? 0.09 : 1 / 70));
+    expect(took).toBeGreaterThan(3 - 1e-6);
+    expect(took).toBeLessThan(3.09 + 1e-6);
   });
 
-  it("gives one point per 0.1 s, not before", () => {
-    expect(hold(40, 0.09).health).toBe(40);
-    expect(hold(40, 0.1).health).toBe(41);
+  it("stops at the value of now when R is let go, and goes on from there", () => {
+    expect(hold(0, 1.5).health).toBe(50);
+    expect(stepRepair(damaged(50), 0.9, STEP, false).damage.health).toBe(50);
+    expect(hold(50, 0.75).health).toBe(75);
+  });
+
+  it("gives one point per 0.03 s, not before", () => {
+    expect(stepRepair(damaged(40), 0, 0.029, true).damage.health).toBe(40);
+    expect(stepRepair(damaged(40), 0, 0.03, true).damage.health).toBe(41);
   });
 
   it("stops at 100 % and keeps no carry there", () => {
@@ -46,19 +78,19 @@ describe("repair", () => {
   });
 
   it("reports the share of the missing health it restored", () => {
-    const step = stepRepair(damaged(80), 0, 0.1, true);
+    const step = stepRepair(damaged(80), 0, 0.03, true);
     expect(step.restored).toBe(1);
     expect(step.fraction).toBeCloseTo(1 / 20, 12);
     const last = stepRepair(damaged(99), 0, 0.1, true);
     expect(last.fraction).toBe(1);
   });
 
-  it("repairs in the car or on foot within 3 m, never a wreck", () => {
-    expect(REPAIR_REACH).toBe(3);
+  it("repairs in the car or on foot within 4 m, never a wreck", () => {
+    expect(REPAIR_REACH).toBe(4);
     expect(canRepair("car", 0, false)).toBe(true);
-    expect(canRepair("walk", 2.99, false)).toBe(true);
-    expect(canRepair("walk", 3, false)).toBe(true);
-    expect(canRepair("walk", 3.01, false)).toBe(false);
+    expect(canRepair("walk", 3.99, false)).toBe(true);
+    expect(canRepair("walk", 4, false)).toBe(true);
+    expect(canRepair("walk", 4.01, false)).toBe(false);
     expect(canRepair("fly", 1, false)).toBe(false);
     expect(canRepair("car", 0, true)).toBe(false);
     expect(canRepair("walk", 1, true)).toBe(false);

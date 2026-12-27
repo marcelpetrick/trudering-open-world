@@ -12,7 +12,7 @@ import {
   restoreWear,
   stepDamage,
 } from "../../../src/car/damage";
-import { stepRepair } from "../../../src/car/repair";
+import { REPAIR_SECONDS, stepRepair } from "../../../src/car/repair";
 import { bendFromDrift, wheelPull, wheelRotation } from "../../../src/car/wheelDamage";
 
 const pose = { x: 0, z: 0, heading: 0 };
@@ -207,6 +207,10 @@ test("A-34 bends the outer rear tyre only beyond all three drift limits", () => 
   expect(wheelRotation(0.4, 0)).toEqual({ phase: 0.4, turns: 0 });
 });
 
+/** R held as long as it takes to win back this many points (REQ-030). */
+const repairBy = (damage: Parameters<typeof stepRepair>[0], points: number) =>
+  stepRepair(damage, 0, (points * REPAIR_SECONDS) / 100, true);
+
 test("front drive force reaches exactly 40 percent and repair restores components in stages", () => {
   expect(driveFactor(FULL_HEALTH)).toBe(1);
   expect(driveFactor(strike(hit(35, side)).state)).toBe(1);
@@ -215,20 +219,20 @@ test("front drive force reaches exactly 40 percent and repair restores component
   expect(driveFactor(front)).toBe(0.4);
   const withSide = strike(hit(35, { ...side, point: [0.9, 1.2] }), clear(front)).state;
   const before = strike(hit(5, side), clear(withSide)).state;
-  const first = stepRepair(before, 0, 0.8, true).damage;
+  const first = repairBy(before, 8).damage;
   expect(conditionOf(first)).toMatchObject({
     panels: { bonnet: "loose" },
     glass: { windshield: "cracked" },
   });
   expect(conditionOf(first).wheelBends.frontLeft).toBeGreaterThan(0);
   expect(conditionOf(first).scratchCount).toBe(1);
-  const later = stepRepair(first, 0, 1.7, true).damage;
+  const later = repairBy(first, 17).damage;
   expect(conditionOf(later)).toMatchObject({
     panels: { bonnet: "dented" },
     glass: { windshield: "intact" },
   });
-  expect(conditionOf(stepRepair(later, 0, 20, true).damage)).toEqual(conditionOf(FULL_HEALTH));
-  expect(conditionOf(stepRepair(strike(hit(5)).state, 0, 0.1, true).damage).scratchCount).toBe(0);
+  expect(conditionOf(repairBy(later, 100).damage)).toEqual(conditionOf(FULL_HEALTH));
+  expect(conditionOf(repairBy(strike(hit(5)).state, 1).damage).scratchCount).toBe(0);
 });
 
 test("restores a known glass damage value and resets a missing value to zero", () => {
