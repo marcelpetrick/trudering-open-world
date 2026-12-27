@@ -10,8 +10,12 @@ import type { CrowSound } from "./crowCalls";
 import { squealLevel, type Slide } from "./drift";
 import type { Surface } from "./footsteps";
 import type { HonkingCar, HornEar, HornPlace } from "./horn";
+import type { HornId } from "./ownHorn";
 import { propellerLevel } from "./propeller";
+import type { RideSound } from "./rideSound";
 import { sirenGain, type SirenVoice } from "./siren";
+import type { Manner } from "./talkSound";
+import type { ThrowSound } from "./throwSound";
 import { trackLevel } from "./tracks";
 import type { PicnicSound } from "../picnic/state";
 import type { scrapeVoice } from "../car/scrape";
@@ -32,8 +36,26 @@ export interface AudioApi {
   honking(): boolean;
   /** REQ-078: once per frame, where the cars that honk are; that of a car without a place ends. */
   horns(ear: HornEar, placeOf: (id: number) => HornPlace | undefined): void;
-  /** A person's shout at the driver at a level 0..1 (its distance, as the honk; REQ-031). */
-  shout(gain: number): void;
+  /**
+   * A person's shout at the driver at a level 0..1 (its distance, as the honk; REQ-031). REQ-088: or
+   * they talk or mutter, which is quieter.
+   */
+  shout(gain: number, manner?: Manner): void;
+  /** REQ-088: one click of a lighter at a level 0..1, with or without a flame. */
+  lighter(gain: number, flame: boolean): void;
+  /**
+   * REQ-086: the player presses the horn of their vehicle, or lets it go (undefined). It sounds for
+   * `least` seconds at least, where its own shortest time is not longer.
+   */
+  ownHorn(horn: HornId | undefined, least?: number): void;
+  /** REQ-067: a crowd cheers a take-off from a ramp; a new one takes the place of the last. */
+  cheer(): void;
+  /** REQ-090, REQ-093: a sound of the bus or the bicycle that the player rides. */
+  ride(sound: RideSound): void;
+  /** REQ-096, REQ-097: a sound of a balloon at a level 0..1 (throwLevel in throwSound.ts). */
+  burst(sound: ThrowSound, gain: number): void;
+  /** REQ-091: an animal runs off at a level 0..1 (rustleLevel in throwSound.ts). */
+  rustle(gain: number): void;
   picnic(sound: PicnicSound): void;
   /** REQ-038: the bumper scrape now; a gain of 0 silences it (scrapeVoice in car/scrape.ts). */
   scrape(voice: ScrapeVoice): void;
@@ -43,8 +65,11 @@ export interface AudioApi {
   houseDoor(): void;
   /** REQ-039: the crash of a thrown car at a level 0..1 (crashLevel in crash.ts). */
   crash(kind: CrashKind, gain: number): void;
-  /** REQ-051: the siren this many metres away, or undefined while it is off; once per frame. */
-  siren(distance: number | undefined): void;
+  /**
+   * REQ-051: the police cars with a siren so many metres away, the nearest first; nothing or undefined
+   * while none sounds; once per frame. The two nearest are heard.
+   */
+  siren(...distances: readonly (number | undefined)[]): void;
   /** REQ-057: the airplane's power 0..1, or undefined while none flies; once per frame. */
   propeller(power: number | undefined): void;
   /** REQ-058: the player changed to a vehicle with this engine and these brakes. */
@@ -81,16 +106,35 @@ export interface AudioStats {
   readonly honks: number;
   readonly wheelThumps: number;
   readonly shouts: number;
+  /** REQ-088: how often somebody talked or muttered; these are no shouts. */
+  readonly talks: number;
+  readonly lighters: number;
+  /** REQ-086: presses of the player's horn (they count in `honks` too), and the last one. */
+  readonly ownHorns: number;
+  readonly lastHorn: HornId | undefined;
+  /** REQ-067: crowds that cheered. */
+  readonly cheers: number;
+  /** REQ-090, REQ-093: sounds of the bus and the bicycle, and the last one. */
+  readonly rides: number;
+  readonly lastRide: RideSound | undefined;
+  /** REQ-096, REQ-097: sounds of balloons, and the last one. */
+  readonly bursts: number;
+  readonly lastBurst: ThrowSound | undefined;
+  /** REQ-091: animals that ran off. */
+  readonly rustles: number;
   readonly picnicClinks: number;
   readonly picnicPours: number;
   readonly boings: number;
   readonly houseDoors: number;
   readonly lastSurface: Surface | undefined;
   readonly lastHonkGain: number;
+  /** Level of the last shout or talk. */
   readonly lastShoutGain: number;
   readonly lastScrapeGain: number;
-  /** REQ-051: level 0..1 of the siren now; 0 while muted or in a hidden tab. */
+  /** REQ-051: level 0..1 of the nearest siren now; 0 while muted or in a hidden tab. */
   readonly sirenLevel: number;
+  /** REQ-051: how many sirens the player hears now, 0 to 2. */
+  readonly sirens: number;
   /** REQ-057: level 0..1 of the propeller now; 0 while muted or in a hidden tab. */
   readonly propellerLevel: number;
   /** REQ-058: level 0..1 of the track rattle now; 0 while muted or in a hidden tab. */
@@ -158,6 +202,16 @@ export function createGameAudio(
     honks: 0,
     wheelThumps: 0,
     shouts: 0,
+    talks: 0,
+    lighters: 0,
+    ownHorns: 0,
+    lastHorn: undefined,
+    cheers: 0,
+    rides: 0,
+    lastRide: undefined,
+    bursts: 0,
+    lastBurst: undefined,
+    rustles: 0,
     picnicClinks: 0,
     picnicPours: 0,
     boings: 0,
@@ -167,6 +221,7 @@ export function createGameAudio(
     lastShoutGain: 0,
     lastScrapeGain: 0,
     sirenLevel: 0,
+    sirens: 0,
     propellerLevel: 0,
     trackLevel: 0,
     squealLevel: 0,
@@ -192,11 +247,15 @@ export function createGameAudio(
   /** The audio while the player can hear it. */
   const heard = () => (silent() ? undefined : api);
   /** A silent siren holds no sound nodes, so it gets no distance then. */
-  const siren = (distance: number | undefined) => {
-    const played = silent() ? undefined : distance;
-    const sirenLevel = sirenGain(played);
-    if (sirenLevel !== stats.sirenLevel) stats = { ...stats, sirenLevel };
-    api?.siren(played);
+  const siren = (...distances: readonly (number | undefined)[]) => {
+    const played = silent() ? [undefined] : distances;
+    const levels = played.slice(0, 2).map(sirenGain);
+    const [sirenLevel = 0] = levels;
+    const sirens = levels.filter((level) => level > 0).length;
+    if (sirenLevel !== stats.sirenLevel || sirens !== stats.sirens) {
+      stats = { ...stats, sirenLevel, sirens };
+    }
+    api?.siren(...played);
   };
   const propeller = (power: number | undefined) => {
     const played = silent() ? undefined : power;
@@ -270,9 +329,37 @@ export function createGameAudio(
     horns(ear, placeOf) {
       heard()?.horns(ear, placeOf);
     },
-    shout(gain) {
-      stats = { ...stats, shouts: stats.shouts + 1, lastShoutGain: gain };
-      heard()?.shout(gain);
+    shout(gain, manner = "shout") {
+      const field = manner === "shout" ? "shouts" : "talks";
+      stats = { ...stats, [field]: stats[field] + 1, lastShoutGain: gain };
+      heard()?.shout(gain, manner);
+    },
+    lighter(gain, flame) {
+      stats = { ...stats, lighters: stats.lighters + 1 };
+      heard()?.lighter(gain, flame);
+    },
+    ownHorn(horn, least) {
+      if (horn) {
+        const { honks, ownHorns } = stats;
+        stats = { ...stats, honks: honks + 1, ownHorns: ownHorns + 1, lastHorn: horn };
+      }
+      heard()?.ownHorn(horn, least);
+    },
+    cheer() {
+      stats = { ...stats, cheers: stats.cheers + 1 };
+      heard()?.cheer();
+    },
+    ride(sound) {
+      stats = { ...stats, rides: stats.rides + 1, lastRide: sound };
+      heard()?.ride(sound);
+    },
+    burst(sound, gain) {
+      stats = { ...stats, bursts: stats.bursts + 1, lastBurst: sound };
+      heard()?.burst(sound, gain);
+    },
+    rustle(gain) {
+      stats = { ...stats, rustles: stats.rustles + 1 };
+      heard()?.rustle(gain);
     },
     scrape(voice) {
       if (voice.gain !== stats.lastScrapeGain) stats = { ...stats, lastScrapeGain: voice.gain };

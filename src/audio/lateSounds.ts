@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/**
+ * REQ-086, REQ-080: the sounds that load after the start, in one part, so that they take nothing from
+ * the start of the game. Without it they are silent, and everything else goes on. webAudio.ts loads it.
+ */
+import { createApplause } from "./applause";
+import type { OneShots } from "./oneShots";
+import type { HornId } from "./ownHorn";
+import { createOwnHorn } from "./ownHornSound";
+import type { Random } from "./random";
+import { createRideSounds } from "./rideSound";
+import { createTalk } from "./talkSound";
+import { createThrowSounds } from "./throwSound";
+
+/** A press of the horn that came before this part: when (s), and whether the key is still held. */
+export interface PressedHorn {
+  readonly horn: HornId;
+  readonly least: number | undefined;
+  readonly at: number;
+  readonly held: boolean;
+}
+/** A short press sounds late by so many seconds at most. */
+const LATE = 0.3;
+
+export interface LateGraph {
+  readonly ctx: BaseAudioContext;
+  readonly output: AudioNode;
+  readonly noise: AudioBuffer;
+  readonly random: Random;
+  readonly shots: OneShots;
+  /** The level of the engine and the wind, which go back for the crowd. */
+  readonly ducked: AudioParam;
+}
+
+export function createLateSounds(graph: LateGraph, pressed: PressedHorn | undefined) {
+  const { ctx, output, noise, random, shots, ducked } = graph;
+  const crowd = createApplause(ctx, output, noise, random, ducked);
+  const horn = createOwnHorn(ctx, output);
+  if (pressed && (pressed.held || ctx.currentTime - pressed.at <= LATE)) {
+    horn.play(pressed.horn, pressed.least);
+    if (!pressed.held) horn.release();
+  }
+  return {
+    crowd,
+    horn,
+    talk: createTalk(ctx, output, shots, random),
+    ride: createRideSounds(ctx, output, shots),
+    throws: createThrowSounds(ctx, shots, random),
+    /** Mute, hidden page: ends what would go on after it. */
+    stop(): void {
+      horn.cut();
+      crowd.stop();
+    },
+  };
+}

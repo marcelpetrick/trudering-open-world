@@ -32,6 +32,12 @@ function fakeApi() {
     squeal: (...args) => void calls.push(["squeal", ...args]),
     crows: (...args) => void calls.push(["crows", ...args]),
     vehicle: (...args) => void calls.push(["vehicle", ...args]),
+    ownHorn: (...args) => void calls.push(["ownHorn", ...args]),
+    lighter: (...args) => void calls.push(["lighter", ...args]),
+    cheer: (...args) => void calls.push(["cheer", ...args]),
+    ride: (...args) => void calls.push(["ride", ...args]),
+    burst: (...args) => void calls.push(["burst", ...args]),
+    rustle: (...args) => void calls.push(["rustle", ...args]),
     suspend: () => void calls.push(["suspend"]),
     probe: () => ({
       state: "running",
@@ -406,7 +412,7 @@ describe("createGameAudio", () => {
     audio.unlock();
     fake.calls.length = 0;
     audio.shout(0.25);
-    expect(fake.calls).toEqual([["shout", 0.25]]);
+    expect(fake.calls).toEqual([["shout", 0.25, "shout"]]);
   });
   it("counts footsteps, honks and shouts for the test hook, also while muted or not started", () => {
     const fake = fakeApi();
@@ -431,6 +437,17 @@ describe("createGameAudio", () => {
       crowLevel: 0,
       crowCalls: 0,
       lastCrowCall: undefined,
+      talks: 0,
+      lighters: 0,
+      ownHorns: 0,
+      lastHorn: undefined,
+      cheers: 0,
+      rides: 0,
+      lastRide: undefined,
+      bursts: 0,
+      lastBurst: undefined,
+      rustles: 0,
+      sirens: 0,
       crashes: 0,
       lastCrashGain: 0,
       impacts: 0,
@@ -462,6 +479,17 @@ describe("createGameAudio", () => {
       crowLevel: 0,
       crowCalls: 0,
       lastCrowCall: undefined,
+      talks: 0,
+      lighters: 0,
+      ownHorns: 0,
+      lastHorn: undefined,
+      cheers: 0,
+      rides: 0,
+      lastRide: undefined,
+      bursts: 0,
+      lastBurst: undefined,
+      rustles: 0,
+      sirens: 0,
       crashes: 0,
       lastCrashGain: 0,
       impacts: 0,
@@ -784,5 +812,118 @@ describe("the squeal of a drift (REQ-066)", () => {
       expect(audio.stats.squealLevel).toBe(0);
       expect(fake.calls.at(-1)).toEqual(["squeal", undefined]);
     }
+  });
+});
+
+describe("the sounds that load after the start", () => {
+  type Call = (audio: ReturnType<typeof createGameAudio>) => void;
+  const SOUNDS: readonly (readonly [
+    name: string,
+    play: Call,
+    call: readonly unknown[],
+    counted: Partial<ReturnType<typeof createGameAudio>["stats"]>,
+  ])[] = [
+    [
+      "REQ-088 talk",
+      (audio) => audio.shout(0.4, "talk"),
+      ["shout", 0.4, "talk"],
+      { talks: 1, shouts: 0, lastShoutGain: 0.4 },
+    ],
+    [
+      "REQ-088 an afterthought",
+      (audio) => audio.shout(0.3, "mutter"),
+      ["shout", 0.3, "mutter"],
+      { talks: 1, shouts: 0, lastShoutGain: 0.3 },
+    ],
+    [
+      "REQ-088 the lighter",
+      (audio) => audio.lighter(0.5, true),
+      ["lighter", 0.5, true],
+      { lighters: 1 },
+    ],
+    [
+      "REQ-086 the own horn, also a honk",
+      (audio) => audio.ownHorn("tank", 0.5),
+      ["ownHorn", "tank", 0.5],
+      { ownHorns: 1, honks: 1, lastHorn: "tank" },
+    ],
+    ["REQ-067 the crowd", (audio) => audio.cheer(), ["cheer"], { cheers: 1 }],
+    [
+      "REQ-090 the doors of the bus",
+      (audio) => audio.ride("doors"),
+      ["ride", "doors"],
+      { rides: 1, lastRide: "doors" },
+    ],
+    [
+      "REQ-096 a balloon",
+      (audio) => audio.burst("splash", 0.25),
+      ["burst", "splash", 0.25],
+      { bursts: 1, lastBurst: "splash" },
+    ],
+    ["REQ-091 the leaves", (audio) => audio.rustle(0.5), ["rustle", 0.5], { rustles: 1 }],
+  ];
+
+  it.each(SOUNDS)(
+    "%s is counted and played, and while muted only counted",
+    (_, play, call, counted) => {
+      const fake = fakeApi();
+      const audio = createGameAudio(fake.start, false);
+      audio.unlock();
+      fake.calls.length = 0;
+      play(audio);
+      expect(fake.calls).toEqual([call]);
+      expect(audio.stats).toMatchObject(counted);
+      audio.mute(true);
+      fake.calls.length = 0;
+      play(audio);
+      audio.mute(false);
+      expect(fake.calls).toEqual([["mute", false], ["wake"]]);
+      const doubled = Object.entries(counted).map(([key, value]) => [
+        key,
+        typeof value === "number" && key !== "lastShoutGain" ? 2 * value : value,
+      ]);
+      expect(audio.stats).toMatchObject(Object.fromEntries(doubled));
+    },
+  );
+
+  it("REQ-086 a key that comes up is passed on and counts as no honk", () => {
+    const fake = fakeApi();
+    const audio = createGameAudio(fake.start, false);
+    audio.unlock();
+    audio.ownHorn("bus");
+    fake.calls.length = 0;
+    audio.ownHorn(undefined);
+    expect(fake.calls).toEqual([["ownHorn", undefined, undefined]]);
+    expect(audio.stats).toMatchObject({ ownHorns: 1, honks: 1, lastHorn: "bus" });
+  });
+
+  it("REQ-051 two police cars are two sirens, and the level is that of the nearest", () => {
+    const fake = fakeApi();
+    const audio = createGameAudio(fake.start, false);
+    audio.unlock();
+    fake.calls.length = 0;
+    audio.siren(10, 100);
+    expect(audio.stats).toMatchObject({ sirens: 2, sirenLevel: 1 });
+    const before = audio.stats;
+    audio.siren(10, 100);
+    expect(audio.stats).toBe(before);
+    // Too far away; a third car is not heard.
+    audio.siren(10, 500);
+    expect(audio.stats).toMatchObject({ sirens: 1, sirenLevel: 1 });
+    audio.siren(10, 20, 30);
+    expect(audio.stats.sirens).toBe(2);
+    audio.siren();
+    expect(audio.stats).toMatchObject({ sirens: 0, sirenLevel: 0 });
+    expect(fake.calls).toEqual([
+      ["siren", 10, 100],
+      ["siren", 10, 100],
+      ["siren", 10, 500],
+      ["siren", 10, 20, 30],
+      ["siren"],
+    ]);
+    audio.siren(10, 20);
+    audio.setHidden(true);
+    expect(audio.stats).toMatchObject({ sirens: 0, sirenLevel: 0 });
+    expect(fake.calls.at(-1)).toEqual(["siren", undefined]);
   });
 });

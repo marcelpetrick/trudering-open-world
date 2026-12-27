@@ -4,9 +4,9 @@
  * (engine.ts, car.ts, footsteps.ts). It uses only built-in nodes, so the same graph renders
  * in an OfflineAudioContext. The police siren (siren.ts), the crows (crows.ts) and the car's engine, gear lever and
  * handbrake (carSounds.ts) are recordings; every other sound is synthesised here, and these too
- * until their files are there.
+ * until their files are there. The sounds that not every game needs load after the start (lateSounds.ts).
  */
-import { SILENT, driveCurve, harmonics, hitEnvelope, whiteNoise } from "./buffers";
+import { SILENT, driveCurve, harmonics, whiteNoise } from "./buffers";
 import {
   QUIET,
   impactVoice,
@@ -37,6 +37,8 @@ import {
 import { createLater } from "../guard/later";
 import { boingRecipe } from "./boing";
 import { stepRecipe, type Surface } from "./footsteps";
+import type { PressedHorn } from "./lateSounds";
+import { createOneShots } from "./oneShots";
 import { createPropeller } from "./propeller";
 import { createRandom } from "./random";
 import { createSiren, type SirenRecording } from "./siren";
@@ -66,7 +68,7 @@ export interface AudioOptions {
   readonly shiftSeconds?: number;
   /** The recorded crows (REQ-070); without them a generated caw plays. */
   readonly crows?: CrowRecordings;
-  /** Hears that the horns of the traffic did not load (REQ-078). */
+  /** Hears that the horns of the traffic (REQ-078) or the later sounds (REQ-086) did not load. */
   readonly warn?: (error: unknown) => void;
 }
 
@@ -167,7 +169,9 @@ export function createAudio(
   // Engine: two harmonic voices and a crank rumble into a soft clipper, plus intake and
   // exhaust noise. A square LFO cuts the level for the rev-limiter bounce.
   // A presence lift near 300 Hz keeps a low idle audible on laptop and phone speakers.
-  const presence = filter("peaking", 300, 0.8, master);
+  // REQ-067: the engine and the wind go back while a crowd cheers.
+  const ducked = gain(1, master);
+  const presence = filter("peaking", 300, 0.8, ducked);
   presence.gain.value = 6;
   const engineOut = gain(0, presence);
   const limiterMod = gain(1, engineOut);
@@ -235,7 +239,7 @@ export function createAudio(
   oscillator("sine", 7, depth(40, skidOsc.frequency));
 
   // Wind: low-passed noise that opens up with speed.
-  const windGain = gain(0, master);
+  const windGain = gain(0, ducked);
   const windFilter = filter("lowpass", 300, 0.5, windGain);
   noiseLoop(1.5, windFilter);
 
@@ -254,43 +258,8 @@ export function createAudio(
   const ring = filter("bandpass", 3300, 22, ringGain);
   noiseLoop(1.1, ring);
 
-  /** A percussive envelope on a gain, starting at the time at. */
-  const hit = (param: AudioParam, at: number, peak: number, attack: number, decay: number) => {
-    const [[t0, v0], [t1, v1], [t2, v2]] = hitEnvelope(peak, attack, decay);
-    param.setValueAtTime(v0, at + t0);
-    param.exponentialRampToValueAtTime(v1, at + t1);
-    param.exponentialRampToValueAtTime(v2, at + t2);
-    return at + t2;
-  };
-  /** A filtered noise burst. */
-  const burst = (
-    at: number,
-    type: BiquadFilterType,
-    hz: number,
-    q: number,
-    peak: number,
-    attack: number,
-    decay: number,
-  ) => {
-    const envelope = gain(SILENT, master);
-    const source = ctx.createBufferSource();
-    source.buffer = noise;
-    source.connect(filter(type, hz, q, envelope));
-    source.start(at, random() * (NOISE_SECONDS - 0.5));
-    source.stop(hit(envelope.gain, at, peak, attack, decay) + 0.02);
-    source.onended = () => envelope.disconnect();
-  };
-  /** A sine thump whose pitch falls from hz to endHz. */
-  const thump = (at: number, hz: number, endHz: number, peak: number, decay: number) => {
-    const envelope = gain(SILENT, master);
-    const source = ctx.createOscillator();
-    source.frequency.setValueAtTime(hz, at);
-    source.frequency.exponentialRampToValueAtTime(endHz, at + decay);
-    source.connect(envelope);
-    source.start(at);
-    source.stop(hit(envelope.gain, at, peak, 0.003, decay) + 0.02);
-    source.onended = () => envelope.disconnect();
-  };
+  const shots = createOneShots(ctx, master, noise, random);
+  const { hit, burst, thump } = shots;
 
   const door = (at: number) => {
     burst(at, "lowpass", 180, 0.7, 0.6, 0.005, 0.25);
@@ -385,6 +354,25 @@ export function createAudio(
     failed: (error) => options.warn?.(error),
   });
   void horns.ahead();
+  /** REQ-086: the last press of the player's horn, until the part that plays it is there. */
+  let pressed: PressedHorn | undefined;
+  const late = createLater({
+    load: async () => {
+      const { createLateSounds } = await import("./lateSounds");
+      return createLateSounds(
+        { ctx, output: master, noise, random, shots, ducked: ducked.gain },
+        pressed,
+      );
+    },
+    failed: (error) => options.warn?.(error),
+  });
+  void late.ahead();
+  type Late = NonNullable<typeof late.now>;
+  /** Plays a later sound. Without the part it is silent, and the part is asked for again (REQ-080). */
+  const play = (sound: (part: Late) => void) => {
+    if (late.now) sound(late.now);
+    else void late.ahead();
+  };
   let skidLeft = 1;
   // REQ-042: the loops make their nodes when the engine first runs with the recordings there.
   options.car?.decode(ctx);
@@ -516,9 +504,24 @@ export function createAudio(
       if (voice.grindHz > 0) set(scrapeGrind.frequency, voice.grindHz);
       if (voice.ringHz > 0) set(ring.frequency, voice.ringHz);
     },
-    shout(level: number) {
-      if (level > 0) shout(now(), level);
+    shout(level, manner = "shout") {
+      if (!(level > 0)) return;
+      if (manner === "shout") shout(now(), level);
+      else play(({ talk }) => talk.say(manner, level));
     },
+    lighter: (level, flame) => play(({ talk }) => talk.lighter(level, flame)),
+    ownHorn(horn, least) {
+      if (horn) pressed = { horn, least, at: now(), held: true };
+      else if (pressed) pressed = { ...pressed, held: false };
+      play((part) => {
+        if (horn) part.horn.play(horn, least);
+        else part.horn.release();
+      });
+    },
+    cheer: () => play(({ crowd }) => crowd.play()),
+    ride: (sound) => play(({ ride }) => ride.play(sound)),
+    burst: (sound, level) => play(({ throws }) => throws.burst(sound, level)),
+    rustle: (level) => play(({ throws }) => throws.rustle(level)),
     crash(kind, level) {
       const at = now();
       for (const part of crashSound(kind, level)) {
@@ -537,7 +540,7 @@ export function createAudio(
         burst(at + 0.06, "lowpass", 980, 1.1, 0.035, 0.08, 0.6);
       }
     },
-    siren: (distance) => siren.play(distance),
+    siren: (...distances) => siren.play(...distances),
     propeller: (power) => propeller.play(power),
     tracks: (speed) => rattle.play(speed),
     squeal(slide) {
@@ -585,6 +588,10 @@ export function createAudio(
       // Nobody heard what the car did meanwhile: the engine runs, and no lever clicks late.
       if (!muted && mode === "car") memory = startEngine(memory, true);
       set(master.gain, muted ? 0 : volume, 0.02);
+      if (!muted) return;
+      // The clock stands still soon: a horn or a crowd would go on after the mute.
+      pressed = undefined;
+      late.now?.stop();
     },
   };
 }
