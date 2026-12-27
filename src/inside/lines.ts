@@ -20,7 +20,7 @@ const HOME = [
   "Grod hob i gwischt!",
 ] as const;
 
-export const LINES: Readonly<Record<Exclude<HouseKind, "shop"> | Goods, readonly string[]>> = {
+export const LINES = {
   home: HOME,
   flats: [...HOME, "Ist die Miete schon wieder fällig?", "Bitte leise, sonst klopft Frau Huber!"],
   school: [
@@ -57,7 +57,7 @@ export const LINES: Readonly<Record<Exclude<HouseKind, "shop"> | Goods, readonly
   ],
   pharmacy: ["Zu Risiken fragen Sie mich!", "Hatschi! … Gesundheit!", "Dreimal täglich lachen!"],
   workshop: ["Des wird teuer!", "Der TÜV war scho da …", "Morgen is er fertig. Vielleicht."],
-};
+} as const satisfies Readonly<Record<Exclude<HouseKind, "shop"> | Goods, readonly string[]>>;
 
 /** How often somebody is there. */
 export const PRESENCE: Readonly<Record<HouseKind, number>> = {

@@ -184,6 +184,7 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 | `roads/`, `signs/`, `street/`, `trees/`, `look/` | roads, street-name signs, street furniture and what breaks, trees, houses, ground, sky and light |
 | `night/` | where the stars and the moon stand over Trudering, and the file of the stars (REQ-075); the game does not use it yet |
 | `audio/` | sound ([B20](#b20-sound-procedural-web-audio-2026-12-15)); some of it loads after the start, and the game does not play that part yet ([the later sounds](#the-later-sounds-req-086)) |
+| `text/` | The texts of the game; `spoken/` has the subtitle of each spoken line in four languages (REQ-084). |
 | `touch/`, `ui/` | touch controls; HUD, dialogs and maps, joined by [menus.ts](../src/ui/menus.ts) |
 | `perf/` | the profile run with `?profile`, and the hooks of the scene tests, which the released game does not have ([hooks.ts](../src/perf/hooks.ts)) |
 
