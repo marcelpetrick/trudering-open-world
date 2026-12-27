@@ -27,9 +27,8 @@ import {
   unfold,
   type Mark,
 } from "../../../src/car/decals";
-import { VEHICLES, type VehicleId } from "../../../src/car/spec";
 import type { VehicleModel } from "../../../src/car/vehicleModel";
-import { createVehicleModel } from "../../../src/car/vehicles";
+import { createVehicleModel, EARLY_VEHICLES, type EarlyVehicleId } from "../../../src/car/vehicles";
 import { CAR_COLOURS } from "../../../src/missions/paint";
 
 const BLUE = CAR_COLOURS.find(({ id }) => id === "blue")?.hex ?? 0;
@@ -195,8 +194,8 @@ describe("the plan of the paint (REQ-083)", () => {
   });
 });
 
-describe.each(VEHICLES)("the decals of the $id (REQ-083)", ({ id }) => {
-  const marksOf = (places: (typeof DECAL_PLACES)[VehicleId]) => [
+describe.each(EARLY_VEHICLES)("the decals of the %s (REQ-083)", (id) => {
+  const marksOf = (places: (typeof DECAL_PLACES)[EarlyVehicleId]) => [
     ...places.hearts.map((mark) => ({ mark, round: false })),
     ...places.number.map((mark) => ({ mark, round: true })),
   ];
@@ -359,7 +358,7 @@ it("has no cabin in the plan of the buggy and the tank (REQ-083)", () => {
 });
 
 it("keeps the decals off the pipes, the gun and the wheels (REQ-083)", () => {
-  const bare = (id: VehicleId) =>
+  const bare = (id: EarlyVehicleId) =>
     paintedOf(createVehicleModel(id))
       .filter(({ geometry }) => !geometry.hasAttribute("uv"))
       .map(({ name }) => name);

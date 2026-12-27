@@ -17,7 +17,7 @@ import {
   type MeshStandardMaterial,
 } from "three";
 import { DECAL_IDS, type DecalId } from "./decalChoice";
-import type { VehicleId } from "./spec";
+import type { LateVehicleId, VehicleId } from "./spec";
 
 /** A side of the vehicle. The roof is a second top: that of the red car, or the turret of the tank. */
 type Face = "top" | "roof" | "front" | "rear" | "left" | "right";
@@ -64,7 +64,8 @@ export const bothSides = (...marks: readonly (readonly [number, number, number, 
     ["right", z, y, size, -turn],
   ]);
 
-export const DECAL_PLACES: Readonly<Record<VehicleId, DecalPlaces>> = {
+/** The bus and the bicycle have theirs beside their late models. */
+export const DECAL_PLACES: Readonly<Record<Exclude<VehicleId, LateVehicleId>, DecalPlaces>> = {
   hatchback: {
     stripe: [0.22, 0.13],
     cabin: [-1.83, 0.81],

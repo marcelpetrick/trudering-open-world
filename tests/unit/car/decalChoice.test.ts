@@ -2,11 +2,11 @@
 // REQ-083: the stored decal of each vehicle.
 import { describe, expect, it } from "vitest";
 import { createDecalChoice, DECAL_IDS, DECAL_STORAGE_KEY } from "../../../src/car/decalChoice";
-import { VEHICLES } from "../../../src/car/spec";
+import { EARLY_VEHICLES } from "../../../src/car/vehicles";
 import { blocked, memory } from "../missions/fixtures";
 
 const all = (choice: ReturnType<typeof createDecalChoice>) =>
-  VEHICLES.map(({ id }) => choice.of(id));
+  EARLY_VEHICLES.map((id) => choice.of(id));
 /** The choices of a player whose paint is this one. */
 const painted = (storage: Parameters<typeof createDecalChoice>[0], colour: string | undefined) =>
   createDecalChoice(storage, () => colour);
@@ -136,7 +136,7 @@ describe("the finish of the blue red-car model (REQ-083, CR-11)", () => {
   it("tells the menus whether blue would show stripes, whatever the paint is now", () => {
     const storage = memory();
     const choice = painted(() => storage, "red");
-    expect(VEHICLES.map(({ id }) => choice.finish(id))).toEqual([true, false, false]);
+    expect(EARLY_VEHICLES.map((id) => choice.finish(id))).toEqual([true, false, false]);
     choice.set("hatchback", "hearts");
     expect(choice.finish("hatchback")).toBe(true);
     painted(() => storage, "blue").set("hatchback", "number");

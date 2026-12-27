@@ -3,7 +3,7 @@
  * The school bus (REQ-090), made in code: a low yellow city bus with a dark band of windows, two
  * doors on the right that swing out, 12 seats and a plain orange sign with two children at both
  * ends. It carries no writing, no logo and no operator. It faces +Z with the origin on the ground, and
- * +X is its left side. The game does not offer it yet; its numbers are in busSpec.ts.
+ * +X is its left side. Its numbers are in busSpec.ts.
  *
  * The body is one skin around a rounded box. A place on it has two numbers: the metres along the
  * outline seen from above, and the metres up the side. So windows, doors, stripes and bumpers are
@@ -31,7 +31,7 @@ import {
 } from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
-import { bus, type BusSpec } from "./busSpec";
+import { bus } from "./busSpec";
 import { colored, driverFigure, seat, steeringWheel, type Part } from "./cabin";
 import { CLEAN_WEAR, WHEEL_NAMES, type WheelName } from "./damage";
 import { addDecals, unfold, type DecalPlaces } from "./decals";
@@ -731,11 +731,10 @@ export const BUS_DECALS: DecalPlaces = {
 /** The angle of an open leaf. */
 const SWING = MathUtils.degToRad(85);
 
-export interface BusModel
-  extends Omit<VehicleModel, "spec">, Omit<Chassis, "spec" | "root" | "motion"> {
-  readonly spec: BusSpec;
-  /** Opens both doors: 0 is shut and 1 is open. They start and end gently. */
-  doors(open: number): void;
+export interface BusModel extends VehicleModel, Omit<Chassis, "spec" | "root" | "motion"> {
+  readonly motion: Chassis["motion"];
+  /** Opens the doors: 0 is shut and 1 is open. They start and end gently. */
+  doors(front: number, rear?: number): void;
   /** Who sits on which place of BUS_SEATS. */
   riders(people: readonly (RiderColours | undefined)[]): void;
 }
@@ -893,7 +892,7 @@ export function* buildBus(): Generator<undefined, BusModel> {
     if (part instanceof Mesh) materials.add(part.material as MeshStandardMaterial);
   });
   const chassis = {
-    pivotHeight: PIVOT,
+    ...{ spec: bus, pivotHeight: PIVOT },
     steeringWheel: steering,
     root,
     body,
@@ -901,11 +900,8 @@ export function* buildBus(): Generator<undefined, BusModel> {
     taillight,
     motion: newMotion(),
   };
-  // Only the id is no VehicleId yet, and the functions below do not read it.
-  const moving: Chassis = { ...chassis, spec: bus as Chassis["spec"] };
   const model: BusModel = {
     ...chassis,
-    spec: bus,
     wear: {
       shell: dentable,
       originals: new Map(),
@@ -915,18 +911,18 @@ export function* buildBus(): Generator<undefined, BusModel> {
     },
     panelsComeOff: false,
     place(car, groundAt, dt) {
-      updateCarModel(moving, car, dt);
-      groundCarModel(moving, groundAt, dt);
+      updateCarModel(model, car, dt);
+      groundCarModel(model, groundAt, dt);
     },
     showDamage(damage) {
       showSoot(model, damage.health);
-      poseWheels(moving, damage.wear ?? CLEAN_WEAR);
+      poseWheels(model, damage.wear ?? CLEAN_WEAR);
     },
     dent: (car, crash) => void dentCarModel(model, car, crash),
     restore: (share) => restoreCarModel(model, share),
     repair() {
       restoreCarModel(model, 1);
-      poseWheels(moving, CLEAN_WEAR);
+      poseWheels(model, CLEAN_WEAR);
       setCarBurn(model, 0);
     },
     burn: () => setCarBurn(model, 1),
@@ -934,9 +930,10 @@ export function* buildBus(): Generator<undefined, BusModel> {
     seat(visible) {
       driver.visible = visible;
     },
-    doors(open) {
-      const share = MathUtils.smoothstep(open, 0, 1);
-      for (const { group, turn } of leaves) group.rotation.y = turn * share;
+    doors(front, rear = front) {
+      leaves.forEach(({ group, turn }, index) => {
+        group.rotation.y = turn * MathUtils.smoothstep(index < 2 ? front : rear, 0, 1);
+      });
     },
     riders: riders.show,
   };

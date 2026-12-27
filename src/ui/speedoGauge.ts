@@ -2,6 +2,7 @@
 // What the speedometer shows (REQ-064, A-63): the scale of each vehicle and of the airplane, the
 // marks on it, the reading of this moment and the damping of the needle. Pure.
 import { gearLabel, type CarState } from "../car/physics";
+import { bus } from "../car/busSpec";
 import { buggy, redHatchback, tank, type VehicleId, type VehicleSpec } from "../car/spec";
 import type { PlayerState } from "../game/playerPlace";
 
@@ -26,11 +27,14 @@ const scaleOf = (spec: VehicleSpec, max: number, step: number): DialScale => ({
   engine: { max: Math.ceil(spec.redlineRpm / 1000) * 1000, red: spec.upshiftFullRpm },
 });
 
-/** Each scale ends above the top speed of its vehicle: 200, 110 and 60 km/h. */
+/** Each scale ends above the top speed of its vehicle: 200, 110, 60, 80 and 22 km/h. */
 const SCALES: Readonly<Record<VehicleId, DialScale>> = {
   hatchback: scaleOf(redHatchback, 220, 20),
   buggy: scaleOf(buggy, 160, 20),
   tank: scaleOf(tank, 80, 10),
+  bus: scaleOf(bus, 100, 20),
+  // It never gets near the limit, and it has no engine.
+  bicycle: { max: 30, step: 5 },
 };
 
 export const vehicleScale = (id: VehicleId): DialScale => SCALES[id];
@@ -78,7 +82,7 @@ export interface Gauge {
   readonly scale: DialScale;
   /** In km/h, never below 0. */
   readonly speed: number;
-  /** Both are missing in the airplane. */
+  /** Both are missing in the airplane and on the bicycle. */
   readonly gear?: string;
   readonly rpm?: number;
 }
@@ -97,10 +101,12 @@ export function readGauge(
 ): Gauge | undefined {
   if (plane) return { scale: PLANE_SCALE, speed: Math.hypot(plane.vx, plane.vy, plane.vz) * 3.6 };
   if (state !== "car") return undefined;
-  const speed = Math.abs(car.speed) * 3.6;
+  const scale = SCALES[spec.id];
+  const kmh = Math.abs(car.speed) * 3.6;
+  const speed = kmh < REST ? 0 : kmh;
+  if (!scale.engine) return { scale, speed };
   return {
-    scale: SCALES[spec.id],
-    speed: speed < REST ? 0 : speed,
+    ...{ scale, speed },
     gear: car.speed < -BACKWARDS ? "R" : gearLabel(car),
     rpm: car.drive?.rpm ?? spec.idleRpm,
   };

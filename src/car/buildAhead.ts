@@ -30,6 +30,10 @@ export function createBuildAhead(
   }
 
   return {
+    /** A model that was built elsewhere (lateVehicles.ts), in place of one that has gone. */
+    put(id: VehicleId, model: VehicleModel): void {
+      models.set(id, model);
+    },
     /** One step of the next vehicle; nothing once all are built. */
     step(): void {
       while (queue[0] && models.has(queue[0])) queue.shift();

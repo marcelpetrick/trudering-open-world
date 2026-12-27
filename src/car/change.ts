@@ -2,7 +2,7 @@
 /**
  * The vehicle of the player (REQ-058): its model, its paint (REQ-050) and its decal (REQ-083), and
  * another vehicle in its place. Only the model of now is in the scene. The others are built ahead in
- * small steps between the pictures (REQ-073).
+ * small steps between the pictures (REQ-073); the bus and the bicycle load late (lateVehicles.ts).
  */
 import { Group, type Object3D } from "three";
 import { carAudioOptions } from "../audio/bridge";
@@ -14,10 +14,11 @@ import {
   createVehicleChoice,
   stepAside,
   swapProblem,
+  type VehicleAnswer,
   type VehicleProblem,
 } from "../game/vehicleChoice";
 import { RADIUS } from "../game/walker";
-import { createCarPaint, type CarColour } from "../missions/paint";
+import { colourOf, createCarPaint, FIRST_COLOUR, type CarColour } from "../missions/paint";
 import type { PoliceScene } from "../police/scene";
 import { markMovers } from "../shadows";
 import type { Breakables } from "../street/breakables";
@@ -25,10 +26,12 @@ import type { Breaks } from "./breakThrough";
 import { createBuildAhead } from "./buildAhead";
 import { isBlocked } from "./collision";
 import { createDecalChoice } from "./decalChoice";
+import { createLateVehicles, type LateOptions } from "./lateVehicles";
 import type { CarPose, stepCarSession } from "./session";
-import { redHatchback, VEHICLES, vehicleSpec, type VehicleId, type VehicleSpec } from "./spec";
+import { redHatchback, vehicleSpec, type VehicleId, type VehicleSpec } from "./spec";
 import { keepDamage, settle } from "./swap";
 import type { VehicleModel } from "./vehicleModel";
+import { EARLY_VEHICLES } from "./vehicles";
 
 type Spot = Pick<CarPose, "x" | "z">;
 
@@ -36,30 +39,45 @@ export interface GarageOptions {
   /** Where the choices of the player are; undefined in the scenes of the tests, which have none. */
   readonly storage: (() => Pick<Storage, "getItem" | "setItem">) | undefined;
   readonly build: (id: VehicleId) => Generator<undefined, VehicleModel>;
-  /** Builds the shaders of a model that is not in the scene yet. */
-  readonly compile: (root: Object3D) => void;
-  readonly audio: Pick<GameAudio, "vehicle">;
+  /** Builds the shaders of a model that is not in the scene yet, and answers when they are there. */
+  readonly compile: (root: Object3D) => Promise<unknown>;
+  readonly audio: Pick<GameAudio, "vehicle" | "ride">;
+  readonly late: LateOptions;
 }
 
-/** All vehicles with what the player chose for them. */
-export function createGarage(options: GarageOptions) {
+/** All vehicles with what the player chose for them. A late one of the last visit loads first. */
+export async function createGarage(options: GarageOptions) {
   const { storage, build, compile } = options;
   const paint = storage && createCarPaint(storage);
-  const decals = storage && createDecalChoice(storage, () => paint?.current.id);
+  const decals = storage && createDecalChoice(storage, () => paint?.current?.id);
   const choice = storage && createVehicleChoice(storage);
   const group = new Group();
-  const models = createBuildAhead(
-    VEHICLES.map(({ id }) => id),
-    build,
-    ({ root }) => {
-      markMovers(root);
-      // The start compiles the first one with the rest of the scene.
-      if (group.parent) compile(root);
+  async function finish({ root }: VehicleModel) {
+    markMovers(root);
+    // The start compiles the first one with the rest of the scene.
+    if (group.parent) await compile(root);
+  }
+  const models = createBuildAhead(EARLY_VEHICLES, build, (model) => void finish(model));
+  let whenLost: (id: VehicleId) => void = () => undefined;
+  const late = createLateVehicles(options.late, {
+    async finished(id, model) {
+      await finish(model);
+      models.put(id, model);
     },
-  );
-  /** The one answer to which paint a vehicle has; undefined where nobody chooses one. */
+    // The sound of now: after an error the guard makes a new one.
+    sound: (sound) => {
+      options.audio.ride(sound);
+    },
+    lost: (id) => {
+      whenLost(id);
+    },
+  });
+  /**
+   * The one answer to which paint a vehicle has: the choice of the player, else the first paint of
+   * the vehicle. Undefined where nobody chooses one.
+   */
   const carPaint: { readonly of: (vehicle: VehicleSpec) => CarColour | undefined } = {
-    of: () => paint?.current,
+    of: ({ colour }) => paint && (paint.current ?? colourOf(colour) ?? FIRST_COLOUR),
   };
 
   function paintIt(model: VehicleModel) {
@@ -78,18 +96,32 @@ export function createGarage(options: GarageOptions) {
     options.audio.vehicle(carAudioOptions(model.spec));
     return model;
   }
+  const ready = ({ id }: VehicleSpec) => late.of(id)?.ready ?? true;
+  /** Loads a late vehicle for the player, who waits for it; false when it did not come. */
+  const load = ({ id }: VehicleSpec) => late.of(id)?.get(true) ?? Promise.resolve(true);
 
+  const stored = choice?.current ?? redHatchback;
+  // One that does not load now stays the choice for the next visit.
+  const first = show((await load(stored)) ? stored : redHatchback);
+
+  function replace(before: VehicleModel, next: VehicleSpec) {
+    group.remove(before.root);
+    return show(next);
+  }
   return {
-    group,
-    models,
-    carPaint,
+    ...{ group, models, carPaint, ready, load, replace },
+    /** Loads the late vehicles in the idle time. */
+    ahead: () => late.ahead(),
     /** The vehicle of the last visit. */
-    first: show(choice?.current ?? redHatchback),
+    first,
     /** The chosen vehicle in place of the old one; the next visit begins with it. */
     swap(before: VehicleModel, next: VehicleSpec) {
       choice?.set(next.id);
-      group.remove(before.root);
-      return show(next);
+      return replace(before, next);
+    },
+    /** Hears of a late vehicle that an error has taken out of the game (REQ-080). */
+    onLost(listener: (id: VehicleId) => void) {
+      whenLost = listener;
     },
     /** The paint shop (REQ-050). The red car in blue brings a decal of its own (CR-11). */
     colour(model: VehicleModel, id: string) {
@@ -105,7 +137,7 @@ export function createGarage(options: GarageOptions) {
     },
   };
 }
-export type Garage = ReturnType<typeof createGarage>;
+export type Garage = Awaited<ReturnType<typeof createGarage>>;
 
 /** What a change needs of the game. */
 export interface ChangeGame {
@@ -126,16 +158,33 @@ export interface ChangeOptions {
   readonly placeCar: (seconds: number) => void;
 }
 
-/** REQ-058: a new vehicle in place of the old one. It says why it cannot be changed here. */
+/**
+ * REQ-058: a new vehicle in place of the old one. It says why it cannot be changed here. A vehicle
+ * that has not loaded yet comes later; until then the old one stays, and only the last wish counts.
+ */
 export function createVehicleChange(
   { play, bodiesNow, placeWalker }: ChangeGame,
   { garage, police, breakables, breaking, canStand, ...car }: ChangeOptions,
 ) {
-  return (id: string): VehicleProblem | undefined => {
-    const next = vehicleSpec(id);
-    if (next === play.vehicle.spec) return undefined;
-    car.cancelCall();
-    if (police.busy) return "police";
+  let wish: VehicleSpec | undefined;
+
+  /** The new vehicle, whole, where the old one stands. */
+  function stand(vehicle: VehicleModel, health: "whole" | "same") {
+    play.vehicle = vehicle;
+    const { damage } = play.session;
+    car.resetCar(play.car);
+    if (health === "same") play.session = keepDamage(play.session, damage);
+    car.applySession(settle(play.session, breakables.grid, vehicle.spec, breaking.breaks));
+    car.placeCar(0);
+    play.chase = undefined;
+  }
+  garage.onLost((id) => {
+    if (play.vehicle.spec.id === id) stand(garage.replace(play.vehicle, redHatchback), "whole");
+  });
+
+  /** Why it cannot change now, or where the player on foot has to stand. */
+  function look(next: VehicleSpec) {
+    if (police.busy) return { problem: "police" as const };
     // On foot the player steps aside for a bigger vehicle, but not from a picnic or the pogo stick.
     const free = (x: number, z: number) =>
       play.picnic.phase === "idle" && !play.pogo && canStand(x, z);
@@ -149,15 +198,29 @@ export function createVehicleChange(
       others: bodiesNow({ without: ["vehicle", "parked", "people", "walker"] }),
       walkerFits: () => aside !== undefined,
     });
+    return { problem, aside };
+  }
+
+  function change(next: VehicleSpec): VehicleProblem | undefined {
+    const { problem, aside } = look(next);
     if (problem) return problem;
-    play.vehicle = garage.swap(play.vehicle, next);
-    const { damage } = play.session;
-    car.resetCar(play.car);
-    if (police.patrol?.flashing) play.session = keepDamage(play.session, damage);
-    car.applySession(settle(play.session, breakables.grid, next, breaking.breaks));
-    car.placeCar(0);
+    stand(garage.swap(play.vehicle, next), police.patrol?.flashing ? "same" : "whole");
     if (aside && aside !== play.walker) placeWalker(aside, play.walker.heading);
-    play.chase = undefined;
     return undefined;
+  }
+
+  async function changeLate(next: VehicleSpec): Promise<VehicleProblem | undefined> {
+    const there = await garage.load(next);
+    if (wish !== next) return undefined;
+    // The player may have driven off meanwhile.
+    return there ? change(next) : "notLoaded";
+  }
+
+  return (id: string): VehicleAnswer => {
+    const next = (wish = vehicleSpec(id));
+    if (next === play.vehicle.spec) return undefined;
+    car.cancelCall();
+    if (garage.ready(next)) return change(next);
+    return look(next).problem ?? changeLate(next);
   };
 }

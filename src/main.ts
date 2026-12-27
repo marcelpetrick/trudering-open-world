@@ -768,9 +768,9 @@ async function start() {
   let missions = errandPart.run(makeMissions, undefined);
   await nextTurn();
   // REQ-058: the chosen vehicle; its model is the only one in the scene.
-  const garage = createGarage({
-    ...{ storage: manual ? undefined : () => window.localStorage, build: buildVehicle },
-    compile: (root) => void renderer.compile(root, camera, scene),
+  const garage = await createGarage({
+    ...{ storage: manual ? undefined : () => window.localStorage, build: buildVehicle, compile },
+    late: { page: window, part: guard.part, missing: guard.missing },
     get audio() {
       return audio;
     },
@@ -1273,10 +1273,8 @@ async function start() {
         },
       },
       vehicles: VEHICLES,
-      chosen: {
-        vehicle: play.vehicle.spec.id,
-        colour: garage.carPaint.of(play.vehicle.spec)?.id ?? "",
-      },
+      chosen: play.vehicle.spec.id,
+      colour: () => garage.carPaint.of(play.vehicle.spec)?.id ?? "",
       colours: CAR_COLOURS,
       onVehicle: changeVehicle,
       onColour(id) {
@@ -1959,6 +1957,7 @@ async function start() {
   });
   late.add("menus", () => menus.ahead());
   late.add("parachute poses", () => air.loadPoses());
+  if (!manual) late.add("vehicles", () => garage.ahead());
   late.add("torn bark", () => world.loadTreeWounds().catch(barkMissing));
   // Beside the dial, so it goes with the dial when that one fails.
   frame.give("picture", "gauges", {

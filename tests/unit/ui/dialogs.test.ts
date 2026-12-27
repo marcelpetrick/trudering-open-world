@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { VEHICLES } from "../../../src/car/spec";
 import { DEFAULT_DISPLAY, DEFAULT_OPTIONS } from "../../../src/game/options";
+import type { VehicleAnswer } from "../../../src/game/vehicleChoice";
 import { CAR_COLOURS } from "../../../src/missions/paint";
 import { createDialogs } from "../../../src/ui/dialogs";
 import { RELEASES } from "../../../src/ui/releases";
@@ -37,20 +38,21 @@ function mount() {
     ...{ onSources: vi.fn(), onAbout: vi.fn(), onOptions: vi.fn() },
     ...{ onChangelog: vi.fn(), onVehicles: vi.fn(), onMap: vi.fn() },
   };
-  let paint = "green";
-  const onColour = vi.fn((id: string) => void (paint = id));
+  let painted = "";
+  const onColour = vi.fn((id: string) => void (painted = id));
   const own: Record<string, string> = {
     ...{ tank: "hearts", buggy: "none", hatchback: "stripes" },
     "buggy blue": "stripes",
   };
   let vehicle = "tank";
-  const onVehicle = vi.fn((id: string) => {
+  const onVehicle = vi.fn((id: string): VehicleAnswer => {
     if (id === "hatchback") return "crowded" as const;
     vehicle = id;
-    return undefined;
+    // The bus comes late.
+    return id === "bus" ? Promise.resolve(undefined) : undefined;
   });
   const onDecal = vi.fn((id: string) => {
-    own[paint === "blue" && vehicle === "buggy" ? "buggy blue" : vehicle] = id;
+    own[painted === "blue" && vehicle === "buggy" ? "buggy blue" : vehicle] = id;
   });
   const dialogs = createDialogs({
     containers: { help: page(help), sources: page(sources) },
@@ -62,11 +64,12 @@ function mount() {
       display: { current: DEFAULT_DISPLAY, onChange: vi.fn(), watchNote: vi.fn() },
     },
     vehicles: VEHICLES,
-    chosen: { vehicle: "tank", colour: "green" },
+    chosen: "tank",
+    colour: () => painted || (vehicle === "bus" ? "yellow" : "green"),
     colours: CAR_COLOURS,
     ...{ onVehicle, onColour, onDecal },
     // The rule of the game (decalChoice.ts): blue has a decal of its own on one vehicle.
-    decal: () => own[`${vehicle} ${paint}`] ?? own[vehicle] ?? "",
+    decal: () => own[`${vehicle} ${painted}`] ?? own[vehicle] ?? "",
     finish: () => vehicle === "buggy" && own["buggy blue"] === "stripes",
     attribution: [{ what: "Bäume 🌳", text: "Stadt", licence: "CC0", url: "https://example.org" }],
   });
@@ -180,4 +183,17 @@ it("marks the stripes at once when blue brings them, and shows them on the blue 
   expect(swatch("Blue")).toEqual([plain, plain]);
   choose("vehicles", "vehicle-colour", "green");
   expect(both()).toEqual([["none"], ["none"]]);
+});
+
+it("marks the first colour of a new vehicle, also of a late one, and then the chosen one", async () => {
+  const { marked, choose, onVehicle } = mount();
+  const both = () => [marked("paint", "car-colour"), marked("vehicles", "vehicle-colour")];
+  expect(both()).toEqual([["green"], ["green"]]);
+  choose("vehicles", "vehicle", "bus");
+  await onVehicle.mock.results[0]?.value;
+  await Promise.resolve();
+  expect(both()).toEqual([["yellow"], ["yellow"]]);
+  choose("paint", "car-colour", "blue");
+  choose("vehicles", "vehicle", "buggy");
+  expect(both()).toEqual([["blue"], ["blue"]]);
 });

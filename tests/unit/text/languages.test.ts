@@ -130,7 +130,7 @@ describe.each(OTHERS)("%s beside English (REQ-084)", (name, language) => {
   /** Words that are the same there, signs, units, and names. */
   const SAME: Readonly<Record<string, RegExp>> = {
     hr: /\.(buggy|bakery)$|touch\.(accelerate|stop|pogo)\.name$|supermarket$/,
-    de: /\.buggy$|touch\.accelerate\.name$|touch\.pogo\.name$|(vibration)$|colours\.orange$|about\.version$/,
+    de: /mode\.bus$|\.buggy$|touch\.accelerate\.name$|touch\.pogo\.name$|(vibration)$|colours\.orange$|about\.version$/,
     zh: /^$/,
   };
   const EVERYWHERE =

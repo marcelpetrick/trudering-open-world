@@ -1,24 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
- * The numbers of the school bus (REQ-090): a 10 m bus of 9 t. The game does not offer it yet; its
- * model is in bus.ts. This file takes only types from spec.ts: once the list of the vehicles there
- * has the bus, the values of the red car would not exist yet when this file runs.
+ * The numbers of the school bus (REQ-090): a 10 m bus of 9 t. Its model is in bus.ts.
+ * This file takes only types from spec.ts: the list of the vehicles there has the bus, so the values
+ * of the red car do not exist yet when this file runs.
  */
-import type { VehicleSpec } from "./spec";
+import type { Exit, VehicleSpec } from "./spec";
 
 const DEG = Math.PI / 180;
 const FULL = { drive: 1, grip: 1 };
 
-/** What a vehicle has that the menu does not know yet. */
-export interface BusSpec extends Omit<VehicleSpec, "id"> {
-  readonly id: string;
-  /** Its paint until the player chooses one: an id of CAR_COLOURS. */
-  readonly colour: string;
-  /** The door of the driver: 1 is the left side and -1 the right one, and metres before the middle. */
-  readonly exit: { readonly side: 1 | -1; readonly along: number };
-}
-
-export const bus: BusSpec = {
+export const bus: VehicleSpec & { readonly exit: Exit } = {
   id: "bus",
   colour: "yellow",
   exit: { side: -1, along: 4.35 },

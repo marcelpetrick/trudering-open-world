@@ -93,7 +93,8 @@ export interface SceneOptions extends Stage {
   /** Loads what the game loads after its start, so that a scene has it from its first tick on. */
   readonly load: () => Promise<void>;
   readonly endPicnic: () => void;
-  readonly changeVehicle: (id: string) => void;
+  /** The scene waits for a vehicle that loads late. */
+  readonly changeVehicle: (id: string) => unknown;
   readonly placeCar: (seconds: number) => void;
   readonly show: SceneCapture["show"];
 }
@@ -191,7 +192,7 @@ export function createSceneHooks(game: SceneOptions) {
     game.placeWalker(player, player.heading);
     const parked = spec.car ?? game.carSpawn;
     game.resetCar(parked, 0);
-    if (spec.vehicle) game.changeVehicle(spec.vehicle);
+    if (spec.vehicle) await game.changeVehicle(spec.vehicle);
     game.resetCar(parked, spec.car?.speedMps ?? 0);
     game.placeCar(0);
     game.turn({ yaw: player.heading, pitch: spec.walkPitch ?? 0.35, distance: 6 });

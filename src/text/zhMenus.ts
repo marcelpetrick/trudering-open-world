@@ -255,6 +255,10 @@ export const zhMenus: MenuTexts = {
       bus: "这里放不下校车。请到空旷的地方再选择。",
       bicycle: "这里放不下儿童自行车。请到空旷的地方再选择。",
     },
+    loading: {
+      bus: "校车马上就到……",
+      bicycle: "自行车马上就到……",
+    },
     notLoaded: {
       bus: "校车未能载入。请检查网络，然后重新选择。",
       bicycle: "自行车未能载入。请检查网络，然后重新选择。",

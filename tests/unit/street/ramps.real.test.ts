@@ -9,6 +9,8 @@ import { canBoost, FULL_BOOST, stepBoost } from "../../../src/car/boost";
 import type { CarState } from "../../../src/car/physics";
 import { createRampCheers, jumpLength } from "../../../src/car/rampCheers";
 import { newCarSession, stepCarSession, type CarEvent } from "../../../src/car/session";
+import { bicycle } from "../../../src/car/bicycleSpec";
+import { bus } from "../../../src/car/busSpec";
 import { buggy, redHatchback, tank, type VehicleSpec } from "../../../src/car/spec";
 import { CAR_MIX, CAR_SHAPES, POLICE_VARIANT } from "../../../src/cars/carShapes";
 import type { CarBox } from "../../../src/cars/collision";
@@ -188,6 +190,17 @@ describe("the ramps of the shipped map", () => {
         expect([was, is].map((top) => top?.toFixed(2))).toEqual(["3.83", "3.69"]);
       } else {
         expect(is).toBeGreaterThan(was ?? NaN);
+      }
+      // REQ-090, REQ-093: the ramps are as they were, and the bus and the bicycle come over them.
+      for (const [kmh, spec] of [
+        [80, bus],
+        [22, bicycle],
+      ] as const) {
+        const { starts, loss, first } = jump(kmh, spec, ramp, 40);
+        expect([starts, loss], spec.id).toEqual([1, 0]);
+        // The bus jumps 14 to 17 m, the bicycle 3 m.
+        expect(first?.length, spec.id).toBeGreaterThan(spec === bus ? 14 : 2.5);
+        expect(first?.length, spec.id).toBeLessThan(spec === bus ? 18 : 3.5);
       }
       // A vehicle of 12 m gets on it and off it.
       const long = { ...redHatchback, length: 12, width: 2.5, wheelBase: 6, rearAxleOffset: 3 };

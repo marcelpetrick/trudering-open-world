@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
- * The numbers of the kids' bicycle (REQ-093). The game does not offer it yet; its model is in
- * bicycle.ts. The rider is its engine: the engine speed is the turns of the crank in a minute, and
+ * The numbers of the kids' bicycle (REQ-093). Its model is in bicycle.ts. The rider is its engine: the engine speed is the turns of the crank in a minute, and
  * the torque is the one at the crank. This file takes only types from spec.ts, as busSpec.ts.
  */
 import type { VehicleSpec } from "./spec";
@@ -11,16 +10,7 @@ const FULL = { drive: 1, grip: 1 };
 /** It has one gear, so it never shifts. */
 const NEVER = 1e9;
 
-/** What a vehicle has that the menu does not know yet. */
-export interface BicycleSpec extends Omit<VehicleSpec, "id"> {
-  readonly id: string;
-  /** Its paint until the player chooses one: an id of CAR_COLOURS. */
-  readonly colour: string;
-  /** Its touch throws no car and breaks nothing. */
-  readonly soft: true;
-}
-
-export const bicycle: BicycleSpec = {
+export const bicycle: VehicleSpec = {
   id: "bicycle",
   colour: "turquoise",
   soft: true,

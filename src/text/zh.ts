@@ -50,6 +50,8 @@ const start: Texts = {
     hatchback: "汽车",
     buggy: "沙滩车",
     tank: "坦克",
+    bus: "校车",
+    bicycle: "自行车",
     speed: ({ kmh }) => `${num(kmh)} km/h`,
     repairing: "正在修理",
   },

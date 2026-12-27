@@ -90,7 +90,7 @@ describe("the catch and the size of the vehicle", () => {
 });
 
 describe("the police car and a fence that the player broke (REQ-059)", () => {
-  it.each(VEHICLES)(
+  it.each(VEHICLES.filter(({ soft }) => !soft))(
     "$id tears a gap that the police car drives through",
     (spec) => {
       // A yard behind a fence of 120 m along the street.

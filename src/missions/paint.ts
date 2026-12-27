@@ -41,20 +41,22 @@ export const CAR_COLOURS: readonly CarColour[] = [
 
 export const PAINT_STORAGE_KEY = "trudering-open-world.car-colour";
 
-function colourOf(id: string | null): CarColour {
-  return CAR_COLOURS.find((colour) => colour.id === id) ?? FIRST_COLOUR;
+/** The colour with this id; undefined for an unknown one. */
+export function colourOf(id: string | null | undefined): CarColour | undefined {
+  return CAR_COLOURS.find((colour) => colour.id === id);
 }
 
-function readColour(storage: () => Pick<Storage, "getItem">): CarColour {
+function readColour(storage: () => Pick<Storage, "getItem">): CarColour | undefined {
   try {
     return colourOf(storage().getItem(PAINT_STORAGE_KEY));
   } catch {
-    return FIRST_COLOUR;
+    return undefined;
   }
 }
 
 export interface CarPaint {
-  readonly current: CarColour;
+  /** The colour that the player chose; undefined until then: each vehicle has its own first one. */
+  readonly current: CarColour | undefined;
   /** Changes the colour at once and stores it until it is changed again. */
   set(id: string): void;
 }
@@ -67,9 +69,9 @@ export function createCarPaint(storage: () => Pick<Storage, "getItem" | "setItem
       return current;
     },
     set(id) {
-      current = colourOf(id);
+      const chosen = (current = colourOf(id) ?? FIRST_COLOUR);
       try {
-        storage().setItem(PAINT_STORAGE_KEY, current.id);
+        storage().setItem(PAINT_STORAGE_KEY, chosen.id);
       } catch {
         // Blocked or full storage: the colour holds until the page closes.
       }

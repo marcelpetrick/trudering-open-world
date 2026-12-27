@@ -4,8 +4,9 @@ import { describe, expect, it } from "vitest";
 import { Box3 } from "three";
 import { updateChaseCamera } from "../../../src/car/camera";
 import { ejectSpot } from "../../../src/car/session";
+import { bus } from "../../../src/car/busSpec";
 import { buggy, redHatchback, tank, VEHICLES } from "../../../src/car/spec";
-import { createVehicleModel } from "../../../src/car/vehicles";
+import { createAnyVehicle } from "../car/anyVehicle";
 import { createCollider } from "../../../src/game/collision";
 import {
   canEnterCar,
@@ -43,6 +44,16 @@ describe("the size of the vehicle", () => {
     expect(behind?.z).toBeCloseTo(-(spec.length / 2 + RADIUS + 0.2), 12);
   });
 
+  it("the driver of the bus gets out at its front door on the right (REQ-090)", () => {
+    const out = (free: (x: number, z: number) => boolean) =>
+      exitPlacement(parked, RADIUS, free, bus);
+    const beside = bus.width / 2 + RADIUS + 0.2;
+    expect(out(() => true)).toEqual({ x: -beside, z: 4.35 });
+    // Beside a wall the driver takes the ways of every vehicle, the left side first.
+    expect(out((x) => x > 0)).toEqual({ x: beside, z: 0.4 });
+    expect(out((_x, z) => z < 0)?.z).toBeCloseTo(-(bus.length / 2 + RADIUS + 0.2), 12);
+  });
+
   it("the walker cannot walk into the hull of the tank", () => {
     const world = createCollider([], []);
     const start = { x: tank.width / 2 + 1, z: 3 };
@@ -77,7 +88,7 @@ describe("the size of the vehicle", () => {
   });
 
   it.each(VEHICLES)("$id: its height is the one of its model", (spec) => {
-    const model = createVehicleModel(spec.id);
+    const model = createAnyVehicle(spec.id);
     model.place({ ...parked, speed: 0, steerAngle: 0 }, () => 0, 0);
     model.root.updateMatrixWorld(true);
     expect(new Box3().setFromObject(model.root, true).max.y).toBeCloseTo(spec.height, 1);
@@ -101,6 +112,8 @@ describe("the size of the vehicle", () => {
     expect(modeText(modeWords("car", 10))).toBe("Car · 36 km/h");
     expect(modeText(modeWords("car", 10, false, "buggy"))).toBe("Buggy · 36 km/h");
     expect(modeText(modeWords("car", -10, false, "tank"))).toBe("Tank · 36 km/h");
+    expect(modeText(modeWords("car", 10, false, "bus"))).toBe("Bus · 36 km/h");
+    expect(modeText(modeWords("car", 5, false, "bicycle"))).toBe("Bicycle · 18 km/h");
     expect(modeText(modeWords("walk", 0, false, "tank"))).toBe("Walk");
   });
 });

@@ -2,8 +2,7 @@
 /**
  * The kids' bicycle (REQ-093), made in code: a frame with a low step, wheels with spokes, a woven
  * basket and a bell at the handlebar, and a rack behind the saddle. It faces +Z with the origin on the
- * ground, and +X is its left side. The game does not offer it yet; its numbers are in
- * bicycleSpec.ts.
+ * ground, and +X is its left side. Its numbers are in bicycleSpec.ts.
  *
  * The rider is the figure of the player and the cat has a model of its own (src/cats). Both find
  * their places here: `saddle`, `grips`, `pedals` and `cat` move with the parts that they belong to.
@@ -23,7 +22,7 @@ import {
   type BufferGeometry,
   type Material,
 } from "three";
-import { bicycle, type BicycleSpec } from "./bicycleSpec";
+import { bicycle } from "./bicycleSpec";
 import {
   restingBody,
   stepAirMotion,
@@ -370,8 +369,7 @@ export interface Pedalling {
   readonly bar?: number;
 }
 
-export interface BicycleModel extends Omit<VehicleModel, "spec"> {
-  readonly spec: BicycleSpec;
+export interface BicycleModel extends VehicleModel {
   readonly wheels: { readonly front: Object3D; readonly rear: Object3D };
   /** Turns with the handlebar. */
   readonly bars: Object3D;

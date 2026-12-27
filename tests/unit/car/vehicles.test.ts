@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// REQ-056, REQ-058, A-58: how the red car, the buggy and the tank drive (table in docs/tech.md).
+// REQ-056, REQ-058, A-58: how the vehicles drive (table in docs/tech.md).
 import { describe, expect, test } from "vitest";
 import {
   gradeForce,
@@ -9,6 +9,8 @@ import {
   type CarInput,
   type CarState,
 } from "../../../src/car/physics";
+import { bicycle } from "../../../src/car/bicycleSpec";
+import { bus } from "../../../src/car/busSpec";
 import {
   buggy,
   redHatchback,
@@ -78,10 +80,12 @@ function turningCircle(spec: VehicleSpec): number {
   );
 }
 
-describe("the three vehicles", () => {
-  test("are the red car, the buggy and the tank, each with its own numbers", () => {
-    expect(VEHICLES.map(({ id }) => id)).toEqual(["hatchback", "buggy", "tank"]);
-    expect(VEHICLES).toEqual([redHatchback, buggy, tank]);
+describe("the five vehicles", () => {
+  test("are the red car, the buggy, the tank, the bus and the bicycle, each with its numbers", () => {
+    expect(VEHICLES.map(({ id }) => id)).toEqual(["hatchback", "buggy", "tank", "bus", "bicycle"]);
+    expect(VEHICLES).toEqual([redHatchback, buggy, tank, bus, bicycle]);
+    expect(vehicleSpec("bus")).toBe(bus);
+    expect(vehicleSpec("bicycle")).toBe(bicycle);
     expect(vehicleSpec("buggy")).toBe(buggy);
     expect(vehicleSpec("tank")).toBe(tank);
     // An unknown name (an old or a broken stored choice) gives the red car.

@@ -5,7 +5,7 @@
  * game loads this file after the start (src/guard/later.ts).
  */
 import type { VehicleId, VehicleSpec } from "../car/spec";
-import type { VehicleProblem } from "../game/vehicleChoice";
+import type { VehicleAnswer } from "../game/vehicleChoice";
 import type { CarColour } from "../missions/paint";
 import { renderAbout } from "./aboutOverlay";
 import { renderChangelog, withBuildTime } from "./changelogOverlay";
@@ -25,11 +25,13 @@ export interface DialogsModel {
   readonly open: HelpModel;
   readonly options: Omit<OptionsModel, "version">;
   readonly vehicles: readonly VehicleSpec[];
-  /** The IDs of the vehicle and of the colour that the player has now. */
-  readonly chosen: { readonly vehicle: string; readonly colour: string };
+  /** The ID of the vehicle that the player has when the dialogs are mounted. */
+  readonly chosen: string;
+  /** The ID of the colour that the vehicle has now. */
+  readonly colour: () => string;
   readonly colours: readonly CarColour[];
   /** Changes the vehicle; the answer is why it cannot, or undefined when it did. */
-  readonly onVehicle: (id: VehicleId) => VehicleProblem | undefined;
+  readonly onVehicle: (id: VehicleId) => VehicleAnswer;
   readonly onColour: (id: string) => void;
   /** REQ-083: the ID of the decal that the vehicle has now; each vehicle has its own. */
   readonly decal: () => string;
@@ -54,15 +56,19 @@ export function createDialogs(model: DialogsModel) {
   /** REQ-050, REQ-058: the paint shop and the vehicle menu change the same colour. */
   const colour = {
     colours: model.colours,
-    chosen: chosen.colour,
+    chosen: model.colour(),
     onChoose(id: string) {
       onColour(id);
-      paint.showColour(id);
-      menu.showColour(id);
+      showColour();
       // The red car in blue has a decal of its own.
       showDecal();
     },
   };
+  function showColour() {
+    const id = model.colour();
+    paint.showColour(id);
+    menu.showColour(id);
+  }
   const decal = {
     chosen: model.decal(),
     onChoose(id: string) {
@@ -88,11 +94,17 @@ export function createDialogs(model: DialogsModel) {
   const paint = renderPaint(container("paint"), colour, decal);
   const menu = renderVehicles(container("vehicles"), {
     vehicles,
-    chosen: chosen.vehicle,
+    chosen,
     onVehicle(id) {
-      const problem = model.onVehicle(id);
-      showDecal();
-      return problem;
+      const answer = model.onVehicle(id);
+      const dress = () => {
+        showColour();
+        showDecal();
+      };
+      // A late vehicle has its paint and its decal when it is there.
+      if (answer instanceof Promise) void answer.then(dress);
+      else dress();
+      return answer;
     },
     colour,
     decal,

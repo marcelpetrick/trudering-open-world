@@ -61,6 +61,8 @@ export const en = {
     hatchback: "Car",
     buggy: "Buggy",
     tank: "Tank",
+    bus: "Bus",
+    bicycle: "Bicycle",
     speed: ({ kmh }: { kmh: number }) => `${num(kmh)} km/h`,
     repairing: "Repairing",
   },

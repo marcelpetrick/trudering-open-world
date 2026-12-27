@@ -17,8 +17,8 @@ export interface ModeState {
 }
 
 export type CarPose = Pick<CarState, "x" | "z" | "heading">;
-/** The footprint of the vehicle. */
-type Size = Pick<VehicleSpec, "length" | "width">;
+/** The footprint of the vehicle, and the door of the driver where it is not on the left. */
+type Size = Pick<VehicleSpec, "length" | "width" | "exit">;
 
 export const START_MODE: ModeState = { ground: "walk", flying: false };
 /** Input of a car without a driver: the handbrake is on, so it brakes to a stop by itself. */
@@ -115,8 +115,9 @@ export function isStandable(collider: Collider, x: number, z: number, radius: nu
 }
 
 /**
- * Where the player stands after getting out: beside the driver door (the car's left,
- * local +x), else the passenger door, the rear or the front. Undefined if all are blocked.
+ * Where the player stands after getting out: beside the driver door (that of the vehicle, or the
+ * car's left, local +x), else the passenger door, the rear or the front. Undefined if all are
+ * blocked.
  */
 export function exitPlacement(
   car: CarPose,
@@ -126,7 +127,9 @@ export function exitPlacement(
 ): Point | undefined {
   const side = size.width / 2 + radius + EXIT_GAP;
   const end = size.length / 2 + radius + EXIT_GAP;
+  const { exit } = size;
   const spots: [number, number][] = [
+    ...(exit ? [[exit.side * side, exit.along] as [number, number]] : []),
     [side, DOOR_AHEAD],
     [-side, DOOR_AHEAD],
     [0, -end],

@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /// <reference types="node" />
 // REQ-080: a robot plays the real modules on the shipped map with random inputs from fixed seeds: on
-// foot, in the car, the buggy and the tank, on the pogo stick, in the airplane, under the parachute,
+// foot, in every vehicle, on the pogo stick, in the airplane, under the parachute,
 // in houses, with the police and on errands. No error, no broken number, nobody outside the world.
 // ROBOT_MINUTES=30 plays longer (minutes of game time).
 import { beforeAll, describe, expect, it } from "vitest";
 import { STEP } from "../../../src/game/walker";
-import type { VehicleId } from "../../../src/car/spec";
+import { redHatchback, VEHICLES, type VehicleId } from "../../../src/car/spec";
 import { lanePose, type Lane } from "../../../src/npc/graph";
 import { laneSlots } from "../../../src/npc/spawn";
 import { createRng, type Rng } from "../../../src/rng";
@@ -89,7 +89,7 @@ const SCENES: readonly (readonly [name: string, begin: (player: Player) => void]
       player.game.keys.call();
     },
   ],
-  ["car", (player) => drive(player, "hatchback")],
+  ["bicycle", (player) => drive(player, "bicycle", { speed: 5 })],
   [
     "pogo",
     (player) => {
@@ -135,7 +135,7 @@ const SCENES: readonly (readonly [name: string, begin: (player: Player) => void]
       game.keys.errand();
     },
   ],
-  ["edge", (player) => drive(player, "hatchback", { edge: true, speed: 20 })],
+  ["edge", (player) => drive(player, "bus", { edge: true, speed: 20 })],
   [
     "tree",
     ({ game, rng }) => {
@@ -209,8 +209,7 @@ function play(seed: number, seconds: number) {
         game.turn((rng.next() - 0.5) * 3, (rng.next() - 0.5) * 0.6);
         const keys = Object.values(game.keys);
         if (rng.next() < 0.2) keys[rng.int(keys.length)]?.();
-        if (rng.next() < 0.02)
-          game.change((["hatchback", "buggy", "tank"] as const)[rng.int(3)] ?? "tank");
+        if (rng.next() < 0.02) game.change((VEHICLES[rng.int(VEHICLES.length)] ?? redHatchback).id);
       }
       const at = `seed ${seed}, scene ${turn} (${name}), step ${step}`;
       // After a while the player gives up, and the police catch them.

@@ -56,6 +56,8 @@ const start: Texts = {
     hatchback: "Auto",
     buggy: "Buggy",
     tank: "Tenk",
+    bus: "Autobus",
+    bicycle: "Bicikl",
     speed: ({ kmh }) => `${num(kmh)} km/h`,
     repairing: "Popravak",
   },

@@ -9,10 +9,9 @@ import {
   type CarInput,
   type CarState,
 } from "../../../src/car/physics";
-import { redHatchback, tank, type VehicleSpec } from "../../../src/car/spec";
+import { redHatchback, tank } from "../../../src/car/spec";
 
-// REQ-090. The game does not offer the bus yet, so its id is no VehicleId: the physics reads none.
-const spec = bus as VehicleSpec;
+const spec = bus;
 const idle: CarInput = { throttle: 0, steer: 0, brake: false, handbrake: false };
 const gas: CarInput = { ...idle, throttle: 1 };
 const at = (kmh: number): CarState => ({

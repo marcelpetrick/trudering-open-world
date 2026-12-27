@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import type { ColourId } from "../missions/paint";
 import type { RoadSurface } from "../roads/height";
+import { bicycle } from "./bicycleSpec";
+import { bus } from "./busSpec";
 
 /** What a kind of ground leaves of the full drive force and of the full side grip. */
 export interface GroundGrip {
@@ -74,7 +77,15 @@ export interface Print {
   readonly behind: number;
 }
 
-export type VehicleId = "hatchback" | "buggy" | "tank";
+/** The models of these load after the start (src/car/lateVehicles.ts); their numbers do not. */
+export type LateVehicleId = "bus" | "bicycle";
+export type VehicleId = "hatchback" | "buggy" | "tank" | LateVehicleId;
+
+/** The door of the driver: 1 is the left side and -1 the right one, and metres before the middle. */
+export interface Exit {
+  readonly side: 1 | -1;
+  readonly along: number;
+}
 
 /**
  * Every number that makes one vehicle drive differently from another. Another vehicle needs
@@ -83,6 +94,12 @@ export type VehicleId = "hatchback" | "buggy" | "tank";
  */
 export interface VehicleSpec {
   readonly id: VehicleId;
+  /** Its paint until the player chooses one; the paint of the red car without it. */
+  readonly colour?: ColourId;
+  /** Without it the player gets out beside the front seats, on the left first. */
+  readonly exit?: Exit;
+  /** Its touch throws no car and breaks nothing. */
+  readonly soft?: true;
   /** Size of the collision box. */
   readonly length: number;
   readonly width: number;
@@ -459,7 +476,7 @@ export const tank: VehicleSpec = {
 };
 
 /** The vehicles in the order of the menu. */
-export const VEHICLES: readonly VehicleSpec[] = [redHatchback, buggy, tank];
+export const VEHICLES: readonly VehicleSpec[] = [redHatchback, buggy, tank, bus, bicycle];
 
 /** The vehicle with this id; the red car for an unknown one. */
 export function vehicleSpec(id: string | null | undefined): VehicleSpec {

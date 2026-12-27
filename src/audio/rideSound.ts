@@ -2,7 +2,6 @@
 /**
  * REQ-090, REQ-093: the sounds of riding: the doors and the air brake of the bus, and the bell of the
  * bicycle, which also clinks over a bump. All made in code; they load after the start.
- * The game does not call them yet: that comes with the bus (REQ-090) and the bicycle (REQ-093).
  */
 import type { OneShots } from "./oneShots";
 

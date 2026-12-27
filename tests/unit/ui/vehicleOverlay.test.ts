@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// REQ-058: the menu with the three vehicles and the colours, and its key.
+// REQ-058: the menu with the five vehicles and the colours, and its key.
 import { describe, expect, it, vi } from "vitest";
 import { VEHICLES } from "../../../src/car/spec";
-import type { VehicleProblem } from "../../../src/game/vehicleChoice";
+import type { VehicleAnswer } from "../../../src/game/vehicleChoice";
 import { CAR_COLOURS } from "../../../src/missions/paint";
 import { isVehiclesToggle } from "../../../src/ui/overlayKeys";
 import { renderVehicles } from "../../../src/ui/vehicleOverlay";
 import { TestElement, all, textOf } from "./testDom";
 
-function render(answer?: VehicleProblem) {
+function render(answer?: VehicleAnswer) {
   const container = new TestElement("div");
-  const onVehicle = vi.fn(() => answer);
+  const onVehicle = vi.fn<() => VehicleAnswer>(() => answer);
   const onChoose = vi.fn();
   const onDecal = vi.fn();
   const dialog = renderVehicles(container as unknown as HTMLElement, {
@@ -55,18 +55,25 @@ describe("the vehicle menu (REQ-058)", () => {
     expect(all(form, "input")).toEqual([]);
   });
 
-  it("shows the name, the top speed and one line on the driving of each vehicle", () => {
+  it("shows a picture, the name, the top speed and one line on the driving of each", () => {
     const { list, marked } = render();
     expect(all(list, "label").map((label) => label.children.map(textOf))).toEqual([
-      ["", "Red car", "200 km/h"],
-      ["", "Buggy", "110 km/h"],
-      ["", "Tank", "60 km/h"],
+      ["", "", "Red car", "200 km/h"],
+      ["", "", "Buggy", "110 km/h"],
+      ["", "", "Tank", "60 km/h"],
+      ["", "", "School bus", "80 km/h"],
+      ["", "", "Kids’ bicycle", "22 km/h"],
     ]);
+    const pictures = all(list, "label").map(({ children }) => children[1]?.attributes.get("style"));
+    expect(new Set(pictures).size).toBe(5);
+    for (const style of pictures) expect(style).toContain('url("data:image/svg+xml,%3Csvg');
     const notes = all(list, "p");
     expect(notes.map(textOf)).toEqual([
       "Fast on the street, half the grip on grass.",
       "Slower on the street, but quick on grass, up steep slopes and over kerbs.",
       "Slow and heavy; turns on the spot and rolls over everything but houses.",
+      "Long and slow, with 12 seats; swing out wide in the bends.",
+      "Small and quiet, with a bell; no hedge and no fence gives way.",
     ]);
     // A screen reader reads the line with its button.
     expect(all(list, "input").map(({ attributes }) => attributes.get("aria-describedby"))).toEqual(
@@ -101,6 +108,7 @@ describe("the vehicle menu (REQ-058)", () => {
     ["police", 1, "Not now: the police hold you. Choose again when they have gone."],
     ["crowded", 0, "No room here for the red car. Go to a free place and choose again."],
     ["crowded", 2, "No room here for the tank. Go to a free place and choose again."],
+    ["crowded", 3, "No room here for the school bus. Go to a free place and choose again."],
   ] as const)(
     "says why the vehicle cannot change and keeps the old one marked: %s, %i",
     (answer, index, text) => {
@@ -111,6 +119,54 @@ describe("the vehicle menu (REQ-058)", () => {
       expect(marked(list)).toEqual(["hatchback"]);
     },
   );
+
+  /** An answer that comes when the test gives it. */
+  function later() {
+    let give: (problem?: "notLoaded" | "moving") => void = () => undefined;
+    const answer = new Promise<"notLoaded" | "moving" | undefined>((done) => (give = done));
+    return {
+      answer,
+      give: async (problem?: "notLoaded" | "moving") => {
+        give(problem);
+        await answer;
+      },
+    };
+  }
+
+  it("says that a late vehicle is on its way, and marks it when it is there (REQ-073)", async () => {
+    const { answer, give } = later();
+    const { list, problem, marked, choose } = render(answer);
+    choose(3);
+    expect(problem.textContent).toBe("The school bus is on its way …");
+    expect(marked(list)).toEqual(["hatchback"]);
+    await give();
+    expect(marked(list)).toEqual(["bus"]);
+    expect(problem.textContent).toBe("");
+  });
+
+  it.each([
+    ["notLoaded", 3, "The school bus did not load. Check the connection and choose again."],
+    ["notLoaded", 4, "The bicycle did not load. Check the connection and choose again."],
+    ["moving", 4, "Stop first, then choose again."],
+  ] as const)("says why a late vehicle did not come: %s, %i", async (why, index, text) => {
+    const { answer, give } = later();
+    const { list, problem, marked, choose } = render(answer);
+    choose(index);
+    await give(why);
+    expect(problem.textContent).toBe(text);
+    expect(marked(list)).toEqual(["hatchback"]);
+  });
+
+  it("lets the last choice count while a vehicle is on its way", async () => {
+    const { answer, give } = later();
+    const { list, problem, marked, choose, onVehicle } = render(answer);
+    choose(3);
+    onVehicle.mockReturnValue(undefined);
+    choose(1);
+    expect([marked(list), problem.textContent]).toEqual([["buggy"], ""]);
+    await give("notLoaded");
+    expect([marked(list), problem.textContent]).toEqual([["buggy"], ""]);
+  });
 
   it("says it in the bar that stays at the top, and forgets it when the menu closes", () => {
     const { element, form, problem, choose } = render("moving");

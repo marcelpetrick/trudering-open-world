@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// REQ-056, REQ-058: the models of the three vehicles made in code.
+// REQ-056, REQ-058: the models of the five vehicles made in code.
 import {
   BackSide,
   Box3,
@@ -21,7 +21,7 @@ import type { CarState } from "../../../src/car/physics";
 import { VEHICLES, buggy, tank, type VehicleId } from "../../../src/car/spec";
 import { GUN_REACH } from "../../../src/car/turret";
 import type { VehicleModel } from "../../../src/car/vehicleModel";
-import { createVehicleModel } from "../../../src/car/vehicles";
+import { createAnyVehicle } from "./anyVehicle";
 
 // The models have up to 40,000 triangles; a loaded machine needs more than the usual 5 s.
 vi.setConfig({ testTimeout: 30_000 });
@@ -67,7 +67,7 @@ const worldOf = (part: { getWorldPosition(target: Vector3): Vector3 }) =>
 
 describe.each(VEHICLES.map((spec) => [spec.id, spec] as const))("the %s", (id, spec) => {
   it("fills the footprint of its spec and stands on the ground", () => {
-    const model = createVehicleModel(id);
+    const model = createAnyVehicle(id);
     model.place(state(), flat, 0);
     model.root.updateMatrixWorld(true);
     const box = new Box3().setFromObject(model.root, true);
@@ -81,7 +81,7 @@ describe.each(VEHICLES.map((spec) => [spec.id, spec] as const))("the %s", (id, s
   });
 
   it("costs no more than the red car: draw calls, triangles and shadows", () => {
-    const meshes = meshesOf(createVehicleModel(id));
+    const meshes = meshesOf(createAnyVehicle(id));
     // The red car has 61 and one that is never drawn (REQ-073).
     expect(meshes.length).toBeLessThanOrEqual(62);
     expect(meshes.reduce((sum, part) => sum + trianglesOf(part), 0)).toBeLessThan(40_000);
@@ -91,7 +91,7 @@ describe.each(VEHICLES.map((spec) => [spec.id, spec] as const))("the %s", (id, s
   it("throws its shadow with the shaders that the start of the game has compiled (REQ-073)", () => {
     // Three.js draws all shadows with one material. It looks for a shader only when a single mesh
     // follows an instanced one or the other way round, and then the drawn side counts.
-    const shaders = meshesOf(createVehicleModel(id))
+    const shaders = meshesOf(createAnyVehicle(id))
       .filter(({ castShadow }) => castShadow)
       .map((part) => {
         const { side, shadowSide } = part.material as Material;
@@ -108,7 +108,7 @@ describe.each(VEHICLES.map((spec) => [spec.id, spec] as const))("the %s", (id, s
   });
 
   it("draws what stands in rows with the shaders that the start has compiled (REQ-073)", () => {
-    const rows = meshesOf(createVehicleModel(id))
+    const rows = meshesOf(createAnyVehicle(id))
       .filter((part) => part instanceof InstancedMesh)
       .map(({ name, material }) => [name, ...shaderOf(material as Material)]);
     // The wheels have the paint with the decals; the start draws a sample of it (rehearseTank).
@@ -126,7 +126,7 @@ describe.each(VEHICLES.map((spec) => [spec.id, spec] as const))("the %s", (id, s
   });
 
   it("takes the paint, burns black and is as new after the repair", () => {
-    const model = createVehicleModel(id);
+    const model = createAnyVehicle(id);
     model.place(state(), flat, 0);
     model.paint(0x1f4fa3);
     expect(paintOf(model)).toBe(0x1f4fa3);
@@ -138,7 +138,7 @@ describe.each(VEHICLES.map((spec) => [spec.id, spec] as const))("the %s", (id, s
   });
 
   it("survives a crash, a repair in steps and a driver who leaves", () => {
-    const model = createVehicleModel(id);
+    const model = createAnyVehicle(id);
     model.place(state(), flat, 0);
     const crash = {
       point: [0, spec.length / 2] as const,
@@ -146,7 +146,8 @@ describe.each(VEHICLES.map((spec) => [spec.id, spec] as const))("the %s", (id, s
       impactSpeed: 20,
     };
     model.dent(state(), crash);
-    expect(model.wear.originals.size > 0).toBe(id !== "tank");
+    // Armour does not bend, and nothing hurts the bicycle.
+    expect(model.wear.originals.size > 0).toBe(id !== "tank" && id !== "bicycle");
     model.showDamage({ ...FULL_HEALTH, health: 60 }, DT);
     model.restore(1);
     expect(model.wear.originals.size).toBe(0);
@@ -157,9 +158,9 @@ describe.each(VEHICLES.map((spec) => [spec.id, spec] as const))("the %s", (id, s
   });
 });
 
-it("shows a driver only on the seat of the red car and the buggy; the tank hides its own", () => {
+it("shows a driver only on the seat of the red car, the buggy and the bus", () => {
   const seen = VEHICLES.map(({ id }) => {
-    const model = createVehicleModel(id);
+    const model = createAnyVehicle(id);
     return [true, false, true].map((seated) => {
       model.seat(seated);
       return model.root.getObjectByName("driver")?.visible;
@@ -169,19 +170,22 @@ it("shows a driver only on the seat of the red car and the buggy; the tank hides
     [true, false, true],
     [true, false, true],
     [undefined, undefined, undefined],
+    [true, false, true],
+    // The figure of the player rides the bicycle.
+    [undefined, undefined, undefined],
   ]);
 });
 
 it("draws each vehicle with its own model", () => {
   const names = (["hatchback", "buggy", "tank"] as const satisfies VehicleId[]).map(
-    (id) => createVehicleModel(id).root.name,
+    (id) => createAnyVehicle(id).root.name,
   );
   expect(new Set(names).size).toBe(3);
 });
 
 describe("soot on the buggy and the tank", () => {
   it.each(["buggy", "tank"] as const)("grows with the damage of the %s, black at 0 %%", (id) => {
-    const model = createVehicleModel(id);
+    const model = createAnyVehicle(id);
     const burnAt = (health: number) => {
       model.showDamage({ ...FULL_HEALTH, health }, DT);
       return model.wear.burn;
@@ -253,7 +257,7 @@ describe("the buggy (REQ-056)", () => {
 });
 
 it.each(VEHICLES.map(({ id }) => id))("only the tank has a gun to fire: the %s (REQ-097)", (id) => {
-  const model = createVehicleModel(id);
+  const model = createAnyVehicle(id);
   const fires = id === "tank" ? "function" : "undefined";
   expect([typeof model.muzzle, typeof model.kick]).toEqual([fires, fires]);
 });

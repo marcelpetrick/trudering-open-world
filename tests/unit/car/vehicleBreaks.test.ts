@@ -10,6 +10,8 @@ import {
 } from "../../../src/car/collision";
 import type { CarInput } from "../../../src/car/physics";
 import { newCarSession, stepCarSession, type CarEvent } from "../../../src/car/session";
+import { bicycle } from "../../../src/car/bicycleSpec";
+import { bus } from "../../../src/car/busSpec";
 import { buggy, redHatchback, tank, VEHICLES, type VehicleSpec } from "../../../src/car/spec";
 import { clearOfWalls } from "../../../src/police/space";
 import { createBreakables } from "../../../src/street/breakables";
@@ -259,8 +261,10 @@ describe("REQ-059 a hedge at 10 km/h", () => {
     };
   };
 
+  const breaking = VEHICLES.filter(({ soft }) => !soft);
+
   it.each(
-    VEHICLES.flatMap((spec) => [0, 30, 45].map((degrees) => [spec.id, degrees, spec] as const)),
+    breaking.flatMap((spec) => [0, 30, 45].map((degrees) => [spec.id, degrees, spec] as const)),
   )("the %s passes at %d degrees off the square way, and loses no health", (_, degrees, spec) => {
     const { kinds, speed, passed, health, slowest } = roll(spec, 10, degrees);
     expect(new Set(kinds)).toEqual(new Set(["hedge"]));
@@ -271,13 +275,46 @@ describe("REQ-059 a hedge at 10 km/h", () => {
     expect(slowest).toBeGreaterThan(7.5);
   });
 
-  it.each([12, 20, 40, 60])("every vehicle passes at %d km/h too", (kmh) => {
-    for (const spec of VEHICLES) expect(roll(spec, kmh)).toMatchObject({ passed: true });
+  it.each([12, 20, 40, 60])("each of them passes at %d km/h too", (kmh) => {
+    for (const spec of breaking) expect(roll(spec, kmh)).toMatchObject({ passed: true });
   });
 
   it("the red car and the buggy do not pass at 5 km/h", () => {
     for (const spec of [redHatchback, buggy])
       expect(roll(spec, 5)).toMatchObject({ kinds: [], passed: false });
+  });
+});
+
+describe("the school bus (REQ-090)", () => {
+  it("tears a hedge and drives on, but no big tree gives way below 14 km/h", () => {
+    const field = world({ street: { hedges: [across(-20, 20)] } });
+    const { car, health } = drive(field, bus, 40, 200);
+    expect(field.breaks.map(({ kind }) => kind)).toEqual(["hedge"]);
+    expect(car.z).toBeGreaterThan(AT + bus.length / 2);
+    expect(health).toBe(100);
+    const near = (kmh: number) => {
+      const wood = world({ trees: [{ ...tree(16, 0), z: bus.length / 2 + 0.5 }] });
+      drive(wood, bus, kmh, 12);
+      return wood.breaks.length;
+    };
+    expect([near(10), near(30)]).toEqual([0, 1]);
+  });
+});
+
+describe("the bicycle (REQ-093)", () => {
+  it.each<[string, Parameters<typeof world>[0]]>([
+    ["hedge", { street: { hedges: [across(-20, 20)] } }],
+    ["fence", { street: { fences: [across(-20, 20)] } }],
+    ["young tree", { trees: [tree(3, 0)] }],
+    ["big tree", { trees: [tree(16, 0)] }],
+    ["bin", { street: { bins: [[0, AT]] } }],
+  ])("is stopped by a %s at full speed, breaks nothing and is not hurt", (_, scene) => {
+    const field = world(scene);
+    const { car, health, slowest } = drive(field, bicycle, 22, 240);
+    expect(field.breaks).toEqual([]);
+    expect(car.z).toBeLessThan(AT);
+    expect(slowest).toBeLessThan(5);
+    expect(health).toBe(100);
   });
 });
 

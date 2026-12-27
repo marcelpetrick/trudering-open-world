@@ -3,6 +3,7 @@
 import type { Group, MeshStandardMaterial } from "three";
 import { MeshPhysicalMaterial } from "three";
 import type { BodyMotion } from "./bodyMotion";
+import type { RiderColours } from "./bus";
 import type { CarCollisionGrid } from "./collision";
 import type { CrashEvent, DamageState } from "./damage";
 import { setCarBurn, type Wear } from "./model";
@@ -37,6 +38,10 @@ export interface VehicleModel {
   muzzle?(): Muzzle;
   /** The gun of the tank jumps back after a shot, and aim brings it out again (REQ-097). */
   kick?(): void;
+  /** Opens the doors of the bus, from 0 to 1 (REQ-090). */
+  doors?(front: number, rear?: number): void;
+  /** Who sits on which seat of the bus (REQ-090). */
+  riders?(people: readonly (RiderColours | undefined)[]): void;
   showDamage(damage: DamageState, dt: number, separation?: Separation): void;
   dent(car: Pose, crash: Pick<CrashEvent, "point" | "normal" | "impactSpeed">): void;
   /** Moves the dents back by a share, as the repair does. */

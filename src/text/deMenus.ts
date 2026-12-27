@@ -316,6 +316,10 @@ export const deMenus: MenuTexts = {
       bicycle:
         "Hier ist kein Platz für das Kinderrad. Such eine freie Stelle und wähle noch einmal.",
     },
+    loading: {
+      bus: "Der Schulbus kommt gleich …",
+      bicycle: "Das Fahrrad kommt gleich …",
+    },
     notLoaded: {
       bus: "Der Schulbus wurde nicht geladen. Prüfe die Verbindung und wähle noch einmal.",
       bicycle: "Das Kinderrad wurde nicht geladen. Prüfe die Verbindung und wähle noch einmal.",

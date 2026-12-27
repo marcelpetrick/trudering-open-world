@@ -28,8 +28,8 @@ import {
 } from "../../../src/car/session";
 import { redHatchback, vehicleSpec, type VehicleId } from "../../../src/car/spec";
 import { settle } from "../../../src/car/swap";
-import { createVehicleModel } from "../../../src/car/vehicles";
 import type { VehicleModel } from "../../../src/car/vehicleModel";
+import { createAnyVehicle } from "../car/anyVehicle";
 import { createCharacter } from "../../../src/character";
 import { createBodies, figureFits, stepOut } from "../../../src/game/bodies";
 import { createCollider, parseCollision } from "../../../src/game/collision";
@@ -206,7 +206,7 @@ export function createGame(map: GameMap, seed: number) {
   let spec = redHatchback;
   const models = new Map<VehicleId, VehicleModel>();
   const modelOf = (id: VehicleId) => {
-    const model = models.get(id) ?? createVehicleModel(id);
+    const model = models.get(id) ?? createAnyVehicle(id);
     models.set(id, model);
     return model;
   };

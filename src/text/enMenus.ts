@@ -282,7 +282,6 @@ export const enMenus = {
       number: "Number 7",
     } satisfies Record<DecalId, string>,
   },
-  /** The game does not offer the bus and the bicycle yet (REQ-090, REQ-093). */
   vehicles: {
     title: "Vehicles",
     legend: "Vehicle",
@@ -313,6 +312,11 @@ export const enMenus = {
       tank: "No room here for the tank. Go to a free place and choose again.",
       bus: "No room here for the school bus. Go to a free place and choose again.",
       bicycle: "No room here for the kids’ bicycle. Go to a free place and choose again.",
+    },
+    /** These two load after the start, or when the player chooses one. */
+    loading: {
+      bus: "The school bus is on its way …",
+      bicycle: "The bicycle is on its way …",
     },
     notLoaded: {
       bus: "The school bus did not load. Check the connection and choose again.",

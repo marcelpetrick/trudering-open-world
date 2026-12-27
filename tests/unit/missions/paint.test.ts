@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import {
   CAR_COLOURS,
+  colourOf,
   createCarPaint,
   FIRST_COLOUR,
   PAINT_STORAGE_KEY,
@@ -43,26 +44,39 @@ describe("the colours", () => {
 });
 
 describe("the stored colour", () => {
-  it("is the first red until the player chooses another one", () => {
+  it("is none until the player chooses one: each vehicle has a first colour (REQ-050)", () => {
     const storage = memory();
     const paint = createCarPaint(() => storage);
-    expect(paint.current).toBe(FIRST_COLOUR);
+    expect(paint.current).toBeUndefined();
     paint.set("yellow");
-    expect(paint.current.id).toBe("yellow");
+    expect(paint.current?.id).toBe("yellow");
     expect([...storage.values]).toEqual([[PAINT_STORAGE_KEY, "yellow"]]);
     expect(PAINT_STORAGE_KEY).toBe("trudering-open-world.car-colour");
-    expect(createCarPaint(() => storage).current.id).toBe("yellow");
+    expect(createCarPaint(() => storage).current?.id).toBe("yellow");
   });
 
-  it("is the first red for an unknown value and a blocked storage", () => {
-    expect(createCarPaint(() => memory({ [PAINT_STORAGE_KEY]: "🎨" })).current).toBe(FIRST_COLOUR);
-    expect(createCarPaint(blocked).current).toBe(FIRST_COLOUR);
+  it("is none for an unknown value and a blocked storage", () => {
+    expect(createCarPaint(() => memory({ [PAINT_STORAGE_KEY]: "🎨" })).current).toBeUndefined();
+    expect(createCarPaint(blocked).current).toBeUndefined();
+  });
+
+  it("is the first red when the player chooses one that does not exist", () => {
+    const paint = createCarPaint(() => memory());
+    paint.set("🎨");
+    expect(paint.current).toBe(FIRST_COLOUR);
+  });
+
+  it("is found by its id, else there is none", () => {
+    expect(colourOf("yellow")).toEqual({ id: "yellow", hex: 0xf2c014 });
+    expect([colourOf("🎨"), colourOf(null), colourOf(undefined)]).toEqual([
+      ...[undefined, undefined, undefined],
+    ]);
   });
 
   it("still changes when nothing can be stored", () => {
     const paint = createCarPaint(blocked);
     paint.set("blue");
-    expect(paint.current.id).toBe("blue");
+    expect(paint.current?.id).toBe("blue");
   });
 });
 
