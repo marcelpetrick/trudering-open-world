@@ -5,6 +5,7 @@ import { parseRoadGraph } from "../../../src/npc/graph";
 import { parseRoads } from "../../../src/roads/format";
 import { parseSigns } from "../../../src/signs/data";
 import { parseStreetLife } from "../../../src/street";
+import { parsePlaces } from "../../../src/wildlife/places";
 import type { Manifest } from "../../../src/world";
 
 const json = (bytes: ArrayBuffer): unknown => JSON.parse(new TextDecoder().decode(bytes));
@@ -19,6 +20,7 @@ export function parsersOf(
     [files.yardMarkgraf as string]: parseRoads,
     [files.yardFeldberg as string]: parseRoads,
     [files.streetlife as string]: (bytes) => parseStreetLife(json(bytes)),
+    "wildlife.bin.gz": parsePlaces,
     "signs.json": (bytes) => parseSigns(json(bytes)),
     "shops.json": (bytes) => parseShops(json(bytes)),
     "roadgraph.json": (bytes) => parseRoadGraph(json(bytes)),
