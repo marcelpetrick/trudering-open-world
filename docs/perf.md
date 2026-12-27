@@ -773,6 +773,31 @@ Measured on 2026-12-25 with `--gpu` on the owner's laptop (Iris Xe, 1280 × 720,
 - Seven views in high and low quality were compared before and after: at most 0.001 % of the pixels differ by more than 8 of 255.
 - Not measured: the time between a key and its picture. By the numbers above it does not grow on this laptop, because the pictures follow each other twice as fast.
 
+#### Before v0.31.0: compared with v0.30.0
+
+Measured on 2026-12-27 on the laptop of the tables above, with its graphics card, while other programs kept the processor very busy (load average 62 to 73 on 20 threads). One browser drew the same picture with both versions in turn, 150 times in each view; the first 9 do not count. A time runs from the start of the picture until the card has finished it. Times are ms, v0.30.0 → v0.31.0.
+
+| View | Fastest tenth | Median |
+|---|---|---|
+| junction | 30.5 → 29.6 | 34.0 → 33.6 |
+| wide view over the houses | 30.4 → 30.1 | 34.0 → 34.3 |
+| street | 33.1 → 34.1 | 55.7 → 53.3 |
+| ground close by | 30.8 → 29.8 | 36.4 → 34.6 |
+| from the airplane | 30.5 → 30.2 | 36.5 → 35.0 |
+
+Counted in the scenes, where the load of the computer changes nothing:
+
+| Scene | Triangles | Draw calls | Data to the card per picture |
+|---|---:|---:|---:|
+| start | 616,339 → 562,130 | 157 → 158 | 111 → 60 KiB |
+| drive50 | 618,124 → 553,118 | 136 → 137 | 106 → 93 KiB |
+| junction | 520,928 → 442,117 | 82 → 83 | 83 → 32 KiB |
+| police | 640,624 → 575,714 | 146 → 147 | 205 → 130 KiB |
+
+- **Not slower.** The new light with its second shadow map costs no more than the hidden fences, hedges and far trees save.
+- **No new shader starts during play** in these four scenes; before, there were up to two.
+- **Only a comparison.** The absolute times are far longer than on an idle computer (about 9 ms at the start), because of the load. The times of whole drives were measured, too, but they contradict each other under this load, so they are not listed. Measure them again when the computer is idle.
+
 #### Before v0.30.0: compared with v0.29.0
 
 Measured on 2026-12-26 on the laptop of the tables above. Both versions ran **at the same time**, processor alone, load average 21 to 72 on 20 threads. Times are ms per picture, v0.29.0 → v0.30.0.

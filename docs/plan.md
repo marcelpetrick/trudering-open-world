@@ -83,7 +83,7 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 
 ## Status (updated with each step)
 
-**Resumed by the owner on 2026-12-26 at about 20:25 UTC,** after a pause since 18:50 UTC. `main` is at 0.30.32. v0.31.0 is not released.
+**Resumed by the owner on 2026-12-26 at about 20:25 UTC,** after a pause since 18:50 UTC. v0.31.0 is not released.
 
 | Part of v0.31.0 | Versions | State |
 |---|---|---|
@@ -94,9 +94,11 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 | Decals (step 46) | 0.30.18, 0.30.19 | on `main` |
 | Horns with a reason (step 19) | 0.30.20 to 0.30.22 | on `main`; the owner judges the sound |
 | Small points (step 44) | 0.30.23 to 0.30.32 | on `main` |
-| Light (step 28) | none | built in a worktree; its last tests run again on the current `main` |
+| Findings of the release review, and new npm packages (steps 44 and 23) | 0.30.33 to 0.30.35 | on `main` |
+| Light (step 28) | 0.30.36 | on `main` |
+| Calm display (step 34) | 0.30.37 | on `main` |
 
-**To go on, in this order:** finish the tests of the light and put it on the current `main` (it began at 0.30.8); review it in a fresh context; review the whole release and its architecture (runs beside the light); compare speed and pictures with v0.30.0 at the same time on the graphics card; then release v0.31.0. The calm display (step 34, for v0.33.0) goes on beside it.
+**To go on, in this order:** put the calm display on `main`; compare speed and pictures with v0.30.0 at the same time on the graphics card; renew the screenshots and documents; then release v0.31.0. The first parts of the change requests of 2026-12-26 (hedges, boost, ramps, gates, school yards) are built beside it and come after the release.
 
 State before that, on 2026-12-26 at about 14:00 UTC. **v0.30.0** is the current release: bark damage, cars that fold under the tank, a start without long stops, and far streets without dots (REQ-073, REQ-076, REQ-082; steps 17, 41, 45 and the first half of 44). **v0.31.0** follows with the light, `main.ts` in parts, less to draw, decals on the car and the tank, and a faster pipeline (steps 25, 28, 36, 46, 47 and the rest of 44). Each release with its picture is in the [timeline](timeline.md); the next steps are in the [plan for v0.27.0 to v0.33.0](#plan-for-v0270-to-v0330-owner-wishes-of-2026-12-24).
 
@@ -215,7 +217,7 @@ The owner approved the 16 CC0 textures for step 4 on 2026-12-22. **Risks:** fram
 | 10 | Drift with the handbrake, and jumps over ramps (REQ-066, REQ-067) | a drift can be held and caught; the car flies and lands | done (0.25.2), in v0.27.0 |
 | 11 | Leave the airplane on foot, and call the car (REQ-071) | no way out of the flight ends in the car; the called car stops within 4 m | done (0.24.3), in v0.25.0 |
 | 12 | Text size option, and an FPS box with a graph of 10 s (REQ-072) | everything is readable from a phone to a 4K screen; no overlap at any size | done (0.27.7), in v0.28.0 |
-| 13 | Performance in three iterations: benchmark of typical scenes, ranked bottlenecks, fixes (REQ-073) | before and after numbers for each scene; the looks stay the same | iteration 1 done (0.23.6), in v0.24.0; iteration 2 done (0.27.10): 60 instead of 30 pictures per second on the graphics card; iteration 3 in v0.30.0 |
+| 13 | Performance in three iterations: benchmark of typical scenes, ranked bottlenecks, fixes (REQ-073) | before and after numbers for each scene; the looks stay the same | iteration 1 done (0.23.6), in v0.24.0; iteration 2 done (0.27.10): 60 instead of 30 pictures per second on the graphics card; iteration 3 is step 22 |
 | 14 | Maintenance: each requirement has an automated test that runs in the pipeline, 99 % branch coverage, checked documents and dependencies (REQ-074) | the pipeline fails when a requirement has no test | done (0.23.3, 0.23.4); the outside links and the Mermaid pictures were checked on 2026-12-24 ([result](reviews/2026-12-24.md#links-and-diagrams)) |
 | 15 | Review of each step in a fresh context, then release v0.24.0 | no open finding; live, with What's new and a timeline entry | done; the steps that are not done yet follow in the next releases |
 
@@ -237,7 +239,7 @@ Order: work on the same files runs one after the other; everything else runs at 
 | 21 | 100 % of lines and branches in the unit tests; the browser-only files are measured (REQ-045) | the gates stand at 100 % | v0.34.0 |
 | 22 | Performance iteration 3 with the new cars and the night (REQ-073) | one table "before and now" since v0.23.0 | v0.34.0 |
 
-**How it runs:** the [working style in AGENTS.md](../AGENTS.md#working-style-owner-2026-12-24). Subagents do the work, up to four at a time; the plan is attacked in a fresh context before the night and the horns start; a release follows each group of steps.
+**How it runs:** the [working style in AGENTS.md](../AGENTS.md#working-style-owner-2026-12-24). Subagents do the work, up to eight at a time; the plan is attacked in a fresh context before the night and the horns start; a release follows each group of steps.
 
 **Decisions:** the night is one fixed winter night with Orion and the moon, the same for everybody. The stars come from the open list of the d3-celestial project (BSD licence). **Risks:** the new cars and the night both cost time on the graphics card, so each is measured before it is merged. The crash tests expect the outlines and masses of today's cars, so the new bodies stay close to them.
 
@@ -256,13 +258,13 @@ Order: work on the same files runs one after the other; everything else runs at 
 | 25 | Speed 2 (REQ-073): far trees, fences and hedges are drawn only where the camera looks. The first idea was a table of the squares that the houses hide. It is not built: it needs 0.5 MB or more and leaves holes in the picture ([measured](perf.md#squares-for-far-trees-and-fences-req-073), 2026-12-26) | the picture stays the same in 200 views on the ground and 20 from the air, also after a sudden turn; the gain is measured before it is kept | done (0.30.12 to 0.30.16), for v0.31.0 |
 | 26 | Speed 3 (REQ-073): made beforehand. Pictures of far trees and houses, simple shapes at a distance, light and shade of still things stored once, near things drawn first, cheaper surfaces far away | same pictures; 60 pictures per second on the owner's laptop in most scenes, or a ranked list of what still prevents it | v0.33.0 |
 | 27 | Speed 4 (REQ-073): the picture size follows the load, only when all else is not enough, with a switch in the options | standing still is always sharp; it never swings up and down | v0.33.0 |
-| 28 | Pretty 1 (REQ-079), light: contrast and colour, warm sun, near shadows with sharp edges and a second, coarser map for far ones, dark contact below cars, houses and trees | pictures of 12 places before and after | built, not yet reviewed or merged; for v0.31.0 |
+| 28 | Pretty 1 (REQ-079), light: contrast and colour, warm sun, near shadows with sharp edges and a second, coarser map for far ones, dark contact below cars, houses and trees | pictures of 12 places before and after | done (0.30.36), for v0.31.0 |
 | 29 | Pretty 2, sky: a visible sun and moving clouds, together with the night (step 16) | as REQ-075 | v0.32.0 |
 | 30 | Pretty 3, ground: grass, gravel, soil and paving with detail near the player; the photo gives only the colour; no white patches at the houses | as step 28 | v0.33.0 |
 | 31 | Pretty 4, plants: blades of grass and flowers near the player, bark with relief, crowns with depth and light that shines through | as step 28; together with the wounds of step 17 | v0.33.0 |
 | 32 | Pretty 5, streets and houses: worn asphalt, patches, drain covers, dirt at the kerb, fallen leaves; gutters, chimneys, balconies, windows that reflect the sky | as step 28 | v0.34.0 |
 | 33 | Pretty 6, cars, people and cats: paint and glass that reflect the street, smoother people and cats (after step 18) | as step 28 | v0.34.0 |
-| 34 | Pretty 7, display: a small box instead of the technical text; the keys move to the help, the details to an option. Also the two overlaps in small windows that [the review](reviews/2026-12-25.md) left open: the note of the called car and the police banner over the minimap | nothing covers the middle of the view on any screen; the credits stay visible as the licences ask | built, both overlaps are gone ([A-82](requirements.md#assumptions-to-confirm), [tech.md B57](tech.md#b57-the-calm-display-req-079)); waits for its review and merge, for v0.33.0 |
+| 34 | Pretty 7, display: a small box instead of the technical text; the keys move to the help, the details to an option. Also the two overlaps in small windows that [the review](reviews/2026-12-25.md) left open: the note of the called car and the police banner over the minimap | nothing covers the middle of the view on any screen; the credits stay visible as the licences ask | built, both overlaps are gone ([A-82](requirements.md#assumptions-to-confirm), [tech.md B57](tech.md#b57-the-calm-display-req-079)); done (0.30.37), in v0.31.0 (moved forward from v0.33.0) |
 | 35 | First fixes of the [architecture review](reviews/2026-12-24.md#between-v0270-and-v0280-code-and-architecture): one list of solid things, one owner for the place of the player, and the three small findings | each has a test; nobody leaves a house into a parked car | done (0.27.6), in v0.28.0 |
 | 36 | `main.ts` in parts: seven cuts, one commit each, without a change in behavior; a C4 component view of the frame; the car code that traffic, parked, police and player cars share (`carShapes`, `carFleet`, `collision`, `flight`) in a folder of its own; one owner for the cars with a shape of their own, one contract for each drawn part ([review of v0.30.0](reviews/2026-12-26.md#before-v0300-the-whole-release-and-its-architecture)) ([review](reviews/2026-12-25.md#between-v0280-and-v0290-code-and-architecture)) | the scene pictures and the browser tests stay the same; the new modules count for the coverage | cuts 7, 1 and 3 and the folder `src/cars` are done (0.30.3 to 0.30.8), for v0.31.0; the rest in v0.33.0 |
 | 37 | Review of all code, in two halves, and of all assets: rights, quality, size (owner, 2026-12-25) | every file is read; findings of high or medium severity are fixed, the others stand here with their step | done (0.27.31), in v0.28.0; the low points are in steps 25, 42, 43 and 44 |
@@ -279,8 +281,8 @@ Order: work on the same files runs one after the other; everything else runs at 
 
 **Corrected on 2026-12-25** after a check of the plan in a fresh context, which found four high points:
 
-1. **Smaller releases.** v0.28.0 comes as soon as the crash-free work (step 23) is on `main`. v0.29.0 has what is ready: the new traffic cars, the tracks on grass, no stutter and the smaller world files (owner, 2026-12-25: "get it all merged and cut the release"). v0.30.0 has the wounds of the trees, the squashed cars and a faster start, because they are ready (changed on 2026-12-26; the light was planned for it, too). v0.31.0 has the light, v0.32.0 the night, v0.33.0 the horns.
-2. **One after the other:** cuts of `main.ts`, light, night, horns. Light and night both change `src/look` and `src/shadows.ts`. The traffic cars are finished before the night, because both change how a car looks. The wounds of the trees run beside the light, because the two need different files.
+1. **Smaller releases.** v0.28.0 comes as soon as the crash-free work (step 23) is on `main`. v0.29.0 has what is ready: the new traffic cars, the tracks on grass, no stutter and the smaller world files (owner, 2026-12-25: "get it all merged and cut the release"). v0.30.0 has the wounds of the trees, the squashed cars and a faster start, because they are ready (changed on 2026-12-26; the light was planned for it, too). v0.31.0 has the light, the horns and the calm display; the night comes in v0.32.0.
+2. **One after the other:** cuts of `main.ts`, horns, light, night. Light and night both change `src/look` and `src/shadows.ts`. The traffic cars are finished before the night, because both change how a car looks. The wounds of the trees run beside the light, because the two need different files.
 3. **Night without new lights.** Each new light makes the graphics card translate every surface again. So the moon uses the light of the sun, and headlights and street lamps are a part of the surfaces that is always there and only switched on.
 4. **Limits.** The [triangle limit of each scene](../tests/perf/triangleLimits.ts) counts, by day and by night, not the old common limit, which is almost three times what a scene draws today. On the owner's graphics card the mean work per picture stays at or below 13 ms at 1280 × 720.
 5. **The sky of the night** is that of 2026-12-18, 21:30 in Trudering: the moon is 67 % lit and 42.3° high in the south-west (compared with two almanacs on 2026-12-26), Orion stands in the south-east. North in the game is north of the map grid, 1.99° east of true north, and the places of the stars count that.
@@ -502,7 +504,11 @@ Order: work on the same files runs one after the other; everything else runs at 
 | 2026-12-26 | "Stop the work, stop the background worker, I must hibernate." | all work stopped; the state and the next steps are in [Status](#status-updated-with-each-step) |
 | 2026-12-26 | "Store and document what you did." | this status, the [reviews of the day](reviews/2026-12-26.md) and the measurements in [perf.md](perf.md) |
 | 2026-12-26 | "Resume", with subagents as before. | the work goes on in the order of [Status](#status-updated-with-each-step) |
-| 2026-12-26 | "Up to eight subagents. Use thinking before brute forcing." | both are rules in [AGENTS.md](../AGENTS.md#subagent-workflow-this-project) |
+| 2026-12-26 | "Up to eight subagents. Use thinking before brute forcing." | thinking first is a rule in [AGENTS.md](../AGENTS.md#subagent-workflow-this-project); the number holds only until the next row |
+| 2026-12-26 | 23 change requests for the game, and "get all done". | each one is designed; the designs were attacked in a fresh context. They get requirements and steps here before the work on them starts, after v0.31.0 |
+| 2026-12-26 | "Maybe we raise the limit" (of the start code). "We shall allow more pedestrians and cars. It is my wish." | measured on the owner's laptop while it is idle, then the limits follow |
+| 2026-12-26 | "Go back to four subagents max." | rule 7 in [AGENTS.md](../AGENTS.md#subagent-workflow-this-project) |
+| 2026-12-27 | "Use up to eight subagents, and plan ahead. Get all done." | rule 7 in [AGENTS.md](../AGENTS.md#subagent-workflow-this-project); the change requests of 2026-12-26 are built side by side |
 
 ## Risks
 

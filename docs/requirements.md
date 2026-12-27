@@ -7,7 +7,7 @@ Each requirement has:
 - a priority (**M** = must for the first prototype, **S** = should, **L** = later);
 - a testable acceptance criterion.
 
-Status on 2026-12-26: v0.30.0 is released, and the world has three circles of 1 km. The "Verified by" column names the tests that check the criterion today. "Planned" marks the test levels that do not exist yet; "partly" means a test covers only part of the criterion.
+Status on 2026-12-27: v0.31.0 is released, and the world has three circles of 1 km. The "Verified by" column names the tests that check the criterion today. "Planned" marks the test levels that do not exist yet; "partly" means a test covers only part of the criterion.
 
 | ID | Requirement | Source | Prio | Acceptance criterion | Verified by |
 |---|---|---|---|---|---|

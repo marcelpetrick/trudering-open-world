@@ -711,7 +711,7 @@ flowchart TB
     main["<b>Start</b><br/>[Component: main.ts]<br/>Makes the parts of the game and joins them"]
     frame["<b>Frame</b><br/>[Component: game/frame.ts]<br/>The order of the parts in a step and in a picture"]
     guard["<b>Guards</b><br/>[Component: guard/parts.ts]<br/>One for each optional part"]
-    core["<b>Core parts</b><br/>[Components: game/, car/, look/, roads/, trees/]<br/>Walking, driving, ground, picture"]
+    core["<b>Core parts</b><br/>[Components: game/, car/, cars/, look/, roads/, street/, trees/]<br/>Walking, driving, crashes, ground, picture"]
     optional["<b>Optional parts</b><br/>[Components: npc/, police/, missions/, cats/, crows/, inside/, audio/, fx/, ui/]<br/>People, errands, sound, maps"]
     menus["<b>Menus and maps</b><br/>[Component: ui/menus.ts]<br/>One dialog at a time"]
     hooks["<b>Hooks of the tests</b><br/>[Component: perf/hooks.ts]<br/>Scenes and profile run"]
@@ -739,7 +739,7 @@ flowchart TB
 The diagrams are Mermaid flowcharts with the C4 level in the text above and the kind of each element in brackets. The C4 syntax of Mermaid put labels over the boxes on GitHub. After each change, look at them on GitHub: every label must be readable. Update them whenever the architecture changes.
 
 - **World files** come from a run by hand, not from CI: a developer downloads the LDBV tiles, gets the OpenStreetMap extract with `tools/fetch_osm.py`, runs the [world build](../README.md#world-data) and commits the result.
-- **The browser** keeps the options, the vehicle, its colour, the best results, the quality and the sound setting in its local storage. No server stores anything about a player.
+- **The browser** keeps the options, the vehicle, its colour and decal, the best results, the quality and the sound setting in its local storage. No server stores anything about a player.
 
 ### B12. Development loop (adapted from Kudowa)
 
