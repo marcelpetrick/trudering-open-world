@@ -14,6 +14,7 @@ import {
   ShaderMaterial,
 } from "three";
 import { worldText } from "../ui/worldText";
+import { uploadSlots } from "../uploadSlots";
 import { writeTransform } from "../cars/instances";
 import { SHOUT_LINES } from "./shout";
 
@@ -160,8 +161,8 @@ export function createBubbles(
     show(count: number) {
       mesh.count = count;
       mesh.visible = count > 0;
-      mesh.instanceMatrix.needsUpdate = true;
-      rows.needsUpdate = true;
+      uploadSlots(mesh.instanceMatrix, 0, count);
+      uploadSlots(rows, 0, count);
     },
   };
 }

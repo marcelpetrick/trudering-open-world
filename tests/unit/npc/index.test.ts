@@ -156,11 +156,13 @@ describe("NPC layer", () => {
     layer.update(1 / 60, { x: 0, z: 0 }, camera());
     for (const mesh of meshes) {
       const buffers = buffersOf(mesh);
-      expect(buffers).toHaveLength(mesh === meshes[2] ? 6 : 2);
+      expect(buffers).toHaveLength(mesh === meshes[2] ? 7 : 2);
       for (const buffer of buffers) {
         const size = "stride" in buffer ? buffer.stride : buffer.itemSize;
         const range = { start: 0, count: mesh.count * size };
-        expect(buffer.updateRanges).toEqual(mesh.count > 0 ? [range] : []);
+        // Nobody has a blotch yet, so its numbers never change.
+        const still = buffer === mesh.geometry.getAttribute("instanceBlotch");
+        expect(buffer.updateRanges).toEqual(mesh.count > 0 && !still ? [range] : []);
       }
     }
     const versions = () => meshes.flatMap((mesh) => buffersOf(mesh).map(({ version }) => version));
@@ -177,7 +179,7 @@ describe("NPC layer", () => {
     expect(material.customProgramCacheKey()).toBe("NPC people");
     expect(people?.customDepthMaterial?.customProgramCacheKey()).toBe("NPC people depth");
     const person = compile(material, "standard");
-    expect(person).toContain("attribute vec3 instanceWalk;");
+    expect(person).toContain("attribute vec4 instanceWalk;");
     // REQ-028: the right arm rises for a wave.
     expect(person).toContain("if (limb > 3.5) return 0.8 * swing - instanceWalk.z;");
     expect(person).toContain("transformed = npcSwing(transformed);");

@@ -51,14 +51,16 @@ import {
   type PlayerVehicle,
 } from "./simulation";
 import type { WreckEvent } from "../cars/pileup";
-import { CAR_RING, PEDESTRIAN_RING } from "./spawn";
+import { PERSON_PLACES } from "./places";
+import { createProtection } from "./protect";
+import { CAR_RING } from "./spawn";
 import { DRIVER_LINES } from "./drivers";
 import { createLooseParts, type Scatter } from "../cars/looseParts";
 import { SHOUT_LINES } from "./shout";
 import { createSkidMarks } from "./skidMarks";
 import { createSteam } from "./steam";
 import type { TrafficCar } from "./traffic";
-import { MAX_WRECKS, createWrecks, type NpcCrash } from "../cars/wrecks";
+import { createWrecks, type NpcCrash } from "../cars/wrecks";
 
 export type { RoadGraph } from "./graph";
 export type { NpcEvent, NpcStates, NpcView } from "./simulation";
@@ -131,7 +133,8 @@ const HAIRS = palette(0x2b1d14, 0x5a3c22, 0x8c6a3e, 0xc9b27a, 0x9a9a96, 0x1a1a1a
 const FIGURE_HEADER = `
 attribute float limb;
 attribute float part;
-attribute vec3 instanceWalk;
+attribute vec4 instanceWalk;
+attribute vec4 instanceBlotch;
 attribute vec3 instanceTop;
 attribute vec3 instanceLegs;
 attribute vec3 instanceSkin;
@@ -253,21 +256,25 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
     onWreck: (event) => onWreck(event),
   });
   const carCount = (options.carRing ?? CAR_RING).target;
-  // The people of the ring, and the drivers of the hit cars (REQ-068).
-  const personCount = (options.pedestrianRing ?? PEDESTRIAN_RING).target + MAX_WRECKS;
 
   const cars = createFleet("NPC cars", carCount, options.carHost);
   const motion = createCarMotion(graph.lanes);
   let drawnCars = 0;
 
   const figure = createFigureGeometry();
-  // Walk phase, leg swing and the raise of the right arm (a wave, REQ-028).
-  const walks = instanced(figure, "instanceWalk", 3, personCount);
-  const tops = instanced(figure, "instanceTop", 3, personCount);
-  const legs = instanced(figure, "instanceLegs", 3, personCount);
-  const skins = instanced(figure, "instanceSkin", 3, personCount);
-  const hairs = instanced(figure, "instanceHair", 3, personCount);
-  const people = createMesh(figure, FIGURE_HEADER, figureSteps, personCount, "NPC people");
+  const perPerson = (name: string, size: number) => instanced(figure, name, size, PERSON_PLACES);
+  // Walk phase, leg swing, the raise of the right arm (a wave, REQ-028) and the fold of its elbow
+  // (rad). The fold is always 0 and not drawn yet: the arm has no elbow (REQ-068).
+  const walks = perPerson("instanceWalk", 4);
+  // Paint or water on the top (REQ-031): its colour (for water a darker shade of the top) and how
+  // much of the top it covers, 0 to 1. Nobody has one yet, so it is neither drawn nor uploaded.
+  // It is the last one: with it a person has 15 of the 16 attributes that WebGL promises.
+  perPerson("instanceBlotch", 4);
+  const tops = perPerson("instanceTop", 3);
+  const legs = perPerson("instanceLegs", 3);
+  const skins = perPerson("instanceSkin", 3);
+  const hairs = perPerson("instanceHair", 3);
+  const people = createMesh(figure, FIGURE_HEADER, figureSteps, PERSON_PLACES, "NPC people");
 
   const personAttributes = [people.instanceMatrix, walks, tops, legs, skins, hairs];
 
@@ -275,7 +282,8 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
   object3d.name = "NPCs";
   object3d.add(...cars.meshes, people);
   const bubbles =
-    options.canvas && createBubbles(options.canvas, personCount, [...SHOUT_LINES, ...DRIVER_LINES]);
+    options.canvas &&
+    createBubbles(options.canvas, PERSON_PLACES, [...SHOUT_LINES, ...DRIVER_LINES]);
   if (bubbles) object3d.add(bubbles.mesh);
   // REQ-068: what lies on the road after a crash, the marks of the tyres, and steam.
   const looseParts = createLooseParts(object3d, options.heightAt);
@@ -373,10 +381,12 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
       item.row = shouting > 0 ? SHOUT_LINES.length + line : -1;
       personItems.push(item);
     }
+    // More than the buffers hold would draw nobody.
+    if (personItems.length > PERSON_PLACES) personItems.length = PERSON_PLACES;
     people.count = packInstances(personItems, eye, frustum, DRAW_DISTANCE, 1.2, (item, slot) => {
       writeTransform(personMatrices, slot, item.x, item.y, item.z, item.heading);
       const near = Math.hypot(item.x - eye.x, item.z - eye.z) < ANIMATE_DISTANCE;
-      walks.setXYZ(slot, item.phase, near && item.moving ? SWING : 0, item.arm);
+      walks.setXYZW(slot, item.phase, near && item.moving ? SWING : 0, item.arm, 0);
       setColour(tops, slot, TOPS, item.look);
       setColour(legs, slot, LEGS, item.look >>> 4);
       setColour(skins, slot, SKINS, item.look >>> 8);
@@ -415,6 +425,8 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
   return {
     object3d,
     simulation,
+    /** REQ-026: who must stay when the crowd gets smaller. A new layer asks for the tests again. */
+    protection: createProtection(),
     /** REQ-073: draws each kind of car once unseen, until the returned function runs. */
     rehearse(): () => void {
       const undo = [cars.rehearse(), wrecks.rehearse()];
