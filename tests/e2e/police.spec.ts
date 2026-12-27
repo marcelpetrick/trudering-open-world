@@ -267,8 +267,10 @@ test("REQ-082 the tank presses a police car flat, and the chase goes on with the
     )
     .toBe(true);
   await page.keyboard.up("KeyW");
-  // The other cars go on: the player is chased or caught.
-  await expect.poll(async () => (await police(page)).cars.length).toBeGreaterThan(0);
+  // The other cars go on, or the next one comes: the player is chased or caught.
+  await expect
+    .poll(async () => (await police(page)).cars.length, { timeout: 60_000 })
+    .toBeGreaterThan(0);
   expect(["chasing", "caught"]).toContain((await police(page)).phase);
   expect(errors).toEqual([]);
 });

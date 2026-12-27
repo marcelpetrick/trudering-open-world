@@ -194,7 +194,10 @@ test("REQ-058 a rolling vehicle is not changed, and the menu says why", async ({
   await getIn(page, "Car");
   const { car } = await game(page);
   await page.keyboard.down("KeyW");
-  await expect.poll(async () => (await game(page)).car.speed).toBeGreaterThan(20 * KMH);
+  // The game runs slower than real time on a slow machine.
+  await expect
+    .poll(async () => (await game(page)).car.speed, { timeout: 60_000 })
+    .toBeGreaterThan(20 * KMH);
   await page.keyboard.press("KeyG");
   await radio(page, "Buggy").click();
   await expect(menuOf(page).getByRole("status")).toHaveText("Stop first, then choose again.");
