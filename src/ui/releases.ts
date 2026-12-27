@@ -15,6 +15,7 @@ export interface Release {
 export const RELEASES: readonly Release[] = [
   {
     version: "0.31.0",
+    released: "2026-12-27T15:29:15Z",
     changes: [
       "A clear summer day: sharper shadows, richer colours, and shade below cars and trees.",
       "A calm display: the street name in a small sign, and the keys in the help (H).",
