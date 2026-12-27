@@ -13,7 +13,13 @@ import { parseTerrain } from "../../../src/game/terrainHeight";
 import { parseRoads } from "../../../src/roads/format";
 import { createRoadMaterials, patchShader, ROAD_MATERIALS } from "../../../src/roads/materials";
 import { createRoads } from "../../../src/roads/mesh";
-import { createSportsGround, SPORTS_LOAD, SPORTS_VIEW } from "../../../src/sport/ground";
+import {
+  createGrounds,
+  createSportsGround,
+  SPORTS_LOAD,
+  SPORTS_VIEW,
+  type GroundPlaces,
+} from "../../../src/sport/ground";
 
 const file = () => {
   const bytes = readFileSync(new URL("../../fixtures/sports_pitch.bin", import.meta.url));
@@ -95,6 +101,17 @@ describe("the sports ground", () => {
     expect(ground.group.children).toEqual([]);
   });
 
+  it("has its own name in the scene and in the warning", async () => {
+    const warn = vi.fn();
+    const load = () => Promise.reject(new Error("HTTP 404"));
+    const yard = createSportsGround(load, field, { x: 0, z: 0 }, warn, "Yard of the school");
+    expect(yard.group.name).toBe("Yard of the school");
+    yard.update(0, 0);
+    await flush();
+    expect(warn.mock.calls).toEqual([["The yard of the school did not load: HTTP 404"]]);
+    expect(createSportsGround(load, field, { x: 0, z: 0 }, warn).group.name).toBe("Sports ground");
+  });
+
   it("carries the metres along the pitch for the stripes of the mower", () => {
     const turf = parseRoads(file()).meshes.find(({ material }) => material === "turf");
     const along = [...(turf?.across ?? [])].filter((_, i) => i % 2 === 0);
@@ -110,5 +127,90 @@ describe("the sports ground", () => {
     patchShader(shader, ROAD_MATERIALS[name], false);
     const mown = name === "turf" || name === "lawn";
     expect(shader.fragmentShader.includes("float stripe")).toBe(mown);
+  });
+});
+
+describe("the sports ground and the school yards (REQ-018, REQ-069)", () => {
+  // As the pipeline writes them (pipeline/yards.py), far enough apart to load one by one.
+  const world: GroundPlaces = {
+    files: {
+      sports: "sports.bin",
+      yardTurner: "yard-turner.bin",
+      yardMarkgraf: "yard-markgraf.bin",
+      yardFeldberg: "yard-feldberg.bin",
+    },
+    sports: { x: -5000, z: 0 },
+    yards: {
+      yardTurner: { x: 0, z: 0 },
+      yardMarkgraf: { x: 5000, z: 0 },
+      yardFeldberg: { x: 0, z: 5000 },
+    },
+  };
+  const setup = (places: GroundPlaces, broken?: string) => {
+    const load = vi.fn((name: string) =>
+      name === broken ? Promise.reject(new Error("HTTP 404")) : Promise.resolve(file()),
+    );
+    const warn = vi.fn();
+    return { load, warn, grounds: createGrounds(places, load, field, warn) };
+  };
+  const loaded = ({ load }: ReturnType<typeof setup>) => load.mock.calls.map(([name]) => name);
+
+  it("loads each ground alone, when the player comes near it", async () => {
+    const all = setup(world);
+    expect(all.grounds.groups.map(({ name }) => name)).toEqual([
+      "Sports ground",
+      "Yard of the Turnerschule",
+      "Yard of the Markgrafenschule",
+      "Yard of the Feldbergschule",
+    ]);
+    all.grounds.update(2500, 2500);
+    expect(loaded(all)).toEqual([]);
+    const drawn = () =>
+      all.grounds.groups.map(({ children, visible }) => visible && children.length);
+    for (const [x, z, name, picture] of [
+      [0, 0, "yard-turner.bin", [false, 2, false, false]],
+      [5000, 0, "yard-markgraf.bin", [false, false, 2, false]],
+      [0, 5000, "yard-feldberg.bin", [false, false, false, 2]],
+      [-5000, 0, "sports.bin", [2, false, false, false]],
+    ] as const) {
+      all.grounds.update(x, z);
+      await flush();
+      expect(loaded(all).at(-1)).toBe(name);
+      expect(drawn()).toEqual(picture);
+    }
+    expect(all.load).toHaveBeenCalledTimes(4);
+    expect(all.warn).not.toHaveBeenCalled();
+  });
+
+  it("leaves the others when one file is broken, and says which one", async () => {
+    const here = { x: 0, z: 0 };
+    const yards = { yardTurner: here, yardMarkgraf: here, yardFeldberg: here };
+    const all = setup({ ...world, sports: here, yards }, "yard-markgraf.bin");
+    all.grounds.update(0, 0);
+    await flush();
+    expect(all.grounds.groups.map(({ children }) => children.length)).toEqual([2, 2, 0, 2]);
+    expect(all.warn.mock.calls).toEqual([
+      ["The yard of the Markgrafenschule did not load: HTTP 404"],
+    ]);
+  });
+
+  it("draws an older world as before: the sports ground alone", () => {
+    const { sports } = world;
+    const all = setup({ files: { sports: "sports.bin" }, ...(sports && { sports }) });
+    expect(all.grounds.groups.map(({ name }) => name)).toEqual(["Sports ground"]);
+    all.grounds.update(0, 0);
+    expect(all.load).not.toHaveBeenCalled();
+    all.grounds.update(-5000, 0);
+    expect(loaded(all)).toEqual(["sports.bin"]);
+  });
+
+  it("leaves out a ground without a file or without a place", () => {
+    expect(setup({ files: world.files }).grounds.groups).toEqual([]);
+    expect(setup({ ...world, files: {} }).grounds.groups).toEqual([]);
+    const one = setup({ ...world, yards: { yardMarkgraf: { x: 0, z: 0 } } });
+    expect(one.grounds.groups.map(({ name }) => name)).toEqual([
+      "Sports ground",
+      "Yard of the Markgrafenschule",
+    ]);
   });
 });

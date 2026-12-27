@@ -27,6 +27,9 @@ import type { SourceEntry } from "./ui/sources";
 /** x, y, z, heading */
 export type Pose = [number, number, number, number];
 
+/** The yards of the three schools (REQ-018), as pipeline/yards.py names them. */
+export type YardName = "yardTurner" | "yardMarkgraf" | "yardFeldberg";
+
 export interface Manifest extends WorldShape {
   /** 2 adds ground tiles, the land-class mask and split tree classes (src/look/format2.ts). */
   format?: number;
@@ -34,11 +37,15 @@ export interface Manifest extends WorldShape {
   terrain: TerrainGrid;
   spawn: { player: Pose; car: Pose };
   files: Record<"terrain" | "ground" | "buildings" | "trees" | "collision", string> &
-    Partial<Record<"landclass" | "treeClasses" | "roads" | "streetlife" | "sports", string>>;
+    Partial<
+      Record<"landclass" | "treeClasses" | "roads" | "streetlife" | "sports" | YardName, string>
+    >;
   /** The size and the hash of each file, by its name (REQ-080). */
   fileChecks?: FileChecks;
   /** The middle of the sports ground (REQ-069). */
   sports?: { x: number; z: number };
+  /** The middle of each school yard; an older world has none. */
+  yards?: Partial<Record<YardName, { x: number; z: number }>>;
   /** Credits of every dataset of the slice, shown in the sources dialog (REQ-009). */
   attribution: SourceEntry[];
 }

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
- * REQ-069: the pitches, the running track and their lines at the Feldbergschule. The file has the
- * format of roads.bin, so the same code lays it on the ground. It loads when the player comes near;
- * farther away the aerial photo shows the pitches.
+ * REQ-069: the pitches, the running track and their lines at the Feldbergschule, and REQ-018: the
+ * courts and the sand of the three school yards. Each ground is a file with the format of roads.bin,
+ * so the same code lays it on the ground. It loads when the player comes near; farther away the
+ * aerial photo shows it.
  */
 import { Group } from "three";
 import type { HeightField } from "../game/terrainHeight";
@@ -11,19 +12,40 @@ import { createRoadMount } from "../roads/batches";
 import { parseRoads } from "../roads/format";
 import { createRoadMaterials } from "../roads/materials";
 import { createRoads } from "../roads/mesh";
+import type { YardName } from "../world";
 
-/** Metres from the middle of the sports ground: load the file, and show it. */
+interface Spot {
+  readonly x: number;
+  readonly z: number;
+}
+
+/** The part of the manifest that tells which grounds there are. */
+export interface GroundPlaces {
+  readonly files: Readonly<Partial<Record<"sports" | YardName, string>>>;
+  readonly sports?: Spot;
+  readonly yards?: Readonly<Partial<Record<YardName, Spot>>>;
+}
+
+const SPORTS_NAME = "Sports ground";
+const YARD_NAMES: Readonly<Record<YardName, string>> = {
+  yardTurner: "Yard of the Turnerschule",
+  yardMarkgraf: "Yard of the Markgrafenschule",
+  yardFeldberg: "Yard of the Feldbergschule",
+};
+
+/** Metres from the middle of a ground: load the file, and show it. */
 export const SPORTS_LOAD = 750;
 export const SPORTS_VIEW = 600;
 
 export function createSportsGround(
   load: () => Promise<ArrayBuffer>,
   field: HeightField,
-  middle: { readonly x: number; readonly z: number },
+  middle: Spot,
   warn: (text: string) => void,
+  name = SPORTS_NAME,
 ) {
   const group = new Group();
-  group.name = "Sports ground";
+  group.name = name;
   let started = false;
   async function build() {
     const batches = createRoads(parseRoads(await load()), field);
@@ -41,8 +63,36 @@ export function createSportsGround(
       started = true;
       // The photo of the ground stays (REQ-080).
       build().catch((error: unknown) =>
-        warn(`The sports ground did not load: ${messageOf(error)}`),
+        warn(
+          `The ${name.charAt(0).toLowerCase()}${name.slice(1)} did not load: ${messageOf(error)}`,
+        ),
       );
+    },
+  };
+}
+
+/** The sports ground and the school yards that the world has. Each one loads and fails alone. */
+export function createGrounds(
+  { files, sports, yards = {} }: GroundPlaces,
+  load: (file: string) => Promise<ArrayBuffer>,
+  field: HeightField,
+  warn: (text: string) => void,
+) {
+  const known = [
+    { name: SPORTS_NAME, file: files.sports, middle: sports },
+    ...(Object.keys(YARD_NAMES) as YardName[]).map((key) => ({
+      name: YARD_NAMES[key],
+      file: files[key],
+      middle: yards[key],
+    })),
+  ];
+  const grounds = known.flatMap(({ name, file, middle }) =>
+    file && middle ? [createSportsGround(() => load(file), field, middle, warn, name)] : [],
+  );
+  return {
+    groups: grounds.map(({ group }) => group),
+    update(x: number, z: number) {
+      for (const ground of grounds) ground.update(x, z);
     },
   };
 }

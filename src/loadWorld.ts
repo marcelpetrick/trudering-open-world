@@ -10,7 +10,7 @@ import { loadLookAssets, loadPicture, loadTreeClasses } from "./look/load";
 import type { QualitySetting } from "./look/quality";
 import { TEXTURE_CREDITS } from "./roads/credits";
 import { loadRoads } from "./roads/load";
-import { createSportsGround } from "./sport/ground";
+import { createGrounds } from "./sport/ground";
 import { loadStreetLife } from "./street";
 import { loadTreeTextures } from "./trees/textures";
 import { worldSteps } from "./world";
@@ -87,18 +87,14 @@ export async function loadWorld(
   // The manifest location and its file list, for files that buildWorld does not read (signs.json).
   const files: Readonly<Record<string, unknown>> = manifest.files;
   if (roads) world.group.add(roads.group);
-  // REQ-069: the pitches load when the player comes near.
-  const { sports } = manifest.files;
-  const pitches =
-    sports && manifest.sports
-      ? createSportsGround(
-          async () => (await fetchFile(new URL(sports, manifestUrl))).arrayBuffer(),
-          parseTerrain(manifest.terrain, terrain),
-          manifest.sports,
-          warn,
-        )
-      : undefined;
-  if (pitches) world.group.add(pitches.group);
+  // REQ-069, REQ-018: the sports ground and the school yards load when the player comes near.
+  const grounds = createGrounds(
+    manifest,
+    async (name) => (await fetchFile(new URL(name, manifestUrl))).arrayBuffer(),
+    parseTerrain(manifest.terrain, terrain),
+    warn,
+  );
+  world.group.add(...grounds.groups);
   const heightAt = roads?.groundAt ?? world.heightAt;
   const streetFile = manifest.files.streetlife;
   const streetLife = streetFile
@@ -123,7 +119,7 @@ export async function loadWorld(
     roads: roads && {
       ...roads,
       update(x: number, z: number) {
-        pitches?.update(x, z);
+        grounds.update(x, z);
         return roads.update(x, z);
       },
     },
