@@ -15,13 +15,15 @@ import {
   edgeMarker,
   isMinimapToggle,
   lightJunctions,
+  markSize,
   minimapDefault,
   streetTiles,
   turnTowards,
   type MinimapOptions,
 } from "../../../src/ui/minimap";
 import { setLanguage } from "../../../src/text/language";
-import { POLICE } from "../../../src/ui/mapInk";
+import { OWN_GOAL, POLICE } from "../../../src/map/markPen";
+import { CAR, OUTLINE, PLAYER, TEXT } from "../../../src/ui/mapInk";
 import { fixtureBuffer } from "../roads/fixture";
 import { MARKED } from "../text/marked";
 
@@ -61,6 +63,9 @@ class TestContext {
   }
   rect(...args: number[]) {
     this.log("rect", ...args);
+  }
+  roundRect(...args: number[]) {
+    this.log("roundRect", ...args);
   }
   arc(...args: number[]) {
     this.log("arc", ...args);
@@ -148,7 +153,10 @@ function tile(x: number, z: number, halfWidth = 3): RoadMesh {
 
 function setup(
   options: Partial<
-    Pick<MinimapOptions, "pixelRatio" | "textScale" | "shown" | "lights" | "now" | "onOpen">
+    Pick<
+      MinimapOptions,
+      "pixelRatio" | "textScale" | "shown" | "lights" | "now" | "onOpen" | "watchSide"
+    >
   > = {},
   meshes = [tile(-100, -100)],
   has2d = true,
@@ -180,6 +188,15 @@ function setup(
 }
 
 const at = (x: number, z: number, heading = 0) => ({ x, z, heading });
+
+/** Where the marks with this fill, or the letters, stand on the canvas. */
+function placesOf(context: TestContext, name: "fill" | "fillText", colour?: string) {
+  return context.calls.flatMap(([call, ink], index) => {
+    if (call !== name || (colour !== undefined && ink !== colour)) return [];
+    const place = context.calls.slice(0, index).findLast(([before]) => before === "setTransform");
+    return [place?.slice(5)];
+  });
+}
 
 describe("the N key (A-48)", () => {
   const press = {
@@ -352,7 +369,7 @@ describe("the map with the way ahead up (REQ-062)", () => {
     const spots = [
       [100, 90.5],
       [133.5, 124],
-      [100, 194],
+      [100, 188],
     ] as const;
     minimap.update(at(0, 0, EAST), at(0, 0), cars, undefined, EAST);
     expect(minimap.state.police).toEqual(
@@ -362,18 +379,8 @@ describe("the map with the way ahead up (REQ-062)", () => {
         inside: index < 2,
       })),
     );
-    // Each has a blue dot there: the place of the last transform before its fill.
-    const blue = () =>
-      context.calls.flatMap(([name, colour], index) =>
-        name === "fill" && colour === POLICE
-          ? [
-              context.calls
-                .slice(0, index)
-                .findLast(([call]) => call === "setTransform")
-                ?.slice(5),
-            ]
-          : [],
-      );
+    // Each has a blue disc there: the place of the last transform before its fill.
+    const blue = () => placesOf(context, "fill", POLICE);
     expect(blue()).toEqual(
       spots.map(([x, y]) => [expect.closeTo(x, 9) as number, expect.closeTo(y, 9) as number]),
     );
@@ -395,11 +402,11 @@ describe("the map with the way ahead up (REQ-062)", () => {
       minimap.update(at(0, 0, NORTH), at(x, z), undefined, undefined, NORTH);
       return minimap.state.car;
     };
-    expect(edge(0, -5000)).toEqual({ x: 100, y: expect.closeTo(6, 9) as number, inside: false });
-    expect(edge(0, 5000)).toEqual({ x: 100, y: expect.closeTo(194, 9) as number, inside: false });
-    expect(edge(5000, 0)).toMatchObject({ x: 194, inside: false });
-    expect(edge(0, -340)).toMatchObject({ inside: true });
-    expect(edge(0, 240)).toMatchObject({ inside: false });
+    expect(edge(0, -5000)).toEqual({ x: 100, y: expect.closeTo(12, 9) as number, inside: false });
+    expect(edge(0, 5000)).toEqual({ x: 100, y: expect.closeTo(188, 9) as number, inside: false });
+    expect(edge(5000, 0)).toMatchObject({ x: 188, inside: false });
+    expect(edge(0, -330)).toMatchObject({ inside: true });
+    expect(edge(0, 200)).toMatchObject({ inside: false });
   });
 
   it("turns one sheet of streets about the player, and copies the tiles only for a new field", () => {
@@ -485,17 +492,17 @@ describe("the map with the way ahead up (REQ-062)", () => {
     const north = (up: number) => {
       minimap.update(at(0, 0), at(0, 0), undefined, undefined, undefined);
       minimap.update(at(0, 0), at(0, 0), undefined, undefined, up);
-      return canvas.context.named("fillText").at(-1);
+      expect(canvas.context.named("fillText").at(-1)).toEqual(["N", 0, 0.5]);
+      return placesOf(canvas.context, "fillText").at(-1);
     };
     const near = (x: number, y: number) => [
-      "N",
       expect.closeTo(x, 6) as number,
-      expect.closeTo(y + 0.5, 6) as number,
+      expect.closeTo(y, 6) as number,
     ];
-    expect(north(NORTH)).toEqual(near(100, 11));
-    expect(north(EAST)).toEqual(near(11, 124));
-    expect(north(-EAST)).toEqual(near(189, 124));
-    expect(north(0)).toEqual(near(100, 189));
+    expect(north(NORTH)).toEqual(near(100, 12));
+    expect(north(EAST)).toEqual(near(12, 124));
+    expect(north(-EAST)).toEqual(near(188, 124));
+    expect(north(0)).toEqual(near(100, 188));
   });
 
   it("turns the car with the map and leaves the traffic lights upright", () => {
@@ -578,6 +585,110 @@ describe("the map with the way ahead up (REQ-062)", () => {
     canvas.listeners.get("click")?.();
     expect(opened).toBe(1);
     expect(() => setup().canvas.listeners.get("click")?.()).not.toThrow();
+  });
+});
+
+describe("the size of the marks for the size of the map (REQ-054)", () => {
+  /** A map that shows `side` pixels wide, as the page tells it. */
+  function shown(side: number, options: Parameters<typeof setup>[0] = {}) {
+    let tell: ((pixels: number) => void) | undefined;
+    const made = setup({ watchSide: (_, told) => (tell = told), ...options });
+    tell?.(side);
+    return { ...made, tell: (pixels: number) => tell?.(pixels) };
+  }
+
+  it("is full on a desktop and at least four fifths of it on a phone, as seen", () => {
+    const seen = (side: number) => (markSize(side) * side) / MAP_SIZE;
+    expect([250, 200, 160, 120, 112, 96].map(seen)).toEqual(
+      [1, 1, 0.9, 0.8, 0.8, 0.8].map((share) => expect.closeTo(share, 9) as number),
+    );
+  });
+
+  it.each([200, 112, 96])("draws each mark for a map of %d pixels", (side) => {
+    const { minimap, canvas } = shown(side, { lights: [at(0, 60)] });
+    const { context } = canvas;
+    const errand = { goal: { x: 60, z: 60 }, route: undefined };
+    minimap.update(at(0, 0), at(60, 0), [{ x: -60, z: 0 }], errand);
+    const pixel = MAP_SIZE / side;
+    const size = side === 200 ? 1 : 0.8;
+    /** The largest reach of a form from its middle, in pixels as seen. */
+    const wide = (name: string, index: number, value: number) =>
+      Math.abs(context.named(name)[index]?.[value] as number) / pixel;
+    expect(wide("rect", 0, 2), "traffic light").toBeCloseTo(7 * size, 9);
+    expect(wide("rect", 1, 2), "goal").toBeCloseTo(13 * size, 9);
+    expect(wide("roundRect", 0, 3), "vehicle").toBeCloseTo(19 * size, 9);
+    // After the three lamps.
+    expect(2 * wide("arc", 3, 2), "police").toBeCloseTo(12 * size, 9);
+    expect(2 * wide("lineTo", 0, 0), "player").toBeCloseTo(12 * size, 9);
+    expect(2 * wide("arc", 4, 2), "north").toBeCloseTo(18 * size, 9);
+    // The edge is one dark and one light pixel at every size; the fill hides the inner half.
+    const edges = new Set(
+      context
+        .named("stroke")
+        .map(([ink, width]) => `${ink as string} ${((width as number) / pixel).toFixed(3)}`),
+    );
+    expect(edges).toEqual(new Set([`${OUTLINE} 2.000`, `${TEXT} 4.000`]));
+  });
+
+  it.each([200, 160, 112, 96])("keeps marks at the edge whole on %d pixels", (side) => {
+    const { minimap, canvas } = shown(side);
+    const { context } = canvas;
+    for (const up of [undefined, 0, 0.8, Math.PI]) {
+      minimap.update(at(0, 0), at(0, 0));
+      context.calls.length = 0;
+      const far = (angle: number) => ({ x: 5000 * Math.sin(angle), z: 5000 * Math.cos(angle) });
+      const errand = { goal: far(1), route: undefined };
+      minimap.update(at(0, 0), at(5000, 300), [far(2), far(3), far(4), far(5)], errand, up);
+      let place = [0, 0];
+      let reach = 0;
+      let marks = 0;
+      for (const [name, ...values] of context.calls) {
+        const [a, , width] = values as number[] as [number, number, number];
+        if (name === "setTransform") place = (values as number[]).slice(4);
+        if (name === "beginPath") reach = 0;
+        if (name === "arc") reach = width;
+        if (name === "rect") reach = Math.hypot(a, a);
+        if (name !== "fill") continue;
+        marks += 1;
+        const [x = 0, y = 0] = place;
+        // One pixel of each line stands outside of the form.
+        const outer = reach + (2 * MAP_SIZE) / side;
+        expect(Math.min(x, y, MAP_SIZE - x, MAP_SIZE - y)).toBeGreaterThanOrEqual(outer - 1e-9);
+      }
+      expect(marks).toBeGreaterThan(6);
+    }
+  });
+
+  it("follows the page: a turned phone, the text size, and not a hidden map", () => {
+    let factor = 1;
+    const { minimap, canvas, tell } = shown(200, { textScale: () => factor });
+    const edge = () => {
+      minimap.update(at(0, 0), at(5000, 0));
+      return MAP_SIZE - (minimap.state.car?.x ?? NaN);
+    };
+    expect(edge()).toBeCloseTo(12, 9);
+    tell(96);
+    canvas.context.calls.length = 0;
+    // Nothing moved, but it draws again.
+    expect(edge()).toBeCloseTo(20, 9);
+    expect(canvas.context.named("clearRect")).toHaveLength(1);
+    expect(edge()).toBeCloseTo(20, 9);
+    expect(canvas.context.named("clearRect")).toHaveLength(1);
+    // A canvas that is off the page has no width.
+    tell(0);
+    expect(edge()).toBeCloseTo(20, 9);
+    // The map and its marks grow with the text.
+    factor = 2;
+    tell(400);
+    expect(edge()).toBeCloseTo(12, 9);
+  });
+
+  it("has the colours of the big map for the police and the own goal", () => {
+    const { minimap, canvas } = setup();
+    const errand = { goal: { x: 60, z: 0 }, route: [at(0, 0), at(60, 0)], own: true };
+    minimap.update(at(0, 0), at(0, 0), [{ x: 90, z: 0 }], errand);
+    expect(canvas.context.named("fill")).toEqual(expect.arrayContaining([[OWN_GOAL], [POLICE]]));
+    expect(canvas.context.named("stroke").map(([ink]) => ink)).toContain(OWN_GOAL);
   });
 });
 
@@ -721,8 +832,7 @@ describe("the map", () => {
     const { minimap, canvas } = setup({ pixelRatio: () => 2 });
     minimap.update(at(0, 0, Math.PI), at(60, 30, Math.PI / 2));
     const { context } = canvas;
-    const [player, reset] = context.named("setTransform").slice(-2);
-    const car = context.named("setTransform").at(-3);
+    const [car, player, north, reset] = context.named("setTransform").slice(-4);
     // The car: 60 m east and 30 m south, 0.665 pixels per metre, turned a quarter clockwise.
     expect(car?.[4]).toBeCloseTo(200 + 60 * 0.665, 9);
     expect(car?.[5]).toBeCloseTo(200 + 30 * 0.665, 9);
@@ -733,12 +843,16 @@ describe("the map", () => {
     expect(player?.[1]).toBeCloseTo(0, 9);
     expect(player?.slice(4)).toEqual([200, 200]);
     expect(reset).toEqual([1, 0, 0, 1, 0, 0]);
-    expect(context.named("rect")).toHaveLength(1);
-    expect(context.named("arc")).toEqual([]);
-    expect(context.named("fillText")).toEqual([["N", 200, 8]]);
-    const colours = context.named("fill").map(([colour]) => colour);
-    expect(colours).toHaveLength(2);
-    expect(colours[0]).not.toBe(colours[1]);
+    // The box and the windscreen of the car, the arrow, and the disc below the N.
+    expect(context.named("fill").map(([colour]) => colour)).toEqual([
+      CAR,
+      OUTLINE,
+      PLAYER,
+      OUTLINE,
+    ]);
+    expect(context.named("roundRect")).toHaveLength(1);
+    expect(north).toEqual([2, 0, -0, 2, 200, expect.closeTo(24, 9)]);
+    expect(context.named("fillText")).toEqual([["N", 0, 0.5]]);
     expect(minimap.state.car).toEqual({
       x: expect.closeTo(100 + 60 * 0.3325, 9) as number,
       y: expect.closeTo(100 + 30 * 0.3325, 9) as number,
@@ -749,29 +863,28 @@ describe("the map", () => {
   it("shows a car out of reach as a dot at the edge", () => {
     const { minimap, canvas } = setup();
     minimap.update(at(0, 0), at(1000, 0));
-    expect(minimap.state.car).toEqual({ x: 194, y: 100, inside: false });
-    expect(canvas.context.named("rect")).toEqual([]);
-    expect(canvas.context.named("arc")).toHaveLength(1);
+    expect(minimap.state.car).toEqual({ x: 188, y: 100, inside: false });
+    expect(canvas.context.named("roundRect")).toEqual([]);
+    expect(placesOf(canvas.context, "fill", CAR)).toEqual([[188, 100]]);
   });
 
-  it("shows each police car as a blue dot during a chase, also at the edge (REQ-051, REQ-061)", () => {
+  it("shows each police car as a blue disc during a chase, also at the edge (REQ-051, REQ-061)", () => {
     const { minimap, canvas } = setup();
     const { context } = canvas;
     const count = () => context.named("clearRect").length;
     minimap.update(at(0, 0), at(20, 0));
     expect(minimap.state.police).toEqual([]);
-    const plain = new Set(context.named("fill").map(([colour]) => colour));
+    const blue = () => placesOf(context, "fill", POLICE);
+    expect(blue()).toEqual([]);
     context.calls.length = 0;
 
     minimap.update(at(0, 0), at(20, 0), [{ x: 100, z: -50 }]);
     expect(count()).toBe(1);
-    expect(context.named("arc")).toEqual([[0, 0, 4, 0, 2 * Math.PI]]);
-    // 0.335 pixels per metre; the dot is drawn after the car and before the player.
-    const [, dot] = context.named("setTransform");
-    expect(dot?.slice(4)).toEqual([expect.closeTo(133.5, 9), expect.closeTo(83.25, 9)]);
+    expect(context.named("arc")[0]).toEqual([0, 0, 6, 0, 2 * Math.PI]);
+    // 0.335 pixels per metre; the disc and its bar are drawn after the car and before the player.
+    expect(blue()).toEqual([[expect.closeTo(133.5, 9), expect.closeTo(83.25, 9)]]);
     const colours = context.named("fill").map(([colour]) => colour);
-    expect(colours).toHaveLength(3);
-    expect(plain.has(colours[1])).toBe(false);
+    expect(colours).toEqual([CAR, OUTLINE, POLICE, TEXT, PLAYER, OUTLINE]);
     expect(minimap.state.police).toEqual([
       {
         x: expect.closeTo(133.5, 9) as number,
@@ -784,16 +897,16 @@ describe("the map", () => {
     expect(count()).toBe(1);
     minimap.update(at(0, 0), at(20, 0), [{ x: 1000, z: 0 }]);
     expect(count()).toBe(2);
-    expect(minimap.state.police).toEqual([{ x: 194, y: 100, inside: false }]);
+    expect(minimap.state.police).toEqual([{ x: 188, y: 100, inside: false }]);
     context.calls.length = 0;
     minimap.update(at(0, 0), at(20, 0), [{ x: 1000, z: 0 }, at(0, 30), at(0, -30)]);
-    expect(context.named("arc")).toHaveLength(3);
+    expect(blue()).toHaveLength(3);
     expect(minimap.state.police).toHaveLength(3);
-    // The dot goes with the police car.
+    // The disc goes with the police car.
     context.calls.length = 0;
     minimap.update(at(0, 0), at(20, 0));
     expect(count()).toBe(1);
-    expect(context.named("arc")).toEqual([]);
+    expect(blue()).toEqual([]);
     expect(minimap.state.police).toEqual([]);
   });
 
@@ -813,7 +926,7 @@ describe("the map", () => {
     expect(first?.slice(4)).toEqual([expect.closeTo(133.5, 9), expect.closeTo(83.25, 9)]);
     // Red over amber over green.
     expect(context.named("arc").slice(0, 3)).toEqual(
-      [-4, 0, 4].map((y) => [0, y, 1.7, 0, 2 * Math.PI]),
+      [-4.7, 0, 4.7].map((y) => [0, y, 2, 0, 2 * Math.PI]),
     );
     const colours = context.named("fill").map(([colour]) => colour);
     expect(new Set(colours.slice(0, 4)).size).toBe(4);
@@ -875,7 +988,7 @@ describe("the map", () => {
     const lines = context.calls.filter(([name]) => name === "stroke").slice(0, 2);
     expect(lines.map(([, , width]) => width)).toEqual([10, 6]);
     expect(lines[0]?.[1]).not.toBe(lines[1]?.[1]);
-    const goal = context.named("setTransform").at(-4);
+    const goal = context.named("setTransform").at(-5);
     expect(goal?.slice(4)).toEqual([expect.closeTo(266.5, 9), expect.closeTo(213.3, 9)]);
     const [mark] = context.named("fill").map(([colour]) => colour);
     expect(colours.has(mark)).toBe(false);
@@ -893,13 +1006,13 @@ describe("the map", () => {
     expect(count()).toBe(2);
     minimap.update(at(0, 0), at(20, 0), undefined, { ...errand, goal: { x: 1000, z: 0 } });
     expect(count()).toBe(3);
-    expect(minimap.state.goal).toEqual({ x: 194, y: 100, inside: false });
+    expect(minimap.state.goal).toEqual({ x: 188, y: 100, inside: false });
 
     // Without a route only the goal shows; without an errand the map is as before.
     context.calls.length = 0;
     minimap.update(at(0, 0), at(20, 0), undefined, { goal: { x: 0, z: 0 }, route: undefined });
     expect(count()).toBe(1);
-    expect(context.named("stroke").every(([, width]) => width === 1)).toBe(true);
+    expect(context.named("lineTo").every(([x]) => Math.abs(x as number) < 10)).toBe(true);
     context.calls.length = 0;
     minimap.update(at(0, 0), at(20, 0));
     expect(context.calls).toHaveLength(plain);

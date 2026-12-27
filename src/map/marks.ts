@@ -4,7 +4,13 @@
 import type { WorldBounds } from "../game/worldArea";
 import type { Spot } from "./network";
 
-/** The marks have their base size up to this scale (CSS pixels per metre). */
+/**
+ * Below this scale (CSS pixels per metre) a phone shows the whole town: there the marks shrink with
+ * the map, or they would cover its streets. The least size keeps their letters readable.
+ */
+export const CROWDED = 0.1;
+const SMALLEST = 0.7;
+/** From there up to this scale the marks have their base size. */
 const BASE_SCALE = 0.25;
 /** They grow by this share each time the scale doubles, up to the largest factor. */
 const GROWTH = 0.15;
@@ -12,6 +18,7 @@ const LARGEST = 1.3;
 
 /** The size of the marks at a scale, as a factor of their base size. */
 export function markFactor(scale: number): number {
+  if (scale < CROWDED) return Math.max(scale / CROWDED, SMALLEST);
   return Math.min(Math.max(1 + GROWTH * Math.log2(scale / BASE_SCALE), 1), LARGEST);
 }
 

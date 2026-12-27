@@ -7,7 +7,7 @@ import type { createBackdrop } from "../map/backdrop";
 import { layoutLabels, type Label } from "../map/labels";
 import { OWN_GOAL, PLACE, POLICE, STOP, createMarkPen, plateSize, stopSize } from "../map/markPen";
 import { PLACE_LETTERS, STOP_LETTER } from "../map/mapText";
-import { follow, markFactor, spreadMarks, thinOut } from "../map/marks";
+import { CROWDED, follow, markFactor, spreadMarks, thinOut } from "../map/marks";
 import {
   clampView,
   fitView,
@@ -238,6 +238,14 @@ export function renderBigMap(container: HTMLElement, model: BigMapModel): BigMap
     return width;
   }
 
+  /** The traffic lights that show; in a crowded view none lies half below another mark. */
+  function lightsAt(scale: number, size: number, taken: readonly MapPoint[]) {
+    if (scale >= ALL_LIGHTS) return lights;
+    return scale < CROWDED
+      ? thinOut(lights, scale, size, taken)
+      : thinOut(lights, scale, LIGHTS_APART);
+  }
+
   function layoutAt(scale: number): Layout {
     const factor = markFactor(scale);
     const size = plateSize(factor);
@@ -249,7 +257,7 @@ export function renderBigMap(container: HTMLElement, model: BigMapModel): BigMap
     const stops = thinOut(model.stops, scale, size, names);
     return {
       ...{ scale, stops, shifts },
-      lights: scale >= ALL_LIGHTS ? lights : thinOut(lights, scale, LIGHTS_APART),
+      lights: lightsAt(scale, size, [...names, ...stops]),
       labels: layoutLabels({
         ...{ streets: model.streets, scale, height: LABEL_HEIGHT, measure },
         places: scale >= PLACE_NAMES ? names : [],

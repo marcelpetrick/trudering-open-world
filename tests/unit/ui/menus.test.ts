@@ -256,6 +256,28 @@ describe("the maps", () => {
     expect([page.__minimap, page.__map]).toEqual([minimap.state, maps.state]);
   });
 
+  it("hear how wide the minimap shows on the page (REQ-054)", () => {
+    const seen: { tell: (entries: unknown[]) => void; canvas: unknown }[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private readonly tell: (entries: unknown[]) => void) {}
+        observe(canvas: unknown) {
+          seen.push({ tell: this.tell, canvas });
+        }
+      },
+    );
+    setup();
+    const [canvas, tell] = ["canvas", vi.fn()];
+    vi.mocked(createMinimap).mock.lastCall?.[0].watchSide?.(canvas as never, tell);
+    expect(seen.map((one) => one.canvas)).toEqual([canvas]);
+    seen[0]?.tell([{ contentRect: { width: 112 } }]);
+    // Without a size the map has none.
+    seen[0]?.tell([]);
+    expect(tell.mock.calls).toEqual([[112], [0]]);
+    vi.unstubAllGlobals();
+  });
+
   it("open from the minimap, in place of the help", async () => {
     const { menus, open, letGo } = setup();
     await menus.ahead();

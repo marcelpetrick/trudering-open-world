@@ -5,19 +5,10 @@
 // (REQ-050). It is a 2D canvas over the page, so it adds no draw call to the 3D view. The streets are the carriageway triangles
 // of the loaded road file; each road tile is drawn once into a bitmap of its own and then only
 // copied.
+import { OWN_GOAL, createMarkPen } from "../map/markPen";
 import type { RoadData, RoadMesh } from "../roads/format";
 import { inLanguage, say } from "../text/language";
-import {
-  CAR,
-  ERRAND,
-  OUTLINE,
-  OWN_GOAL,
-  POLICE,
-  TEXT,
-  context2d,
-  createPen,
-  fillStreets,
-} from "./mapInk";
+import { ERRAND, context2d, createPen, fillStreets } from "./mapInk";
 
 /** The key that shows or hides the map (A-48). It is not a game key: the game never reads it. */
 export const MAP_KEY = "KeyN";
@@ -29,8 +20,14 @@ export const MAP_SIZE = 200;
 const MAX_PIXEL_RATIO = 2;
 /** Extra pixels around a tile bitmap for the outline of streets that touch the tile edge. */
 const MARGIN = 2;
-/** Smallest distance of the car marker to the edge of the map, in CSS pixels. */
-const EDGE = 6;
+/** Smallest distance of a mark to the edge of the map at the full size of the marks. */
+const EDGE = 12;
+/** The marks are full on a map of MAP_SIZE pixels and get smaller down to this map of a phone. */
+const SMALL_MAP = 120;
+const SMALL_MARKS = 0.8;
+/** The police and a goal have this share of their size on the big map. */
+const POLICE_SHARE = 12 / 14;
+const GOAL_SHARE = 13 / 20;
 /** REQ-062: the turning map has the player this far below its top edge, so more shows ahead. */
 const PLAYER_HEIGHT = 0.62;
 /** The turning map follows a turn in about this time (s); a jump of the heading becomes a swing. */
@@ -39,8 +36,6 @@ const TURN_TIME = 0.15;
 const TURN_END = 0.002;
 /** The turning map draws again after a turn of 1/100 rad: one pixel at its edge. */
 const TURN_STEPS = 100;
-/** Distance of the north mark to the edge of the map, in CSS pixels. */
-const NORTH_EDGE = 11;
 /** Headings are compared in steps of 1/20 rad (about 3 degrees). */
 const HEADING_STEPS = 20;
 
@@ -111,6 +106,8 @@ export interface MinimapOptions {
   /** REQ-072: the factor of the text size option; the map grows with the text. */
   readonly textScale?: () => number;
   readonly shown: boolean;
+  /** Tells the width of the canvas on the page in CSS pixels, at once and after each change. */
+  readonly watchSide?: (canvas: HTMLCanvasElement, tell: (pixels: number) => void) => void;
   /** REQ-063: a tap on the map; only touch screens send one. */
   onOpen?(): void;
   /** Milliseconds, for the speed of a turn. */
@@ -232,6 +229,16 @@ export function turnTowards(heading: number, wanted: number, seconds: number): n
   return heading + rest * (1 - Math.exp(-seconds / TURN_TIME));
 }
 
+/**
+ * REQ-054: the size of the marks in units of the map, which shows `side` pixels wide at the usual text
+ * size. A phone shows the units smaller, so the marks take more of them there.
+ */
+export function markSize(side: number): number {
+  const share = (side - SMALL_MAP) / (MAP_SIZE - SMALL_MAP);
+  const seen = SMALL_MARKS + (1 - SMALL_MARKS) * Math.min(Math.max(share, 0), 1);
+  return (seen * MAP_SIZE) / side;
+}
+
 /** Mounts the Map button and, while the map is shown, its canvas. */
 export function createMinimap(options: MinimapOptions): Minimap {
   const { container, roads } = options;
@@ -272,6 +279,20 @@ export function createMinimap(options: MinimapOptions): Minimap {
   canvas.addEventListener("click", () => options.onOpen?.());
   const context = context2d(canvas);
   let pen = createPen(context, ratio);
+  /** The width of the canvas on the page, once the page has told it. */
+  let told: number | undefined;
+  options.watchSide?.(canvas, (pixels) => {
+    // Off the page it has no width.
+    if (pixels > 0) told = pixels;
+  });
+  /** The marks are made for a map that shows this wide at the usual text size. */
+  let side = MAP_SIZE;
+  let marks = markPen();
+  function markPen() {
+    const pixel = MAP_SIZE / side;
+    // One dark and one light pixel stand around each mark.
+    return createMarkPen(context, ratio, markSize(side), { light: 4 * pixel, dark: 2 * pixel });
+  }
 
   const now = options.now ?? (() => performance.now());
 
@@ -326,14 +347,15 @@ export function createMinimap(options: MinimapOptions): Minimap {
   const offset = (player: MapPose, { x, z }: MapPoint) =>
     turned((x - player.x) * scale, (z - player.z) * scale);
 
-  /** The place on the canvas for an offset from the player, held off the edge by some CSS pixels. */
+  /** The place on the canvas for an offset from the player, held off the edge by some units. */
   function onMap([x, y]: readonly [number, number], edge: number): MapMarker {
     const gap = edge * ratio;
     const marker = edgeMarker(x, y, middle - gap, height() - gap, size - height() - gap);
     return { x: middle + marker.x, y: height() + marker.y, inside: marker.inside };
   }
 
-  const carMarker = (player: MapPose, car: MapPoint) => onMap(offset(player, car), EDGE);
+  const carMarker = (player: MapPose, car: MapPoint) =>
+    onMap(offset(player, car), EDGE * markSize(side));
 
   /** Turns what is drawn next about the player, as if they stood in the middle of the canvas. */
   function turnCanvas() {
@@ -394,14 +416,25 @@ export function createMinimap(options: MinimapOptions): Minimap {
     context.drawImage(sheet.canvas, middle + x - left, middle + y - top);
   }
 
+  /** Makes the marks again when the map shows at another size. */
+  function fitMarks() {
+    const next = told === undefined ? MAP_SIZE : told / textScale();
+    if (next === side) return;
+    side = next;
+    marks = markPen();
+    painted = "";
+  }
+
   /** Makes all pictures again when the text size or the pixels of the screen have changed. */
   function fit() {
+    fitMarks();
     const next = sharpness();
     if (next === ratio) return;
     measure(next);
     canvas.width = size;
     canvas.height = size;
     pen = createPen(context, ratio);
+    marks = markPen();
     bitmaps.clear();
     sheet = undefined;
     painted = "";
@@ -442,28 +475,19 @@ export function createMinimap(options: MinimapOptions): Minimap {
       const { x, y, inside } = onMap(offset(player, light), 0);
       if (!inside) continue;
       lightCount += 1;
-      pen.light(x, y);
+      marks.light(x, y);
     }
     if (errand?.route) drawRoute(player, errand);
-    if (goal) pen.goal(goal.x, goal.y, errand.own ? OWN_GOAL : ERRAND);
-    if (marker.inside) pen.car(marker.x, marker.y, canvasAngle(car.heading) + turn());
-    else pen.disc(marker.x, marker.y, CAR);
-    for (const { x, y } of patrol) pen.disc(x, y, POLICE);
-    pen.player(middle, height(), up === undefined ? canvasAngle(player.heading) : 0);
+    if (goal) marks.goal(goal.x, goal.y, errand.own === true, GOAL_SHARE);
+    if (marker.inside) marks.car(marker.x, marker.y, canvasAngle(car.heading) + turn());
+    else marks.dot(marker.x, marker.y);
+    for (const { x, y } of patrol) marks.police(x, y, POLICE_SHARE);
+    marks.arrow(middle, height(), up === undefined ? canvasAngle(player.heading) : 0);
 
     // North lies far away in its direction, so its mark runs round the edge of the turning map.
-    const north = onMap(turned(0, -2 * size), NORTH_EDGE);
-    if (up !== undefined) pen.disc(north.x, north.y, OUTLINE, 8);
+    const north = onMap(turned(0, -2 * size), EDGE * markSize(side));
+    marks.north(north.x, north.y, say().map.north);
     context.setTransform(1, 0, 0, 1, 0, 0);
-    context.font = `600 ${11 * ratio}px system-ui, sans-serif`;
-    context.textAlign = "center";
-    context.fillStyle = TEXT;
-    context.textBaseline = up === undefined ? "top" : "middle";
-    context.fillText(
-      say().map.north,
-      north.x,
-      up === undefined ? 4 * ratio : north.y + 0.5 * ratio,
-    );
   }
 
   /** The canvas is on the page only while it is shown. */

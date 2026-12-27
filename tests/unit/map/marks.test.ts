@@ -37,7 +37,23 @@ const moved = (spots: readonly Spot[], scale: number, apart: number) =>
 
 describe("the size of the marks", () => {
   it("grows with the zoom between two limits", () => {
-    expect([0.071, 0.25, 0.5, 1, 4].map(markFactor)).toEqual([1, 1, 1.15, 1.3, 1.3]);
+    expect([0.1, 0.25, 0.5, 1, 4].map(markFactor)).toEqual([1, 1, 1.15, 1.3, 1.3]);
+  });
+
+  it("goes down with the map in the widest views of a phone, but the letters stay readable", () => {
+    expect(markFactor(0.08)).toBeCloseTo(0.8, 9);
+    expect(markFactor(0.0999)).toBeCloseTo(1, 2);
+    expect(markFactor(0.071)).toBeCloseTo(0.71, 9);
+    expect([0.069, 0.05, 0.01].map(markFactor)).toEqual([0.7, 0.7, 0.7]);
+  });
+
+  it("leaves more shops at their place in the widest view", () => {
+    const shifted = (size: number) =>
+      spreadMarks(places, 0.071, size + 0.5, bounds).map((shift) => Math.hypot(...shift));
+    const [before, after] = [shifted(plateSize(1)), shifted(outer(0.071))];
+    expect(Math.max(...after)).toBeLessThan(0.75 * Math.max(...before));
+    const lines = (shifts: readonly number[]) => shifts.filter((shift) => shift > 4).length;
+    expect(lines(before) - lines(after)).toBeGreaterThanOrEqual(10);
   });
 });
 
@@ -144,7 +160,7 @@ describe("marks that are left out", () => {
       return list.length;
     });
     // 80 stops; the two sides of a street often share one mark until the map is closer.
-    expect(shown).toEqual([8, 18, 43, 60, 80]);
+    expect(shown).toEqual([15, 18, 43, 60, 80]);
   });
 });
 

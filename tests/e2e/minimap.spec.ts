@@ -191,7 +191,7 @@ test("REQ-054 the map follows the walk and the drive and marks the red car", asy
   expect(right?.x).toBeGreaterThan(160);
   expect(right?.x).toBeLessThan(172);
   expect(right?.y).toBeCloseTo(100, 0);
-  expect(await place(500)).toMatchObject({ x: 194, inside: false });
+  expect(await place(500)).toMatchObject({ x: 188, inside: false });
 
   // In the car the map is centred on the car and moves with it.
   await place(2.5);

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The marks of the big map (REQ-063). Each has a light and a dark edge, so one of the two stands out
-// on streets, houses and green, and each role has a form of its own, not only a colour. The minimap
-// draws its smaller marks with src/ui/mapInk.ts.
+// The marks of the big map (REQ-063) and of the minimap (REQ-054). Each has a light and a dark edge, so
+// one of the two stands out on streets, houses and green, and each role has a form of its own, not only
+// a colour.
 import type { PlaceKind } from "../missions/places";
 import { CAR, ERRAND, OUTLINE, PLAYER, TEXT } from "../ui/mapInk";
 import { PLACE_LETTERS, STOP_LETTER } from "./mapText";
@@ -17,18 +17,31 @@ const LAMPS = ["#ff4a3d", "#ffc23d", "#4be38a"] as const;
 /** Width of the light and of the dark line; the inner half of both lies below the fill. */
 export const EDGE_WIDTH = 5.5;
 const DARK_WIDTH = 3;
+/** Marks smaller than their base size have a thinner edge; larger ones keep it. */
+const edgeShare = (factor: number) => Math.min(factor, 1);
 /** The side of the plate of a place, and the width of a bus stop, without the edge. */
 const PLATE = 16;
 const STOP_WIDTH = 14;
 
 /** The outer size of a plate and of a bus stop at a factor, in CSS pixels. */
-export const plateSize = (factor: number) => PLATE * factor + EDGE_WIDTH;
-export const stopSize = (factor: number) => STOP_WIDTH * factor + EDGE_WIDTH;
+export const plateSize = (factor: number) => PLATE * factor + EDGE_WIDTH * edgeShare(factor);
+export const stopSize = (factor: number) => STOP_WIDTH * factor + EDGE_WIDTH * edgeShare(factor);
 
 export type MarkPen = ReturnType<typeof createMarkPen>;
 
-/** Draws marks at places in canvas pixels; sizes are CSS pixels, and `factor` makes them larger. */
-export function createMarkPen(context: CanvasRenderingContext2D, ratio: number, factor: number) {
+/**
+ * Draws marks at places in canvas pixels; sizes are CSS pixels, and `factor` changes them. `edge` is
+ * the width of the light and of the dark line.
+ */
+export function createMarkPen(
+  context: CanvasRenderingContext2D,
+  ratio: number,
+  factor: number,
+  { light, dark } = {
+    light: EDGE_WIDTH * edgeShare(factor),
+    dark: DARK_WIDTH * edgeShare(factor),
+  },
+) {
   const full = 2 * Math.PI;
 
   /** Draws the path in CSS pixels, turned about its place, with its lines below its fill. */
@@ -37,8 +50,8 @@ export function createMarkPen(context: CanvasRenderingContext2D, ratio: number, 
     colour: string,
     path: () => void,
     edge: readonly (readonly [ink: string, width: number])[] = [
-      [TEXT, EDGE_WIDTH],
-      [OUTLINE, DARK_WIDTH],
+      [TEXT, light],
+      [OUTLINE, dark],
     ],
   ) {
     const cos = ratio * Math.cos(angle);
@@ -112,7 +125,7 @@ export function createMarkPen(context: CanvasRenderingContext2D, ratio: number, 
       const path = () => {
         context.rect(-3.5 * factor, -8 * factor, 7 * factor, 16 * factor);
       };
-      shape([x, y, 0], OUTLINE, path, [[OUTLINE, DARK_WIDTH]]);
+      shape([x, y, 0], OUTLINE, path, [[OUTLINE, dark]]);
       LAMPS.forEach((colour, lamp) => {
         part(colour, () => {
           disc(2, 4.7 * (lamp - 1));
@@ -140,7 +153,7 @@ export function createMarkPen(context: CanvasRenderingContext2D, ratio: number, 
       context.moveTo(x / ratio, y / ratio);
       context.lineTo(toX / ratio, toY / ratio);
       for (const [ink, width] of [
-        [OUTLINE, DARK_WIDTH],
+        [OUTLINE, dark],
         [TEXT, 1.25],
       ] as const) {
         context.strokeStyle = ink;
@@ -156,11 +169,12 @@ export function createMarkPen(context: CanvasRenderingContext2D, ratio: number, 
       context.fill();
     },
     /** A full diamond for the errand; the player's own goal has a hole. */
-    goal(x: number, y: number, own: boolean) {
+    goal(x: number, y: number, own: boolean, share = 1) {
       shape([x, y, Math.PI / 4], own ? OWN_GOAL : ERRAND, () => {
-        box(10);
+        box(10 * share);
+        const hole = 4.5 * share * factor;
         // The other way round than the outer square, so the fill leaves it out.
-        if (own) context.rect(4.5 * factor, -4.5 * factor, -9 * factor, 9 * factor);
+        if (own) context.rect(hole, -hole, -2 * hole, 2 * hole);
       });
     },
     /** The start of an errand: a dark diamond with a small one inside. */
@@ -186,13 +200,20 @@ export function createMarkPen(context: CanvasRenderingContext2D, ratio: number, 
         context.rect(-3.5 * factor, -5.5 * factor, 7 * factor, 3.5 * factor);
       });
     },
+    /** The vehicle out of reach, at the edge of the minimap. */
+    dot(x: number, y: number) {
+      shape([x, y, 0], CAR, () => {
+        disc(6);
+      });
+    },
     /** A disc with a white bar. */
-    police(x: number, y: number) {
+    police(x: number, y: number, share = 1) {
+      const size = share * factor;
       shape([x, y, 0], POLICE, () => {
-        disc(7);
+        disc(7 * share);
       });
       part(TEXT, () => {
-        context.rect(-4 * factor, -1.5 * factor, 8 * factor, 3 * factor);
+        context.rect(-4 * size, -1.5 * size, 8 * size, 3 * size);
       });
     },
     /** An arrow on a dark disc in a ring, so the player is found at once. */
@@ -211,6 +232,22 @@ export function createMarkPen(context: CanvasRenderingContext2D, ratio: number, 
           [-5.4, 6.7],
         ]);
       });
+    },
+    /** The player on the minimap: the arrow alone, so the streets around it stay free. */
+    arrow(x: number, y: number, angle: number) {
+      shape([x, y, angle], PLAYER, () => {
+        corners([
+          [0, -9.5],
+          [6, 7.5],
+          [0, 3.8],
+          [-6, 7.5],
+        ]);
+      });
+    },
+    /** The letter of north on a dark disc, at the edge of the minimap. */
+    north(x: number, y: number, text: string) {
+      shape([x, y, 0], OUTLINE, () => disc(9), []);
+      letter(text, TEXT, 12, 0.5);
     },
   };
 }

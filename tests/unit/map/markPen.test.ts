@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// REQ-063: what the marks on the big map look like: their edge, their size, their form and colours.
+// REQ-063, REQ-054: what the marks on both maps look like: their edge, size, form and colours.
 import { describe, expect, it } from "vitest";
 import {
   EDGE_WIDTH,
@@ -8,6 +8,8 @@ import {
   POLICE,
   STOP,
   createMarkPen,
+  plateSize,
+  stopSize,
   type MarkPen,
 } from "../../../src/map/markPen";
 import { PLACE_KINDS } from "../../../src/missions/places";
@@ -16,7 +18,12 @@ import { CAR, ERRAND, OUTLINE, PLAYER, STREET, TEXT } from "../../../src/ui/mapI
 type Line = readonly [name: string, ...values: unknown[]];
 
 /** Draws with a pen on a canvas that writes down each call with its ink. */
-function drawn(draw: (pen: MarkPen) => void, factor = 1, ratio = 1): Line[] {
+function drawn(
+  draw: (pen: MarkPen) => void,
+  factor = 1,
+  ratio = 1,
+  edge?: Parameters<typeof createMarkPen>[3],
+): Line[] {
   const lines: Line[] = [];
   const ink: Record<string, unknown> = {};
   const context = new Proxy(ink, {
@@ -29,7 +36,7 @@ function drawn(draw: (pen: MarkPen) => void, factor = 1, ratio = 1): Line[] {
       };
     },
   });
-  draw(createMarkPen(context as unknown as CanvasRenderingContext2D, ratio, factor));
+  draw(createMarkPen(context as unknown as CanvasRenderingContext2D, ratio, factor, edge));
   return lines;
 }
 const only = (lines: readonly Line[], ...names: string[]) =>
@@ -47,6 +54,9 @@ const MARKS: Readonly<Record<string, (pen: MarkPen) => void>> = {
   police: (pen) => pen.police(0, 0),
   player: (pen) => pen.player(0, 0, 0),
   light: (pen) => pen.light(0, 0),
+  // The minimap alone has these.
+  arrow: (pen) => pen.arrow(0, 0, 0),
+  dot: (pen) => pen.dot(0, 0),
 };
 const mark = (role: string) => MARKS[role] as (pen: MarkPen) => void;
 
@@ -108,6 +118,9 @@ describe("the size of the marks", () => {
     ["police", 5],
     ["player", 12],
     ["light", 7],
+    // Those of the minimap.
+    ["arrow", 6.5],
+    ["dot", 4],
   ] as const)("is larger than before, and grows with the factor: %s", (role, before) => {
     expect(half(role)).toBeGreaterThan(before);
     expect(half(role, 1.3)).toBeCloseTo(1.3 * half(role), 9);
@@ -124,6 +137,59 @@ describe("the size of the marks", () => {
     [0, 1, -1, 0, 30, 40].forEach((value, index) => {
       expect(matrix[index]).toBeCloseTo(value, 9);
     });
+  });
+});
+
+describe("the marks of a crowded view (REQ-063)", () => {
+  it("have a thinner edge too, so the whole mark gets smaller", () => {
+    expect(only(drawn(mark("bakery"), 0.8), "stroke")).toEqual([
+      ["stroke", TEXT, 0.8 * EDGE_WIDTH],
+      ["stroke", OUTLINE, 0.8 * 3],
+    ]);
+    expect(plateSize(0.8)).toBeCloseTo(0.8 * plateSize(1), 9);
+    expect(stopSize(0.8)).toBeCloseTo(0.8 * stopSize(1), 9);
+    // A larger mark keeps its edge.
+    expect(only(drawn(mark("bakery"), 1.3), "stroke")[0]).toEqual(["stroke", TEXT, EDGE_WIDTH]);
+    expect(plateSize(1.3)).toBeCloseTo(1.3 * 16 + EDGE_WIDTH, 9);
+  });
+});
+
+describe("the marks of the minimap (REQ-054)", () => {
+  it("have the edge that the map asks for", () => {
+    const widths = (role: string) =>
+      only(
+        drawn((pen) => mark(role)(pen), 1, 1, { light: 4, dark: 2 }),
+        "stroke",
+      ).map(([, , width]) => width);
+    expect(widths("police")).toEqual([4, 2]);
+    expect(widths("light")).toEqual([2]);
+  });
+
+  it("can be smaller than on the big map, with all their parts", () => {
+    const parts = (draw: (pen: MarkPen) => void) =>
+      only(drawn(draw), "rect", "arc").map(([, ...values]) => values);
+    const scaled = (draw: (pen: MarkPen) => void) =>
+      parts(draw).map((values) =>
+        values.map((value) => expect.closeTo(0.5 * (value as number), 9) as number),
+      );
+    expect(parts((pen) => pen.goal(0, 0, true, 0.5))).toEqual(scaled(mark("own")));
+    const [disc, bar] = parts((pen) => pen.police(0, 0, 0.5));
+    expect(disc?.[2]).toBe(3.5);
+    expect(bar).toEqual([-2, -0.75, 4, 1.5]);
+  });
+
+  it("have a disc below the letter of north", () => {
+    expect(
+      only(
+        drawn((pen) => pen.north(0, 0, "N")),
+        "fill",
+        "stroke",
+        "fillText",
+      ),
+    ).toEqual([
+      ["fill", OUTLINE],
+      ["fillText", "N", 0, 0.5, TEXT, "700 12px system-ui, sans-serif"],
+    ]);
   });
 });
 

@@ -534,6 +534,42 @@ describe("the marks of the shops and the bus stops", () => {
     zoomOut();
     expect(count()).toBe(1);
   });
+
+  it("show no traffic light half below a shop or a stop in the widest view of a phone", () => {
+    const wide = { xMin: -4000, xMax: 4000, zMin: -3000, zMax: 3000 };
+    const shop = { x: 0, z: 0 };
+    const stop = { x: 1000, z: 0 };
+    // The last one stands free; the others are 9 and 12 pixels from a mark at 0.1 pixels per metre.
+    const lights = [
+      { x: 0, z: 90 },
+      { x: 1000, z: 120 },
+      { x: -1000, z: 0 },
+    ];
+    const { map, open, canvas, key } = setup({
+      ...{ bounds: wide, lights, stops: [stop], places: [place("bakery", shop.x, shop.z)] },
+    });
+    canvas.clientWidth = 600;
+    canvas.clientHeight = 450;
+    open();
+    const count = () => {
+      canvas.calls.length = 0;
+      map.draw(NOW);
+      return marksOf(canvas, "#4be38a").length;
+    };
+    const counts = new Map<boolean, number>();
+    for (let step = 0; step < 40; step++) {
+      key("-");
+      const shown = count();
+      if (shown > 0) counts.set((map.state.view?.scale ?? 0) < 0.1, shown);
+    }
+    expect(map.state.view?.scale).toBeCloseTo(0.075, 9);
+    expect(counts).toEqual(
+      new Map([
+        [false, 3],
+        [true, 1],
+      ]),
+    );
+  });
 });
 
 describe("moving and zooming the big map", () => {

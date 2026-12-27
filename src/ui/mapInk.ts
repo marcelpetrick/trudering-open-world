@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // What the minimap (REQ-054) and the big map (REQ-063) draw in the same way: the streets of a road
-// tile, the marks and the route.
+// tile and the route. src/map/markPen.ts has the marks.
 
 /** The dark outline of every mark. */
 export const OUTLINE = "#10191c";
@@ -8,13 +8,8 @@ export const STREET = "#c3cfc9";
 export const TEXT = "#f5f4ed";
 /** The colour of the target marker in the 3D view (src/missions/marker.ts). */
 export const ERRAND = "#b45cff";
-/** REQ-063: the goal that the player chose on the big map. */
-export const OWN_GOAL = "#2fe0c8";
 export const CAR = "#ff4a3d";
-export const POLICE = "#3f8cff";
 export const PLAYER = "#ffdc72";
-/** The lamps of the traffic light mark, from the top. */
-const LAMPS = ["#ff4a3d", "#ffc23d", "#4be38a"] as const;
 /** Width of a route and of its outline, in CSS pixels. */
 const ROUTE_WIDTH = 3;
 const ROUTE_OUTLINE = 5;
@@ -52,52 +47,9 @@ export function fillStreets(
   ink.stroke();
 }
 
-/** Draws the marks at places in canvas pixels; the sizes are CSS pixels. */
+/** Draws the route; the marks on it have a pen of their own (src/map/markPen.ts). */
 export function createPen(context: CanvasRenderingContext2D, ratio: number) {
-  /** Draws a filled and outlined shape, given in CSS pixels, turned about its place. */
-  function shape(x: number, y: number, angle: number, colour: string, path: () => void) {
-    const cos = ratio * Math.cos(angle);
-    const sin = ratio * Math.sin(angle);
-    context.setTransform(cos, sin, -sin, cos, x, y);
-    context.beginPath();
-    path();
-    context.fillStyle = colour;
-    context.fill();
-    context.strokeStyle = OUTLINE;
-    context.lineWidth = 1;
-    context.stroke();
-  }
-
   return {
-    disc(x: number, y: number, colour: string, radius = 4) {
-      shape(x, y, 0, colour, () => context.arc(0, 0, radius, 0, 2 * Math.PI));
-    },
-    /** REQ-021: red over amber over green. */
-    light(x: number, y: number) {
-      shape(x, y, 0, OUTLINE, () => context.rect(-3, -7, 6, 14));
-      LAMPS.forEach((colour, lamp) => {
-        context.beginPath();
-        context.arc(0, 4 * lamp - 4, 1.7, 0, 2 * Math.PI);
-        context.fillStyle = colour;
-        context.fill();
-      });
-    },
-    /** A diamond, so a goal differs from the round marks also without its colour. */
-    goal(x: number, y: number, colour: string, half = 4.5) {
-      shape(x, y, Math.PI / 4, colour, () => context.rect(-half, -half, 2 * half, 2 * half));
-    },
-    car(x: number, y: number, angle: number) {
-      shape(x, y, angle, CAR, () => context.rect(-4.5, -8, 9, 16));
-    },
-    player(x: number, y: number, angle: number) {
-      shape(x, y, angle, PLAYER, () => {
-        context.moveTo(0, -6.5);
-        context.lineTo(4, 5);
-        context.lineTo(0, 2.5);
-        context.lineTo(-4, 5);
-        context.closePath();
-      });
-    },
     /** Draws a way with a dark outline, in the transform that the caller has set. */
     route(points: readonly (readonly [x: number, y: number])[], colour: string) {
       context.beginPath();

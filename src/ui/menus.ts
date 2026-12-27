@@ -92,6 +92,10 @@ export function createMenus(options: MenusOptions) {
       ...{ roads: model.roads, lights: model.lights, shown: model.shown },
       ...{ pixelRatio: model.pixelRatio, textScale: model.textScale },
       ...{ container: options.header, anchor: options.anchor, onOpen: openMap },
+      // The map draws the new size with its next frame, so nothing here can fail.
+      watchSide(canvas, tell) {
+        new ResizeObserver(([entry]) => tell(entry?.contentRect.width ?? 0)).observe(canvas);
+      },
     });
   Object.defineProperty(page, "__minimap", { get: () => minimap?.state });
   // The big map (REQ-063) and the route to the goal, which the minimap shows too.
