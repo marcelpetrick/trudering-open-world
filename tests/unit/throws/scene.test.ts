@@ -88,6 +88,16 @@ describe("the late part", () => {
   });
 });
 
+it("gives the keys and the touch buttons their work (REQ-096, REQ-097)", () => {
+  const { calls, view } = setup();
+  const { drop, load, fire } = view().actions;
+  expect(calls.give.mock.calls).toEqual([
+    ["drop", drop],
+    ["load", load],
+    ["fire", fire],
+  ]);
+});
+
 describe("a drop", () => {
   it("leaves the airplane at most every half second", async () => {
     const { flying, press, view, run, calls } = setup({ start: inFlight(200) });

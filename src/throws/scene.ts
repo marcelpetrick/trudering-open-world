@@ -137,6 +137,7 @@ export function installThrows(game: Game) {
       },
     },
   } satisfies Record<string, ThrowAction>;
+  for (const id of ["drop", "load", "fire"] as const) game.actions.give(id, actions[id]);
 
   game.gauges.add("reload", () => {
     if (!part.on || !inTank()) return undefined;

@@ -52,6 +52,7 @@ export function throwGame({ yard, start, bodies, people = [], scenes, empty }: S
     compile: vi.fn(() => Promise.resolve()),
     note: vi.fn(),
     missing: vi.fn(),
+    give: vi.fn<Game["actions"]["give"]>(),
     gauge: vi.fn<(id: string, read: () => GaugeReading | undefined) => void>(),
   };
   const now = { held: false, ear: { x: 0, y: 0, z: 0 } };
@@ -77,6 +78,7 @@ export function throwGame({ yard, start, bodies, people = [], scenes, empty }: S
     guard: Object.assign(Object.create(parts) as typeof parts, { missing: calls.missing }),
     notes: { show: calls.note },
     gauges: { add: calls.gauge },
+    actions: { give: calls.give },
     scene,
     compile: calls.compile,
     effects: { puff: (particle: Particle) => void puffs.push(particle) },

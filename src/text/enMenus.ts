@@ -12,9 +12,10 @@ const { list, num } = english;
 // Some rows say the same on foot, in a vehicle and in the airplane.
 const errand =
   "press it twice within 3 s to stop the running errand; when the errand is done, it closes the result";
-const vehicles = "choose the red car, the buggy or the tank, and its colour (while it stands)";
+const vehicles =
+  "choose the red car, the buggy, the tank, the school bus or the bicycle, and its colour (while it stands)";
 const options =
-  "text size, car damage, police chases, the arrest scene, the turning map, the speedometer and the technical details";
+  "language, text size, car damage, police chases, the arrest scene, the turning map, the speedometer and the technical details";
 const everywhere = (text: string) => ({ walk: text, car: text, fly: text });
 
 export const enMenus = {

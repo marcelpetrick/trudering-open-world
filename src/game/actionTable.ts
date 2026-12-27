@@ -96,15 +96,15 @@ export const ACTIONS = {
   },
   fire: {
     ...{ codes: ["KeyT"], press: "once", seats: ["tank"], help: "fire" },
-    ...{ line: { car: "fire" }, free: true, coming: true },
+    ...{ line: { car: "fire" }, free: true },
   },
   drop: {
     ...{ codes: ["KeyT"], press: "once", seats: ["fly"], help: "fire" },
-    ...{ line: { fly: "drop" }, free: true, coming: true },
+    ...{ line: { fly: "drop" }, free: true },
   },
   load: {
     ...{ codes: ["KeyX"], press: "once", seats: ["fly"], help: "load" },
-    ...{ line: { fly: "load" }, free: true, coming: true },
+    ...{ line: { fly: "load" }, free: true },
   },
   /** In a house it says why it does not work, as pogo, picnic and fly do. */
   enter: {

@@ -59,7 +59,7 @@ describe("the action table", () => {
 
   it("keeps back what no feature does yet, and the police stop exactly that", () => {
     const with_ = (key: "coming" | "free") => ROWS.filter(([, row]) => row[key]).map(([id]) => id);
-    expect(with_("coming")).toEqual(["boost", "honk", "fire", "drop", "load"]);
+    expect(with_("coming")).toEqual(["boost", "honk"]);
     expect(with_("free")).toEqual(["boost", "honk", "fire", "drop", "load"]);
   });
 

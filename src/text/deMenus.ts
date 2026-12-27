@@ -8,7 +8,7 @@ const { list, num } = words("de");
 const errand =
   "zweimal innerhalb von 3 s drücken bricht den laufenden Auftrag ab; ist der Auftrag erledigt, schließt es das Ergebnis";
 const vehicles =
-  "das rote Auto, den Buggy oder den Panzer und seine Farbe wählen (solange es steht)";
+  "das rote Auto, den Buggy, den Panzer, den Schulbus oder das Kinderrad und die Farbe wählen (solange es steht)";
 const options =
   "Sprache, Textgröße, Schäden am Auto, Verfolgungsjagden, Festnahme-Szene, drehende Karte, Tacho und technische Angaben";
 const everywhere = (text: string) => ({ walk: text, car: text, fly: text });

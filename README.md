@@ -89,8 +89,10 @@ Eight types of cars drive through the streets, from the small car to the deliver
 | Mouse drag, wheel | look around, zoom | | look around, zoom |
 | Space | on the pogo stick: hold to charge a big jump | handbrake | climb (hold) |
 | R (hold) | repair the car within 4 m | repair the car: from 0 to 100 % in 3 s | |
+| T | | in the tank: fire a paint shot | drop a balloon |
+| X | | | water or paint in the balloons |
 | F or Enter | get in (within 4 m of the car, also from the pogo stick) | get out | |
-| G | choose the red car, the buggy or the tank, and its colour (while it stands) | choose the red car, the buggy or the tank, and its colour (while it stands) | choose the red car, the buggy or the tank, and its colour (while it stands) |
+| G | choose the red car, the buggy, the tank, the school bus or the bicycle, and its colour (while it stands) | choose the red car, the buggy, the tank, the school bus or the bicycle, and its colour (while it stands) | choose the red car, the buggy, the tank, the school bus or the bicycle, and its colour (while it stands) |
 | J | get on or off the pogo stick | | |
 | P | set up or pack away a picnic (gets off the pogo stick first) | | |
 | E | accept the offered errand; press it twice within 3 s to stop the running errand; when the errand is done, it closes the result; at a house door you face: go in, or out again; there E is only the door, so step away from it for an errand; on the sports ground: throw peanuts to the crows, unless an errand is offered or done; leave the ground first to stop a running errand | accept the offered errand; press it twice within 3 s to stop the running errand; when the errand is done, it closes the result | press it twice within 3 s to stop the running errand; when the errand is done, it closes the result |
@@ -100,7 +102,7 @@ Eight types of cars drive through the streets, from the small car to the deliver
 | M | show or hide the big map with the route; a click on it sets your goal | show or hide the big map with the route; a click on it sets your goal | show or hide the big map with the route; a click on it sets your goal |
 | H or Esc | show or hide this help | show or hide this help | show or hide this help |
 | I | show or hide About: who made the game, the project link and the libraries | show or hide About: who made the game, the project link and the libraries | show or hide About: who made the game, the project link and the libraries |
-| O | show or hide the options: text size, car damage, police chases, the arrest scene, the turning map, the speedometer and the technical details | show or hide the options: text size, car damage, police chases, the arrest scene, the turning map, the speedometer and the technical details | show or hide the options: text size, car damage, police chases, the arrest scene, the turning map, the speedometer and the technical details |
+| O | show or hide the options: language, text size, car damage, police chases, the arrest scene, the turning map, the speedometer and the technical details | show or hide the options: language, text size, car damage, police chases, the arrest scene, the turning map, the speedometer and the technical details | show or hide the options: language, text size, car damage, police chases, the arrest scene, the turning map, the speedometer and the technical details |
 | L | show or hide What's new: every release with its date and time | show or hide What's new: every release with its date and time | show or hide What's new: every release with its date and time |
 | N | show or hide the map of the streets around you | show or hide the map of the streets around you | show or hide the map of the streets around you |
 
@@ -118,7 +120,7 @@ Eight types of cars drive through the streets, from the small car to the deliver
 | Feed button | on the sports ground: throw peanuts to the crows; it stands in the place of Pogo |
 | Map button | show or hide the map of the streets around you |
 | Tap on the map | open the big map with the route; drag and pinch it, and tap a place to set your goal |
-| ⚙ button | look sensitivity, button opacity, sound and vibration; Vehicles opens the choice of the vehicle and its colour; Game options opens the options: text size, car damage, police chases, the arrest scene, the turning map, the speedometer and the technical details |
+| ⚙ button | look sensitivity, button opacity, sound and vibration; Vehicles opens the choice of the vehicle and its colour; Game options opens the options: language, text size, car damage, police chases, the arrest scene, the turning map, the speedometer and the technical details |
 | ? button | show or hide this help; its About button shows who made the game, its Map button opens the big map, its Vehicles button opens the choice of the vehicle, its Options button opens the options, its What's new button lists the releases |
 
 | Setting | What it does |

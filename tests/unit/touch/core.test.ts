@@ -60,7 +60,7 @@ describe("keyboard input switching", () => {
     expect(switchesToKeyboard({ ...keyboard, code }, true)).toBe(false);
   });
 
-  it.each(["Tab", "ShiftLeft", "ShiftRight", "Escape", "KeyX"])("preserves %s", (code) => {
+  it.each(["Tab", "ShiftLeft", "ShiftRight", "Escape", "KeyB"])("preserves %s", (code) => {
     expect(switchesToKeyboard({ ...keyboard, code }, false)).toBe(false);
     expect(switchesToKeyboard({ ...keyboard, code }, true)).toBe(false);
   });

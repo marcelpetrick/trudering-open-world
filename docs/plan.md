@@ -351,8 +351,8 @@ State on 2026-12-28, version 0.32.44. *Built* means: committed with its tests. *
 | CR-13 · Drive a school bus and carry passengers between bus stops | REQ-090, REQ-058 | 1, 2, 3 | the bus drives since 0.32.48; its guests are in work | AU3, R1, R3 | – | R5, R6, R8 | v0.34.0 |
 | CR-14 · All cars can crush hedges at 10 km/h | REQ-059 | 1, 2 | in the game, without the bus | T4 | – | R5 (the bus) | v0.32.0; with the bus v0.33.0 |
 | CR-15 · Steer the parachute and animate the landing | REQ-071 | 2 | built, in the game since 0.32.22 | A2, A3 | – | – | v0.33.0 |
-| CR-16 · Drop water or paint balloons from the airplane | REQ-096 | 1, 2, 3 | in the game since 0.32.38, but no key drops a balloon yet | A4, A5, AU1, P2, SP, A7 | – | the keys and buttons, A9 | v0.34.0 |
-| CR-17 · Fire paint balloons from the tank | REQ-097, REQ-058 | 1, 3 | in the game since 0.32.39, but no key fires yet | A4, A5, A6, AU1, A8 | – | the key and the button, A9 | v0.34.0 |
+| CR-16 · Drop water or paint balloons from the airplane | REQ-096 | 1, 2, 3 | in the game since 0.32.50 | A4, A5, AU1, P2, SP, A7 | – | the keys and buttons, A9 | v0.34.0 |
+| CR-17 · Fire paint balloons from the tank | REQ-097, REQ-058 | 1, 3 | in the game since 0.32.50 | A4, A5, A6, AU1, A8 | – | the key and the button, A9 | v0.34.0 |
 | CR-18 · Make map markers larger and easier to spot | REQ-063, REQ-054 | 2 | in the game: the big map in v0.32.0, the minimap since 0.32.29 | S5, S6 | – | – | v0.33.0 |
 | CR-19 · Raise the airplane’s top speed to 200 km/h | REQ-057, REQ-064 | 2 | in the game | A1 | – | – | v0.32.0 |
 | CR-20 · Add pedestrians and civilian traffic when performance allows | REQ-091, REQ-026 | 0, 1, 3, 4 | twice the people and cars on high quality since 0.32.31; cars use gaps between people since 0.32.8; the rest is open | N0, G1 | – | G2 to G6, LC | v0.33.0, v0.34.0 |
