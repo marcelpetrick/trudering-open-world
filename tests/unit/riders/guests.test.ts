@@ -116,4 +116,13 @@ describe("what comes at them (REQ-090)", () => {
     expect(guest.x).toBeCloseTo(1 + MOVE.body, 9);
     expect(dodge(guest, [], [car()])).toBe(false);
   });
+
+  it("lets them stand and walk just beside a body, whichever way it is turned", () => {
+    for (let i = 0; i < 100; i++) {
+      const body = car({ x: 730 + i / 7, z: -228, heading: i });
+      const guest = at(body.x + 1.1 * Math.cos(i), body.z - 1.1 * Math.sin(i));
+      expect(dodge(guest, [], [body])).toBe(true);
+      expect(dodge(guest, [], [body])).toBe(false);
+    }
+  });
 });

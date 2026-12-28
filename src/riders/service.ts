@@ -8,6 +8,8 @@
  *   without a way back to the paths nobody gets on or off: the doors stay shut (A-90).
  * opening -> out -> pause -> boarding -> closing -> served.
  * opening, out, pause, boarding -> closing: the bus drives off, or nobody is at the wheel.
+ * served -> opening: the visit was cut short, and the bus makes a full stop again. The same visit goes
+ *   on: whoever has passed a door in it does not pass one again.
  * served -> driving: the bus has left the zone. Until then the doors stay shut.
  */
 import type { Door } from "./stops";
@@ -60,6 +62,8 @@ export interface Service {
   readonly inUse: readonly [boolean, boolean];
   /** Who has passed a door in this visit. */
   readonly passed: readonly number[];
+  /** The bus drove off, or nobody was at the wheel, before all were served. */
+  readonly cut: boolean;
   /** Steps of the full stop, of the pause, or since the last person at a door. */
   readonly count: number;
 }
@@ -96,6 +100,7 @@ export const newService = (): Service => ({
   doors: 0,
   inUse: [false, false],
   passed: [],
+  cut: false,
   count: 0,
 });
 
@@ -104,7 +109,7 @@ export function stepService(
   service: Service,
   view: ServiceView,
 ): { readonly service: Service; readonly events: readonly ServiceEvent[] } {
-  const { stage, stop, aboard, inUse, passed } = service;
+  const { stage, stop, aboard, inUse, passed, cut } = service;
   const count = service.count + 1;
   const open = ([0, 1] as const).filter((door) => inUse[door]);
   const events: ServiceEvent[] = [];
@@ -131,28 +136,30 @@ export function stepService(
   const free = SERVICE.seats - aboard.length;
   const next = view.waiting.filter(({ id }) => !passed.includes(id));
   const atDoor = next.filter(({ id }) => view.arrived.has(id));
+  const stands = view.driven && Math.abs(view.speed) < SERVICE.stands;
+  /** A full stop with a free door, and one of these or a rider has to pass it. */
+  const mayOpen = (here: number | undefined, people: readonly Passenger[]) =>
+    count >= steps(SERVICE.still) &&
+    view.wayOut &&
+    (aboard.some(({ from }) => from !== here) || (people.length > 0 && free > 0)) &&
+    view.usable.includes(true);
 
   switch (stage) {
     case "driving": {
-      const stands = view.driven && Math.abs(view.speed) < SERVICE.stands;
       if (!stands || view.stop === undefined) return to({ count: 0 });
-      const here = view.stop;
-      const wanted =
-        view.wayOut &&
-        (aboard.some(({ from }) => from !== here) || (view.waiting.length > 0 && free > 0));
-      if (count < steps(SERVICE.still) || !wanted || !view.usable.includes(true)) return to({});
+      if (!mayOpen(view.stop, view.waiting)) return to({});
       events.push({ type: "open" });
       const visit = service.visit + 1;
-      return to({ stage: "opening", stop: here, visit, inUse: view.usable, passed: [] });
+      return to({ stage: "opening", stop: view.stop, visit, inUse: view.usable, passed: [] });
     }
     case "opening": {
-      if (leaves) return close();
+      if (leaves) return close({ cut: true });
       const doors = service.doors + 1 / steps(SERVICE.doors);
       // The first person does not wait for one before them.
       return doors < 1 - SHUT ? to({ doors }) : to({ stage: "out", doors: 1, count: EACH });
     }
     case "out": {
-      if (leaves) return close();
+      if (leaves) return close({ cut: true });
       if (count < EACH) return to({});
       const out = aboard.filter(({ from }) => from !== stop).slice(0, open.length);
       if (out.length === 0) return to({ stage: "pause", count: 0 });
@@ -164,11 +171,11 @@ export function stepService(
       });
     }
     case "pause":
-      if (leaves) return close();
+      if (leaves) return close({ cut: true });
       return count < steps(SERVICE.pause) ? to({}) : to({ stage: "boarding", count: EACH });
     case "boarding":
       // Whoever is at the door gets on, also when the bus drives off.
-      if (leaves) return close(board(atDoor.slice(0, free)));
+      if (leaves) return close({ ...board(atDoor.slice(0, free)), cut: true });
       if (count < EACH) return to({});
       if (next.length === 0 || free === 0 || count >= steps(SERVICE.patience)) return close();
       return atDoor.length > 0 ? to(board(atDoor.slice(0, 1))) : to({});
@@ -177,6 +184,10 @@ export function stepService(
       return doors > SHUT ? to({ doors }) : to({ stage: "served", doors: 0 });
     }
     case "served":
-      return view.left ? to({ stage: "driving", stop: undefined, count: 0 }) : to({});
+      if (view.left) return to({ stage: "driving", stop: undefined, cut: false, count: 0 });
+      if (!stands) return to({ count: 0 });
+      if (!cut || !mayOpen(stop, next)) return to({});
+      events.push({ type: "open" });
+      return to({ stage: "opening", inUse: view.usable, cut: false });
   }
 }

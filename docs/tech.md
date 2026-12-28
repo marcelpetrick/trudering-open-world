@@ -3286,8 +3286,9 @@ People wait at the stops near the bus. They get on when it stands there, sit in 
 |---|---|
 | [stops.ts](../src/riders/stops.ts) | The lane and the zone of each bus stop. |
 | [places.ts](../src/riders/places.ts) | Up to 6 places to wait, the way to a door and the way back to the paths. |
+| [walk.ts](../src/riders/walk.ts) | The one search for every way: to a door, to a place, to a path. It goes round walls, vehicles, a fire and people, in small pieces. |
 | [waves.ts](../src/riders/waves.ts) | Who waits at a stop, and when the next people come. An empty stop gets a new chance after 90 s. |
-| [service.ts](../src/riders/service.ts) | One visit of the bus: driving, opening, out, pause, boarding, closing, served. The doors shut when nobody reaches them for 15 s. |
+| [service.ts](../src/riders/service.ts) | One visit of the bus: driving, opening, out, pause, boarding, closing, served. The doors shut when nobody reaches them for 15 s. A visit that is cut short goes on at the next full stop at the same place. |
 | [crew.ts](../src/riders/crew.ts), [guests.ts](../src/riders/guests.ts) | All guests as one group: each of them waits, boards, rides, gets off or walks away, and is in one place at a time. |
 | [hints.ts](../src/riders/hints.ts) | The words for the player: the next stop, the doors, how many ride along. |
 | [open.ts](../src/riders/open.ts), [scene.ts](../src/riders/scene.ts) | Bring the group into the game: the bus, the crowd, a fire, an arrest, a restart. |

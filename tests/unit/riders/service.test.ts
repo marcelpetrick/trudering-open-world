@@ -343,6 +343,55 @@ describe("driving off early (REQ-090)", () => {
   });
 });
 
+describe("a visit that was cut short (REQ-090, CR-13.3)", () => {
+  /** Riders 1 to 3 get off at stop 2 where 8 and 9 wait, and after the first ones the bus goes. */
+  const here = { ...crowd(8, 9), stop: 2 };
+  const cutBy = (changes: Partial<ServiceView>) => {
+    const some = play(1.4, here, riding(1, 1, 2, 3));
+    expect(names(some.events)).toEqual(["open", "off 1", "off 2"]);
+    const cut = play(1, { ...here, arrived: new Set(), ...changes }, some.service);
+    expect(names(cut.events)).toEqual(["close"]);
+    expect(cut.service).toMatchObject({ stage: "served", cut: true });
+    return cut.service;
+  };
+
+  it.each([
+    ["the bus rolls on a little", { speed: 0.5 }],
+    ["the driver gets out and in again", { driven: false }],
+  ])("goes on at the next full stop when %s", (_, changes) => {
+    const cut = cutBy(changes);
+    // As at the first time after 0.5 s, and nobody who has passed a door passes one again.
+    const all = { ...here, waiting: people(1, 2, 8, 9), arrived: new Set([1, 2, 8, 9]) };
+    expect(play(29 / 60, all, cut).events).toEqual([]);
+    const { events, service } = play(20, all, cut);
+    expect(names(events)).toEqual(["open", "off 3", "on 8", "on 9", "close"]);
+    expect(service).toMatchObject({ stage: "served", cut: false, visit: cut.visit });
+    expect(play(60, crowd(10), service).events).toEqual([]);
+  });
+
+  it("counts the time of the full stop from the last roll", () => {
+    const some = play(29 / 60, here, cutBy({ speed: 0.5 })).service;
+    const rolled = play(1 / 60, { ...here, speed: 0.1 }, some).service;
+    expect(play(29 / 60, here, rolled).events).toEqual([]);
+    expect(names(play(30 / 60, here, rolled).events)).toEqual(["open"]);
+  });
+
+  it.each([
+    ["nobody is left to serve", { waiting: [] }, [8]],
+    ["both doors are blocked", { usable: [false, false] as const }, [3]],
+    ["no way leads to the paths", { wayOut: false }, [3]],
+  ])("does not go on while %s", (_, changes, riders) => {
+    const cut = cutBy({ speed: 0.5 });
+    const left = riders.map((id) => ({ id, look: id * 10, from: id === 3 ? 1 : 2 }));
+    expect(play(10, { ...here, ...changes }, { ...cut, aboard: left }).events).toEqual([]);
+  });
+
+  it("ends when the bus has left the stop", () => {
+    const left = play(1 / 60, { ...road, left: true }, cutBy({ speed: 0.5 })).service;
+    expect(left).toMatchObject({ stage: "driving", cut: false });
+  });
+});
+
 describe("the doors (REQ-090)", () => {
   it("open and shut in 0.8 s and never jump", () => {
     let service = newService();

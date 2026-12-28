@@ -152,7 +152,7 @@ const start: Texts = {
   },
   chute: "A/D 转向 · W/S 加快、减慢",
   bus: {
-    stop: "完全停稳，让乘客上车。",
+    stop: "完全停稳，让乘客上下车。",
     riders: ({ riders }) => `${num(riders)} 名乘客`,
     doors: "车门已开，请稍候。",
     next: {

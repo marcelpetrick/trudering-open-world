@@ -212,6 +212,7 @@ test("REQ-090 CR-13 people ride in the school bus from one stop to another", asy
   const note = page.locator("#bus-notice");
 
   // CR-13.1: a full stop, and they get in.
+  const start = await ticks(page);
   await visit(page, a);
   const first = await aboard(page);
   expect(sorted(first)).toEqual(sorted(a.ids));
@@ -259,8 +260,23 @@ test("REQ-090 CR-13 people ride in the school bus from one stop to another", asy
   );
   expect(crowd.filter((id) => first.includes(id)).length).toBeGreaterThan(0);
 
-  // CR-13.3: back at the first stop nobody waits so soon, and the riders get off all the same.
+  // CR-13.3: back at the first stop nobody waits: the next group comes 90 s after the pickup. The
+  // riders get off all the same.
+  expect((await ticks(page)) - start).toBeLessThan(90 * 60);
   expect((await riders(page))?.waiting.some(({ stop }) => stop === a.stop)).toBe(false);
   await visit(page, a);
   expect(await aboard(page)).toEqual([]);
+
+  // CR-13.5: the menu names the bus in the language of the player.
+  await page.keyboard.press("KeyO");
+  await page.locator('dialog[open] input[name="language"][value="de"]').evaluate((input) => {
+    (input as HTMLInputElement).click();
+  });
+  await expect(page.locator("html")).toHaveAttribute("lang", "de");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await page.keyboard.press("KeyG");
+  await expect(
+    page.locator("dialog[open]").getByRole("radio", { name: /^Schulbus/ }),
+  ).toBeChecked();
 });

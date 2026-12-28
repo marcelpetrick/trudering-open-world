@@ -167,7 +167,7 @@ const start: Texts = {
   },
   chute: "A/D skreći · W/S brže, sporije",
   bus: {
-    stop: "Zaustavi se do kraja da putnici uđu.",
+    stop: "Zaustavi se do kraja da putnici uđu i izađu.",
     riders: ({ riders }) =>
       plural(riders, { one: "# putnik", few: "# putnika", other: "# putnika" }),
     doors: "Vrata su otvorena. Pričekaj.",

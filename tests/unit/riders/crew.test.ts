@@ -2,9 +2,10 @@
 // REQ-090, CR-13: people wait at the stops, ride along and walk on as people of the crowd. Each step
 // of every ride checks that nobody is in two places at once (ride.ts).
 import { describe, expect, it } from "vitest";
-import type { Box, Velocity } from "../../../src/cars/collision";
+import { circleOutOfBox, type Box, type Velocity } from "../../../src/cars/collision";
 import { apart, type Spot } from "../../../src/police/footpath";
 import { CREW } from "../../../src/riders/crew";
+import { MOVE } from "../../../src/riders/guests";
 import { PLACES, touchesBus, type PlaceWorld } from "../../../src/riders/places";
 import { SERVICE } from "../../../src/riders/service";
 import { doorSpot, type Stop, type StopSite } from "../../../src/riders/stops";
@@ -353,16 +354,49 @@ describe("the doors (REQ-090)", () => {
     expect(ride.crew.state.wanted).toBe(true);
   });
 
-  it("they go straight on when no way leads round a thing", { timeout: SLOW }, () => {
-    // The fence comes after the places were found.
-    let fence = false;
-    const solid: Block = (x) => fence && Math.abs(x + 2.6) < 0.05;
-    const ride = rideOn({ solid, seed: seedFor(3, "some") });
-    ride.stand(stopOf(ride, 0));
-    ride.until(() => ride.crew.state.stage === "boarding");
-    fence = true;
-    ride.until(() => served(ride));
-    expect(ride.who("on")).toHaveLength(3);
+  describe("behind a fence that came after the places were found", () => {
+    function fenced() {
+      const now = { fence: false };
+      const solid: Block = (x) => now.fence && Math.abs(x + 2.6) < 0.16;
+      const ride = rideOn({ solid, seed: seedFor(3, "some") });
+      ride.stand(stopOf(ride, 0));
+      ride.until(() => ride.crew.state.stage === "boarding");
+      now.fence = true;
+      return { ride, now };
+    }
+
+    it("nobody goes through it, and the bus shuts its doors", { timeout: SLOW }, () => {
+      const { ride } = fenced();
+      const group = waitingAt(ride, 0);
+      ride.until(
+        () => served(ride),
+        SERVICE.patience + 5,
+        () => {
+          for (const { id, x } of ride.crew.guests())
+            if (group.includes(id)) expect(x).toBeLessThan(-2.6);
+        },
+      );
+      expect(ride.who("on")).toEqual([]);
+      ride.run(20);
+      expect(waitingAt(ride, 0)).toEqual(group);
+    });
+
+    it("they return when the bus leaves while they look for a way", { timeout: SLOW }, () => {
+      const { ride } = fenced();
+      const homes = ride.crew.guests().map(({ id, x, z }) => ({ id, x, z }));
+      ride.run(0.1);
+      ride.now.driven = false;
+      ride.run(5);
+      expect(ride.crew.guests().map(({ id, x, z }) => ({ id, x, z }))).toEqual(homes);
+    });
+
+    it("they get on when it is gone", { timeout: SLOW }, () => {
+      const { ride, now } = fenced();
+      ride.run(5);
+      now.fence = false;
+      ride.until(() => served(ride));
+      expect(ride.who("on")).toHaveLength(3);
+    });
   });
 });
 
@@ -459,10 +493,191 @@ describe("when the bus is gone (REQ-090)", () => {
     let walls = false;
     const ride = rideOn({ solid: () => walls, seed: seedFor(6, "some") });
     visit(ride, 0);
+    const riders = ride.aboard();
+    expect(riders).toHaveLength(6);
     walls = true;
     ride.now.bus = undefined;
     ride.step();
-    expect(ride.crew.guests().length).toBeGreaterThanOrEqual(6);
+    // The group at the other stop does not count.
+    const out = ride.crew.guests().filter(({ id }) => riders.includes(id));
+    expect(out).toHaveLength(6);
+  });
+
+  it("they stand behind the fences when there is no place before them", { timeout: SLOW }, () => {
+    let fence = false;
+    const solid: Block = (x) => fence && Math.abs(Math.abs(x) - 1.6) < 0.16;
+    const ride = rideOn({ solid, seed: seedFor(6, "some") });
+    visit(ride, 0);
+    const riders = ride.aboard();
+    fence = true;
+    ride.now.bus = undefined;
+    ride.step();
+    const out = ride.crew.guests().filter(({ id }) => riders.includes(id));
+    expect(out).toHaveLength(6);
+    for (const { x } of out) expect(Math.abs(x)).toBeGreaterThan(1.76 + PLACES.stand - 0.01);
+  });
+
+  it("they stand on the side of a fence where the bus is", { timeout: SLOW }, () => {
+    let fence = false;
+    const solid: Block = (x) => fence && Math.abs(x + 3.6) < 0.16;
+    const ride = rideOn({ solid, seed: seedFor(6, "some") });
+    visit(ride, 0);
+    const riders = ride.aboard();
+    fence = true;
+    ride.now.bus = undefined;
+    ride.step();
+    const out = ride.crew.guests().filter(({ id }) => riders.includes(id));
+    expect(out).toHaveLength(6);
+    for (const { x } of out) expect(x).toBeGreaterThan(-3.6);
+  });
+});
+
+describe("a visit that is cut short (CR-13.3)", () => {
+  /** The first of the riders are out at the second stop, and then the bus does something else. */
+  function begun() {
+    const ride = rideOn({ seed: seedFor(6, 3) });
+    visit(ride, 0);
+    const riders = ride.aboard();
+    ride.drive(60);
+    ride.stand(stopOf(ride, 1));
+    ride.until(() => ride.who("off").length > 0);
+    ride.events.length = 0;
+    return { ride, riders, left: ride.aboard() };
+  }
+  /** All get off once and walk on, and then the group gets on. */
+  function goesOn({ ride, riders, left }: ReturnType<typeof begun>) {
+    const group = waitingAt(ride, 1);
+    expect(ride.aboard()).toEqual(left);
+    expect(left).toHaveLength(4);
+    expect(ride.crew.state.wanted).toBe(true);
+    ride.until(() => ride.aboard().length === 3 && served(ride), 60);
+    expect([...ride.who("off")].sort()).toEqual([...left].sort());
+    expect([...ride.who("on")].sort()).toEqual([...group].sort());
+    ride.until(() => ride.joined.length === riders.length);
+    expect(ride.joined.map(({ id }) => id).sort()).toEqual([...riders].sort());
+    ride.run(5);
+    expect(ride.crew.state).toMatchObject({ stage: "served", wanted: false, doors: 0 });
+  }
+
+  it("goes on after the bus has rolled 0.3 m", { timeout: SLOW }, () => {
+    const now = begun();
+    now.ride.drive(0.3, 0.5);
+    goesOn(now);
+  });
+
+  it("goes on when the driver is back at the wheel", { timeout: SLOW }, () => {
+    const now = begun();
+    now.ride.now.driven = false;
+    now.ride.run(2);
+    now.ride.now.driven = true;
+    now.ride.step();
+    goesOn(now);
+  });
+});
+
+describe("round everything that is there now (CR-13.3)", () => {
+  const size = { halfLength: 2, halfWidth: 0.9 };
+  /** The riders leave at the second stop; the path is 6 m to the right of the lane. */
+  function leaving() {
+    const ride = rideOn({ seed: seedFor(4, 0) });
+    visit(ride, 0);
+    const riders = ride.aboard();
+    ride.drive(60);
+    ride.stand(stopOf(ride, 1));
+    return { ride, riders };
+  }
+  const all = ({ joined }: Ride, riders: readonly number[]) =>
+    riders.every((id) => joined.some((one) => one.id === id));
+
+  it("they go round the vehicle that stands where the bus was", { timeout: SLOW }, () => {
+    const { ride, riders } = leaving();
+    const at = ride.now.bus as Spot;
+    ride.now.bus = undefined;
+    ride.now.threats = [thing(at.x, at.z, size)];
+    ride.until(() => all(ride, riders), 20);
+  });
+
+  it("they find a new way when a car comes to stand in it", { timeout: SLOW }, () => {
+    const { ride, riders } = leaving();
+    ride.until(() => ride.who("off").length === 2);
+    ride.run(CREW.through + 0.2);
+    // Across their way, and over the end of it.
+    const [one] = ride.crew.guests().filter(({ id }) => riders.includes(id)) as Spot[];
+    const block = thing(-5.6, one?.z ?? NaN, { ...size, halfLength: 3 });
+    ride.now.traffic = [block];
+    ride.step();
+    ride.until(
+      () => all(ride, riders),
+      30,
+      () => {
+        for (const { x, z } of ride.crew.guests())
+          // Up to one step of a walk.
+          expect(circleOutOfBox(x, z, MOVE.body - 0.03, block)).toBeUndefined();
+      },
+    );
+    for (const { at } of ride.joined)
+      expect(circleOutOfBox(at.x, at.z, MOVE.body, block)).toBeUndefined();
+  });
+
+  it("they look for a new way when a fire is on it", { timeout: SLOW }, () => {
+    const { ride, riders } = leaving();
+    ride.until(() => ride.who("off").length === 4);
+    ride.run(CREW.through + 0.2);
+    // The vehicle of the player is another one now, and it burns behind the path.
+    const fire = { x: -12, z: 150 };
+    ride.now.bus = undefined;
+    ride.now.fire = fire;
+    ride.until(
+      () => all(ride, riders),
+      40,
+      () => {
+        for (const guest of ride.crew.guests())
+          if (riders.includes(guest.id))
+            expect(apart(guest, fire)).toBeGreaterThan(CREW.fire - 0.1);
+      },
+    );
+    for (const { at } of ride.joined) expect(apart(at, fire)).toBeGreaterThan(CREW.fire);
+  });
+
+  it("they wait at a wall on all sides and go on when it is open", { timeout: SLOW }, () => {
+    let shut = false;
+    const solid: Block = (x) => shut && Math.abs(x + 4) < 0.16;
+    const ride = rideOn({ solid, seed: seedFor(4, 0) });
+    visit(ride, 0);
+    const riders = ride.aboard();
+    ride.drive(60);
+    ride.stand(stopOf(ride, 1));
+    ride.step();
+    shut = true;
+    ride.run(20);
+    expect(ride.who("off")).toHaveLength(4);
+    expect(ride.joined).toEqual([]);
+    for (const guest of ride.crew.guests())
+      if (riders.includes(guest.id)) expect(guest.x).toBeGreaterThan(-4);
+    shut = false;
+    ride.until(() => all(ride, riders), 20);
+  });
+
+  it("who waits for the crowd and is pushed away comes back to the path", { timeout: SLOW }, () => {
+    const { ride, riders } = leaving();
+    ride.now.room = false;
+    ride.until(() => ride.crew.guests().some(({ id, x }) => riders.includes(id) && x < -5.99), 30);
+    const at = ride.crew.guests().find(({ id }) => riders.includes(id)) as Spot;
+    ride.now.traffic = [thing(at.x, at.z)];
+    ride.run(3);
+    ride.now.traffic = [];
+    ride.now.room = true;
+    ride.until(() => all(ride, riders), 30);
+  });
+
+  it("they come to the door again when the bus has rolled a little", { timeout: SLOW }, () => {
+    const ride = rideOn({ seed: seedFor(6, "some") });
+    const group = waitingAt(ride, 0);
+    ride.stand(stopOf(ride, 0));
+    ride.until(() => ride.who("on").length === 1);
+    ride.drive(1.5, 0.29);
+    ride.until(() => served(ride), 60);
+    expect([...ride.who("on")].sort()).toEqual([...group].sort());
   });
 });
 
@@ -486,11 +701,11 @@ describe("the way back to the crowd (REQ-090, REQ-026)", () => {
     const ride = rideOn({ seed: seedFor(3, "some") });
     visit(ride, 0);
     const riders = ride.aboard();
-    // 45 m from the end of the path.
-    ride.now.bus = { ...busAt(238), speed: 0 };
+    // 75 m from the end of the path.
+    ride.now.bus = { ...busAt(268), speed: 0 };
     ride.run(1);
     ride.now.bus = undefined;
-    ride.now.player = { x: 0, z: 238 };
+    ride.now.player = { x: 0, z: 268 };
     ride.run(10);
     const there = () => ride.crew.guests().filter(({ id }) => riders.includes(id)).length;
     expect(there()).toBe(3);

@@ -173,7 +173,7 @@ export const en = {
   },
   chute: "A/D steer · W/S faster, slower",
   bus: {
-    stop: "Stop completely to let people on.",
+    stop: "Stop completely to let people on and off.",
     riders: ({ riders }: { riders: number }) =>
       plural(riders, { one: "# passenger", other: "# passengers" }),
     doors: "The doors are open. Please wait.",

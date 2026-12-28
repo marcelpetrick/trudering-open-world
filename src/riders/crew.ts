@@ -11,7 +11,7 @@ import { STEP } from "../game/walker";
 import type { Steps } from "../guard/steps";
 import type { Pose } from "../npc/graph";
 import type { Guest } from "../npc/simulation";
-import { apart, findFootpath, type Spot } from "../police/footpath";
+import { apart, type Spot } from "../police/footpath";
 import {
   dodge,
   isHeld,
@@ -24,17 +24,10 @@ import {
   towards,
   turnTo,
   walkOn,
+  wayLeft,
   type Figure,
 } from "./guests";
-import {
-  findPlaces,
-  PLACES,
-  touchesBus,
-  wayFrom,
-  wayToDoor,
-  type PlaceWorld,
-  type WayOut,
-} from "./places";
+import { findPlaces, pathsAround, PLACES, type PathSpot, type PlaceWorld } from "./places";
 import {
   newService,
   SERVICE,
@@ -44,6 +37,7 @@ import {
   type ServiceEvent,
 } from "./service";
 import { besidePose, doorSpot, outside, split, ZONE, zoneAt, type Door, type Stop } from "./stops";
+import { coverOf, findWalk, lineCost, type Price } from "./walk";
 import { createWaves, WAIT } from "./waves";
 
 /** Lengths in metres, times in seconds; first guesses for the owner to judge (A-90). */
@@ -61,9 +55,20 @@ export const CREW = {
   /** Nobody comes nearer to a burning wreck; the riders stand between these two. */
   fire: 8,
   farthest: 14,
-  /** Half the width of a gap that they go through when there is no other way. */
+  /** Half the width of the narrowest gap that they go through, and of what never enters a wall. */
   narrow: 0.15,
-  /** The crowd was too large: they ask again after this time. */
+  core: 0.05,
+  /** A way has so much room to everything that drives: more than anybody steps back from it. */
+  room: 0.32,
+  /** A metre on the carriageway, and in a narrow gap or between people, is as dear as so many. */
+  road: 8,
+  tight: 4,
+  /** The way to a door or a place leads at most so far round, and that to a path so far away. */
+  round: 8,
+  far: 60,
+  /** Who gets no nearer for so long looks for a new way. */
+  stuck: 1,
+  /** There was no way, or the crowd was too large: they ask again after this time. */
   again: 2,
   /** One of three raises an arm when the bus is this near. */
   greets: 30,
@@ -104,12 +109,6 @@ export interface CrewView {
   readonly adopt: (guest: Guest, edge: number, t: number, forward: boolean) => boolean;
 }
 
-/** The way back to the paths of a few people, once it is known. */
-interface Exit {
-  known: boolean;
-  way: WayOut | undefined;
-}
-
 type Role =
   | { readonly kind: "wait"; readonly stop: number; readonly home: Spot }
   | { readonly kind: "board"; readonly stop: number; readonly home: Spot; door: Door | undefined }
@@ -119,30 +118,49 @@ type Role =
       readonly rider: Rider;
       readonly from: Beside;
       readonly to: Beside;
-      readonly exit: Exit;
       done: number;
     }
   /** Looks at the place that they had to leave for so many steps. */
-  | { readonly kind: "look"; readonly at: Spot; readonly exit: Exit; left: number }
-  /** On the way to the path; `wait` steps until they ask the crowd again. */
-  | { readonly kind: "leave"; readonly out: WayOut; wait: number }
-  /** No way leads back to the paths: they stay until nobody looks. */
-  | { readonly kind: "stay" };
+  | { readonly kind: "look"; readonly at: Spot; left: number }
+  /** On the way to this place on a path, once it is known. */
+  | { readonly kind: "leave"; path: PathSpot | undefined };
 type Beside = Pick<ReturnType<typeof split>, "ahead" | "right">;
 
 interface Person {
   readonly figure: Figure;
   role: Role;
-  /** They need a way to these places, one after the other, or to a door. */
-  ask: readonly Spot[] | "door" | undefined;
+  /** They need a way: to a door, to their place or to a path, as their role says. */
+  asks: boolean;
+  /** So many steps until they ask for a way, or the crowd, again. */
+  rest: number;
+  /** The least way left until now, and the steps since they got nearer. */
+  nearest: number;
+  still: number;
+}
+const newPerson = (figure: Figure, role: Role): Person => ({
+  ...{ figure, role, asks: false, rest: 0, nearest: Infinity, still: 0 },
+});
+/** They stand and wait for a way. */
+function ask(person: Person) {
+  Object.assign(person, { asks: true, nearest: Infinity, still: 0 });
+  person.figure.way = [];
+}
+/** True when they are on a way and get no nearer; whoever stands in a row for it is not stuck. */
+function isStuck(person: Person, held: boolean): boolean {
+  const left = wayLeft(person.figure);
+  if (left === 0 || held || left < person.nearest - 0.1) {
+    Object.assign(person, { nearest: left || Infinity, still: 0 });
+    return false;
+  }
+  person.still += 1;
+  return person.still >= steps(CREW.stuck);
 }
 
 /** What moves near the guests in one step, and the two rows in which they walk. */
 interface Around {
   readonly sweeps: readonly Box[];
   readonly bodies: readonly Box[];
-  readonly board: readonly Figure[];
-  readonly leave: readonly Figure[];
+  readonly rows: Readonly<Record<"board" | "leave", readonly Figure[]>>;
 }
 
 /** Room for the places of people who leave the bus where no stop is. */
@@ -172,31 +190,24 @@ const edgeOf = (fire: Spot, at: Spot): Spot => {
   return { x: fire.x + CREW.fire * Math.sin(angle), z: fire.z + CREW.fire * Math.cos(angle) };
 };
 
-/** The first free place on the way from one corner to the next: the bus may stand on the corner. */
-function clearOf(isFree: (x: number, z: number) => boolean, from: Spot, next = from): Spot {
-  const count = Math.ceil(apart(from, next) / 0.25);
-  const spots = Array.from({ length: count + 1 }, (_, i) => {
-    const share = i / Math.max(1, count);
-    return { x: from.x + (next.x - from.x) * share, z: from.z + (next.z - from.z) * share };
-  });
-  return spots.find(({ x, z }) => isFree(x, z)) ?? from;
-}
-
 export function createCrew(world: CrewWorld) {
   const { stops } = world;
   const sites = stops.map(({ x, z }) => ({ x, z, waiting: [] as readonly Spot[] }));
-  const outs: (WayOut | undefined)[] = [];
+  /** The stops from which a way leads to the paths. */
+  const outs: boolean[] = [];
   const waves = createWaves({ ...world, stops: sites });
   let ready = false;
   function* findStops() {
     yield* findPlaces(world, stops, world.start, (stop, { waiting, out }) => {
       (sites[stop] as (typeof sites)[number]).waiting = waiting;
-      outs[stop] = out;
+      outs[stop] = out !== undefined;
     });
     ready = true;
   }
-  /** Long searches, one after the other, a piece in each `think`. */
-  const searches: Steps<void>[] = [findStops()];
+  const places = findStops();
+  /** The search for the way of one guest, and whether it is its turn. */
+  let search: Steps<void> | undefined;
+  let turn = false;
 
   let service: Service = newService();
   /** Who sits where; nobody moves to another seat. */
@@ -204,8 +215,9 @@ export function createCrew(world: CrewWorld) {
   const people = new Map<number, Person>();
   /** The bus in the step before. */
   let before: Pose | undefined;
-  /** What burns in the street now. */
+  /** What burns in the street now, and everything that drives or lies there. */
   let burning: Spot | undefined;
+  let things: readonly Box[] = [];
   /** The stop beside the bus while it is slow, and whether somebody there gets on or off. */
   let here: number | undefined;
   let wanted = false;
@@ -230,15 +242,15 @@ export function createCrew(world: CrewWorld) {
         if (people.has(id)) continue;
         const home = places[place] as Spot;
         const figure = newFigure(id, look, { ...home, heading: facing(stop) });
-        people.set(id, { figure, role: { kind: "wait", stop, home }, ask: undefined });
+        people.set(id, newPerson(figure, { kind: "wait", stop, home }));
       }
     });
     for (const { figure } of inRole("wait", "board"))
       if (!waiting.has(figure.id)) people.delete(figure.id);
     // Nobody goes in view (REQ-026).
-    for (const { figure, role } of inRole("stay", "leave", "look")) {
+    for (const { figure, rest } of inRole("leave", "look")) {
       // They found no way, or no room in the crowd at its end.
-      const stands = role.kind === "stay" || (role.kind === "leave" && role.wait > 0);
+      const stands = rest > 0;
       if (apart(figure, player) > WAIT.far || (stands && !canSee(figure.x, figure.z)))
         people.delete(figure.id);
     }
@@ -257,67 +269,63 @@ export function createCrew(world: CrewWorld) {
     for (const person of inRole("board")) goHome(person, person.role);
     service = newService();
     seats = seats.map(() => undefined);
-    if (out.length === 0) return;
-    const spots = fire ? ringsAround(fire) : rowsBeside(bus);
-    const taken: Spot[] = [...people.values()].map(({ figure }) => figure);
-    const isFree = (spot: Spot) =>
-      world.free(spot.x, spot.z, PLACES.stand) &&
-      !bodies.some((body) => circleOutOfBox(spot.x, spot.z, PLACES.stand, body)) &&
-      !taken.some((other) => apart(other, spot) < PLACES.apart);
-    const beside = spots.filter(({ x, z }) => world.surfaceAt(x, z) !== "carriageway");
-    const exit: Exit = { known: false, way: undefined };
     const at = fire ?? { x: bus.x, z: bus.z };
-    const starts = out.map(({ id, look }, i) => {
-      const spot = beside.find(isFree) ?? spots.find(isFree) ?? spots[i] ?? at;
-      taken.push(spot);
+    const free = placesAround(at, fire ? ringsAround(fire) : rowsBeside(bus), bodies);
+    for (const { id, look } of out) {
+      const spot = free.next().value ?? at;
       const figure = newFigure(id, look, { ...spot, heading: towards(spot, at) });
       const left = steps(fire ? CREW.lookAtFire : CREW.look);
-      people.set(id, { figure, role: { kind: "look", at, exit, left }, ask: undefined });
-      return spot;
-    });
-    // They wait for it, so it goes before the places of the stops.
-    searches.unshift(findExit(starts, at, exit));
+      people.set(id, newPerson(figure, { kind: "look", at, left }));
+    }
   }
-  /** Free, and a little farther from the fire than anybody goes. */
-  const isCool = (x: number, z: number, half: number) =>
-    !(burning && apart(burning, { x, z }) < CREW.fire + 0.3) && world.free(x, z, half);
-  function* findExit(starts: readonly Spot[], at: Spot, exit: Exit): Steps<void> {
-    // Not to a path near the fire, and over the road when every way crosses it.
-    const cool = { ...world, free: isCool };
-    const anywhere = { ...cool, surfaceAt: () => "other" as const };
-    exit.way = (yield* wayFrom(cool, at, starts)) ?? (yield* wayFrom(anywhere, at, starts));
-    exit.known = true;
+  /**
+   * The free ones of these places, one after the other: first those beside the road, then those on it,
+   * where nothing solid stands between them and the bus. The last ones are behind something.
+   */
+  function* placesAround(at: Spot, spots: readonly Spot[], bodies: readonly Box[]) {
+    const isFree = (spot: Spot) =>
+      world.free(spot.x, spot.z, PLACES.stand) &&
+      !bodies.some((body) => circleOutOfBox(spot.x, spot.z, CREW.room, body)) &&
+      ![...people.values()].some(({ figure }) => apart(figure, spot) < PLACES.apart);
+    const walls: Price = (x, z) => (world.free(x, z, CREW.narrow) ? 1 : Infinity);
+    const isReached = (spot: Spot) => lineCost(at, spot, walls) < Infinity;
+    for (const onRoad of [false, true])
+      for (const spot of spots)
+        if (isOnRoad(spot) === onRoad && isFree(spot) && isReached(spot)) yield spot;
+    for (const spot of spots) if (isFree(spot)) yield spot;
   }
+  const isOnRoad = ({ x, z }: Spot) => world.surfaceAt(x, z) === "carriageway";
 
-  function pass(event: Extract<ServiceEvent, { rider: Rider }>, bus: Pose, stop: number) {
+  function pass(event: Extract<ServiceEvent, { rider: Rider }>, bus: Pose) {
     const { rider, type } = event;
     const besideDoor = (door: Door, gap: number): Beside => {
       const { x, z } = doorSpot(bus, door, gap);
       return split(x - bus.x, z - bus.z, bus.heading);
     };
-    const exit = { known: true, way: outs[stop] };
     if (type === "off") {
       seats = seats.map((one) => (one?.id === rider.id ? undefined : one));
       const from = besideDoor(event.door, CREW.inside);
       // Something may stand just there.
       const { x, z } = doorSpot(bus, event.door, CREW.beside);
-      const isFree = world.free(x, z, PLACES.walk);
+      const isFree =
+        world.free(x, z, PLACES.walk) &&
+        !things.some((thing) => circleOutOfBox(x, z, CREW.room, thing));
       const to = besideDoor(event.door, isFree ? CREW.beside : PLACES.beside);
       const place = besidePose(bus, from.ahead, from.right);
       const figure = newFigure(rider.id, rider.look, {
         ...place,
         heading: bus.heading - Math.PI / 2,
       });
-      const role: Role = { kind: "off", rider, from, to, exit, done: 0 };
-      people.set(rider.id, { figure, role, ask: undefined });
+      people.set(rider.id, newPerson(figure, { kind: "off", rider, from, to, done: 0 }));
       return;
     }
     waves.take(rider.id, count * STEP);
     const person = people.get(rider.id) as Person;
     const { figure, role } = person;
-    const door = role.kind === "board" ? (role.door ?? 0) : 0;
+    // Only who stands at a door is let in.
+    const { door } = role as { readonly door: Door };
     const from = split(figure.x - bus.x, figure.z - bus.z, bus.heading);
-    person.role = { kind: "on", rider, from, to: besideDoor(door, CREW.inside), exit, done: 0 };
+    person.role = { kind: "on", rider, from, to: besideDoor(door, CREW.inside), done: 0 };
   }
 
   /** One step of the visit, and who goes to the door now. */
@@ -327,13 +335,13 @@ export function createCrew(world: CrewWorld) {
     here = Math.abs(bus.speed) < CREW.slow ? zoneAt(stops, bus) : undefined;
     const stop = stage === "driving" ? here : service.stop;
     const waiting = stop === undefined ? [] : waitingAt(stop);
-    const wayOut = stop !== undefined && outs[stop] !== undefined;
+    const wayOut = stop !== undefined && outs[stop] === true;
     wanted =
-      stage === "driving" &&
+      (stage === "driving" || service.cut) &&
       wayOut &&
       (aboard.some(({ from }) => from !== stop) || (waiting.length > 0 && free > 0));
     const arrived = waiting.filter(
-      ({ figure, role, ask }) => role.kind === "board" && !ask && figure.way.length === 0,
+      ({ figure, role, asks }) => role.kind === "board" && !asks && figure.way.length === 0,
     );
     const { service: next, events } = stepService(service, {
       ...{ speed: bus.speed, driven: view.driven, stop, wayOut },
@@ -343,22 +351,21 @@ export function createCrew(world: CrewWorld) {
       usable: [isUsable(view, bus, 0), isUsable(view, bus, 1)],
     });
     service = next;
-    for (const event of events) if ("rider" in event) pass(event, bus, stop as number);
+    for (const event of events) if ("rider" in event) pass(event, bus);
     if (stop === undefined) return events;
     const calls = service.stage === "boarding" ? SERVICE.seats - service.aboard.length : 0;
     waitingAt(stop).forEach((person, i) => {
       const { role } = person;
       if (role.kind === "wait" && i < calls) {
         person.role = { ...role, kind: "board", door: undefined };
-        person.ask = "door";
+        ask(person);
       } else if (role.kind === "board" && i >= calls) goHome(person, role);
     });
     return events;
   }
   function goHome(person: Person, { stop, home }: Extract<Role, { kind: "board" }>) {
     person.role = { kind: "wait", stop, home };
-    person.figure.way = [];
-    person.ask = [home];
+    ask(person);
   }
   const isAtDoor = ({ figure, role }: Person, bus: Pose) =>
     role.kind === "board" &&
@@ -367,8 +374,7 @@ export function createCrew(world: CrewWorld) {
 
   /** Nothing stands in front of the door; asked only when the bus stands. */
   function isUsable({ threats, traffic }: CrewView, bus: NonNullable<CrewView["bus"]>, door: Door) {
-    if (service.stage !== "driving" || Math.abs(bus.speed) >= SERVICE.stands || !wanted)
-      return false;
+    if (!wanted || Math.abs(bus.speed) >= SERVICE.stands) return false;
     const { x, z } = doorSpot(bus, door, PLACES.beside);
     return (
       world.free(x, z, PLACES.walk) &&
@@ -376,48 +382,81 @@ export function createCrew(world: CrewWorld) {
     );
   }
 
-  /** Finds the way for one of those who need one. */
-  function findWay(person: Person) {
-    const { figure, ask, role } = person;
-    const bus = before;
-    person.ask = undefined;
-    const standing = inRole("wait").filter((one) => one !== person);
-    const past = (x: number, z: number) =>
-      !standing.some((one) => apart(one.figure, { x, z }) < 2 * PLACES.walk);
-    if (ask === "door") {
-      const [usable, to] = [service.inUse, bus as Pose];
-      const found =
-        wayToDoor(
-          { free: (x, z, half) => past(x, z) && world.free(x, z, half) },
-          to,
-          figure,
-          usable,
-        ) ?? wayToDoor(world, to, figure, usable);
-      // Straight on past the thing when there is no way round it.
-      const door: Door = found?.door ?? (usable[0] ? 0 : 1);
-      if (role.kind === "board") role.door = door;
-      figure.way = (found?.way ?? [figure, doorSpot(to, door, PLACES.beside)]).slice(1);
-      return;
-    }
-    const [first, ...rest] = ask as readonly [Spot, ...Spot[]];
-    const isFreeFor = (half: number) => (x: number, z: number) =>
-      !(bus && touchesBus(bus, x, z, PLACES.walk)) && isCool(x, z, half);
-    const isFree = isFreeFor(PLACES.walk);
-    const to = clearOf(isFree, first, rest[0]);
-    // Past the others, else through between them, else through a narrow gap, else straight on.
-    const way = findFootpath(figure, to, (x, z) => past(x, z) && isFree(x, z)) ??
-      findFootpath(figure, to, isFree) ??
-      findFootpath(figure, to, isFreeFor(CREW.narrow)) ?? [figure, to];
-    figure.way = [...way.slice(1), ...rest];
+  /**
+   * The ground as it is now for one of the guests (the one rule for all ways): round the bus, every
+   * other vehicle, the fire and all that is solid; over the road, through a gap or between those who
+   * wait only when they must.
+   */
+  function groundFor(person: Person): Price {
+    const isClose = ({ x, z }: Spot) => apart(person.figure, { x, z }) < 1.5 * CREW.far;
+    const covers = things.filter(isClose).map((thing) => coverOf(thing, CREW.room));
+    const standing = inRole("wait")
+      .filter((one) => one !== person && isClose(one.figure))
+      .map(({ figure: { x, z } }) => ({ x, z }));
+    const fire = burning;
+    return (x, z) => {
+      // A little farther from the fire than anybody goes.
+      if (fire && apart(fire, { x, z }) < CREW.fire + 0.3) return Infinity;
+      if (covers.some((isIn) => isIn(x, z))) return Infinity;
+      const wide = world.free(x, z, PLACES.walk);
+      if (!wide && !world.free(x, z, CREW.narrow)) return Infinity;
+      const tight = !wide || standing.some((one) => apart(one, { x, z }) < 2 * PLACES.walk);
+      return (tight ? CREW.tight : 1) * (isOnRoad({ x, z }) ? CREW.road : 1);
+    };
   }
 
-  function leaveBy(person: Person, { way: out }: Exit) {
-    if (!out) {
-      person.role = { kind: "stay" };
-      return;
+  /** The way for the role of somebody from where they stand; undefined while there is none. */
+  function* wayFor(person: Person): Steps<readonly Spot[] | undefined> {
+    const { role } = person;
+    const { x, z } = person.figure;
+    const from = { x, z };
+    const ground = groundFor(person);
+    const wayTo = function* (goal: Spot) {
+      return (yield* findWalk(from, [goal], ground, apart(from, goal) + CREW.round))?.way;
+    };
+    if (role.kind === "wait") return yield* wayTo(role.home);
+    if (role.kind === "board") {
+      const [bus, { inUse }] = [before as Pose, service];
+      for (const door of [0, 1] as const) {
+        const way = inUse[door] ? yield* wayTo(doorSpot(bus, door, PLACES.beside)) : undefined;
+        if (!way) continue;
+        role.door = door;
+        return way;
+      }
+      return undefined;
     }
-    person.role = { kind: "leave", out, wait: 0 };
-    person.ask = out.way;
+    const paths = pathsAround(world.graph.walk, from, CREW.far);
+    yield;
+    const walk = yield* findWalk(from, paths, ground, CREW.far);
+    if (walk) (role as Extract<Role, { kind: "leave" }>).path = paths[walk.goal];
+    return walk?.way;
+  }
+  function* findWay(person: Person): Steps<void> {
+    const { role } = person;
+    const way = yield* wayFor(person);
+    // Meanwhile they may have got something else to do.
+    if (person.role !== role) return;
+    if (way) {
+      person.asks = false;
+      person.figure.way = way;
+    } else person.rest = steps(CREW.again);
+  }
+
+  /** One piece of a search; false when there is nothing to find. Both kinds go on in turns. */
+  function searchOn(): boolean {
+    const next = search ? undefined : [...people.values()].find((one) => one.asks && one.rest <= 0);
+    if (next) search = findWay(next);
+    turn = !turn;
+    if (search && (turn || ready)) {
+      if (search.next().done) search = undefined;
+    } else if (!ready) places.next();
+    else return false;
+    return true;
+  }
+
+  function leave(person: Person) {
+    person.role = { kind: "leave", path: undefined };
+    ask(person);
   }
 
   /** The way through a door, in the frame of the bus: it may begin to roll. */
@@ -432,42 +471,49 @@ export function createCrew(world: CrewWorld) {
     raiseTo(figure, 0);
     if (share < 1) return;
     if (role.kind === "off") {
-      leaveBy(person, role.exit);
+      leave(person);
       return;
     }
     people.delete(figure.id);
     seats[seats.indexOf(undefined)] = role.rider;
   }
 
-  function movePerson(person: Person, view: CrewView, { sweeps, bodies, board, leave }: Around) {
+  function movePerson(person: Person, view: CrewView, { sweeps, bodies, rows }: Around) {
     const { figure, role } = person;
     const { bus, fire } = view;
+    person.rest -= 1;
     if (role.kind === "on" || role.kind === "off") {
       throughDoor(person, role, bus as Pose);
       return;
     }
+    const held = isHeld(
+      figure,
+      role.kind === "board" || role.kind === "leave" ? rows[role.kind] : [],
+    );
+    if (isStuck(person, held)) ask(person);
     const near = (body: Box) => isNear(figure, body);
     if (dodge(figure, sweeps.filter(near), bodies.filter(near))) return;
     if (fire && isHot(figure, fire)) {
       moveTo(figure, stepBack(figure, edgeOf(fire, figure)));
       return;
     }
-    const row = role.kind === "board" ? board : role.kind === "leave" ? leave : [];
-    const held = isHeld(figure, row);
-    if (!walkOn(figure, () => !held)) act(person, view);
-    // They go round the fire along its edge.
-    else if (fire && isHot(figure, fire)) Object.assign(figure, edgeOf(fire, figure));
+    if (!walkOn(figure, (to) => !held && mayGo(figure, to))) act(person, view);
   }
+
+  /** Something solid or a fire may have come since they found the way. */
+  const mayGo = (from: Spot, to: Spot) =>
+    !(burning && isHot(to, burning)) &&
+    (world.free(to.x, to.z, CREW.core) || !world.free(from.x, from.z, CREW.narrow));
 
   /** What somebody does who stands. */
   function act(person: Person, { bus, driven, fire, adopt }: CrewView) {
     const { figure, role } = person;
-    if (person.ask) return;
+    if (person.asks) return;
     switch (role.kind) {
       case "wait": {
         // Something has pushed them away.
         const mayReturn = !(fire && isHot(role.home, fire));
-        if (mayReturn && apart(figure, role.home) > 0.05) figure.way = [role.home];
+        if (mayReturn && apart(figure, role.home) > 0.05) ask(person);
         const burns = fire && apart(figure, fire) < CREW.greets;
         turnTo(figure, burns ? towards(figure, fire) : facing(role.stop));
         const comes = bus && driven && service.stage === "driving" && bus.speed > SERVICE.moving;
@@ -476,20 +522,26 @@ export function createCrew(world: CrewWorld) {
         return;
       }
       case "board":
-        if (bus) turnTo(figure, bus.heading + Math.PI / 2);
+        // The bus has rolled a little.
+        if (!isAtDoor(person, bus as Pose)) ask(person);
+        turnTo(figure, (bus as Pose).heading + Math.PI / 2);
         raiseTo(figure, 0);
         return;
       case "look":
         turnTo(figure, towards(figure, role.at));
         role.left -= 1;
-        if (role.left <= 0 && role.exit.known) leaveBy(person, role.exit);
+        if (role.left <= 0) leave(person);
         return;
       case "leave": {
-        role.wait -= 1;
-        if (role.wait > 0) return;
-        role.wait = steps(CREW.again);
-        const { edge, t } = role.out;
-        if (adopt(figure, edge, t, figure.look % 2 === 0)) {
+        if (person.rest > 0) return;
+        const { path } = role;
+        // Something has pushed them away.
+        if (!path || apart(figure, path) > PLACES.walk) {
+          ask(person);
+          return;
+        }
+        person.rest = steps(CREW.again);
+        if (adopt(figure, path.edge, path.t, figure.look % 2 === 0)) {
           people.delete(figure.id);
           adopted.push(figure.id);
           if (adopted.length > CREW.known) adopted.shift();
@@ -505,21 +557,13 @@ export function createCrew(world: CrewWorld) {
       service = newService();
       seats = seats.map(() => undefined);
       people.clear();
+      search = undefined;
       before = undefined;
       waves.reset();
     },
-    /**
-     * Once in a picture: a piece of the long searches, as long as `more` allows it, and the way of one
-     * guest (REQ-073).
-     */
+    /** Once in a picture: a piece of the searches, and more of them as long as `more` allows it (REQ-073). */
     think(more: () => boolean = () => false) {
-      const asks = [...people.values()].find(({ ask }) => ask);
-      if (asks) findWay(asks);
-      do {
-        const search = searches[0];
-        if (!search) return;
-        if (search.next().done) searches.shift();
-      } while (more());
+      while (searchOn() && more());
     },
     /** One fixed step of 1/60 s, after that of the vehicle. */
     step(view: CrewView): readonly ServiceEvent[] {
@@ -529,18 +573,20 @@ export function createCrew(world: CrewWorld) {
       count += 1;
       const isEmpty = service.aboard.length === 0 && inRole("on", "off").length === 0;
       const bodies = [...view.threats, ...view.traffic];
+      things = bodies;
       if (before && (!bus || (fire && !isEmpty))) setOut(before, { bodies, fire: bus && fire });
       before = bus && { x: bus.x, z: bus.z, heading: bus.heading };
       wanted = false;
       here = undefined;
       const events = bus ? serve(view, bus) : [];
       if (people.size > 0) {
-        const [board, leave] = [inRole("board"), inRole("leave")].map((row) =>
-          row.map(({ figure }) => figure),
-        ) as [Figure[], Figure[]];
+        // Who has no way yet stands in nobody's way.
+        const rowOf = (kind: "board" | "leave") =>
+          inRole(kind).flatMap(({ asks, figure }) => (asks ? [] : [figure]));
+        const rows = { board: rowOf("board"), leave: rowOf("leave") };
         // Whoever stands beside a bus at rest is safe.
         const sweeps = view.threats.filter(isMoving).map(sweepOf);
-        const around = { sweeps, bodies, board, leave };
+        const around = { sweeps, bodies, rows };
         for (const person of [...people.values()]) movePerson(person, view, around);
       }
       return events;

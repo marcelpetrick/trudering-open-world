@@ -39,7 +39,7 @@ describe("the hint to stop completely (REQ-090)", () => {
     ["faster", rolling(HINT.slow)],
     ["at rest", rolling(0)],
     ["with nobody to serve", rolling(2, { wanted: false })],
-    ["after the visit", rolling(2, { stage: "served" })],
+    ["after the visit", rolling(2, { stage: "served", wanted: false })],
     ["without a driver", rolling(2, { driven: false })],
     ["with another vehicle", rolling(2, { bus: undefined })],
   ])("does not come %s", (_, view) => {
@@ -57,6 +57,22 @@ describe("the hints of a visit (REQ-090)", () => {
     expect(told(hints, { ...STILL, stage: "served", riders: 5 }, 3)).toEqual([
       { kind: "riders", riders: 5 },
     ]);
+  });
+
+  it("say once more to stop when the bus rolled on before all were served", () => {
+    const hints = createHints();
+    // On the way to the stop they have heard it already.
+    expect(told(hints, rolling(2), 5)).toEqual([{ kind: "stop" }]);
+    expect(hints.step(rolling(0.5, { stage: "closing", riders: 1 }))).toBeUndefined();
+    expect(told(hints, rolling(0.5, { stage: "served", riders: 1 }), 5)).toEqual([
+      { kind: "stop" },
+    ]);
+  });
+
+  it("say nothing when the bus stands again already: the doors open at once", () => {
+    const hints = createHints();
+    hints.step(rolling(0.5, { stage: "closing", riders: 1 }));
+    expect(told(hints, rolling(0, { stage: "served", riders: 1 }), 5)).toEqual([]);
   });
 
   it("say nothing of an empty bus", () => {

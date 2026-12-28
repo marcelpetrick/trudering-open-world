@@ -32,7 +32,10 @@ export interface HintView {
   readonly bus: (Pose & { readonly speed: number }) | undefined;
   readonly driven: boolean;
   readonly stage: Stage;
-  /** The stop beside the bus while it is slow, and whether somebody there wants on or off. */
+  /**
+   * The stop beside the bus while it is slow, and whether somebody there wants on or off: before a
+   * visit, and after one that was cut short.
+   */
   readonly here: number | undefined;
   readonly wanted: boolean;
   readonly riders: number;
@@ -58,10 +61,10 @@ export function createHints() {
   let rolls = 0;
   let told = false;
 
-  function rollsPast({ bus, stage, here, wanted }: HintView): boolean {
+  function rollsPast({ bus, here, wanted }: HintView): boolean {
     if (here !== beside) [beside, rolls, told] = [here, 0, false];
     const speed = Math.abs(bus?.speed ?? 0);
-    const slow = stage === "driving" && wanted && speed >= SERVICE.stands && speed < HINT.slow;
+    const slow = wanted && speed >= SERVICE.stands && speed < HINT.slow;
     rolls = slow ? rolls + STEP : 0;
     if (told || rolls < HINT.rolls) return false;
     told = true;
@@ -71,7 +74,7 @@ export function createHints() {
   return {
     /** One step of 1/60 s, after that of the guests. */
     step(view: HintView): Hint | undefined {
-      const { bus, driven, stage, riders, events } = view;
+      const { bus, driven, stage, riders, events, wanted } = view;
       const starts = driven && !wasDriven;
       const leaves = before === "served" && stage === "driving";
       const shuts = before === "closing" && stage === "served";
@@ -84,7 +87,9 @@ export function createHints() {
       }
       if (starts || leaves) [asks, wait] = [true, 0];
       if (events.some(({ type }) => type === "open")) return { kind: "doors" };
-      if (shuts && riders > 0) return { kind: "riders", riders };
+      // Some are not served yet: they hear of the full stop once more, now or after a moment.
+      if (shuts && wanted) told = false;
+      else if (shuts && riders > 0) return { kind: "riders", riders };
       if (rollsPast(view)) return { kind: "stop" };
       wait -= STEP;
       if (!asks || wait > 0 || stage !== "driving") return undefined;

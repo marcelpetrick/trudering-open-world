@@ -455,6 +455,8 @@ Status on 2026-12-28: this list describes version 0.33.0, and the world has thre
   - Nobody waits at a stop without a lane beside it.
   - A stop without a free way back to the footpaths has no guests: nobody waits, gets on or gets off there. The bus may stop there, but its doors stay shut, and the riders stay aboard until the next other stop with such a way. On the map of today these are 7 of 80 stops.
   - When a wreck stands in the area, the bus still serves the stop while a door is free.
+  - A visit that is cut short, because the bus rolls or the player gets out, goes on after 0.5 s at the next full stop at the same place. Nobody passes a door twice in one visit.
+  - Nobody goes through a fence, a house or a car. The way leads round what stands there now, to a path up to 60 m away. Who finds no way stands still and looks for one again every 2 s.
   - To be confirmed.
 - **A-91** REQ-091, more people and cars: These choices are first guesses. The owner can judge on Pages.
   - *Budget* per picture. Desktop: mean 13 ms or less, median 16.7 ms or less, 95th percentile 17.5 ms or less. Phone: 33.4 ms and 50 ms. In the game high quality has the median of the desktop and low quality that of the phone, each with 5 % for clocks that are not exact. The crowd grows only within it. A slower median counts as load only when the game itself works hard; a slow display with an idle computer keeps the level.

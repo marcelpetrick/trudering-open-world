@@ -118,16 +118,20 @@ function* waitingAt(world: PlaceWorld, stop: Stop, bus: Pose): Steps<Spot[]> {
   return waiting;
 }
 
-interface PathSpot extends Spot {
+export interface PathSpot extends Spot {
   readonly edge: number;
   readonly t: number;
 }
 
-/** The places on the paths around a stop or another place, crossings left out. */
-function pathsAround({ xs, zs, edges }: RoadGraph["walk"], stop: Spot): PathSpot[] {
+/** The places on the paths at most `out` metres from a stop or another place, crossings left out. */
+export function pathsAround(
+  { xs, zs, edges }: RoadGraph["walk"],
+  stop: Spot,
+  out: number = PLACES.out,
+): PathSpot[] {
   return edges.flatMap(({ a, b, crossing, length }, edge) => {
     const start = { x: xs[a] as number, z: zs[a] as number };
-    if (crossing || length === 0 || apart(start, stop) > PLACES.out + length) return [];
+    if (crossing || length === 0 || apart(start, stop) > out + length) return [];
     const [dx, dz] = [
       ((xs[b] as number) - start.x) / length,
       ((zs[b] as number) - start.z) / length,
@@ -135,7 +139,7 @@ function pathsAround({ xs, zs, edges }: RoadGraph["walk"], stop: Spot): PathSpot
     return Array.from({ length: Math.floor(length / PATH_STEP) + 1 }, (_, i): PathSpot => {
       const t = i * PATH_STEP;
       return { x: start.x + dx * t, z: start.z + dz * t, edge, t };
-    }).filter((spot) => apart(spot, stop) <= PLACES.out);
+    }).filter((spot) => apart(spot, stop) <= out);
   });
 }
 

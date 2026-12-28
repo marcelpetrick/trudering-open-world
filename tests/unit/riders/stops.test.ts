@@ -2,9 +2,28 @@
 // REQ-090: where a bus must stand to serve a stop, and when it has left it.
 import { describe, expect, it } from "vitest";
 import { bus } from "../../../src/car/busSpec";
-import { berthAt, doorSpot, outside, zoneAt, ZONE } from "../../../src/riders/stops";
+import {
+  berthAt,
+  besidePose,
+  doorSpot,
+  outside,
+  split,
+  zoneAt,
+  ZONE,
+} from "../../../src/riders/stops";
 import { graphOf } from "../npc/fixtures";
 import { busAt, site, stopsOf } from "./street";
+
+it("a place beside a pose is found again from its two parts (REQ-090)", () => {
+  // Heading 0 looks to +z, so the right side is -x.
+  expect(besidePose({ x: 0, z: 0, heading: 0 }, 3, 1)).toEqual({ x: -1, z: 3 });
+  for (const heading of [0, 1, -2.5]) {
+    const { x, z } = besidePose({ x: 5, z: -7, heading }, 3, 1.5);
+    const { ahead, right } = split(x - 5, z + 7, heading);
+    expect(ahead).toBeCloseTo(3, 9);
+    expect(right).toBeCloseTo(1.5, 9);
+  }
+});
 
 describe("the doors of the bus (REQ-090)", () => {
   it("are on its right side, the front one where the driver gets out", () => {

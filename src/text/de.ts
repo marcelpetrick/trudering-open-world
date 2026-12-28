@@ -166,7 +166,7 @@ const start: Texts = {
   },
   chute: "A/D lenken · W/S schneller, langsamer",
   bus: {
-    stop: "Halte ganz an, damit Leute einsteigen.",
+    stop: "Halte ganz an, damit Leute ein- und aussteigen.",
     riders: ({ riders }) => plural(riders, { one: "# Fahrgast", other: "# Fahrgäste" }),
     doors: "Türen offen. Bitte warten.",
     next: {

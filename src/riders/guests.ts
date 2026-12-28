@@ -139,7 +139,11 @@ export function dodge(figure: Figure, sweeps: readonly Box[], bodies: readonly B
     at = stepBack(figure, out);
     break;
   }
-  for (const body of bodies) at = circleOutOfBox(at.x, at.z, MOVE.body, body) ?? at;
+  for (const body of bodies) {
+    const out = circleOutOfBox(at.x, at.z, MOVE.body, body);
+    // Whoever stands just beside it is out, up to the rounding.
+    if (out && apart(out, at) > 1e-6) at = out;
+  }
   if (at === figure) return false;
   moveTo(figure, at);
   return true;

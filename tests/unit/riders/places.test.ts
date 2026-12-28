@@ -8,6 +8,7 @@ import {
   findPlaces,
   PLACES,
   touchesBus,
+  wayFrom,
   wayToDoor,
   type PlaceWorld,
 } from "../../../src/riders/places";
@@ -182,6 +183,42 @@ describe("the way back to the paths (REQ-090)", () => {
 });
 
 describe("the search (REQ-090)", () => {
+  it(
+    "tells of each stop at once, the nearest one first",
+    () => {
+      const world = worldOf();
+      const heard: number[] = [];
+      const stops = stopsOf([site(130), site(100)], world.graph);
+      const search = findPlaces(world, stops, { x: 0, z: 0 }, (stop, { waiting, out }) => {
+        heard.push(stop);
+        expect(waiting).toHaveLength(WAIT.most);
+        expect(out).toBeDefined();
+      });
+      while (heard.length === 0) search.next();
+      expect(heard).toEqual([1]);
+      allAtOnce(search);
+      expect(heard).toEqual([1, 0]);
+    },
+    SLOW,
+  );
+
+  it(
+    "finds a way that begins at any of the given places, over no carriageway",
+    () => {
+      const world = worldOf();
+      const [road, side] = [
+        { x: 0, z: 100 },
+        { x: -4, z: 101 },
+      ];
+      const { way = [] } = allAtOnce(wayFrom(world, road, [road, side])) ?? {};
+      expect(way[0]).toEqual(side);
+      expect(way[1]?.x).toBeCloseTo(-6, 9);
+      expect(allAtOnce(wayFrom(world, road, [road]))).toBeUndefined();
+      expect(allAtOnce(wayFrom(world, road, [side], () => false))).toBeUndefined();
+    },
+    SLOW,
+  );
+
   /**
    * The most questions about the ground in one step of the search at one stop. The limits in the tests
    * are the 1,000 of the search, the last line to a path and the search for the next door.
