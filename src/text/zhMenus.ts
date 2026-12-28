@@ -108,7 +108,7 @@ export const zhMenus: MenuTexts = {
       pogo: { gesture: "弹跳杆按钮", effect: "跳跃（按住可以大跳）、步行（下来）" },
       car: {
         gesture: "驾驶按钮",
-        effect: "油门、刹车、手刹、下车、修理（按住）、喷漆（在修车厂旁）",
+        effect: "油门、刹车、加速（按住）、手刹、下车、修理（按住）、喷漆（在修车厂旁）",
       },
       fly: { gesture: "飞行按钮", effect: "▲ 和 ▼ 上升和下降，步行会离开飞机" },
       errand: {

@@ -142,14 +142,15 @@ describe("the shared controls table", () => {
     const shift = CONTROL_ROWS.find((row) => row.codes.includes("ShiftLeft"));
     expect(shift).toEqual({
       ...{ keys: "Shift", codes: ["ShiftLeft", "ShiftRight"] },
-      does: { walk: "run; on the pogo stick: bounce faster", fly: "fly faster" },
-      hud: { walk: "run", fly: "faster" },
+      does: {
+        walk: "run; on the pogo stick: bounce faster",
+        car: "boost (hold): five times the acceleration for up to 5 s",
+        fly: "fly faster",
+      },
+      hud: { walk: "run", car: "boost", fly: "faster" },
     });
     expect(listed).not.toContain("KeyB");
-    const { run, honk } = enMenus.help.rows;
-    expect([run.car, honk.keys]).toEqual([
-      ...["boost (hold): five times the acceleration for up to 5 s", "B"],
-    ]);
+    expect(enMenus.help.rows.honk.keys).toBe("B");
   });
 
   it("has a use in the table for each text of the help (src/game/actionTable.ts)", () => {
@@ -212,7 +213,7 @@ describe("the shared controls table", () => {
       "on the sports ground: throw peanuts to the crows; it stands in the place of Pogo",
     );
     expect(TOUCH_ROWS.find((row) => row.gesture === "Car buttons")?.effect).toBe(
-      "Gas, Brake, Handbrake, Exit, Fix (hold to repair), Paint (at a car repair shop)",
+      "Gas, Brake, Boost (hold), Handbrake, Exit, Fix (hold to repair), Paint (at a car repair shop)",
     );
     expect(TOUCH_ROWS.slice(-2).map((row) => row.effect)).toEqual([
       "look sensitivity, button opacity, sound and vibration; Vehicles opens the choice of the vehicle and its colour; Game options opens the options: language, text size, car damage, police chases, the arrest scene, the turning map, the speedometer and the technical details",
@@ -238,11 +239,11 @@ describe("the HUD hint line", () => {
       "WASD walk · Shift run · drag to look · F car · G vehicles · J pogo · P picnic · V fly · M map · H help",
     );
     const drive =
-      "W/S drive · A/D steer · Space handbrake · R repair · F leave · G vehicles · V fly · M map · H help";
+      "W/S drive · A/D steer · Shift boost · Space handbrake · R repair · F leave · G vehicles · V fly · M map · H help";
     for (const id of ALL_VEHICLES) {
       const line = id === "tank" ? drive.replace("· F", "· T fire · F") : drive;
       expect(lineText(driveLine(id)), id).toBe(
-        id === "bicycle" ? line.replace("R repair · ", "") : line,
+        id === "bicycle" ? line.replace("Shift boost · ", "").replace("R repair · ", "") : line,
       );
     }
     expect(lineText(KEY_LINES.fly)).toBe(

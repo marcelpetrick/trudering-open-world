@@ -206,46 +206,48 @@ export function createDriving(game: DrivingGame, options: DrivingOptions) {
     if (view !== "walk") options.stepErrands();
   }
 
+  /** The touch controls; the button of the boost presses the gas pedal too (REQ-085). */
+  const pedals = (): TouchInput =>
+    play.boost?.gas ? { ...touch, held: new Set([...touch.held, "accelerate"]) } : touch;
   /** The keys while the player sits at the wheel and the police do not hold them. */
   const input = (atWheel: boolean) =>
-    atWheel && !police.patrol?.held ? carInput(keys, play.car.speed, touch) : DRIVERLESS;
+    atWheel && !police.patrol?.held ? carInput(keys, play.car.speed, pedals()) : DRIVERLESS;
   /** Nothing hurts the bicycle (REQ-093), so it has no health to show or to repair. */
   const canBreak = () => play.vehicle.spec.damageShare > 0;
 
   /** The step of the vehicle with what it runs into on the map. */
-  function stepSession(atWheel: boolean) {
+  function stepSession(view: Mode) {
     const { vehicle } = play;
     const { spec } = vehicle;
-    const asked = input(atWheel);
+    // The end of an arrest puts the player on foot in the middle of a frame (REQ-061).
+    const asked = input(view === "car" && play.mode.ground === "car");
+    const wished = vehicle.wish?.(asked, play.car.speed) ?? asked;
+    // In the other views the charge of the boost comes back without the vehicle (REQ-085).
+    const boost = view === "car" ? play.boost : undefined;
     events.mark();
     events.apply(
-      stepCarSession(
-        play.session,
-        vehicle.wish?.(asked, play.car.speed) ?? asked,
-        breakables.grid,
-        {
-          breaks: events.breaks,
-          spawn: options.carSpawn,
-          // The new car appears only when the player does not stand on its spot.
-          canRespawn: distanceToCar(play.walker, options.carSpawn, spec) > RADIUS,
-          observe: options.observe,
-          // Half the drive force off the asphalt carriageway (REQ-027).
-          surfaceAt: world.roads?.surfaceAt,
-          road: world.roads,
-          contains,
-          damage: game.gameOptions.current.carDamage,
-          spec,
-          roofs: () => [
-            ...breakables.roofs(),
-            ...npcs.of((people) => people.simulation.roofs()),
-            ...(police.patrol?.boxes ?? []).map((box, id) => ({
-              ...box,
-              kind: "police" as const,
-              id,
-            })),
-          ],
-        },
-      ),
+      stepCarSession(play.session, boost?.step(play.car, wished) ?? wished, breakables.grid, {
+        breaks: events.breaks,
+        spawn: options.carSpawn,
+        // The new car appears only when the player does not stand on its spot.
+        canRespawn: distanceToCar(play.walker, options.carSpawn, spec) > RADIUS,
+        observe: options.observe,
+        // Half the drive force off the asphalt carriageway (REQ-027).
+        surfaceAt: world.roads?.surfaceAt,
+        road: world.roads,
+        contains,
+        damage: game.gameOptions.current.carDamage,
+        spec,
+        roofs: () => [
+          ...breakables.roofs(),
+          ...npcs.of((people) => people.simulation.roofs()),
+          ...(police.patrol?.boxes ?? []).map((box, id) => ({
+            ...box,
+            kind: "police" as const,
+            id,
+          })),
+        ],
+      }),
     );
   }
 
@@ -293,8 +295,7 @@ export function createDriving(game: DrivingGame, options: DrivingOptions) {
   function stepVehicle(view: Mode) {
     const start = play.car;
     const whole = play.session.wreck === undefined;
-    // The end of an arrest puts the player on foot in the middle of a frame (REQ-061).
-    stepSession(view === "car" && play.mode.ground === "car");
+    stepSession(view);
     const { spec } = play.vehicle;
     const intact = play.session.wreck === undefined;
     if (intact && play.car.speed !== 0 && !spec.tracks && !play.car.flight) thump();

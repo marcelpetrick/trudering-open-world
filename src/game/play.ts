@@ -4,6 +4,7 @@
  * part reads and writes it here, so a part can have a file of its own and needs no way back into
  * main.ts. What only one part knows stays in that part.
  */
+import type { BoostPedal } from "../car/boost";
 import type { ChaseCameraState } from "../car/camera";
 import type { CarState } from "../car/physics";
 import type { CarSession } from "../car/session";
@@ -50,6 +51,8 @@ export interface Play {
   /** The camera behind the vehicle; without it the next picture begins a new one. */
   chase: ChaseCameraState | undefined;
   mode: ModeState;
+  /** The boost of the vehicle (REQ-085); undefined without that part of the game. */
+  boost?: BoostPedal | undefined;
 }
 
 export function createPlay(start: Omit<Play, "car">): Play {

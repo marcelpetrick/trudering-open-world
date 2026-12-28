@@ -147,7 +147,8 @@ export const enMenus = {
       pogo: { gesture: "Pogo buttons", effect: "Jump (hold for a big jump), Walk (get off)" },
       car: {
         gesture: "Car buttons",
-        effect: "Gas, Brake, Handbrake, Exit, Fix (hold to repair), Paint (at a car repair shop)",
+        effect:
+          "Gas, Brake, Boost (hold), Handbrake, Exit, Fix (hold to repair), Paint (at a car repair shop)",
       },
       fly: {
         gesture: "Fly buttons",

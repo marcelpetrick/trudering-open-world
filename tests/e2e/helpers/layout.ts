@@ -80,8 +80,8 @@ export function outsideScreen(page: Page, parts: readonly Part[]): string[] {
 
 /** Every part that can stand over the picture. */
 export const HUD_PARTS =
-  "h1, #street, #mode, #mission, #car-health, #minimap, #speedometer, #fps, #key-hint, footer, " +
-  "#police-banner, #call-hint, #jump-notice, #load-notice, #bus-notice, #ticket, #door-hint, " +
+  "h1, #street, #mode, #mission, #car-health, #minimap, #speedometer, #gauges, #fps, #key-hint, " +
+  "footer, #police-banner, #call-hint, #jump-notice, #load-notice, #bus-notice, #ticket, #door-hint, " +
   ".touch-rotate, .touch-controls :is(button, summary), #minimap-button";
 
 /**
@@ -105,11 +105,11 @@ export const fill = (page: Page, texts: Readonly<Record<string, string>>) =>
     document.querySelector("#key-hint")?.removeAttribute("class");
   }, texts);
 
-/** Every pair of a touch button, a HUD box and the speedometer (REQ-064) that overlap. */
+/** Every pair of a touch button, a HUD box, the speedometer (REQ-064) and its bars that overlap. */
 export async function coveredControls(page: Page) {
   const parts = await shownParts(
     page,
-    "header, footer, #speedometer, .touch-controls :is(button, summary)",
+    "header, footer, #speedometer, #gauges, .touch-controls :is(button, summary)",
   );
   return { count: parts.length, pairs: overlappingPairs(parts) };
 }

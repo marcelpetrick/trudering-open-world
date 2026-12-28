@@ -155,7 +155,7 @@ export const deMenus: MenuTexts = {
       car: {
         gesture: "Tasten im Auto",
         effect:
-          "Gas, Bremse, Handbremse, Raus, Reparieren (halten), Farbe (an einer Autowerkstatt)",
+          "Gas, Bremse, Turbo (halten), Handbremse, Raus, Reparieren (halten), Farbe (an einer Autowerkstatt)",
       },
       fly: {
         gesture: "Tasten im Flug",

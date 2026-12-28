@@ -9,6 +9,7 @@ import { CLEAN_WEAR, FULL_HEALTH, type WearState } from "../../../src/car/damage
 import { scrapeVoice } from "../../../src/car/scrape";
 import { newCarSession, WRECK_SECONDS, type CarSession } from "../../../src/car/session";
 import { bicycle } from "../../../src/car/bicycleSpec";
+import type { CarInput } from "../../../src/car/physics";
 import { redHatchback, tank, type VehicleSpec } from "../../../src/car/spec";
 import { createDriving, type DrivingGame, type DrivingOptions } from "../../../src/game/driving";
 import type { Mode } from "../../../src/game/mode";
@@ -666,6 +667,56 @@ describe("the bicycle (REQ-093)", () => {
     driving.repair({ seconds: 1, view: "car" });
     expect([driving.canBreak(), driving.repairing]).toEqual([false, false]);
     expect(setup().driving.canBreak()).toBe(true);
+  });
+});
+
+describe("the boost (REQ-085)", () => {
+  const boosted = (gas = false) => ({
+    gas,
+    step: vi.fn((_car: unknown, input: CarInput) => ({ ...input, boost: true })),
+  });
+
+  it("goes into each step at the wheel, and the vehicle is faster by it", () => {
+    const boost = boosted();
+    const { move, play } = setup({ keys: ["KeyW"], start: { boost } });
+    const { car } = play;
+    move(1);
+    expect(boost.step.mock.calls).toEqual([[car, expect.objectContaining({ throttle: 1 })]]);
+    move(29);
+    expect(boost.step).toHaveBeenCalledTimes(30);
+    const plain = setup({ keys: ["KeyW"] });
+    plain.move(30);
+    expect(play.car.speed).toBeGreaterThan(2 * plain.play.car.speed);
+  });
+
+  it("asks about what the vehicle makes of the keys", () => {
+    const boost = boosted();
+    const wish = (input: object) => ({ ...input, throttle: 0 });
+    const { move } = setup({ keys: ["KeyW"], start: { boost }, vehicle: { wish } });
+    move(1);
+    expect(boost.step.mock.calls[0]?.[1].throttle).toBe(0);
+  });
+
+  it("has no step in another view, where a vehicle only rolls on", () => {
+    const boost = boosted();
+    const { move } = setup({
+      ...{ speed: 5, keys: ["KeyW"] },
+      start: { boost, mode: { ground: "walk", flying: false } },
+    });
+    move(3, "walk");
+    expect(boost.step).not.toHaveBeenCalled();
+  });
+
+  it("counts its touch button as full gas, for the engine sound too", () => {
+    const { move, play, driving, audio, touch } = setup({ start: { boost: boosted(true) } });
+    move(3);
+    expect(play.car.speed).toBeGreaterThan(0);
+    driving.sound({ steps: 1, view: "car" });
+    expect(audio.update.mock.calls[0]?.[0]).toMatchObject({ throttle: 1 });
+    expect(touch.held.size).toBe(0);
+    const back = setup({ speed: -5, start: { boost: boosted(true) } });
+    back.driving.sound({ steps: 1, view: "car" });
+    expect(back.audio.update.mock.calls[0]?.[0]).toMatchObject({ throttle: 0, brake: 1 });
   });
 });
 

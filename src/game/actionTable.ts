@@ -72,7 +72,7 @@ export const ACTIONS = {
   run: { codes: SHIFT, press: "read", seats: AFOOT, help: "run", line: { walk: "run" } },
   boost: {
     ...{ codes: SHIFT, press: "held", seats: MOTOR_VEHICLES, help: "run" },
-    ...{ line: { car: "boost" }, free: true, coming: true },
+    ...{ line: { car: "boost" }, free: true },
   },
   faster: { codes: SHIFT, press: "read", seats: ["fly"], help: "run", line: { fly: "faster" } },
   look: {

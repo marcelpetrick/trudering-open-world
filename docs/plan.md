@@ -341,7 +341,7 @@ State on 2026-12-28, version 0.32.44. *Built* means: committed with its tests. *
 | CR-02 · Random roadside speed checks | REQ-094, REQ-022 | 1, 2 | in the game since 0.32.37 | PO2, PO4 | – | – | v0.33.0 |
 | CR-03 · Escalating police reinforcements | REQ-061, REQ-051, REQ-082 | 1, 2, 3 | in the game since 0.32.45 | AU2, PO1, P3 | – | PO5: count the rammed police cars | v0.34.0 |
 | CR-04 · Officers can pull the player from a stopped tank | REQ-095, REQ-051 | 1, 3 | in the game since 0.32.47 | PO3 | – | PO6 | v0.34.0 |
-| CR-05 · Shift boost and tachometer gauge | REQ-085 | 1, 2 | part built, not in the game yet | T2, B5 | – | T3: the key, the gauge and the button | v0.33.0 |
+| CR-05 · Shift boost and tachometer gauge | REQ-085 | 1, 2 | in the game since 0.33.1 | T2, B5, T3 | – | – | v0.34.0 |
 | CR-06 · Language selection and complete localization | REQ-084 | 1 | in the game since 0.32.43 | B1, B3, B6, B7 | – | – | v0.33.0 |
 | CR-07 · Pedestrians walking dogs | REQ-087, REQ-026 | 2, 3 | in the game since 0.32.35 | P4, P5, P8 | – | P9 | v0.33.0 |
 | CR-08 · Near-miss heckles, angry motorists and witnesses to damage | REQ-088, REQ-028, REQ-031 | 1, 2, 3 | in the game since 0.32.35, with the drivers who yell and smoke | P1, P2, P3, P6, P7, P8, AU0 | – | P9 | v0.33.0 |

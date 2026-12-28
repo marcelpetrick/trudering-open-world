@@ -28,6 +28,14 @@ export interface BoostState {
 
 export const FULL_BOOST: BoostState = { charge: BOOST.full, active: false, locked: false };
 
+/** The boost as the driving sees it (src/game/driving.ts); boostFeature.ts makes it. */
+export interface BoostPedal {
+  /** A finger holds the touch button. That is full gas too: one thumb cannot hold two buttons. */
+  readonly gas: boolean;
+  /** One step at the wheel: the input, with the boost while it runs. */
+  step(car: CarState, input: CarInput): CarInput;
+}
+
 /** `free`: the player drives, the vehicle is no wreck, and the police do not hold it. */
 export function canBoost(car: CarState, input: CarInput, free: boolean): boolean {
   const { throttle, brake, handbrake } = input;

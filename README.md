@@ -24,7 +24,7 @@
 
 ## What you can do
 
-- 🚗 **Drive five vehicles.** Press **G**: a car with six gears and 200 km/h (the blue one has white stripes), a buggy, a tank, a school bus, and a bicycle with a cat on its rack.
+- 🚗 **Drive five vehicles.** Press **G**: a car with six gears and 200 km/h (the blue one has white stripes), a buggy, a tank, a school bus, and a bicycle with a cat on its rack. Hold **Shift** for a boost.
 - 💥 **Crash, and repair in 3 seconds.** Doors fly off, trees fall, hedges and fences break. Only houses hold. Hold **R** and all is whole again.
 - 🚓 **Run from the police.** Pass a [speed check](docs/playing.md#police) too fast, or hit four cars, signs or lamps, and they come. Ram them and up to ten cars chase you. An officer even pulls you out of a tank.
 - 🎨 **Paint the town.** Drop balloons with water or paint from the airplane, or fire paint from the tank: press **T**.
@@ -67,7 +67,7 @@ Press **H** in the game for this list. [How to play](docs/playing.md) explains t
 | W S ↑ ↓ | walk forwards and backwards | accelerate, brake and reverse | fly forwards and backwards |
 | S (tap) | call your car: it drives up to you; hold S to walk backwards | | |
 | A D ← → | step left and right | steer | turn left and right |
-| Shift | run; on the pogo stick: bounce faster | | fly faster |
+| Shift | run; on the pogo stick: bounce faster | boost (hold): five times the acceleration for up to 5 s | fly faster |
 | Mouse drag, wheel | look around, zoom | | look around, zoom |
 | Space | on the pogo stick: hold to charge a big jump | handbrake | climb (hold) |
 | R (hold) | repair the car within 4 m | repair the car: from 0 to 100 % in 3 s | |
@@ -95,7 +95,7 @@ Press **H** in the game for this list. [How to play](docs/playing.md) explains t
 | Pinch | zoom |
 | Walk buttons | Car (get in), Call car (when the car is farther than 8 m), Fly, Picnic, Pogo |
 | Pogo buttons | Jump (hold for a big jump), Walk (get off) |
-| Car buttons | Gas, Brake, Handbrake, Exit, Fix (hold to repair), Paint (at a car repair shop) |
+| Car buttons | Gas, Brake, Boost (hold), Handbrake, Exit, Fix (hold to repair), Paint (at a car repair shop) |
 | Fly buttons | ▲ and ▼ fly up and down, Walk leaves the airplane on foot |
 | Errand button | accept the offered errand; Stop, tapped twice within 3 s, ends the running one |
 | Door button | at a house door you face: go in, or out again; it stands in the place of Picnic |

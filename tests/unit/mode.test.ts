@@ -266,7 +266,7 @@ describe("HUD text", () => {
       "WASD fly · Shift faster · drag to look · Space up · T drop · X load · C down · V land · H help",
     );
     expect(controlsText("car")).toBe(
-      "W/S drive · A/D steer · Space handbrake · R repair · F leave · G vehicles · V fly · M map · H help",
+      "W/S drive · A/D steer · Shift boost · Space handbrake · R repair · F leave · G vehicles · V fly · M map · H help",
     );
     expect(controlsText("fly")).toBe(
       "WASD fly · Shift faster · drag to look · Space up · T drop · X load · C down · V land · H help",

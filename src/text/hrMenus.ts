@@ -136,7 +136,7 @@ export const hrMenus: MenuTexts = {
       },
       car: {
         gesture: "Gumbi u autu",
-        effect: "Gas, Kočnica, Ručna, Izađi, Popravi (drži), Boja (kod autoservisa)",
+        effect: "Gas, Kočnica, Turbo (drži), Ručna, Izađi, Popravi (drži), Boja (kod autoservisa)",
       },
       fly: {
         gesture: "Gumbi u letu",
