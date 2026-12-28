@@ -1,0 +1,318 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/**
+ * REQ-091: the crowd and the traffic grow while the computer has time for them, one level (levels.ts)
+ * after the other, and shrink under lasting load. It loads after the first picture. Without it, and on
+ * a computer without spare time, the numbers of the start stay.
+ *
+ * A display waits for its own clock and the graphics card works beside the processor. So the time
+ * between two pictures only says whether they are late; how much room is left say the work of the
+ * processor and that of the card.
+ */
+import type { Game } from "../game/features";
+import type { Load } from "../game/frame";
+import { STEP } from "../game/walker";
+import type { QualitySetting } from "../look/quality";
+import { LEVELS, type CrowdLevel, type CrowdState, type LevelChange, type Reading } from "./levels";
+import type { People } from "./scene";
+import { PEDESTRIAN_RING } from "./spawn";
+
+/**
+ * A picture may take 16.7 ms. The gap between the two limits of the processor is far wider than one
+ * level costs, 0.2 to 0.7 ms (docs/perf.md): a new level alone never turns spare time into load. Ten
+ * police cars (about 3 ms) fit in it, too.
+ */
+const SPARE = { busy: 9, card: 12, late: 0.01 };
+const LOAD = { busy: 13, late: 0.05 };
+/** Late pictures with less work than this come from another program or from heat. */
+const OWN = { busy: 8, card: 11 };
+/** So long (s) is a window, and so many of them in a row change the level. */
+const WINDOW = 2;
+const RISE = 5;
+const FALL = 3;
+/** After a fall nobody new comes for this long (s). */
+const REST = 60;
+/** A level that was too much so often stays closed until the page closes. */
+const CLOSED = 2;
+
+const hasRoom = ({ busy, card = 0, late }: Reading) =>
+  busy <= SPARE.busy && card <= SPARE.card && late <= SPARE.late;
+
+function isLoad({ busy, card = Infinity, late }: Reading): boolean {
+  return busy > LOAD.busy || (late > LOAD.late && (busy > OWN.busy || card > OWN.card));
+}
+
+/** The rule: which of `levels` levels holds, and whether anybody new may come. */
+export function createGovernor(levels: number) {
+  const changes: LevelChange[] = [];
+  /** How often each level was too much. */
+  const falls = Array<number>(levels).fill(0);
+  let [level, spare, load] = [0, 0, 0];
+  let top = levels - 1;
+  let grows = true;
+  let rested = -Infinity;
+
+  function change(to: number, at: number, reason: LevelChange["reason"]) {
+    changes.push({ at, from: level, to, reason });
+    level = to;
+    spare = load = 0;
+  }
+  return {
+    /** A window has ended at `at` (s). Without a reading it says nothing. */
+    window(reading: Reading | undefined, at: number, chase: boolean) {
+      if (!reading) {
+        spare = load = 0;
+        return;
+      }
+      const room = hasRoom(reading) && !chase;
+      spare = room ? spare + 1 : 0;
+      load = isLoad(reading) ? load + 1 : 0;
+      grows = room && at >= rested;
+      if (load >= FALL && level > 0) {
+        falls[level] = (falls[level] as number) + 1;
+        if (falls[level] === CLOSED) top = level - 1;
+        rested = at + REST;
+        change(level - 1, at, "load");
+      } else if (grows && spare >= RISE && level < top) change(level + 1, at, "spare");
+    },
+    get level() {
+      return level;
+    },
+    /** People and cars above the numbers of the start may come. */
+    get grows() {
+      return grows;
+    },
+    get reason(): CrowdState["reason"] {
+      return changes.at(-1)?.reason ?? "start";
+    },
+    changes: changes as readonly LevelChange[],
+  };
+}
+
+/** Reads what the loop of the game has counted (frame.ts) since the last `start`. */
+export function createMeter(load: Load) {
+  let from = { ...load };
+  return {
+    start() {
+      from = { ...load };
+    },
+    /** `card`: the time of the card for one picture (ms), if it is known. */
+    read(seconds: number, card: number | undefined): Reading {
+      const drawn = load.drawn - from.drawn;
+      const refused = load.refused - from.refused;
+      const moments = seconds * 60;
+      // With fewer pictures than that, one of them must be ready in time: else half as many would look
+      // like half the work.
+      const busy = (load.busy - from.busy) / Math.max(1, Math.min(drawn, moments));
+      const sorted = load.intervals.toSorted((a, b) => a - b);
+      const clock = sorted[Math.floor(sorted.length / 5)] ?? 0;
+      const slow = sorted.filter((ms) => ms > 1.5 * clock).length;
+      // A single long picture is no load.
+      const late = Math.max(0, slow - 1) / Math.max(1, sorted.length);
+      return {
+        busy,
+        card: card === undefined ? undefined : card * Math.max(1, drawn / moments),
+        late: late + refused / Math.max(1, drawn + refused),
+      };
+    },
+  };
+}
+
+/** The time of every so manieth picture is measured on the card. */
+const EVERY = 8;
+/** So many questions without an answer belong to a context that is gone (REQ-080). */
+const MOST_WAITING = 4;
+interface Timer {
+  readonly TIME_ELAPSED_EXT: number;
+  readonly GPU_DISJOINT_EXT: number;
+}
+
+/** How long the card works on a picture, where the browser tells it. */
+export function createCardClock(gl: WebGL2RenderingContext) {
+  const find = () => gl.getExtension("EXT_disjoint_timer_query_webgl2") as Timer | null;
+  let timer = find();
+  let waiting: WebGLQuery[] = [];
+  let open: WebGLQuery | null = null;
+  let pictures = 0;
+  return {
+    /** Before the first command of a picture and after the last one. */
+    begin() {
+      if (!timer || gl.isContextLost() || pictures++ % EVERY !== 0) return;
+      if (waiting.length >= MOST_WAITING) {
+        waiting = [];
+        timer = find();
+        if (!timer) return;
+      }
+      open = gl.createQuery();
+      gl.beginQuery(timer.TIME_ELAPSED_EXT, open);
+    },
+    end() {
+      if (!timer || !open) return;
+      gl.endQuery(timer.TIME_ELAPSED_EXT);
+      waiting.push(open);
+      open = null;
+    },
+    /** Drops the pictures so far. */
+    forget() {
+      for (const query of waiting) gl.deleteQuery(query);
+      waiting = [];
+    },
+    /** The mean of the pictures that are done since the last call (ms); undefined without any. */
+    take(): number | undefined {
+      if (!timer) return undefined;
+      // After a change of its clock the card cannot tell the time.
+      const disjoint = gl.getParameter(timer.GPU_DISJOINT_EXT) as boolean;
+      const done = waiting.filter(
+        (query) => gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE) as boolean,
+      );
+      waiting = waiting.filter((query) => !done.includes(query));
+      let sum = 0;
+      for (const query of done) {
+        sum += Number(gl.getQueryParameter(query, gl.QUERY_RESULT)) / 1e6;
+        gl.deleteQuery(query);
+      }
+      return disjoint || done.length === 0 ? undefined : sum / done.length;
+    },
+  };
+}
+
+/** What main.ts tells about the computer and the page. */
+export interface Computer {
+  readonly quality: QualitySetting;
+  readonly gl: WebGL2RenderingContext;
+  /** A menu is open, or a part of the game still loads: the times say nothing about the streets. */
+  readonly rests: () => boolean;
+  /** Called before and after the drawing of each picture; the governor puts its clock here. */
+  begin: () => void;
+  end: () => void;
+}
+
+export type GovernorGame = Pick<
+  Game,
+  "computer" | "frame" | "guard" | "onPeople" | "player" | "police" | "view"
+>;
+
+/** So long (s) the times do not count after the start, a menu, a house, a flight or a jump. */
+const SETTLE = 5;
+/** Longer than this (s) between two pictures: the page was hidden, or something stopped it once. */
+const LONG = 0.5;
+const nothing = () => undefined;
+
+export function openGovernor(
+  game: GovernorGame,
+  page = { driven: navigator.webdriver, now: () => performance.now() },
+) {
+  const { computer, frame } = game;
+  const levels = LEVELS[computer.quality];
+  const meter = createMeter(frame.load);
+  let people: People | undefined;
+  let governor = createGovernor(levels.length);
+  let reading: Reading | undefined;
+  let pretended: Reading | undefined;
+  let close: () => void = nothing;
+  const part = game.guard.part("crowd governor", {
+    off() {
+      close();
+      governor = createGovernor(levels.length);
+      reading = undefined;
+      ask();
+    },
+    restart: open,
+  });
+
+  const most = () => levels[governor.level] as CrowdLevel;
+  /** Tells the people of now how many they may be. */
+  function ask() {
+    const { protection, simulation } = people ?? {};
+    simulation?.want(most(), governor.grows, protection?.isProtected);
+  }
+
+  function open() {
+    const clock = createCardClock(computer.gl);
+    const seconds = () => (pretended ? frame.now.ticks * STEP : page.now() / 1000);
+    let last = seconds();
+    /** When the window of now begins. */
+    let from = last + SETTLE;
+    let wasLong = false;
+    let { x, z } = game.player();
+
+    /** True when this picture says nothing about the streets. */
+    function isBreak(now: number): boolean {
+      const player = game.player();
+      const jumped = Math.hypot(player.x - x, player.z - z) > PEDESTRIAN_RING.min;
+      ({ x, z } = player);
+      const long = now - last > LONG;
+      // The clock goes back only when a test puts its own one in place.
+      const once = (long && !wasLong) || now < last;
+      last = now;
+      wasLong = long;
+      return jumped || once || frame.now.indoors || frame.now.view === "fly" || computer.rests();
+    }
+    function run() {
+      const now = seconds();
+      const pause = isBreak(now);
+      if (pause) {
+        from = now + SETTLE;
+        governor.window(undefined, now, false);
+      }
+      if (now <= from) {
+        meter.start();
+        clock.forget();
+        return;
+      }
+      if (now - from < WINDOW) return;
+      reading = pretended ?? meter.read(now - from, clock.take());
+      const { phase = "idle" } = game.police.patrol ?? {};
+      governor.window(reading, now, phase !== "idle");
+      ask();
+      from = now;
+      meter.start();
+    }
+    computer.begin = () => {
+      clock.begin();
+    };
+    computer.end = () => {
+      clock.end();
+    };
+    const empty = frame.give("step", "governor", { guard: part, run });
+    close = () => {
+      close = nothing;
+      computer.begin = computer.end = nothing;
+      empty();
+    };
+  }
+
+  game.onPeople((next) => {
+    people = next;
+    if (part.on) ask();
+  });
+  part.run(open, undefined);
+
+  game.view.add({
+    crowd: {
+      get level() {
+        return governor.level;
+      },
+      levels: levels.length,
+      get most() {
+        return most();
+      },
+      get grows() {
+        return governor.grows;
+      },
+      get reason() {
+        return governor.reason;
+      },
+      get reading() {
+        return reading;
+      },
+      get changes() {
+        return governor.changes;
+      },
+      ...(page.driven && {
+        pretend(times: Reading) {
+          pretended = times;
+        },
+      }),
+    },
+  });
+}

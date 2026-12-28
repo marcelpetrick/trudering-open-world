@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/**
+ * REQ-091: the steps in which the crowd and the traffic grow while the computer has time for them. The
+ * first level holds the numbers that the game starts with, and it never has fewer. governor.ts chooses
+ * the level. Pure.
+ */
+import type { QualitySetting } from "../look/quality";
+
+/** The most people and cars around the player; quiet streets hold fewer people (crowdSize). */
+export interface CrowdLevel {
+  readonly people: number;
+  readonly cars: number;
+}
+export type Levels = readonly [CrowdLevel, ...CrowdLevel[]];
+
+/** Measured in docs/perf.md. */
+export const LEVELS: Readonly<Record<QualitySetting, Levels>> = {
+  low: [
+    { people: 100, cars: 10 },
+    { people: 150, cars: 12 },
+    { people: 200, cars: 15 },
+  ],
+  high: [
+    { people: 400, cars: 20 },
+    { people: 500, cars: 25 },
+    { people: 600, cars: 30 },
+  ],
+};
+
+/** What a window of time has shown. */
+export interface Reading {
+  /** Work of the processor and of the card for 1/60 s (ms); undefined where nobody can read it. */
+  readonly busy: number;
+  readonly card: number | undefined;
+  /** The share of the pictures that came late or not at all. */
+  readonly late: number;
+}
+
+export interface LevelChange {
+  /** Seconds on the clock of the governor. */
+  readonly at: number;
+  readonly from: number;
+  readonly to: number;
+  readonly reason: "spare" | "load";
+}
+
+/** For the tests. */
+export interface CrowdState {
+  /** From 0, the start, to `levels` - 1. */
+  readonly level: number;
+  readonly levels: number;
+  /** The most people and cars of this level. */
+  readonly most: CrowdLevel;
+  /** People and cars above the numbers of the start may come. */
+  readonly grows: boolean;
+  /** Why the level changed last. */
+  readonly reason: "start" | LevelChange["reason"];
+  /** What the last window has shown. */
+  readonly reading: Reading | undefined;
+  readonly changes: readonly LevelChange[];
+  /**
+   * Only in a browser that a test drives: from now on each window shows these times, and the steps of
+   * the game are its clock.
+   */
+  readonly pretend?: ((reading: Reading) => void) | undefined;
+}

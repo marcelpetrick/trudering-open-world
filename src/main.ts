@@ -118,6 +118,7 @@ import { loadShops } from "./missions/load";
 import { CAR_COLOURS } from "./missions/paint";
 import { createNpcLayer, loadRoadGraph, type RoadGraph } from "./npc";
 import { busyPlaces, crowdRing, trafficRing } from "./npc/crowd";
+import type { Computer } from "./npc/governor";
 import { createLayerPlace } from "./npc/layerPlace";
 import { createPeopleScene, type People } from "./npc/scene";
 import { travelOf } from "./cars/collision";
@@ -1389,6 +1390,11 @@ async function start() {
   // A slow GPU (software WebGL in CI) shows fewer frames instead of falling seconds behind the
   // input.
   const inFlight = createFramesInFlight(gl);
+  // REQ-091: the crowd grows while there is time for it (src/npc/governor.ts).
+  const computer: Computer = {
+    ...{ quality: look.quality, gl, begin: () => undefined, end: () => undefined },
+    rests: () => menus.open || late.left > 0,
+  };
 
   let effectSeconds = 0;
   /** One fixed step of the missions (REQ-050), with the pose of the player in that step. */
@@ -1907,7 +1913,11 @@ async function start() {
       // A phone can turn or settle its viewport without a resize event (REQ-015).
       begin: resize,
       wind: (time) => updateTrees(time / 1000),
-      full: (time) => inFlight.full(time),
+      full(time) {
+        const full = inFlight.full(time);
+        if (!full) computer.begin();
+        return full;
+      },
       drawn: pictureDone,
     },
   });
@@ -1987,7 +1997,7 @@ async function start() {
   });
   installFeatures({
     join: createJoin(scene, (group) => late.during(compile(group))),
-    ...{ gauges, notes, police },
+    ...{ gauges, notes, police, computer },
     ...{ scenes: manual, play, frame, view, guard, late, scene, compile, effects, bodiesNow },
     ...{ collider: world.collider, solids, groundAt: world.heightAt, canSee: sight.canSee },
     ...{ lanes, street: streetObjects, world, camera },
@@ -2081,6 +2091,7 @@ async function start() {
 
   /** What follows a picture that began at the time `now` (ms). */
   function pictureDone(now: number) {
+    computer.end();
     // REQ-029: count only the frames that are drawn, not the skipped animation callbacks.
     // The first picture belongs to loading (REQ-072).
     const reading = pictures > 1 ? fpsMeter.frame(now) : undefined;

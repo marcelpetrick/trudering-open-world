@@ -61,7 +61,7 @@ import type { BreakKind } from "../street/breakRules";
 import type { PostKind } from "../street/posts";
 import { PERSON_PLACES } from "./places";
 import { createProtection } from "./protect";
-import { CAR_RING, PEDESTRIAN_RING } from "./spawn";
+import { CAR_RING, MOST_CARS, PEDESTRIAN_RING } from "./spawn";
 import { DRIVER_LINES } from "./drivers";
 import { createLooseParts, type Scatter } from "../cars/looseParts";
 import { SHOUTS } from "./shout";
@@ -343,7 +343,8 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
     groundAt: options.heightAt,
     onWreck: (event) => onWreck(event),
   });
-  const carCount = (options.carRing ?? CAR_RING).target;
+  // REQ-091: the traffic may grow while the game runs.
+  const carCount = Math.max(MOST_CARS, (options.carRing ?? CAR_RING).target);
 
   const cars = createFleet("NPC cars", carCount, options.carHost);
   const motion = createCarMotion(graph.lanes);

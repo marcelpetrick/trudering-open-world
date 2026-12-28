@@ -38,8 +38,10 @@ import {
   groupPlaces,
   groupSize,
   pickCrowdSlot,
+  whoLeaves,
   type BusyPlace,
   type CrowdSlot,
+  type Leaver,
 } from "./crowd";
 import {
   INCIDENT_SPEED,
@@ -68,6 +70,7 @@ import type { Hit } from "../cars/impact";
 import type { Probe } from "../perf/frameProfile";
 import type { Lane, Pose, RoadGraph } from "./graph";
 import { createHorns, movingOf, type Honk } from "./horns";
+import type { CrowdLevel } from "./levels";
 import {
   PERSONAL_SPACE,
   PERSON_RADIUS,
@@ -89,6 +92,7 @@ import {
   type Wreck,
   type WreckEvent,
 } from "../cars/pileup";
+import type { ProtectTest } from "./protect";
 import { createRng, mixSeed } from "../rng";
 import type { FenceBetween } from "../street/fenceBetween";
 import type { Load } from "../throws/flight";
@@ -302,6 +306,13 @@ const CAR_SPACING = 25;
 const PERSON_SPACING = 3;
 /** A new person keeps so much room (m) between their body and what stands there. */
 const START_ROOM = 0.1;
+/** REQ-091: above the numbers of the start so many come at most in a spawn check ... */
+const NEWCOMERS = { people: 4, cars: 1 };
+/** ... and so many leave when the numbers fall ... */
+const LEAVERS = { people: 3, cars: 1 };
+/** ... from farther away than this (m), once so many checks in a row found them out of view (2 s). */
+const LEAVE_FROM = 120;
+const UNSEEN_CHECKS = 8;
 /** Metres of lane that a new car needs ahead of it. */
 const STOP_ROOM = 15;
 /** The walker as an obstacle for cars. */
@@ -353,6 +364,17 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
   const lights = options.trafficLightState ?? lightsOff;
   const carRing = options.carRing ?? CAR_RING;
   const personRing = options.pedestrianRing ?? PEDESTRIAN_RING;
+  /** REQ-091: the numbers of the start, and those that hold now. */
+  const start: CrowdLevel = { people: personRing.target, cars: carRing.target };
+  let wanted: CrowdLevel & { readonly grows: boolean; readonly stays: ProtectTest } = {
+    ...{ ...start, grows: true, stays: () => false },
+  };
+  /** True from a fall of the numbers until the crowd and the traffic have reached them. */
+  let shrinks = false;
+  /** Meanwhile: for how many checks each one has been far away and out of view. */
+  let unseen = new Map<number, number>();
+  const mostNow = (kind: keyof CrowdLevel) =>
+    wanted.grows ? wanted[kind] : Math.min(wanted[kind], start[kind]);
   // A new car already drives, so it needs room to stop before the junction at the end of its lane.
   const roomToStop = ({ ref, at }: Slot) => (graph.lanes[ref] as Lane).length - at >= STOP_ROOM;
   const carGrid = createSlotGrid(laneSlots(graph).filter(roomToStop));
@@ -566,13 +588,75 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     const jumped = Math.hypot(view.x - checked.x, view.z - checked.z) > personRing.min;
     checked = { x: view.x, z: view.z };
     const ring = slotsInRing(walkGrid, view.x, view.z, personRing);
-    const target = crowdSize(ring, personRing.target);
+    const full = crowdSize(ring, mostNow("people"));
+    const few = Math.max(crowdSize(ring, start.people), people.length + NEWCOMERS.people);
+    const target = jumped ? full : Math.min(full, few);
     if (people.length >= target) return;
     const taken = takenPlaces(view);
     const tries = jumped ? 4 * target : PERSON_TRIES;
     for (let i = 0; i < tries && people.length < target; i++) {
       spawnPeople(ring, view, target - people.length, jumped, taken);
     }
+  }
+
+  /**
+   * REQ-091: after a fall of the numbers some of those leave who are too many: far away, out of view
+   * for a while, and busy with nothing. People who walk together go together.
+   */
+  function shrink(view: NpcView) {
+    const ring = slotsInRing(walkGrid, view.x, view.z, personRing);
+    const tooMany = {
+      people: people.length - crowdSize(ring, wanted.people),
+      cars: cars.length - wanted.cars,
+    };
+    shrinks = tooMany.people > 0 || tooMany.cars > 0;
+    const before = unseen;
+    unseen = new Map();
+    if (!shrinks) return;
+    /** How far away somebody is whom nobody would miss; undefined for all others. */
+    const awayOf = (id: number, { x, z }: Pose) => {
+      const away = Math.hypot(x - view.x, z - view.z);
+      if (away <= LEAVE_FROM || view.canSee?.(x, z)) return undefined;
+      const checks = (before.get(id) ?? 0) + 1;
+      unseen.set(id, checks);
+      return checks > UNSEEN_CHECKS && !wanted.stays(id) ? away : undefined;
+    };
+    const leave = (kind: keyof CrowdLevel, free: readonly Leaver[]) =>
+      whoLeaves(free, Math.min(LEAVERS[kind], tooMany[kind]));
+
+    const groups = new Map<Pedestrian, { ids: number[]; away: number }>();
+    for (const person of people) {
+      const away = awayOf(person.id, writePose(graph.walk, person, spot));
+      const group = groups.get(person.mate ?? person) ?? { ids: [], away: Infinity };
+      groups.set(person.mate ?? person, group);
+      group.ids.push(person.id);
+      // One who has to stay keeps the whole group.
+      group.away = Math.min(group.away, away !== undefined && isIdle(person) ? away : 0);
+    }
+    const walkers = leave(
+      "people",
+      [...groups.values()].filter(({ away }) => away > 0),
+    );
+    people = people.filter(({ id }) => !walkers.has(id));
+    const free = cars.flatMap((car): Leaver[] => {
+      const away = awayOf(car.id, carPose(graph, car));
+      return away !== undefined && isPlainTraffic(car) ? [{ ids: [car.id], away }] : [];
+    });
+    const gone = leave("cars", free);
+    cars = cars.filter(({ id }) => !gone.has(id));
+  }
+
+  /** Somebody who only walks along: no crossing, no reaction, nothing to say and no mark. */
+  function isIdle(person: Pedestrian): boolean {
+    const state = pedestrianState(graph.walk, person);
+    const walks = state === "walk" || state === "jog" || state === "pause";
+    return walks && person.shouting <= 0 && person.splash === undefined;
+  }
+
+  /** A car that was not hit, holds no junction and has nothing to do with anybody. */
+  function isPlainTraffic({ id, stalled, reserved, pass, honking }: TrafficCar): boolean {
+    const free = stalled <= 0 && honking <= 0 && reserved === undefined && !pass;
+    return free && !aftermath.battered.has(id);
   }
 
   function populate(view: NpcView) {
@@ -586,6 +670,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
       const pose = writePose(graph.walk, person, spot);
       return near(pose.x, pose.z, personRing);
     });
+    if (shrinks) shrink(view);
     // Without the first of their group people walk on alone.
     const here = new Set(people);
     for (const person of people) {
@@ -596,8 +681,11 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     // An empty ring (at the start or after a jump) fills at once, otherwise it tops up slowly.
     // A ring that is filled at once may put cars in view; a top-up may not.
     const carFill = cars.length === 0;
-    const carTries = carFill ? 4 * carRing.target : TOP_UP_TRIES;
-    for (let i = 0; i < carTries && cars.length < carRing.target; i++) spawnCar(view, carFill);
+    const mostCars = mostNow("cars");
+    const few = Math.max(start.cars, cars.length + NEWCOMERS.cars);
+    const carTarget = carFill ? mostCars : Math.min(mostCars, few);
+    const carTries = carFill ? 4 * carTarget : TOP_UP_TRIES;
+    for (let i = 0; i < carTries && cars.length < carTarget; i++) spawnCar(view, carFill);
     populatePeople(view);
   }
 
@@ -973,6 +1061,16 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     step,
     carBoxes,
     states,
+    /**
+     * REQ-091: the most people and cars from now on. More come in small groups while it `grows`;
+     * without that only as many as at the start. After a fall those leave whom nobody sees or needs;
+     * `stays` names more who must not.
+     */
+    want({ people, cars }: CrowdLevel, grows: boolean, stays: ProtectTest = () => false) {
+      const [more, fewer] = [people + cars, wanted.people + wanted.cars];
+      if (more !== fewer) shrinks = more < fewer;
+      wanted = { people, cars, grows, stays };
+    },
     /** Simulated seconds since the start, as in the events. */
     get time(): number {
       return time;

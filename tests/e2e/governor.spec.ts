@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// REQ-091: the crowd and the traffic grow and shrink in the built game. The computer of a test says
+// nothing about that of a player, so the test makes the times up; the steps of the game are the clock.
+import { expect as baseExpect, test, type Page } from "./helpers/test";
+import { drawsOnDemand, open, playFast, SLOW } from "./helpers/guard";
+import { allLoaded } from "./helpers/simTime";
+
+const expect = baseExpect.configure(SLOW);
+test.describe.configure({ timeout: 600_000 });
+test.use({ viewport: { width: 640, height: 360 } });
+
+const now = (page: Page) =>
+  page.evaluate(() => {
+    const { crowd, npc } = window.__game ?? {};
+    if (!crowd || !npc) throw new Error("no crowd in the test hook");
+    const { level, most, grows, reason, reading } = crowd;
+    const steps = crowd.changes.map((change) => [change.from, change.to, change.reason]);
+    const { cars, pedestrians } = npc;
+    return { level, most: { ...most }, grows, reason, reading, steps, cars, pedestrians };
+  });
+
+/** From now on each window of the governor shows this work of the processor (ms). */
+const work = (page: Page, busy: number) =>
+  page.evaluate((busy) => {
+    const pretend = window.__game?.crowd?.pretend;
+    if (!pretend) throw new Error("the game takes no made-up times");
+    pretend({ busy, card: 5, late: 0 });
+  }, busy);
+
+/** Notes everybody who is gone from one picture to the next, and how far from the player they were. */
+const watchWhoLeaves = (page: Page) =>
+  page.evaluate(() => {
+    const gone: number[] = [];
+    Object.assign(window, { __gone: gone });
+    let before = new Map<number, number>();
+    const look = () => {
+      const { npc, player } = window.__game ?? {};
+      if (npc && player) {
+        const all = [...npc.states.cars, ...npc.states.pedestrians];
+        const here = new Map(
+          all.map(({ id, x, z }) => [id, Math.hypot(x - player.x, z - player.z)]),
+        );
+        for (const [id, away] of before) if (!here.has(id)) gone.push(away);
+        before = here;
+      }
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+const whoLeft = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __gone: number[] }).__gone);
+
+test("REQ-091 more people and cars come while there is time, and leave again under load", async ({
+  page,
+}) => {
+  await drawsOnDemand(page);
+  await playFast(page, 3);
+  await open(page, "?npc=1&crowd=auto&quality=low&volume=0");
+  await allLoaded(page);
+  await work(page, 10);
+  await watchWhoLeaves(page);
+
+  await test.step("the numbers of the start hold without spare time", async () => {
+    await expect.poll(async () => (await now(page)).reading?.busy).toBe(10);
+    expect(await now(page)).toMatchObject({
+      ...{ level: 0, most: { people: 100, cars: 10 }, grows: false, reason: "start" },
+      ...{ cars: 10, steps: [] },
+    });
+    expect((await now(page)).pedestrians).toBeLessThanOrEqual(100);
+  });
+
+  await test.step("with spare time both grow to the last level", async () => {
+    await work(page, 4);
+    await expect.poll(async () => (await now(page)).level).toBe(2);
+    await expect.poll(async () => (await now(page)).cars).toBe(15);
+    await expect.poll(async () => (await now(page)).pedestrians).toBeGreaterThan(130);
+    expect(await now(page)).toMatchObject({
+      ...{ most: { people: 200, cars: 15 }, grows: true, reason: "spare" },
+      steps: [
+        [0, 1, "spare"],
+        [1, 2, "spare"],
+      ],
+    });
+  });
+
+  await test.step("under lasting load only those leave who are far away", async () => {
+    await work(page, 20);
+    await expect.poll(async () => (await now(page)).level).toBe(0);
+    await expect.poll(async () => (await now(page)).pedestrians).toBeLessThanOrEqual(100);
+    expect(await now(page)).toMatchObject({ grows: false, reason: "load" });
+    const left = await whoLeft(page);
+    expect(left.length).toBeGreaterThan(20);
+    // They may have walked a little since the picture before.
+    expect(Math.min(...left)).toBeGreaterThan(110);
+  });
+
+  await test.step("after the fall nobody new comes, although there is time again", async () => {
+    await work(page, 4);
+    await expect.poll(async () => (await now(page)).reading?.busy).toBe(4);
+    expect(await now(page)).toMatchObject({ level: 0, grows: false });
+  });
+});

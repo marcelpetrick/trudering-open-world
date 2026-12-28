@@ -17,6 +17,8 @@ import type { CarEffects } from "../fx";
 import type { createGuard } from "../guard";
 import type { loadWorld } from "../loadWorld";
 import type { RoadGraph } from "../npc";
+import type { Computer } from "../npc/governor";
+import { crowdGovernor } from "../npc/governorFeature";
 import type { People } from "../npc/scene";
 import type { NpcSimulation } from "../npc/simulation";
 import { streetLife } from "../npc/street/feature";
@@ -62,6 +64,9 @@ export interface Game {
   readonly guard: Pick<ReturnType<typeof createGuard>, "part" | "missing">;
   /** Loads parts after the first picture, one per idle turn. */
   readonly late: LateQueue;
+
+  /** REQ-091: what the size of the crowd goes by. */
+  readonly computer: Computer;
 
   /** The short notes at the top of the page, and the bars beside the dial (REQ-084). */
   readonly notes: Notes;
@@ -137,6 +142,7 @@ export const FEATURES: readonly Feature[] = [
   installThrows,
   bell,
   boost,
+  crowdGovernor,
 ];
 
 export function installFeatures(game: Game, features: readonly Feature[] = FEATURES) {

@@ -162,6 +162,11 @@ interface Window {
           readonly drawn: number;
         }
       | undefined;
+    /**
+     * REQ-091: the level of the crowd and the traffic, why it changed last and the times that were
+     * seen. Undefined until the part has loaded, and where the numbers are fixed (governorFeature.ts).
+     */
+    readonly crowd?: import("./npc/levels").CrowdState | undefined;
     /** REQ-035: phase and world positions of the visible picnic items and cats. */
     readonly picnic: {
       readonly state: import("./picnic/state").PicnicState["phase"];

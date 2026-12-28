@@ -6,6 +6,7 @@
  */
 import type { QualitySetting } from "../look/quality";
 import type { RoadGraph, WalkEdge } from "./graph";
+import { LEVELS } from "./levels";
 import { MOST_PEOPLE } from "./places";
 import { CAR_RING, MOST_CARS, PEDESTRIAN_RING, walkSlots, type Ring, type Slot } from "./spawn";
 
@@ -21,13 +22,11 @@ export interface CrowdSlot extends Slot {
   readonly share: number;
 }
 
-/** The most people around the player on each quality setting (measured in docs/perf.md). */
+/** The most people around the player at the start on each quality setting (REQ-091). */
 export const PEDESTRIAN_TARGET: Readonly<Record<QualitySetting, number>> = {
-  low: PEDESTRIAN_RING.target,
-  high: 400,
+  low: LEVELS.low[0].people,
+  high: LEVELS.high[0].people,
 };
-/** The most cars around the player on each quality setting (REQ-091). */
-const CAR_TARGET: Readonly<Record<QualitySetting, number>> = { low: CAR_RING.target, high: 20 };
 /** Metres of path that a full slot stands for. */
 export const SLOT_SPACING = 8;
 /** People per share: about one person for every 20 m of path in a side street. */
@@ -91,7 +90,7 @@ export const crowdRing = (quality: QualitySetting, search: string): Ring => ({
 /** The same for the traffic, with `?profile&cars=N` (REQ-091). */
 export const trafficRing = (quality: QualitySetting, search: string): Ring => ({
   ...CAR_RING,
-  target: targetOf(search, "cars", MOST_CARS, CAR_TARGET[quality]),
+  target: targetOf(search, "cars", MOST_CARS, LEVELS[quality][0].cars),
 });
 
 interface Draw {
@@ -189,6 +188,22 @@ export function crowdSize(slots: readonly CrowdSlot[], most: number): number {
   let shares = 0;
   for (const { share } of slots) shares += share;
   return Math.min(most, Math.ceil(shares * PEOPLE_PER_SHARE * Math.max(1, most / PLAIN_CROWD)));
+}
+
+/** REQ-091: a person, a group or a car that nobody needs where it is. */
+export interface Leaver {
+  /** The numbers of all who leave together. */
+  readonly ids: readonly number[];
+  /** Metres from the player. */
+  readonly away: number;
+}
+
+/** The numbers of those who leave now: the farthest first, at most `most` and never more than that. */
+export function whoLeaves(free: readonly Leaver[], most: number): Set<number> {
+  const gone = new Set<number>();
+  for (const { ids } of free.toSorted((a, b) => b.away - a.away))
+    if (gone.size + ids.length <= most) for (const id of ids) gone.add(id);
+  return gone;
 }
 
 /** A random slot, busy ones more often; the nearer of two picks, so more are near (x, z). */
