@@ -417,7 +417,7 @@ Status on 2026-12-28: this list describes version 0.33.0, and the world has thre
 - **A-83** REQ-075: this number is kept for the choices of the night (step 16 of the [plan](plan.md)).
 - **A-84** REQ-084, languages: These choices are first guesses. The owner can judge on Pages.
   - The written form of Chinese is the simplified one. No font is downloaded; the fonts of the device show the signs.
-  - Street names, shop names, the credit, licence texts and release notes from before stay as they are. From then on, release notes come in all four languages.
+  - Street names, shop names, the credit, licence texts and release notes from before stay as they are. From v0.33.0 on, release notes come in all four languages. Older ones are in English only, and one line in What's new says so in the chosen language.
   - The police banner and the ticket follow the chosen language, also the date in them. Under a line in dialect the German subtitle is standard German, except „erstmal eene rochn“. There is no switch for subtitles.
   - No native reader has checked Croatian, Chinese and Polish yet. The About dialog asks for corrections.
   - To be confirmed.
@@ -426,6 +426,7 @@ Status on 2026-12-28: this list describes version 0.33.0, and the world has thre
   - The tyres decide how much of the five times arrives. Below about 130 km/h the red car gets 2 to 4.4 times on the street; the buggy and the tank differ.
   - A new boost needs 5 % of charge. After it was empty, the key must be let go once. There is no boost without gas, in reverse, on the brakes, with the handbrake or in the air. The bicycle has none.
   - The charge stays when the vehicle changes or comes back after an explosion. The touch button counts as full gas.
+  - The word of a bar lies flat in the corner beside the dial, the boost above and the reload below. A ready bar has no word. Beside the small number without the dial there is only the bar, so the middle stays free ([REQ-079](#requirements)).
   - To be confirmed.
 - **A-86** REQ-086, horns: These choices are first guesses. The owner can judge on Pages.
   - The keys are B to honk, T to drop or fire, X to choose water or paint, Shift for the boost and a tap of S to call.
@@ -444,6 +445,7 @@ Status on 2026-12-28: this list describes version 0.33.0, and the world has thre
   - *Witness:* within 35 m, with no house between, and up to 100° to each side of where they look. 6 s pass between two witnesses; who spoke in the last 20 s comes last. Breaks up to 3 s and 25 m after the last one are one incident.
   - *On foot:* the pogo stick crushes 2 m of a hedge at each landing on it, also after a small hop ([CR-08](change-requests-2026-12-26.md)). Fences, bins and all other things hold. A witness says one of the lines for a broken hedge. Paint and water make nobody scold.
   - *Order:* one long line at a time, then 0.5 s of silence. First a yell, then a witness, the dent and the cigarette, the afterthought, other complaints. A yell cuts a lower voice off. A yell and a witness wait at most 6 s for the floor. A witness who is cut off says the same line once more, in full. When a yell cuts that off too, they give up and may go on. One speaker in six is Polish.
+  - *Bubbles:* a bubble stays inside the picture. It shrinks away at the edge when its speaker leaves. One that would cover another moves up over it; a long line keeps its place before a shout. At the right edge the dial can lie over a bubble. On a narrow screen a long one gets smaller. Bubbles in the arrest scene and in houses do not follow this rule.
   - *Voice:* no recording of the dialect line exists. A made sound like a voice and the subtitle stand in, and there is a place for a file.
   - To be confirmed.
 - **A-89** REQ-089, schools: these choices are first guesses. To be confirmed by somebody who knows the places.

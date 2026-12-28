@@ -153,9 +153,95 @@ test("REQ-085 Shift accelerates harder, empties the bar in 5 s, and it is full a
   await expect(barOf(page)).toBeHidden();
 });
 
-const WORDS = [en, de.start, hr.start, zh.start].flatMap(({ boost }) => [
-  ...[boost.name, boost.active, boost.empty],
-]);
+const LANGUAGES = [en, de.start, hr.start, zh.start];
+const WORDS = LANGUAGES.flatMap(({ boost }) => [boost.name, boost.active, boost.empty]);
+
+/**
+ * What is wrong with the words of the two bars, in each language: one that is small or stands on its
+ * side, that lies on the scale of the dial, on a bar or on the other word, that reaches into the
+ * middle (REQ-079) or leaves the screen. All in one go, so that the game writes nothing in between.
+ */
+const badWords = (page: Page) =>
+  page.evaluate(
+    (pairs) => {
+      const [dial, box] = ["#speedometer", "#gauges"].map((one) => document.querySelector(one));
+      const bars = [...(box?.children ?? [])] as HTMLElement[];
+      // By name: the order of the bars goes by which part of the game loads first.
+      const [boost, reload] = ["boost", "reload"].map((id) =>
+        document.querySelector<HTMLElement>(`#gauges [data-gauge="${id}"] b`),
+      );
+      if (!dial || !boost || !reload) return ["no dial or not two bars"];
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const found = new Set<string>();
+      const round = dial.getBoundingClientRect();
+      const [x, y] = [round.x + round.width / 2, round.y + round.height / 2];
+      for (const pair of pairs) {
+        const before = [boost.textContent, reload.textContent];
+        [boost.textContent, reload.textContent] = pair;
+        const boxes = [boost, reload].map((word) => word.getBoundingClientRect());
+        for (const [i, word] of [boost, reload].entries()) {
+          const at = boxes[i] as DOMRect;
+          // The bars above the number alone have no room for it.
+          if (at.width === 0) continue;
+          const bad = (what: string) => found.add(`${word.textContent}: ${what}`);
+          if (parseFloat(getComputedStyle(word).fontSize) < 0.75 * rem) bad("small");
+          if (at.height > at.width) bad("on its side");
+          const [dx, dy] = [
+            Math.max(at.left - x, 0, x - at.right),
+            Math.max(at.top - y, 0, y - at.bottom),
+          ];
+          // The marks of the scale end at 0.87 of the radius.
+          if (Math.hypot(dx, dy) < 0.87 * (round.width / 2)) bad("on the scale");
+          const hits = (other: DOMRect) =>
+            at.left < other.right - 0.5 &&
+            other.left < at.right - 0.5 &&
+            at.top < other.bottom - 0.5 &&
+            other.top < at.bottom - 0.5;
+          if (bars.some((bar) => hits(bar.getBoundingClientRect()))) bad("on a bar");
+          if (hits(boxes[1 - i] as DOMRect)) bad("on the other word");
+          const [wide, high] = [innerWidth / 3, innerHeight / 3];
+          if (hits(new DOMRect(wide, high, wide, high))) bad("in the middle");
+          if (at.left < 0 || at.top < 0 || at.right > innerWidth || at.bottom > innerHeight)
+            bad("off the screen");
+        }
+        [boost.textContent, reload.textContent] = before as [string, string];
+      }
+      return [...found];
+    },
+    LANGUAGES.flatMap(({ boost, reload }) => [
+      [boost.active, reload.busy] as const,
+      [boost.empty, reload.busy] as const,
+    ]),
+  );
+
+test("REQ-085 REQ-097 REQ-079 the words of the bars lie flat beside the dial, in each language", async ({
+  page,
+}, info) => {
+  test.setTimeout(400_000);
+  await load(page, "tank");
+  await page.keyboard.press("KeyF");
+  await expect(barOf(page)).toBeVisible();
+  for (const [width, height, text] of [
+    [1280, 720, 100],
+    [800, 600, 100],
+    [640, 480, 100],
+    [1280, 960, 200],
+    [1920, 1080, 175],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.keyboard.press("KeyO");
+    const options = page.getByRole("dialog", { name: "Options" });
+    await options
+      .locator(`input[name="textSize"][value="${text}"]`)
+      .evaluate((input) => (input as HTMLInputElement).click());
+    await page.keyboard.press("Escape");
+    await expect(options).toBeHidden();
+    await drawnSince(page, (await ticks(page)) + 2);
+    await expect.poll(() => badWords(page), { message: `${width} x ${height}` }).toEqual([]);
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.screenshot({ path: info.outputPath("tank.png"), timeout: 60_000 });
+});
 
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
@@ -230,6 +316,7 @@ test.describe("on a phone", () => {
           { message: at },
         )
         .toEqual({ bars: 1, pairs: [], outside: [], middle: [] });
+      expect(await badWords(page), at).toEqual([]);
       // The game writes the word only when it changes, so it does not write in between.
       const cut = await button.evaluate((node, words) => {
         const before = node.textContent;

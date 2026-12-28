@@ -91,7 +91,7 @@ test("REQ-096 REQ-097 the tank paints a house and loads again, the airplane drop
       await press(page, "fire");
       return bar.getAttribute("aria-valuetext");
     })
-    .toBe("Reloading …");
+    .toBe("Reloading");
   await expect(bar).toHaveAttribute("aria-valuetext", "Ready");
   await expect.poll(async () => (await throws(page)).balls).toBe(0);
   const { bursts } = await throws(page);

@@ -29,10 +29,12 @@
   display: none;
 }
 
+/* Above and below a bar there is room for a word: so the bar keeps its length when one comes. */
 #gauges > * {
-  position: relative;
+  display: flex;
+  flex-direction: column-reverse;
   width: 1rem;
-  height: 100%;
+  margin: 1.125rem 0;
   overflow: hidden;
   background: var(--glass);
   border-radius: 0.3rem;
@@ -40,20 +42,19 @@
 }
 
 #gauges.flat > * {
+  flex-direction: row;
   width: 100%;
+  margin: 0;
   height: 0.375rem;
 }
 
 /* What is there, from the foot of the bar up. */
 #gauges span {
-  position: absolute;
-  inset: auto 0 0;
   height: var(--share);
   background: #9fd8c4;
 }
 
 #gauges.flat span {
-  inset: 0 auto 0 0;
   width: var(--share);
   height: auto;
 }
@@ -66,18 +67,32 @@
   background: #7a5a12;
 }
 
-/* The word stands along the bar. A flat bar has no room for it; a screen reader has it there. */
+/* The word lies flat in the corner beside the round dial, where the picture is free: that of the
+   boost above the bars, that of the reload below them. */
 #gauges b {
   position: absolute;
-  inset: 0;
-  font-size: 0.7rem;
+  top: 0;
+  left: 0;
+  padding: 0 0.1875rem;
+  font-size: 0.75rem;
   line-height: 1rem;
-  text-align: center;
   white-space: nowrap;
-  writing-mode: vertical-rl;
-  transform: rotate(180deg);
+  background: var(--glass);
+  border-radius: 0.3rem;
 }
 
-#gauges.flat b {
+#gauges [data-gauge="reload"] b {
+  top: auto;
+  bottom: 0;
+}
+
+#gauges.alone b {
+  right: 0;
+  left: auto;
+}
+
+/* A flat bar has no room for it; a screen reader has it there. */
+#gauges.flat b,
+#gauges b:empty {
   display: none;
 }

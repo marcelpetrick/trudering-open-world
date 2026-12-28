@@ -84,7 +84,7 @@ describe("the bars beside the dial", () => {
     ["ready", 1, "100", "", "Ready"],
     ["active", 0.5, "50", "Boost!", "Boost!"],
     ["empty", 0, "0", "Empty", "Empty"],
-    ["busy", 0.42, "42", "Reloading …", "Reloading …"],
+    ["busy", 0.42, "42", "Reloading", "Reloading"],
   ] as const)(
     "say %s in a word too, not by the colour alone",
     (state, share, percent, word, value) => {
@@ -96,6 +96,8 @@ describe("the bars beside the dial", () => {
         [second, "Reload"],
       ] as const) {
         expect(attributes(bar, "role", "aria-label", "data-state")).toEqual(["meter", name, state]);
+        // Its word stands above the bars or below them (gauges.css).
+        expect(attributes(bar, "data-gauge")).toEqual([name === "Reload" ? "reload" : "boost"]);
         expect(attributes(bar, "aria-valuemin", "aria-valuemax")).toEqual(["0", "100"]);
         expect(attributes(bar, "aria-valuenow", "aria-valuetext")).toEqual([percent, value]);
         expect(bar.attributes.get("style")).toBe(`--share:${percent}%`);

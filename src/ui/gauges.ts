@@ -52,6 +52,7 @@ export function createGauges(document: Document) {
   function add(id: GaugeId, read: () => GaugeReading | undefined) {
     const element = make("div");
     for (const [name, value] of [
+      ["data-gauge", id],
       ["role", "meter"],
       ["aria-valuemin", "0"],
       ["aria-valuemax", "100"],
