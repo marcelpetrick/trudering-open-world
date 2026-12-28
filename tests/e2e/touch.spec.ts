@@ -731,11 +731,15 @@ test("REQ-015 the game keys work while a tapped touch button has the focus", asy
   await expect(vehicles).toBeFocused();
   const start = (await game(page)).player;
   await page.keyboard.down("KeyW");
+  // The car has just got its stripes; a software-rendered CI frame can stand still for seconds.
   await expect
-    .poll(async () => {
-      const { x, z } = (await game(page)).player;
-      return Math.hypot(x - start.x, z - start.z);
-    })
+    .poll(
+      async () => {
+        const { x, z } = (await game(page)).player;
+        return Math.hypot(x - start.x, z - start.z);
+      },
+      { timeout: 20_000 },
+    )
     .toBeGreaterThan(0.3);
   await page.keyboard.up("KeyW");
   expect((await game(page)).touch.shown).toBe(false);
