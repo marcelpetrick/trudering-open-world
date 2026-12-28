@@ -249,6 +249,7 @@ export function createPatrol(
       });
       [nearest] = nearestTo(player);
       const flying = !driving && !afoot;
+      const held = chase.phase === "caught";
       chase = stepChase(chase, {
         enabled,
         driving,
@@ -261,6 +262,8 @@ export function createPatrol(
         scene,
         grab: view.grab,
       });
+      // Who was caught begins anew: the next police car that they ram counts as the first (REQ-061).
+      if (held && chase.phase !== "caught") incidents.reset();
       const bodies = poses.map(bodyOf);
       if (bodies.length === 0) {
         gap = undefined;

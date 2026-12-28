@@ -302,6 +302,19 @@ describe("the player rams police cars (REQ-061)", () => {
     expect([patrol.phase, patrol.incidents, counted.at(-1)]).toEqual(["idle", 0, 0]);
   });
 
+  it("starts from 0 after a catch: who is free again has rammed nobody", () => {
+    const { patrol, view } = chased();
+    for (let i = 0; i < 3; i++) {
+      patrol.stopCar(into(5));
+      for (let step = 0; step < steps(3); step++) patrol.step({ ...view, ...goes });
+    }
+    expect(patrol.incidents).toBeGreaterThan(1);
+    for (let i = 0; i < steps(20) && patrol.phase !== "caught"; i++) patrol.step(view);
+    expect(patrol.phase).toBe("caught");
+    patrol.step({ ...view, scene: "over" });
+    expect([patrol.phase, patrol.incidents]).toEqual(["leaving", 0]);
+  });
+
   it("brings the police back while they drive off, and says that more come", () => {
     const { patrol, view, wants } = chased();
     const on = { ...view, ...goes };
