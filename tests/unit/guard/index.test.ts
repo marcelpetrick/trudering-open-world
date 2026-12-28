@@ -5,6 +5,7 @@ import { createGuard, type GuardState } from "../../../src/guard";
 import { NeededFileError } from "../../../src/guard/files";
 import { LONG_START, STILL } from "../../../src/guard/watch";
 import { say } from "../../../src/text/language";
+import { wordsOf } from "../text/lines";
 import { button, TestElement } from "../ui/testDom";
 import { fakePage } from "./fakePage";
 
@@ -64,7 +65,7 @@ describe("REQ-080 the guard of the game", () => {
     guard.tellNewRelease(show);
     guard.missing("The crows did not load");
     guard.missing("The menus did not load");
-    await vi.waitFor(() => expect(show.mock.calls).toEqual([[say().guard.newRelease]]));
+    await vi.waitFor(() => expect(wordsOf(show)).toEqual([[say().guard.newRelease]]));
     expect(fetch).toHaveBeenCalledOnce();
   });
 
