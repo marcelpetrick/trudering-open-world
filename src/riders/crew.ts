@@ -175,12 +175,11 @@ const edgeOf = (fire: Spot, at: Spot): Spot => {
 /** The first free place on the way from one corner to the next: the bus may stand on the corner. */
 function clearOf(isFree: (x: number, z: number) => boolean, from: Spot, next = from): Spot {
   const count = Math.ceil(apart(from, next) / 0.25);
-  for (let i = 0; i <= count; i++) {
+  const spots = Array.from({ length: count + 1 }, (_, i) => {
     const share = i / Math.max(1, count);
-    const spot = { x: from.x + (next.x - from.x) * share, z: from.z + (next.z - from.z) * share };
-    if (isFree(spot.x, spot.z)) return spot;
-  }
-  return from;
+    return { x: from.x + (next.x - from.x) * share, z: from.z + (next.z - from.z) * share };
+  });
+  return spots.find(({ x, z }) => isFree(x, z)) ?? from;
 }
 
 export function createCrew(world: CrewWorld) {

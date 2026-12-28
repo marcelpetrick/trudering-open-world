@@ -405,7 +405,8 @@ test.describe("on a touch screen", () => {
       }
     }
     console.log(`Speedometer: ${JSON.stringify(kinds)}`);
-    expect(kinds["Get in the car, 390 x 844, map off"]).toBe("small");
+    // Boost and Horn (REQ-085, REQ-086) are two buttons more: the dial keeps its marks, not its numbers.
+    expect(["small", "tiny"]).toContain(kinds["Get in the car, 390 x 844, map off"]);
     // The two rows of pedals leave it more room (REQ-079); a wide font takes some of it.
     expect(["tiny", "compact"]).toContain(kinds["Get in the car, 360 x 640, map on"]);
     // One step smaller with a wide font.
