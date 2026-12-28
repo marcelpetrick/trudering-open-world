@@ -268,7 +268,7 @@ describe("the HUD hint line", () => {
     for (const id of ALL_VEHICLES) {
       const line = id === "tank" ? drive.replace("· F", "· T fire · F") : drive;
       expect(lineText(driveLine(id)), id).toBe(
-        id === "bicycle" ? line.replace("Shift boost · ", "").replace("R repair · ", "") : line,
+        id === "bicycle" ? line.replace("R repair · ", "") : line,
       );
     }
     expect(lineText(KEY_LINES.fly)).toBe(

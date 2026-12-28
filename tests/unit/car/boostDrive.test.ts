@@ -80,8 +80,12 @@ describe("REQ-085 the same vehicle at the same speed, with and without boost", (
     expect(after(tank, boost)).toBeGreaterThan(55);
   });
 
-  it("no vehicle gets faster than its top speed", () => {
-    for (const spec of VEHICLES) expect(run(parked, boost, spec, 1800).speed).toBe(spec.maxSpeed);
+  it("no vehicle gets faster than its top speed, only the bicycle: 35 instead of 22 km/h", () => {
+    for (const spec of VEHICLES) {
+      const top = spec.id === "bicycle" ? 35 / 3.6 : spec.maxSpeed;
+      expect(run(parked, boost, spec, 1800).speed, spec.id).toBe(top);
+      expect(spec.boostSpeed, spec.id).toBe(spec.id === "bicycle" ? top : undefined);
+    }
   });
 
   it("does nothing without gas, on the brakes and in reverse", () => {

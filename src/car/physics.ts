@@ -183,12 +183,17 @@ function driveSpeed(
 ): number {
   const perTorque = (totalRatio(gear, spec) * spec.efficiency) / spec.wheelRadius;
   const direction = gear < 0 ? -1 : 1;
+  const { maxSpeed, boostSpeed } = spec;
+  const boosting = boostLimit !== undefined;
+  // Faster than a rider pedals: only the boost drives, as hard as at the top speed.
+  const beyond = boostSpeed !== undefined && speed > maxSpeed;
   let force = 0;
   if (shifting) {
     force = 0;
   } else if (gas > 0) {
-    force = engineTorque(rpm, spec.torqueCurve) * gas * perTorque * traction;
-    if (wheelRpm(speed, gear, spec) >= spec.redlineRpm) force = 0;
+    const pace = beyond ? wheelRpm(maxSpeed, gear, spec) : rpm;
+    force = engineTorque(pace, spec.torqueCurve) * gas * perTorque * traction;
+    if (beyond ? !boosting : wheelRpm(speed, gear, spec) >= spec.redlineRpm) force = 0;
     force *= direction;
   } else if (Math.abs(speed) > CRAWL) {
     force = -Math.sign(speed) * rpm * spec.engineBrakeTorquePerRpm * perTorque;
@@ -202,7 +207,7 @@ function driveSpeed(
   const spin = totalRatio(gear, spec) / totalRatio(1, spec);
   const moved = spec.mass * (1 + (spec.inertia - 1) * spin ** 2);
   let push = force - resistance;
-  if (boostLimit !== undefined) push = boostedAcceleration(push / moved, boostLimit) * moved;
+  if (boosting) push = boostedAcceleration(push / moved, boostLimit) * moved;
   // At rest the automatic gearbox and the brakes hold the car on a slope that it cannot climb.
   if (heading === 0 && push * direction <= Math.max(0, grade * direction)) return 0;
   const next = speed + ((push - grade) / moved) * CAR_STEP_SECONDS;
@@ -213,7 +218,7 @@ function driveSpeed(
   return clamp(
     crossed ? 0 : next,
     Math.min(-spec.reverseMaxSpeed, speed),
-    Math.max(spec.maxSpeed, speed),
+    Math.max(boosting ? (boostSpeed ?? maxSpeed) : maxSpeed, speed),
   );
 }
 

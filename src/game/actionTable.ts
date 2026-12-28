@@ -26,7 +26,7 @@ export const WAYS = {
 const SHIFT = ["ShiftLeft", "ShiftRight"] as const;
 
 export const ALL_VEHICLES: readonly VehicleId[] = VEHICLES.map(({ id }) => id);
-/** What has a motor to boost and a body to repair. A bicycle does not belong here. */
+/** What has a motor, and a body to repair. Nothing on the bicycle breaks (REQ-093). */
 export const MOTOR_VEHICLES: readonly VehicleId[] = ["hatchback", "buggy", "tank", "bus"];
 /** The figure goes on its own feet, or on the pogo stick. */
 const AFOOT = ["walk", "pogo", "inside"] as const satisfies readonly Seat[];
@@ -71,7 +71,7 @@ export const ACTIONS = {
   },
   run: { codes: SHIFT, press: "read", seats: AFOOT, help: "run", line: { walk: "run" } },
   boost: {
-    ...{ codes: SHIFT, press: "held", seats: MOTOR_VEHICLES, help: "run" },
+    ...{ codes: SHIFT, press: "held", seats: ALL_VEHICLES, help: "run" },
     ...{ line: { car: "boost" }, free: true },
   },
   faster: { codes: SHIFT, press: "read", seats: ["fly"], help: "run", line: { fly: "faster" } },

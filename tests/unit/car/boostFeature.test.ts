@@ -64,9 +64,9 @@ function setup(spec: VehicleSpec = redHatchback, scenes = false) {
 }
 
 describe("the key", () => {
-  it.each([redHatchback, buggy, tank, bus])("boosts $id while Shift is down", (spec) => {
-    const { shift, drive, reading } = setup(spec);
-    expect([drive(10), reading()]).toEqual([0, full]);
+  it.each([redHatchback, buggy, tank, bus, bicycle])("boosts $id while Shift is down", (spec) => {
+    const { shift, drive, reading, button } = setup(spec);
+    expect([drive(10), reading(), button()?.button]).toEqual([0, full, "boost"]);
     shift(true);
     expect([drive(150), reading()]).toEqual([150, { share: 0.5, state: "active" }]);
     shift(false);
@@ -99,12 +99,6 @@ describe("the key", () => {
     expect([drive(1), reading()?.state]).toEqual([0, "ready"]);
     shift(true);
     expect(drive(1)).toBe(1);
-  });
-
-  it("gives the bicycle neither a boost nor a bar (REQ-093)", () => {
-    const { shift, drive, reading, button } = setup(bicycle);
-    shift(true);
-    expect([drive(10), reading(), button()]).toEqual([0, undefined, undefined]);
   });
 
   it("ends when the police hold the player, and the bar goes with the dial (REQ-061)", () => {

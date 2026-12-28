@@ -308,13 +308,25 @@ describe("the bicycle (REQ-093)", () => {
     ["young tree", { trees: [tree(3, 0)] }],
     ["big tree", { trees: [tree(16, 0)] }],
     ["bin", { street: { bins: [[0, AT]] } }],
+    ["post", { grid: withPosts(createCarCollisionGrid([]), [{ x: 0, z: AT, radius: 0.07 }]) }],
+    [
+      "parked car",
+      {
+        grid: withParkedCars(createCarCollisionGrid([]), [[0, AT, 0]]),
+        street: { parkedCars: [[0, AT, 0]] },
+      },
+    ],
   ])("is stopped by a %s at full speed, breaks nothing and is not hurt", (_, scene) => {
-    const field = world(scene);
-    const { car, health, slowest } = drive(field, bicycle, 22, 240);
-    expect(field.breaks).toEqual([]);
-    expect(car.z).toBeLessThan(AT);
-    expect(slowest).toBeLessThan(5);
-    expect(health).toBe(100);
+    // 35 km/h is its speed with the boost (REQ-085).
+    for (const kmh of [22, 35]) {
+      const field = world(scene);
+      const { car, health, slowest, events } = drive(field, bicycle, kmh, 240);
+      expect(field.breaks).toEqual([]);
+      expect(events).toEqual([]);
+      expect(car.z).toBeLessThan(AT);
+      expect(slowest).toBeLessThan(5);
+      expect(health).toBe(100);
+    }
   });
 });
 

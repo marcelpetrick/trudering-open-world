@@ -330,4 +330,54 @@ test.describe("on a phone", () => {
       expect(cut, at).toEqual([]);
     }
   });
+
+  test("REQ-085 REQ-093 the touch button takes the bicycle past 22 km/h, and it rolls back", async ({
+    page,
+  }, info) => {
+    test.setTimeout(400_000);
+    await load(page, "bicycle");
+    await page.locator('[data-touch-button="enterCar"]').tap();
+    const button = page.locator('[data-touch-button="boost"]');
+    await expect(button).toHaveText(en.boost.name);
+    await expect(barOf(page)).toBeVisible();
+    for (const [width, height] of [
+      [844, 390],
+      [640, 360],
+      [360, 640],
+      [390, 844],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await drawnSince(page, (await ticks(page)) + 2);
+      await expect
+        .poll(
+          async () => {
+            const parts = await shownParts(page, HUD_PARTS);
+            const own = parts.filter(({ name }) => [en.boost.name, "gauges"].includes(name));
+            return {
+              own: own.length,
+              pairs: overlappingPairs(parts).filter((pair) =>
+                own.some(({ name }) => pair.includes(name)),
+              ),
+              outside: outsideScreen(page, own),
+              middle: inTheMiddle(page, own),
+            };
+          },
+          { message: `${width} x ${height}` },
+        )
+        .toEqual({ own: 2, pairs: [], outside: [], middle: [] });
+      await page.screenshot({ path: info.outputPath(`bicycle-${width}.png`), timeout: 60_000 });
+    }
+
+    const box = await button.boundingBox();
+    if (!box) throw new Error("no button");
+    const cdp = await page.context().newCDPSession(page);
+    const finger = { id: 1, x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [finger] });
+    // Faster than the rider alone, whose limit is 22 km/h (6.1 m/s).
+    await expect.poll(() => speed(page), { intervals: [50] }).toBeGreaterThan(6.4);
+    await page.screenshot({ path: info.outputPath("bicycle-boost.png"), timeout: 60_000 });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [finger] });
+    await expect(button).toHaveText(en.boost.name);
+    await expect.poll(() => speed(page), { timeout: 120_000 }).toBeLessThanOrEqual(22 / 3.6);
+  });
 });

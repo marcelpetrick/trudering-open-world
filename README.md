@@ -24,7 +24,7 @@
 
 ## What you can do
 
-- 🚗 **Drive five vehicles.** Press **G**: a car with six gears and 200 km/h (the blue one has white stripes), a buggy, a tank, a school bus, and a bicycle with a cat on its rack. Hold **Shift** for a boost of up to 5 s; only the bicycle has none. Press **B** for the horn, or the bell.
+- 🚗 **Drive five vehicles.** Press **G**: a car with six gears and 200 km/h (the blue one has white stripes), a buggy, a tank, a school bus, and a bicycle with a cat on its rack. Hold **Shift** for a boost of up to 5 s; it takes the bicycle from 22 to 35 km/h. Press **B** for the horn, or the bell.
 - 🚌 **Drive the school bus from stop to stop.** Stop beside the people who wait: they get on, ride along and walk home.
 - 💥 **Crash, and repair in 3 seconds.** Doors fly off, trees fall, hedges and fences break. Only houses hold. Hold **R** and all is whole again.
 - 🚓 **Run from the police.** Pass a [speed check](docs/playing.md#police) too fast, or hit four cars, signs or lamps, and they come. Ram them and up to ten cars chase you. An officer even pulls you out of a tank.

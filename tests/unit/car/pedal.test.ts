@@ -102,6 +102,14 @@ describe("the crank and the wheels (REQ-093)", () => {
     expect(turned.wheel).toBeCloseTo((22 / 3.6 / 0.25) * 60, 6);
   });
 
+  it("turns the crank at most 120 times a minute, however fast the boost makes the wheels (REQ-085)", () => {
+    const turns = (kmh: number) =>
+      (ride(restingPedal, 60, at(kmh / 3.6), gas).crank - restingPedal.crank) / (2 * Math.PI);
+    expect(turns(25)).toBeCloseTo(110.5, 1);
+    expect(turns(35)).toBeCloseTo(120, 9);
+    expect(ride(restingPedal, 60, at(35 / 3.6), gas).wheel).toBeCloseTo((35 / 3.6 / 0.25) * 60, 6);
+  });
+
   it("turns the crank on to level within 0.3 s when coasting, while the wheels go on", () => {
     for (const crank of [0, 1, Math.PI / 2 + 0.01, 3, 4.5, 6, 40]) {
       const early = ride({ ...restingPedal, crank }, 0.05, at(4), idle);

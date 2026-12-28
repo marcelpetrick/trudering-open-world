@@ -141,6 +141,11 @@ export interface VehicleSpec {
 
   /** Forward speed limit in m/s. */
   readonly maxSpeed: number;
+  /**
+   * REQ-085: the boost takes it up to this speed (m/s). Above `maxSpeed` only the boost drives it, as
+   * hard as at `maxSpeed`; after the boost it rolls back. Without one the boost ends at `maxSpeed`.
+   */
+  readonly boostSpeed?: number;
   readonly reverseMaxSpeed: number;
   /** Service-brake deceleration in m/s², the same on every ground (REQ-027). */
   readonly brakeDecel: number;

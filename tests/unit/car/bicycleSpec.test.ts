@@ -11,6 +11,7 @@ import {
 } from "../../../src/car/physics";
 import { redHatchback } from "../../../src/car/spec";
 
+const DEG = Math.PI / 180;
 const spec = bicycle;
 const idle: CarInput = { throttle: 0, steer: 0, brake: false, handbrake: false };
 const gas: CarInput = { ...idle, throttle: 1 };
@@ -47,6 +48,11 @@ const sprint = (kmh: number, surface: Surface = "carriageway") =>
 /** Metres until it stands. */
 const way = (kmh: number, input: CarInput) =>
   last(drive(at(kmh), input, { done: ({ speed }) => speed === 0 })).z;
+/** Full gas from rest, with the boost for its 5 s and then without it. */
+const boosted = (surface: Surface = "carriageway", seconds = 25) => {
+  let tick = 0;
+  return drive(at(0), () => ({ ...gas, boost: tick++ < 300 }), { surface, ticks: 60 * seconds });
+};
 const climbing = (slope: number) => last(drive(at(0), gas, { slope })).speed * 3.6;
 
 describe("the numbers of the bicycle", () => {
@@ -87,6 +93,66 @@ describe("riding the bicycle", () => {
     expect(sprint(10, "other")).toBeCloseTo(3.2, 1);
     expect(sprint(20, "other")).toBeCloseTo(8.7, 1);
   });
+
+  it("with the boost: 22 km/h after 1.5 s instead of 7.5 s, and 35 before the 5 s are over (REQ-085)", () => {
+    const states = boosted();
+    const after = (kmh: number) => states.findIndex(({ speed }) => speed >= kmh / 3.6 - 1e-3) / 60;
+    expect(sprint(21.99)).toBeCloseTo(7.45, 1);
+    expect(after(15)).toBeCloseTo(0.77, 1);
+    expect(after(22)).toBeCloseTo(1.5, 1);
+    expect(after(35)).toBeGreaterThan(3.5);
+    expect(after(35)).toBeLessThan(5);
+    expect(states[300]?.speed).toBeCloseTo(35 / 3.6, 9);
+    expect(Math.max(...states.map(({ speed }) => speed))).toBe(35 / 3.6);
+  });
+
+  it("is faster than its top speed on grass too, but not as fast as on the street (REQ-085)", () => {
+    const kmh = (boosted("other")[300]?.speed ?? NaN) * 3.6;
+    expect(kmh).toBeGreaterThan(26);
+    expect(kmh).toBeLessThan(33);
+  });
+
+  it.each(["carriageway", "other"] as const)(
+    "rolls back softly to exactly 22 km/h after the boost on %s, with or without gas (REQ-085)",
+    (surface) => {
+      const states = boosted(surface).slice(300);
+      const falls = states.slice(1).map((car, i) => ((states[i]?.speed ?? NaN) - car.speed) * 60);
+      // Slower in each step until it is there, and never by more than 0.5 m/s².
+      const there = falls.findIndex((fall) => fall <= 0);
+      expect(there / 60).toBeGreaterThan(3);
+      expect(there / 60).toBeLessThan(12);
+      expect(Math.max(...falls)).toBeLessThan(0.5);
+      expect(Math.min(...falls)).toBeGreaterThan(-0.4);
+      expect(last(states).speed).toBe(spec.maxSpeed);
+      // Above its top speed the rider does not push, so the gas changes nothing there.
+      const fast = states[0] as CarState;
+      const step = (input: CarInput) => drive(fast, input, { surface, ticks: 1 })[1]?.speed;
+      expect(step(gas)).toBe(step(idle));
+    },
+  );
+
+  it.each(["carriageway", "other"] as const)(
+    "holds a full steer at 35 km/h with the boost on %s, also from side to side (REQ-085)",
+    (surface) => {
+      for (const side of [1, -1]) {
+        let tick = 0;
+        // 1.5 s to one side, then 1.5 s to the other one: more than the rider needs to turn over.
+        const states = drive(
+          at(35),
+          () => ({ ...gas, boost: true, steer: tick++ < 90 ? side : -side }),
+          { surface, ticks: 180 },
+        );
+        const slips = states.map(({ tyres }) => Math.abs(tyres?.slipAngle ?? 0) / DEG);
+        expect(Math.max(...slips)).toBeLessThan(4);
+        const yaw = (index: number) => (states[index]?.tyres?.yawRate ?? NaN) * side;
+        expect(yaw(90)).toBeGreaterThan(0.4);
+        expect(yaw(180)).toBeCloseTo(-yaw(90), 1);
+        // Steady at the end of each side: it does not swing.
+        expect(yaw(180)).toBeCloseTo(yaw(170), 2);
+        expect(Math.min(...states.map(({ speed }) => speed))).toBeGreaterThan(25 / 3.6);
+      }
+    },
+  );
 
   it("stops within 4 m, and rolls 96 m without pedalling", () => {
     const brake = { ...idle, brake: true };

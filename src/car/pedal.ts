@@ -58,6 +58,8 @@ const GRAVITY = 9.81;
 /** The rider pedals above the first speed, and stands below the second one without gas (m/s). */
 const PEDAL_SPEED = 0.2;
 const STAND_SPEED = 0.3;
+/** The legs turn the crank at most 120 times a minute (rad/s); the wheels may be faster (REQ-085). */
+const MOST_CADENCE = (120 * 2 * Math.PI) / 60;
 /** Coasting, the crank turns on to level in at most 0.3 s (rad/s). */
 const LEVEL_RATE = Math.PI / 0.3;
 const MOST_LEAN = 25 * DEG;
@@ -110,7 +112,8 @@ function stateOf(speed: number, bump: number, input: CarInput): Pedal["state"] {
 }
 
 function stepCrank(crank: number, speed: number, state: Pedal["state"], dt: number): number {
-  if (state === "pedal") return crank + (speed / BICYCLE.wheelRadius / BICYCLE.gear) * dt;
+  if (state === "pedal")
+    return crank + Math.min(speed / BICYCLE.wheelRadius / BICYCLE.gear, MOST_CADENCE) * dt;
   if (state === "back" || state === "bump") return crank;
   // The next place with both pedals level; the small number keeps a level crank where it is.
   const half = Math.ceil((crank - Math.PI / 2) / Math.PI - 1e-9);

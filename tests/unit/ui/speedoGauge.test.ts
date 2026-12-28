@@ -28,11 +28,11 @@ describe("the scales (REQ-064)", () => {
       { max: 160, step: 20, limit: 50, engine: { max: 7000, red: 5800 } },
       { max: 80, step: 10, limit: 50, engine: { max: 3000, red: 2400 } },
       { max: 100, step: 20, limit: 50, engine: { max: 3000, red: 2350 } },
-      { max: 30, step: 5 },
+      { max: 40, step: 5 },
     ]);
-    for (const { id, maxSpeed, redlineRpm } of VEHICLES) {
+    for (const { id, maxSpeed, boostSpeed = maxSpeed, redlineRpm } of VEHICLES) {
       const { max, engine } = vehicleScale(id);
-      expect(max).toBeGreaterThanOrEqual(maxSpeed * 3.6 * 1.05);
+      expect(max).toBeGreaterThanOrEqual(boostSpeed * 3.6 * 1.05);
       if (engine) expect(engine.max).toBeGreaterThanOrEqual(redlineRpm);
     }
   });
@@ -120,7 +120,7 @@ describe("readGauge (REQ-064)", () => {
 
   it("shows only the speed of the bicycle, which has neither gears nor an engine (REQ-093)", () => {
     expect(readGauge("car", car(5, 1, 60), vehicleSpec("bicycle"), undefined)).toEqual({
-      scale: { max: 30, step: 5 },
+      scale: { max: 40, step: 5 },
       speed: 18,
     });
   });

@@ -43,6 +43,7 @@ export const bicycle: VehicleSpec = {
   damageShare: 0,
   inertia: 1.05,
   maxSpeed: 22 / 3.6,
+  boostSpeed: 35 / 3.6,
   reverseMaxSpeed: 4 / 3.6,
   brakeDecel: 4,
   rearBrakeUse: 1,

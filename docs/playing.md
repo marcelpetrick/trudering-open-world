@@ -8,7 +8,7 @@ This page has the details that the [README](../README.md) leaves out. All keys a
 - **Buggy.** It jumps over kerbs and climbs banks.
 - **Tank.** It weighs 60 t, turns on the spot, rolls over trees and fences and presses cars flat. **T** fires a balloon with paint. The gun needs 2 s to load; the bar beside the dial shows it.
 - **School bus.** Long and slow, up to 80 km/h, with 12 seats. Swing out wide in the bends. Stop completely beside the people at a bus stop: the doors open, and they get on. At another stop they get off and walk on. A note shows the way to the next stop.
-- **Bicycle.** Up to 22 km/h, with a basket in front and a grey cat on the rack. Nothing on it breaks, hedges and fences stop it, and it has no boost.
+- **Bicycle.** Up to 22 km/h, with a basket in front and a grey cat on the rack. With the boost it reaches 35 km/h, then it rolls back to 22. Nothing on it breaks, and hedges and fences stop it.
 
 Press **G** while the vehicle stands to choose one of them, one of ten colours, and stripes, hearts or a racing number. The blue car has two white stripes at first. Twelve car repair shops paint, too: stop there and press **C**, or tap **Paint**.
 

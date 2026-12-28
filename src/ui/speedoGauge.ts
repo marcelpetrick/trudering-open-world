@@ -29,14 +29,14 @@ const scaleOf = (spec: VehicleSpec, max: number, step: number): DialScale => ({
   engine: { max: Math.ceil(spec.redlineRpm / 1000) * 1000, red: spec.upshiftFullRpm },
 });
 
-/** Each scale ends above the top speed of its vehicle: 200, 110, 60, 80 and 22 km/h. */
+/** Each scale ends above the top speed of its vehicle: 200, 110, 60, 80 and, with the boost, 35 km/h. */
 const SCALES: Readonly<Record<VehicleId, DialScale>> = {
   hatchback: scaleOf(redHatchback, 220, 20),
   buggy: scaleOf(buggy, 160, 20),
   tank: scaleOf(tank, 80, 10),
   bus: scaleOf(bus, 100, 20),
   // It never gets near the limit, and it has no engine.
-  bicycle: { max: 30, step: 5 },
+  bicycle: { max: 40, step: 5 },
 };
 
 export const vehicleScale = (id: VehicleId): DialScale => SCALES[id];

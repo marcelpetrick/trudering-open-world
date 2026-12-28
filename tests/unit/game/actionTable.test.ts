@@ -67,6 +67,8 @@ describe("the action table", () => {
   it.each([
     ["ShiftLeft", "walk", "run"],
     ["ShiftRight", "tank", "boost"],
+    ["ShiftLeft", "bicycle", "boost"],
+    ["KeyR", "bicycle", undefined],
     ["ShiftLeft", "fly", "faster"],
     ["KeyB", "tank", "honk"],
     ["KeyB", "pogo", "honk"],
