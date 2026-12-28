@@ -396,6 +396,7 @@ The letters: B and C the ground, T driving, P people, PO police, R bus and bicyc
 | 56 | Day and night (REQ-075, steps 16 and 29): lamps, headlights, lit windows, the menu | the menu row shows | in work; the sky is built |
 | 57 | Prettier world (REQ-079, steps 30 to 33): ground, grass, bark, streets, houses, cars, people, cats | the pictures are compared and the speed is measured | built, in review |
 | 58 | More tests for steps 48 to 55 | the open tests that each step has listed are written | after the features |
+| 59 | The edge of the map throws the player back (REQ-102): a red marker 5 m before the invisible wall; whoever crosses it flies about 100 m backwards, with the car | the vehicle always lands on a free place inside the map | in work |
 
 **Releases:** v0.38.0 brings the prettier world and the night; the steps 48 to 55 follow in v0.39.0 and later, each group as soon as it works.
 
@@ -617,6 +618,7 @@ The letters: B and C the ground, T driving, P people, PO police, R bus and bicyc
 | 2026-12-28 | "More bikes somewhere; when you walk near, the avatar gets on them, like temporary borrowing." | step 54, REQ-101 |
 | 2026-12-28 | "When the police catch you, you have to solve a calculation, up to 10 × 10; else you are reset to the start, without a car." | step 55, REQ-100 |
 | 2026-12-28 | "Focus on new functionalities, then expand testing. First get it to work." | order of the [wishes of 2026-12-28](#wishes-of-the-owner-of-2026-12-28); step 58 |
+| 2026-12-28 | "Put a red marker 5 m before the invisible wall where the map ends. Who drives over it flies backwards by 100 m, with car and all, as in an old motocross game." | step 59, REQ-102 |
 | 2026-12-26 | "Hold to repair in three seconds" (CR-01) | REQ-030, REQ-036; tasks T1 in the [plan of the change requests](#change-requests-of-2026-12-26) |
 | 2026-12-26 | "Random roadside speed checks" (CR-02) | REQ-094, REQ-022; tasks PO2, PO4 in the [plan of the change requests](#change-requests-of-2026-12-26) |
 | 2026-12-26 | "Escalating police reinforcements" (CR-03) | REQ-061, REQ-051, REQ-082; tasks AU2, PO1, P3, PO5 in the [plan of the change requests](#change-requests-of-2026-12-26) |
