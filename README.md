@@ -24,8 +24,8 @@
 
 ## What you can do
 
-- 🚗 **Drive five vehicles.** Press **G**: a car with six gears and 200 km/h (the blue one has white stripes), a buggy, a tank, a school bus, and a bicycle with a cat on its rack. Hold **Shift** for a boost. Each one has its own horn: press **B**.
-- 🚌 **Drive the school bus from stop to stop.** People wait there, get on, ride along and walk home.
+- 🚗 **Drive five vehicles.** Press **G**: a car with six gears and 200 km/h (the blue one has white stripes), a buggy, a tank, a school bus, and a bicycle with a cat on its rack. Hold **Shift** for a boost of up to 5 s; only the bicycle has none. Press **B** for the horn, or the bell.
+- 🚌 **Drive the school bus from stop to stop.** Stop beside the people who wait: they get on, ride along and walk home.
 - 💥 **Crash, and repair in 3 seconds.** Doors fly off, trees fall, hedges and fences break. Only houses hold. Hold **R** and all is whole again.
 - 🚓 **Run from the police.** Pass a [speed check](docs/playing.md#police) too fast, or hit four cars, signs or lamps, and they come. Ram them and up to ten cars chase you. An officer even pulls you out of a tank.
 - 🎨 **Paint the town.** Drop balloons with water or paint from the airplane, or fire paint from the tank: press **T**.
@@ -44,10 +44,10 @@
 |---|---|---|
 | ![The player rides a turquoise bicycle with a basket, a grey cat sits on the rack behind them](docs/img/readme-bicycle.gif) | ![A green tank with hearts fires balloons at a house; red, yellow and green paint stays on its front, and blue on the roof beside it](docs/img/readme-paint.gif) | ![The red hatchback drives over a wooden ramp, flies and lands on the grass](docs/img/readme-jump.gif) |
 | The cat rides along | Paint from the tank | A jump over a ramp |
-| ![A speed check on Zaunkönigweg: an officer and a camera on a tripod beside the road, the red hatchback with the notes “Police: Please stop!” and “Ticket: 52 km/h, 30 allowed”, and a police car behind it](docs/img/readme-blitzer.png) | ![The yellow school bus on Turnerstraße, with empty blue seats, people on both sidewalks and a man with a shepherd dog](docs/img/readme-bus.png) | ![A spotted fawn on brown leaves at the edge of the wood, and a second one behind it](docs/img/readme-fawn.png) |
-| A speed check with its ticket | The school bus | Fawns at the wood |
-| ![A man walks past a yellow house with green shutters, a chihuahua with a red collar on the leash beside him](docs/img/readme-dog.png) | ![The yellow toy airplane banks over the roofs of Trudering at 77 km/h, a light blue water balloon hangs below it](docs/img/readme-plane.png) | ![In the living room of a house: a green armchair and a sofa, a plant, a table with a book, pictures on the yellow wall and a shelf full of books](docs/img/readme-rooms.png) |
-| Out with the dog | Over the roofs | At home on Reiherweg |
+| ![A speed check on Zaunkönigweg: an officer and a camera on a tripod beside the road, the red hatchback with the notes “Police: Please stop!” and “Ticket: 52 km/h, 30 allowed”, and a police car behind it](docs/img/readme-blitzer.png) | ![The yellow school bus stands at a stop on Feldbergstraße with open doors; five people walk to it, get in and sit down behind the windows](docs/img/readme-bus.gif) | ![A spotted fawn on brown leaves at the edge of the wood, and a second one behind it](docs/img/readme-fawn.png) |
+| A speed check with its ticket | All aboard the school bus | Fawns at the wood |
+| ![The red hatchback with the boost on a long street: the dial climbs from 0 to 169 km/h while the green gauge beside it runs empty](docs/img/readme-boost.gif) | ![The yellow toy airplane banks over the roofs of Trudering at 77 km/h, a light blue water balloon hangs below it](docs/img/readme-plane.png) | ![In the living room of a house: a green armchair and a sofa, a plant, a table with a book, pictures on the yellow wall and a shelf full of books](docs/img/readme-rooms.png) |
+| 5 seconds of boost | Over the roofs | At home on Reiherweg |
 | ![Feeding the crows on the sports ground: some fly down, others peck at the peanuts in front of the player and the two cats](docs/img/readme-crows.png) | ![The green tank with hearts climbs over a cream taxi: the rear half of the taxi is pressed flat, and its driver walks away and says "Mir geht's gut!"](docs/img/readme-squash.png) | ![The start on Turnerstraße: the player with two cats behind the red hatchback, and the small map in the corner](docs/img/minimap.png) |
 | Peanuts for the crows | "Mir geht's gut!" | The start, with the small map |
 | ![The menu Vehicles: red car, buggy, tank, school bus and bicycle with their top speeds, and the colours, blue with white stripes](docs/img/readme-vehicles.png) | ![The options on O: a button for each language, English, Hrvatski, Chinese and Deutsch, the text size and the choices of the game](docs/img/options.png) | ![The big map on M: streets with their names, houses, marks with a shape for shops, the school, traffic lights and bus stops, and the green route to a goal](docs/img/big-map.png) |
@@ -134,21 +134,21 @@ Press O and clear Police chases to turn the chases off, or Arrest scene to be he
 
 ## Current state
 
-**v0.33 playable preview.** The world covers 1 km around each of three schools: Turnerschule, Markgrafenschule and Feldbergschule. Streets, houses and trees stand where they stand in Trudering today. The [plan](docs/plan.md) says what comes next.
+**v0.34 playable preview.** The world covers 1 km around each of three schools: Turnerschule, Markgrafenschule and Feldbergschule. Streets, houses and trees stand where they stand in Trudering today. The [plan](docs/plan.md) says what comes next.
 
 ## Build and test
 
-You need Bash 5.1 or later, Python 3.14, Node 24.2 or newer, npm, Git and [ShellCheck](https://www.shellcheck.net/).
-
-1. Start the game:
+1. Start the game. You need Git, npm and Node 24.2 or newer:
 
    ```sh
+   git clone https://github.com/marcelpetrick/trudering-open-world.git
+   cd trudering-open-world
    npm ci
    npm run dev
    ```
 
    Open the address it prints. It works when the start view on Turnerstraße appears.
-2. Run every check, all tests and the build:
+2. Run every check, all tests and the build. You also need Bash 5.1 or later, Python 3.14 and [ShellCheck](https://www.shellcheck.net/):
 
    ```sh
    ./localPipeline.sh
@@ -176,14 +176,14 @@ It is done when it prints the size of each file and the numbers of buildings and
 | For players | For developers |
 |---|---|
 | [How to play](docs/playing.md) | [How it works](docs/tech.md), [decisions](docs/decisions.md), [requirements](docs/requirements.md) |
-| [Pictures of every release](docs/timeline.md) | [Plan](docs/plan.md), [workflow](docs/workflow.md), [rules](AGENTS.md), [reviews](docs/reviews/2026-12-14.md) |
+| [Pictures of every release](docs/timeline.md) | [Plan](docs/plan.md), [workflow](docs/workflow.md), [rules](AGENTS.md), [reviews](docs/reviews) |
 | [The three schools: photo, map and game](docs/schools.md) | [Tests](docs/testing.md), [speed](docs/perf.md), [open updates](docs/maintenance-deferrals.md) |
 | [Words explained](docs/glossary.md) | [Data sources](docs/research.md), [a new map area](docs/tasks_add_more_map.md), [ideas](docs/improvement_ideas.md) |
 | [Sources and licences](docs/assets.md) | [Vision](docs/visions.md) |
 
 ## Version and history
 
-The version is in [VERSION](VERSION) and follows Semantic Versioning. The [timeline](docs/timeline.md) shows every release with a picture, the [releases page](https://github.com/marcelpetrick/trudering-open-world/releases) has the builds and changelogs, and [a chart](docs/tech.md#b22-history-chart-matplotlib-2026-12-15) shows how the code grew.
+The version is in [VERSION](VERSION) and follows Semantic Versioning. The [releases page](https://github.com/marcelpetrick/trudering-open-world/releases) has the builds and changelogs, and [a chart](docs/tech.md#b22-history-chart-matplotlib-2026-12-15) shows how the code grew.
 
 ## License
 

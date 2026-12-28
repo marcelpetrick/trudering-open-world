@@ -7,8 +7,8 @@ This page has the details that the [README](../README.md) leaves out. All keys a
 - **Red car.** Six gears and up to 200 km/h. Crashes crumple the bonnet, bend wheels until they dangle, shatter windows and send doors flying off. A loose bumper drags a trail of sparks over the asphalt.
 - **Buggy.** It jumps over kerbs and climbs banks.
 - **Tank.** It weighs 60 t, turns on the spot, rolls over trees and fences and presses cars flat. **T** fires a balloon with paint. The gun needs 2 s to load; the bar beside the dial shows it.
-- **School bus.** Long and slow, up to 80 km/h, with 12 seats. Swing out wide in the bends.
-- **Bicycle.** Up to 22 km/h, with a basket in front and a grey cat on the rack. Nothing on it breaks, and hedges and fences stop it.
+- **School bus.** Long and slow, up to 80 km/h, with 12 seats. Swing out wide in the bends. Stop completely beside the people at a bus stop: the doors open, and they get on. At another stop they get off and walk on. A note shows the way to the next stop.
+- **Bicycle.** Up to 22 km/h, with a basket in front and a grey cat on the rack. Nothing on it breaks, hedges and fences stop it, and it has no boost.
 
 Press **G** while the vehicle stands to choose one of them, one of ten colours, and stripes, hearts or a racing number. The blue car has two white stripes at first. Twelve car repair shops paint, too: stop there and press **C**, or tap **Paint**.
 
@@ -18,6 +18,8 @@ Press **G** while the vehicle stands to choose one of them, one of ten colours, 
 
 ## Driving
 
+- **Boost.** Hold **Shift** with the gas, or hold **Boost**. The gauge beside the dial shows the charge: 5 s when full, and full again after 20 s. When it is empty, let go once.
+- **Horn.** Press **B**. Each vehicle has a sound of its own, the bicycle rings a bell, and people near you turn round.
 - **What gives way.** Every car breaks through a hedge at 10 km/h, and through fences, benches and bus shelters. At 50 km/h it fells a tree. Slower hits tear the bark until the tree falls. Only houses hold. The gaps stay open until you reload the page.
 - **Signs, lamps and traffic lights.** The first hit bends them, the second knocks them flat with sparks, and each hit dents the car. A knocked-out traffic light goes dark.
 - **Traffic.** Eight types of cars, from the small car to the delivery van and the cream taxi. They stop at red lights, and drivers honk when they have a reason. Ram one from the side and it takes off, rolls over and lands on its roof. After a crash the driver gets out and complains.
@@ -46,7 +48,7 @@ The [table in the README](../README.md#controls) has the exact rules. Press **O*
 - **Houses.** Walk up to a front door and press **E**. The rooms are made at that moment, always the same for the same house: homes with stairs, flats, schools, shops, churches and sheds. Sometimes somebody is at home and has something to say.
 - **Crows.** Walk to the sports ground beside the Feldbergschule and press **E** to throw peanuts. Feed the crows often and they come closer, until one or two walk with you.
 - **School yards.** The gates of the three schools stand open, for you and for a car. Inside are courts with goals and hoops, sand, slides, climbing frames and high-jump mats, placed after the [aerial photo and the map](schools.md).
-- **People.** They dodge cars, joke about a near miss, look at a crash and complain about damage. Some walk a dog: a shepherd, a poodle or a chihuahua. What they shout is German or Polish, and the subtitles are in your language.
+- **People.** Up to 600 fill the streets, as many as your computer has time for. They dodge cars, joke about a near miss, look at a crash and complain about damage. Some walk a dog: a shepherd, a poodle or a chihuahua. What they shout is German or Polish, and the subtitles are in your language.
 - **Animals of the woods.** Fawns graze there and flee when you come near. Now and then there is a wolf.
 
 ![On the pogo stick above Turnerstraße, both cats bounding after it](img/readme-pogo.png)
