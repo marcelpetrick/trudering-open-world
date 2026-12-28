@@ -5,7 +5,6 @@
 import {
   FogExp2,
   HemisphereLight,
-  InstancedMesh,
   PCFShadowMap,
   PerspectiveCamera,
   Scene,
@@ -1743,13 +1742,9 @@ async function start() {
         if (visible) contact.person(position);
     if (cats.group.visible) for (const { position } of cats.group.children) contact.cat(position);
     // New people join the scene when their shaders are ready; until then they have no shade (REQ-080).
-    const crowd = npcs.now?.object3d;
-    const people = crowd?.parent && crowd.getObjectByName("NPC people");
-    // The wild animals (REQ-092) come last: they get what the others leave.
-    const animals = scene.children.find(({ name }) => name === "Wild animals");
-    for (const herd of [people, animals]) {
-      if (herd instanceof InstancedMesh) contact.crowd(herd.instanceMatrix.array, herd.count);
-    }
+    const streets = npcs.now?.object3d;
+    if (streets?.parent) contact.herds(streets.children);
+    contact.herds(scene.children);
     contact.update();
   }
 

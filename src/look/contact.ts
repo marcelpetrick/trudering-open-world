@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
- * REQ-079: the dark contact on the ground below people, cats, the player's vehicle, trees, houses
- * and hedges; without it they float. It is one instanced mesh of soft black patches, so it costs one
- * draw call and no texture. Only the places near the camera are in it. The cars of the traffic and
+ * REQ-079: the dark contact on the ground below people, dogs, wild animals, cats, the player's
+ * vehicle, trees, houses and hedges; without it they float. It is soft black patches in two instanced
+ * meshes, one for what stands and one for what moves, so it costs two draw calls and no texture. Only
+ * the places near the camera are in them, the nearest first (REQ-091). The cars of the traffic and
  * the parked cars have theirs in their own mesh (src/cars/carParts.ts).
  */
 import {
@@ -10,10 +11,12 @@ import {
   DynamicDrawUsage,
   InstancedBufferGeometry,
   InstancedInterleavedBuffer,
+  InstancedMesh,
   InterleavedBufferAttribute,
   Mesh,
   PlaneGeometry,
   ShaderMaterial,
+  type Object3D,
 } from "three";
 import { uploadSlots } from "../uploadSlots";
 import { cellKey } from "../worldPositions";
@@ -35,8 +38,6 @@ export interface ContactPlaces {
 
 /** What touches the ground: a box with round shade about it. */
 interface Body {
-  /** The direction of its length. */
-  readonly along: XZ;
   /** Half its length and its width (m). */
   readonly half: readonly [length: number, width: number];
   /** The shade ends so far (m) outside it. */
@@ -45,8 +46,35 @@ interface Body {
   readonly strength: number;
 }
 
-/** Slots for what moves; the ones after them hold what stands. */
-export const MOVERS = 96;
+/** How the ground below a body is found. */
+type Footing =
+  /** It stands on the ground: its height is that of the ground. */
+  | "stands"
+  /** It can be above the ground. */
+  | "over"
+  /** So it can, and its shade tilts with the ground along it, or on all sides. */
+  | "along"
+  | "round";
+
+/** Something that moves, in this picture. The next picture uses the record again. */
+interface Mover {
+  x: number;
+  y: number;
+  z: number;
+  /** From the camera on the plane (m); Infinity while nobody has the record. */
+  away: number;
+  /** The direction of its length. */
+  dx: number;
+  dz: number;
+  body: Body;
+  footing: Footing;
+}
+
+/** Slots for what moves: three times the most people and dogs near and in view (REQ-091). */
+export const MOVERS = 192;
+/** When even more are near, the last ones fade over this share of the way to the first without. */
+const LAST = 0.2;
+/** Slots for what stands. */
 const STILL = 1400;
 /** What stands is drawn within this of the camera, and chosen again after a way of MOVED (m). */
 const REACH = 60;
@@ -54,15 +82,33 @@ const MOVED = 8;
 const EAST: XZ = [1, 0];
 /** Edge of a cell of the places (m). */
 const CELL = 32;
-/** The shade ends when a body is this high above the ground (m). */
+/** The shade ends when a body is this high above the ground, or this far below it (m). */
 const HIGH = 1;
+/** The ground bends more than this (m) below a vehicle: one end is over the edge of a ramp. */
+const EDGE = 0.35;
+/** Below somebody it is an edge from this slope on, and no ramp is as steep. */
+const STEEP = 0.5;
 /** A hedge is cut into pieces of at most this length, so it follows the ground (m). */
 const PIECE = 3;
 
+/**
+ * The streets come nearer to the camera in depth, up to 2 pixels of a surface seen from the side
+ * (src/roads/materials.ts). The shade of what moves comes 3, or they hide it from about 20 m on.
+ * That of trees and walls stays, or it climbs them as a dark edge.
+ */
+const OFFSET = -3;
+
 const TREE = { soft: 0.9, strength: 0.5 };
 const WALL = { soft: 1, strength: 0.42 };
-const PERSON = { half: [0.1, 0.1], soft: 0.4, strength: 0.6 } as const;
-const CAT = { half: [0.08, 0.08], soft: 0.24, strength: 0.6 } as const;
+const PERSON: Body = { half: [0.1, 0.1], soft: 0.4, strength: 0.6 };
+const CAT: Body = { half: [0.08, 0.08], soft: 0.24, strength: 0.6 };
+/** German shepherd, poodle and Chihuahua (src/npc/dogWalkers.ts). */
+const DOGS: readonly Body[] = [
+  { half: [0.25, 0.05], soft: 0.25, strength: 0.6 },
+  { half: [0.12, 0.05], soft: 0.18, strength: 0.6 },
+  { half: [0.07, 0.05], soft: 0.1, strength: 0.6 },
+];
+const ANIMAL: Body = { half: [0.25, 0.07], soft: 0.35, strength: 0.6 };
 const VEHICLE = { inside: [0.25, 0.15], soft: 0.45, strength: 0.75 } as const;
 const HEDGE = { soft: 0.5, strength: 0.45, half: 0.35 };
 /** So is a wall, because the shade fades between the corners of a piece (m). */
@@ -108,9 +154,11 @@ const NUMBERS = 11;
  */
 const STRIDE = 10;
 
-export function createContactShade({ trees, outlines, hedges, heightAt }: ContactPlaces) {
-  const total = MOVERS + STILL;
-  const buffer = new InstancedInterleavedBuffer(new Float32Array(total * NUMBERS), NUMBERS);
+type BodyOf = (index: number) => Body;
+
+/** A mesh of so many patches; `offset` brings them so many pixels nearer in depth. */
+function createPatches(slots: number, offset: number) {
+  const buffer = new InstancedInterleavedBuffer(new Float32Array(slots * NUMBERS), NUMBERS);
   buffer.setUsage(DynamicDrawUsage);
   const place = new InterleavedBufferAttribute(buffer, 4, 0);
   const shape = new InterleavedBufferAttribute(buffer, 4, 4);
@@ -122,18 +170,35 @@ export function createContactShade({ trees, outlines, hedges, heightAt }: Contac
   Object.entries({ place, shape, look }).forEach(([name, made]) =>
     geometry.setAttribute(name, made),
   );
-  geometry.instanceCount = MOVERS;
+  geometry.instanceCount = 0;
   const mesh = new Mesh(
     geometry,
     new ShaderMaterial({
       ...{ vertexShader: VERTEX, fragmentShader: FRAGMENT },
       ...{ transparent: true, depthWrite: false, side: DoubleSide },
+      ...{ polygonOffset: offset !== 0, polygonOffsetFactor: offset },
+      polygonOffsetUnits: 4 * offset,
     }),
   );
-  mesh.name = "contact shade";
   mesh.frustumCulled = false;
   // After the streets and their paint, before the tyre marks (src/fx/tyreMarks.ts).
   mesh.renderOrder = -1.5;
+  return {
+    ...{ mesh, place, shape, look },
+    /** Draws the first slots, which are new in this picture. */
+    show(count: number) {
+      geometry.instanceCount = count;
+      uploadSlots(buffer, 0, count);
+    },
+  };
+}
+
+export function createContactShade({ trees, outlines, hedges, heightAt }: ContactPlaces) {
+  const still = createPatches(STILL, 0);
+  const moving = createPatches(MOVERS, OFFSET);
+  const { mesh } = still;
+  mesh.name = "contact shade";
+  mesh.add(moving.mesh);
 
   const places: number[] = [];
   const cells = new Map<number, number[]>();
@@ -182,14 +247,14 @@ export function createContactShade({ trees, outlines, hedges, heightAt }: Contac
   /** Where the camera is in this picture, and where it was when the places were chosen. */
   const eye = { x: 0, z: 0 };
   const centre = { x: Infinity, z: Infinity };
-  /** Slots that moved bodies take in this picture, and took in the last one. */
-  let used = 0;
-  let before = 0;
+  /** What moves near the camera in this picture: the first `near` records. */
+  const movers: Mover[] = [];
+  let near = 0;
 
-  /** Puts the places round the eye into the slots after those of the movers. */
+  /** Puts the places round the eye into the slots of what stands. */
   function choose(x: number, z: number) {
     Object.assign(centre, { x, z });
-    let slot = MOVERS;
+    let slot = 0;
     const cellsAlong = (at: number) =>
       [cellOf(at - REACH - MOVED), cellOf(at + REACH + MOVED)] as const;
     const [[west, east], [north, south]] = [cellsAlong(x), cellsAlong(z)];
@@ -201,21 +266,20 @@ export function createContactShade({ trees, outlines, hedges, heightAt }: Contac
             ...[number, number, number, number, number, number, number, number],
           ];
           const gone = strength === 0 || Math.hypot(px - x, pz - z) > REACH + length;
-          if (gone || slot === total) continue;
+          if (gone || slot === STILL) continue;
           if (Number.isNaN(places[at + 8])) {
             const [ex, ez] = [dx * (length + soft), dz * (length + soft)];
             places[at + 8] = heightAt(px - ex, pz - ez);
             places[at + 9] = heightAt(px + ex, pz + ez);
           }
-          place.setXYZW(slot, px, pz, places[at + 8] as number, places[at + 9] as number);
-          shape.setXYZW(slot, dx, dz, length, width);
-          look.setXYZ(slot, soft, strength, strips[index] as number);
+          still.place.setXYZW(slot, px, pz, places[at + 8] as number, places[at + 9] as number);
+          still.shape.setXYZW(slot, dx, dz, length, width);
+          still.look.setXYZ(slot, soft, strength, strips[index] as number);
           slot += 1;
         }
       }
     }
-    geometry.instanceCount = slot;
-    uploadSlots(buffer, MOVERS, slot - MOVERS);
+    still.show(slot);
   }
 
   /** Takes a place out for good; the next picture chooses again. */
@@ -225,23 +289,106 @@ export function createContactShade({ trees, outlines, hedges, heightAt }: Contac
   }
 
   /** Something that touches the ground, or that is a little above it. */
-  function add({ x, y, z }: Place, { along, half, soft, strength }: Body) {
-    const near = mesh.visible && Math.hypot(x - eye.x, z - eye.z) <= REACH;
-    if (used === MOVERS || !near) return;
-    const ground = heightAt(x, z);
-    const above = Math.max(0, y - ground);
-    if (above >= HIGH) return;
-    place.setXYZW(used, x, z, ground, ground);
-    shape.setXYZW(used, ...along, ...half);
-    look.setXYZ(used, soft, strength * (1 - above / HIGH), 0);
-    used += 1;
+  function add({ x, y, z }: Place, [dx, dz]: XZ, body: Body, footing: Footing) {
+    const mover = take(x, z);
+    if (mover) Object.assign(mover, { y, dx, dz, body, footing });
   }
+
+  /** A record for something at this place; undefined where it needs no shade. */
+  function take(x: number, z: number): Mover | undefined {
+    const [east, south] = [x - eye.x, z - eye.z];
+    // This runs for everybody in the picture: no list and no new record, they would be garbage (REQ-073).
+    const square = east * east + south * south;
+    if (!mesh.visible || square > REACH * REACH) return undefined;
+    const mover = (movers[near] ??= {
+      ...{ x, y: 0, z, away: 0, dx: 1, dz: 0, body: PERSON, footing: "stands" },
+    });
+    near += 1;
+    mover.x = x;
+    mover.z = z;
+    mover.away = Math.sqrt(square);
+    return mover;
+  }
+
+  const { place, shape, look } = moving;
+
+  /** Lays a round shade on the slope below it. At an edge it stays level. */
+  function layRound(slot: number, { x, z, body }: Mover, ground: number) {
+    const { half, soft } = body;
+    const reach = half[0] + soft;
+    const dx = heightAt(x + reach, z) - heightAt(x - reach, z);
+    const dz = heightAt(x, z + reach) - heightAt(x, z - reach);
+    const rise = Math.hypot(dx, dz);
+    const level = rise === 0 || rise > 2 * reach * STEEP;
+    const [along, lift] = level ? [EAST, 0] : [[dx / rise, dz / rise] as const, rise / 2];
+    place.setXYZW(slot, x, z, ground - lift, ground + lift);
+    shape.setXYZW(slot, ...along, ...half);
+  }
+
+  /** Lays a long shade on the ground at both ends. Over an edge only the half before it is left. */
+  function layAlong(slot: number, { x, z, dx, dz, body }: Mover, ground: number) {
+    const { half, soft } = body;
+    const [length, width] = half;
+    const reach = length + soft;
+    const [ex, ez] = [dx * reach, dz * reach];
+    const [rear, front] = [heightAt(x - ex, z - ez), heightAt(x + ex, z + ez)];
+    if (Math.abs(rear + front - 2 * ground) <= EDGE) {
+      place.setXYZW(slot, x, z, rear, front);
+      shape.setXYZW(slot, dx, dz, length, width);
+      return;
+    }
+    const ahead = Math.abs(front - ground) < Math.abs(rear - ground);
+    const side = ahead ? 0.5 : -0.5;
+    const ends = ahead ? ([ground, front] as const) : ([rear, ground] as const);
+    place.setXYZW(slot, x + side * ex, z + side * ez, ...ends);
+    shape.setXYZW(slot, dx, dz, Math.max(0, reach / 2 - soft), width);
+  }
+
+  /** Puts a mover into a slot; false when it is too high for a shade. */
+  function lay(slot: number, mover: Mover, share: number): boolean {
+    const { x, y, z, body, footing } = mover;
+    const ground = footing === "stands" ? y : heightAt(x, z);
+    const above = y - ground;
+    if (Math.abs(above) >= HIGH) return false;
+    if (footing === "round") layRound(slot, mover, ground);
+    else if (footing === "along") layAlong(slot, mover, ground);
+    else {
+      place.setXYZW(slot, x, z, ground, ground);
+      shape.setXYZW(slot, mover.dx, mover.dz, body.half[0], body.half[1]);
+    }
+    look.setXYZ(slot, body.soft, body.strength * (1 - Math.max(0, above) / HIGH) * share, 0);
+    return true;
+  }
+
+  /** Everybody in an instanced mesh, by their matrices. */
+  function addAll({ instanceMatrix, count }: InstancedMesh, footing: Footing, bodyOf: BodyOf) {
+    const { array } = instanceMatrix;
+    for (let i = 0; i < count; i++) {
+      const at = 16 * i;
+      const mover = take(array[at + 12] as number, array[at + 14] as number);
+      if (!mover) continue;
+      const aside = array[at + 8] as number;
+      const ahead = array[at + 10] as number;
+      // Shorter than 1 for an animal that leans; 0 for a matrix that hides somebody.
+      const length = Math.sqrt(aside * aside + ahead * ahead) || 1;
+      mover.y = array[at + 13] as number;
+      mover.dx = aside / length;
+      mover.dz = ahead / length;
+      mover.body = bodyOf(i);
+      mover.footing = footing;
+    }
+  }
+
+  const person = (at: Place) => {
+    add(at, EAST, PERSON, "round");
+  };
 
   return {
     mesh,
     /** Call it first for each picture: then come the bodies in it, and `update` at the end. */
     begin({ x, y, z }: Place) {
       Object.assign(eye, { x, z });
+      near = 0;
       mesh.visible = y - heightAt(x, z) < REACH;
       if (mesh.visible && Math.hypot(x - centre.x, z - centre.z) > MOVED) choose(x, z);
     },
@@ -249,24 +396,50 @@ export function createContactShade({ trees, outlines, hedges, heightAt }: Contac
     vehicle(at: Place, heading: number, { length, width }: { length: number; width: number }) {
       const { inside, ...rest } = VEHICLE;
       const half = [length / 2 - inside[0], width / 2 - inside[1]] as const;
-      add(at, { along: [Math.sin(heading), Math.cos(heading)], half, ...rest });
+      add(at, [Math.sin(heading), Math.cos(heading)], { half, ...rest }, "along");
     },
-    person: (at: Place) => add(at, { along: EAST, ...PERSON }),
-    cat: (at: Place) => add(at, { along: EAST, ...CAT }),
-    /** People by the matrices of their instanced mesh. */
-    crowd(matrices: ArrayLike<number>, count: number) {
-      for (let at = 12; at < 16 * count; at += 16) {
-        const [x, y, z] = [matrices[at], matrices[at + 1], matrices[at + 2]] as [
-          ...[number, number, number],
-        ];
-        add({ x, y, z }, { along: EAST, ...PERSON });
+    person,
+    cat: (at: Place) => {
+      add(at, EAST, CAT, "round");
+    },
+    /**
+     * The people, dogs, wild animals and the officer of a speed check among these things. They come
+     * and go while the game runs, so give all things of a group for each picture.
+     */
+    herds(things: readonly Object3D[]) {
+      for (const thing of things) {
+        if (!thing.visible) continue;
+        if (thing.name === "speed check") {
+          const officer = thing.getObjectByName("officer");
+          if (officer) person(officer.position);
+        }
+        if (!(thing instanceof InstancedMesh)) continue;
+        const herd = thing as InstancedMesh;
+        if (herd.name === "NPC people") addAll(herd, "stands", () => PERSON);
+        else if (herd.name === "Wild animals") addAll(herd, "over", () => ANIMAL);
+        else if (herd.name === "Dogs") {
+          const breeds = herd.geometry.getAttribute("dogBody");
+          addAll(herd, "stands", (i) => DOGS[breeds.getW(i) - 1] as Body);
+        }
       }
     },
     update() {
-      for (let slot = used; slot < before; slot++) look.setY(slot, 0);
-      uploadSlots(buffer, 0, Math.max(used, before));
-      before = used;
-      used = 0;
+      const many = near > MOVERS;
+      if (many) {
+        // The records that nobody has go to the end.
+        for (let at = near; at < movers.length; at++) (movers[at] as Mover).away = Infinity;
+        movers.sort((a, b) => a.away - b.away);
+      }
+      // Whoever is as far as the first one without a slot has no shade, so nobody loses it at once.
+      const end = many ? (movers[MOVERS] as Mover).away : undefined;
+      let used = 0;
+      for (let at = 0; at < near && used < MOVERS; at++) {
+        const mover = movers[at] as Mover;
+        const share = end === undefined ? 1 : Math.min(1, (end - mover.away) / (LAST * end));
+        if (lay(used, mover, share)) used += 1;
+      }
+      moving.show(used);
+      near = 0;
     },
     /** REQ-059: the tree at this place fell. */
     fell(x: number, z: number) {

@@ -1,8 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-079: the dark contact on the ground below what stands and what moves.
-import { Matrix4, type InterleavedBufferAttribute } from "three";
+import {
+  BoxGeometry,
+  Group,
+  InstancedMesh,
+  Matrix4,
+  type InstancedBufferGeometry,
+  type InterleavedBufferAttribute,
+} from "three";
 import { describe, expect, it, vi } from "vitest";
 import { createContactShade, MOVERS } from "../../../src/look/contact";
+import { createDogMesh } from "../../../src/npc/street/dogModel";
+import type { DogView } from "../../../src/npc/street/dogs";
+import { createCheckModel } from "../../../src/police/checks/cameraModel";
+import { ROAD_MATERIALS } from "../../../src/roads/materials";
+import { createAnimalMesh } from "../../../src/wildlife/model";
 
 const HOUSE = [
   { x: 10, z: 10 },
@@ -15,36 +27,76 @@ function shade(places: Partial<Parameters<typeof createContactShade>[0]> = {}) {
   const contact = createContactShade({
     ...{ trees: [], outlines: [], hedges: [], heightAt: (x: number) => x / 100, ...places },
   });
-  const geometry = contact.mesh.geometry;
-  const read = (name: string, slot: number) => {
+  const [child] = contact.mesh.children;
+  const moving = child as typeof contact.mesh | undefined;
+  if (!moving) throw new Error("Nothing holds what moves");
+  const read = (geometry: InstancedBufferGeometry, name: string, slot: number) => {
     const made = geometry.getAttribute(name);
     return Array.from(
       { length: made.itemSize },
       (_, at) => Math.round(made.getComponent(slot, at) * 1000) / 1000,
     );
   };
-  const slot = (at: number) => ({
-    place: read("place", at),
-    shape: read("shape", at),
-    look: read("look", at),
+  const slotOf = (geometry: InstancedBufferGeometry, at: number) => ({
+    place: read(geometry, "place", at),
+    shape: read(geometry, "shape", at),
+    look: read(geometry, "look", at),
   });
+  const slot = (at: number) => slotOf(moving.geometry, at);
   return {
     contact,
+    moving,
     slot,
+    /** What moves and is drawn. */
+    drawn: () => Array.from({ length: moving.geometry.instanceCount }, (_, at) => slot(at)),
     /** All numbers of all slots are in it, so a picture has one upload. */
-    buffer: (geometry.getAttribute("place") as InterleavedBufferAttribute).data,
+    buffer: (moving.geometry.getAttribute("place") as InterleavedBufferAttribute).data,
     /** What stands still and is drawn. */
-    still: () =>
-      Array.from({ length: geometry.instanceCount - MOVERS }, (_, at) => slot(MOVERS + at)),
+    still: () => {
+      const { geometry } = contact.mesh;
+      return Array.from({ length: geometry.instanceCount }, (_, at) => slotOf(geometry, at));
+    },
   };
 }
 const EYE = { x: 0, y: 2, z: 0 };
 
+/** An instanced mesh with somebody at each place, turned by `heading` and leaning by `lean`. */
+function herd(name: string, places: readonly (readonly number[])[], heading = 0, lean = 0) {
+  const mesh = new InstancedMesh(new BoxGeometry(), undefined, places.length + 1);
+  mesh.name = name;
+  mesh.count = places.length;
+  const turn = new Matrix4().makeRotationY(heading).multiply(new Matrix4().makeRotationX(lean));
+  places.forEach(([x = 0, y = 0, z = 0], i) => {
+    mesh.setMatrixAt(i, turn.clone().setPosition(x, y, z));
+  });
+  // Somebody after the last one is not in the picture.
+  mesh.setMatrixAt(places.length, new Matrix4().setPosition(1, 3, 1));
+  return mesh;
+}
+
 describe("REQ-079 the contact with the ground", () => {
-  it("is one draw call between the paint of the streets and the tyre marks", () => {
-    const { mesh } = shade().contact;
-    expect(mesh.renderOrder).toBe(-1.5);
-    expect(mesh.material).toMatchObject({ transparent: true, depthWrite: false });
+  it("is two draw calls with one shader, between the paint of the streets and the tyre marks", () => {
+    const { contact, moving } = shade();
+    for (const mesh of [contact.mesh, moving]) {
+      expect(mesh.renderOrder).toBe(-1.5);
+      expect(mesh.frustumCulled).toBe(false);
+      expect(mesh.material).toMatchObject({ transparent: true, depthWrite: false });
+    }
+    expect(moving.material.vertexShader).toBe(contact.mesh.material.vertexShader);
+    expect(moving.material.fragmentShader).toBe(contact.mesh.material.fragmentShader);
+  });
+
+  it("wins below what moves over the asphalt and the paint, which come nearer from afar", () => {
+    const { polygonOffset, polygonOffsetFactor, polygonOffsetUnits } = shade().moving.material;
+    const nearest = Math.min(...Object.values(ROAD_MATERIALS).map(({ offset }) => offset));
+    expect(polygonOffset).toBe(true);
+    // One step is one pixel: more of them would shine through the foot of a wall.
+    expect(polygonOffsetFactor).toBe(nearest - 1);
+    expect(polygonOffsetUnits).toBe(4 * (nearest - 1));
+  });
+
+  it("does not climb the trunks and the walls: what stands has no such offset", () => {
+    expect(shade().contact.mesh.material.polygonOffset).toBe(false);
   });
 
   it("lies round the trunk of a tree, wider for a taller one", () => {
@@ -73,6 +125,12 @@ describe("REQ-079 the contact with the ground", () => {
     ]);
     expect(still()[1]?.shape).toEqual([1, 0, 5, 0]);
     expect(still()[1]?.look).toEqual([1, 0.42, 1]);
+  });
+
+  it("covers no pixel below a wall without a length", () => {
+    const { contact, still } = shade({ outlines: [[{ x: 5, z: 5 }]] });
+    contact.begin(EYE);
+    expect(still().map(({ shape: [aside, ahead] }) => [aside, ahead])).toEqual([[0, 0]]);
   });
 
   it("runs along a very long wall also far from its ends", () => {
@@ -181,7 +239,7 @@ describe("REQ-079 the contact with the ground", () => {
     const flat = { heightAt: () => 3 };
 
     it("lies below the vehicle in its direction, for this picture only", () => {
-      const { contact, slot } = shade(flat);
+      const { contact, slot, drawn } = shade(flat);
       contact.begin(EYE);
       contact.vehicle({ x: 1, y: 3, z: 2 }, Math.PI, { length: 4.5, width: 1.8 });
       contact.update();
@@ -189,20 +247,36 @@ describe("REQ-079 the contact with the ground", () => {
         ...{ place: [1, 2, 3, 3], shape: [0, -1, 2, 0.75], look: [0.45, 0.75, 0] },
       });
       contact.update();
-      expect(slot(0).look[1]).toBe(0);
-      contact.update();
-      expect(slot(0).look[1]).toBe(0);
+      expect(drawn()).toEqual([]);
     });
 
     it("lies below the player, the cats and the people of the street", () => {
-      const { contact, slot } = shade(flat);
+      const heightAt = vi.fn(() => 3);
+      const { contact, slot, drawn } = shade({ heightAt });
       contact.begin(EYE);
       contact.person({ x: 1, y: 3, z: 2 });
       contact.cat({ x: 4, y: 3, z: 5 });
-      const people = [new Matrix4().setPosition(6, 3, 7), new Matrix4().setPosition(8, 3, 9)];
-      const matrices = people.flatMap(({ elements }) => elements);
-      contact.crowd([...matrices, ...matrices], 2);
       contact.update();
+      heightAt.mockClear();
+      contact.begin(EYE);
+      contact.person({ x: 1, y: 3, z: 2 });
+      contact.cat({ x: 4, y: 3, z: 5 });
+      const alone = heightAt.mock.calls.length;
+      contact.update();
+      const asked = heightAt.mock.calls.length - alone;
+      contact.begin(EYE);
+      heightAt.mockClear();
+      contact.person({ x: 1, y: 3, z: 2 });
+      contact.cat({ x: 4, y: 3, z: 5 });
+      contact.herds([
+        herd("NPC people", [
+          [6, 3, 7],
+          [8, 3, 9],
+        ]),
+      ]);
+      contact.update();
+      // They stand on the ground already: nobody asks for it again.
+      expect(heightAt).toHaveBeenCalledTimes(asked);
       expect([0, 1, 2, 3].map((at) => slot(at).place)).toEqual([
         [1, 2, 3, 3],
         [4, 5, 3, 3],
@@ -214,23 +288,177 @@ describe("REQ-079 the contact with the ground", () => {
         [0.24, 0.6, 0],
         [0.4, 0.6, 0],
       ]);
-      expect(slot(4).shape).toEqual([0, 0, 0, 0]);
+      expect(drawn()).toHaveLength(4);
+    });
+
+    it("lies along each dog, shorter for a small breed", () => {
+      const { contact, slot, drawn } = shade(flat);
+      const picture = createDogMesh(4);
+      const dog = {
+        look: 1,
+        state: "home",
+        phase: 0,
+        holder: { x: 0, z: 0, heading: 0, phase: 0 },
+      };
+      const dogs = ([1, 2, 3] as const).map((breed) => ({
+        ...{ ...dog, breed, x: breed, z: 5, heading: Math.PI / 2, shown: true, pace: 0, sit: 0 },
+      }));
+      picture.update(dogs as unknown as readonly DogView[], () => 3, EYE);
+      expect(picture.mesh.count).toBe(3);
+      contact.begin(EYE);
+      contact.herds([picture.mesh]);
+      contact.update();
+      expect([0, 1, 2].map((at) => slot(at).place)).toEqual([
+        [1, 5, 3, 3],
+        [2, 5, 3, 3],
+        [3, 5, 3, 3],
+      ]);
+      expect([0, 1, 2].map((at) => slot(at).shape)).toEqual([
+        [1, 0, 0.25, 0.05],
+        [1, 0, 0.12, 0.05],
+        [1, 0, 0.07, 0.05],
+      ]);
+      expect([0, 1, 2].map((at) => slot(at).look)).toEqual([
+        [0.25, 0.6, 0],
+        [0.18, 0.6, 0],
+        [0.1, 0.6, 0],
+      ]);
+      expect(drawn()).toHaveLength(3);
+    });
+
+    it("lies along a wild animal on the ground, and fades while it leaps", () => {
+      const { contact, slot } = shade(flat);
+      contact.begin(EYE);
+      contact.herds([herd("Wild animals", [[5, 3.5, 6]], Math.PI, 0.4)]);
+      contact.update();
+      expect(slot(0)).toEqual({
+        ...{ place: [5, 6, 3, 3], shape: [0, -1, 0.25, 0.07], look: [0.35, 0.3, 0] },
+      });
+      expect(createAnimalMesh(1).mesh.name).toBe("Wild animals");
+    });
+
+    it("lies below the officer of a speed check while they are there", () => {
+      const { contact, drawn } = shade(flat);
+      const check = createCheckModel();
+      check.officer.position.set(4, 3, 9);
+      const seen = () => {
+        contact.begin(EYE);
+        contact.herds([check.group]);
+        contact.update();
+        return drawn().map(({ look }) => look[1]);
+      };
+      expect(seen()).toEqual([]);
+      check.group.visible = true;
+      expect(seen()).toEqual([0.6]);
+      expect(drawn()[0]?.place).toEqual([4, 9, 3, 3]);
+      // The rehearsal deep below the ground shows nothing (REQ-073).
+      check.officer.position.y = -50;
+      expect(seen()).toEqual([]);
+    });
+
+    it("asks nothing of hidden herds and of everything else in the scene", () => {
+      const { contact, drawn } = shade(flat);
+      const hidden = herd("NPC people", [[1, 3, 1]]);
+      hidden.visible = false;
+      const group = new Group();
+      group.name = "Dogs";
+      const check = new Group();
+      check.name = "speed check";
+      contact.begin(EYE);
+      contact.herds([hidden, group, check, herd("Broken pieces", [[1, 3, 1]])]);
+      contact.update();
+      expect(drawn()).toEqual([]);
+    });
+
+    describe("on a slope", () => {
+      /** Rises towards +z. */
+      const slope = { heightAt: (_: number, z: number) => 0.2 * z };
+
+      it("tilts with the ground below the vehicle", () => {
+        const { contact, slot } = shade(slope);
+        contact.begin(EYE);
+        contact.vehicle({ x: 1, y: 2, z: 10 }, 0, { length: 4.5, width: 1.8 });
+        contact.update();
+        // Its ends are 2.45 m from the middle.
+        expect(slot(0).place).toEqual([1, 10, 1.51, 2.49]);
+        expect(slot(0).shape).toEqual([0, 1, 2, 0.75]);
+      });
+
+      it("tilts below the player and the cats, whatever their direction", () => {
+        const { contact, slot } = shade(slope);
+        contact.begin(EYE);
+        contact.person({ x: 1, y: 2, z: 10 });
+        contact.update();
+        expect(slot(0)).toEqual({
+          ...{ place: [1, 10, 1.9, 2.1], shape: [0, 1, 0.1, 0.1], look: [0.4, 0.6, 0] },
+        });
+      });
+
+      /** A deck of 1 m that ends at z = 10. */
+      const deck = { heightAt: (_: number, z: number) => (z > 10 ? 0 : 1) };
+
+      it("ends below a vehicle at the edge of a ramp, and does not hang in the air behind it", () => {
+        const { contact, slot } = shade(deck);
+        const vehicle = (y: number, z: number, heading: number) => {
+          contact.begin(EYE);
+          contact.vehicle({ x: 1, y, z }, heading, { length: 4.5, width: 1.8 });
+          contact.update();
+          return slot(0);
+        };
+        const half = { shape: [0, 1, 0.775, 0.75], look: [0.45, 0.75, 0] };
+        expect(vehicle(1, 9, 0)).toEqual({ ...half, place: [1, 7.775, 1, 1] });
+        // The other way round, and below the edge.
+        expect(vehicle(0, 11, 0)).toEqual({ ...half, place: [1, 12.225, 0, 0] });
+        // Half a bicycle is shorter than its soft edge.
+        contact.begin(EYE);
+        contact.vehicle({ x: 1, y: 1, z: 9.9 }, 0, { length: 1, width: 0.6 });
+        contact.update();
+        expect(slot(0).shape[2]).toBe(0);
+      });
+
+      it("stays level below somebody who stands at the edge", () => {
+        const { contact, slot } = shade(deck);
+        contact.begin(EYE);
+        contact.person({ x: 1, y: 1, z: 9.8 });
+        contact.update();
+        expect(slot(0).place).toEqual([1, 9.8, 1, 1]);
+        expect(slot(0).shape).toEqual([1, 0, 0.1, 0.1]);
+      });
     });
 
     it("fades while it is up to 1 m above the ground", () => {
-      const { contact, slot } = shade(flat);
+      const { contact, drawn } = shade(flat);
       contact.begin(EYE);
-      for (const y of [3.25, 2.9, 4]) contact.person({ x: 0, y, z: 0 });
+      for (const y of [3.25, 2.9, 4, 2, 3.5]) contact.person({ x: 0, y, z: 0 });
       contact.update();
-      expect([0, 1, 2].map((at) => slot(at).look[1])).toEqual([0.45, 0.6, 0]);
+      // Who is higher, or 1 m below it, takes no slot.
+      expect(drawn().map(({ look }) => look[1])).toEqual([0.45, 0.6, 0.3]);
     });
 
-    it("leaves out who comes after the last slot", () => {
+    it("gives everybody near their full shade in three times the largest crowd", () => {
+      const { contact, drawn } = shade(flat);
+      contact.begin(EYE);
+      // With 600 people, at most 53 of them and 8 dogs were within 60 m and in view at a bus stop.
+      const many = Array.from({ length: 3 * (53 + 8) }, (_, i) => [0, 3, 5 + i / 4]);
+      contact.herds([herd("NPC people", many)]);
+      contact.update();
+      expect(drawn().map(({ look }) => look[1])).toEqual(many.map(() => 0.6));
+    });
+
+    it("gives the slots to the nearest, and the last ones fade", () => {
       const { contact, slot, still } = shade({ ...flat, trees: [{ x: 4, z: 5, height: 10 }] });
       contact.begin(EYE);
-      for (let i = 0; i <= MOVERS; i++) contact.cat({ x: 9, y: 3, z: 9 });
+      const step = 50 / MOVERS;
+      // The farthest first.
+      const row = Array.from({ length: MOVERS + 20 }, (_, i) => [0, 3, (MOVERS + 20 - i) * step]);
+      contact.herds([herd("NPC people", row)]);
       contact.update();
-      expect(slot(MOVERS - 1).look[1]).toBe(0.6);
+      expect([0, 1].map((at) => slot(at).place[1])).toEqual([0.26, 0.521]);
+      expect(slot(0).look[1]).toBe(0.6);
+      const strengths = Array.from({ length: MOVERS }, (_, at) => slot(at).look[1] as number);
+      expect(strengths).toEqual(strengths.toSorted((a, b) => b - a));
+      // The first one who has none is one step farther, at 50.26 m: the fade takes a fifth of that.
+      expect(strengths.at(-1)).toBeCloseTo((0.6 * step) / (0.2 * (50 + step)), 3);
       expect(still().map(({ place }) => place[0])).toEqual([4]);
     });
 
@@ -238,20 +466,59 @@ describe("REQ-079 the contact with the ground", () => {
       const { contact, slot, buffer } = shade(flat);
       contact.begin(EYE);
       buffer.clearUpdateRanges();
-      const { elements } = new Matrix4().setPosition(0, 3, 60.1);
-      contact.crowd(Array.from({ length: MOVERS }, () => elements).flat(), MOVERS);
+      contact.herds([
+        herd(
+          "NPC people",
+          Array.from({ length: MOVERS }, () => [0, 3, 60.1]),
+        ),
+      ]);
       contact.person({ x: 0, y: 3, z: 60 });
       contact.update();
       expect(slot(0).place).toEqual([0, 60, 3, 3]);
       expect(buffer.updateRanges).toEqual([{ start: 0, count: 11 }]);
     });
 
+    it("uses its records again, and forgets those of a larger crowd", () => {
+      const { contact, drawn } = shade(flat);
+      const row = (count: number, from: number) =>
+        herd(
+          "NPC people",
+          Array.from({ length: count }, (_, i) => [0, 3, from + i / 10]),
+        );
+      contact.begin(EYE);
+      contact.herds([row(MOVERS + 90, 1)]);
+      contact.update();
+      contact.begin(EYE);
+      contact.herds([row(MOVERS + 1, 30)]);
+      contact.update();
+      // The first ones of the picture before stood nearer, but they are gone.
+      expect(drawn()).toHaveLength(MOVERS);
+      expect(drawn()[0]?.place[1]).toBe(30);
+      contact.begin(EYE);
+      contact.herds([row(2, 5)]);
+      contact.update();
+      expect(drawn().map(({ place, look }) => [place[1], look[1]])).toEqual([
+        [5, 0.6],
+        [5.1, 0.6],
+      ]);
+    });
+
+    it("gives the graphics card numbers also for a matrix without a direction", () => {
+      const { contact, drawn } = shade(flat);
+      const hidden = herd("NPC people", [[1, 3, 1]]);
+      hidden.setMatrixAt(0, new Matrix4().makeScale(0, 0, 0).setPosition(1, 3, 1));
+      contact.begin(EYE);
+      contact.herds([hidden]);
+      contact.update();
+      expect(drawn().map(({ shape }) => shape)).toEqual([[0, 0, 0.1, 0.1]]);
+    });
+
     it("does nothing while the camera is too high to see it", () => {
-      const { contact, slot, buffer } = shade(flat);
+      const { contact, drawn, buffer } = shade(flat);
       contact.begin({ ...EYE, y: 63 });
       contact.person({ x: 0, y: 3, z: 0 });
       contact.update();
-      expect(slot(0).look).toEqual([0, 0, 0]);
+      expect(drawn()).toEqual([]);
       expect(buffer.updateRanges).toEqual([]);
     });
   });
