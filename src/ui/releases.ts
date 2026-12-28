@@ -19,6 +19,7 @@ export interface Release {
 export const RELEASES: readonly Release[] = [
   {
     version: "0.35.0",
+    released: "2026-12-28T08:19:13Z",
     changes: [
       "Look around while you drive: drag with the mouse or a finger. Hold Q to look back.",
       "Hedges give way also where a fence stands right behind them, and so does the fence.",

@@ -4,6 +4,12 @@ The game's progress as screenshots. Each entry gives the version, the UTC timest
 
 Live: <https://marcelpetrick.github.io/trudering-open-world/>
 
+## v0.35.0 – 2026-12-28 08:19 UTC
+
+Look around while driving: drag with the mouse or a finger, and hold Q to look back. A hedge gives way with the fence right behind it, and the pogo stick breaks hedges, too. "What's new" and all short news come in the language of the player, and speech bubbles stay inside the picture. A final check of the 23 change requests found the gaps; this version closes most of them. Next: the answers of the owner to the open questions.
+
+![v0.35.0: the red car drives along Turnerstraße at 66 km/h, seen from its left side with the driver at the wheel; the dial and the small map are at the right](img/timeline/v0.35.0.png)
+
 ## v0.34.0 – 2026-12-28 04:18 UTC
 
 People ride in the school bus: they wait at the stops, get on, and get off at the next one. Hold Shift for a boost, with a gauge beside the dial. Each vehicle has its own horn, and the bicycle rings a bell. The streets fill as far as the computer has time for, up to 600 people and 30 cars, and they need about a quarter less computing time. With this version all 23 change requests of 2026-12-26 are in the game. Next: their final check against the text, and shade below more people and cars.
