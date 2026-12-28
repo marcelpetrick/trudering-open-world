@@ -263,6 +263,7 @@ test("REQ-050 the clock runs on the pogo stick and in the fly view, two presses 
 }) => {
   test.setTimeout(240_000);
   const problems = await load(page);
+  const { player: start } = await game(page);
   await accept(page);
   const pogo = () => page.evaluate(() => window.__game?.pogo !== undefined);
   const flying = async () => (await game(page)).mode === "fly";
@@ -302,6 +303,8 @@ test("REQ-050 the clock runs on the pogo stick and in the fly view, two presses 
   await expect(page.locator("#mission-news")).not.toContainText("again");
   await expect.poll(async () => (await missions(page)).marker).toBeUndefined();
 
+  // The parachute lands about 6 m from the start place, just where its offer ends.
+  await put(page, "walker", start);
   await accept(page);
   await drive(page);
   await put(page, "car", STREET, STREET.heading, 50 / 3.6);
