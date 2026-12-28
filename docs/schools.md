@@ -112,8 +112,7 @@ The survey looked at the photo by eye. Every place, size and count of the game o
 | Before | Now |
 |---|---|
 | [![The asphalt pitches west of the Feldbergschule before: the hoop stands at the far short side](img/schools/feldberg-foot-before.webp)](img/schools/feldberg-foot-before.webp) | [![The same place now: the hoop stands at the long north side on the right, and a high net hangs behind the goal](img/schools/feldberg-foot-after.webp)](img/schools/feldberg-foot-after.webp) |
-
-There is no pair from above for this school: the new things are too small in that picture.
+| [![The meadow of the Feldbergschule from above before: a pale patch and the outline of a goal, both only on the ground](img/schools/feldberg-above-before.webp)](img/schools/feldberg-above-before.webp) | [![The same view now: a white goal with a net, and a climbing frame on the sand](img/schools/feldberg-above-after.webp)](img/schools/feldberg-above-after.webp) |
 
 ## What stays open
 

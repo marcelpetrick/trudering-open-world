@@ -115,7 +115,7 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 
 **Open, low:** a guest of the bus who is pushed to within 0.15 m of a fence can walk out on its other side ([review](reviews/2026-12-28.md#the-last-changes-before-v0340)).
 
-**What comes next:** the measurements at the end (cars alone, ten police cars, the last build against the first numbers), the pictures of the Feldbergschule from above, and the answers of the owner to the [open questions](#change-requests-of-2026-12-26). **Cleanup for later, low:** `car/` takes `freeWay` from `plane/`, and `npc/` takes the type `Mood` from `wildlife/`; both belong in a neutral place ([review](reviews/2026-12-28.md#the-whole-of-v0350)).
+**What comes next:** the answers of the owner to the [open questions](#change-requests-of-2026-12-26). **Cleanup for later, low:** `car/` takes `freeWay` from `plane/`, and `npc/` takes the type `Mood` from `wildlife/`; both belong in a neutral place ([review](reviews/2026-12-28.md#the-whole-of-v0350)).
 
 State before that, on 2026-12-26 at about 14:00 UTC. **v0.30.0** is the current release: bark damage, cars that fold under the tank, a start without long stops, and far streets without dots (REQ-073, REQ-076, REQ-082; steps 17, 41, 45 and the first half of 44). **v0.31.0** follows with the light, `main.ts` in parts, less to draw, decals on the car and the tank, and a faster pipeline (steps 25, 28, 36, 46, 47 and the rest of 44). Each release with its picture is in the [timeline](timeline.md); the next steps are in the [plan for v0.27.0 to v0.33.0](#plan-for-v0270-to-v0330-owner-wishes-of-2026-12-24).
 
@@ -355,7 +355,7 @@ State on 2026-12-28, version 0.35.0. *Built* means: committed with its tests. *N
 | CR-06 · Language selection and complete localization | REQ-084 | 1 | in the game since 0.32.43; What's new since 0.34.14 | B1, B3, B6, B7 | – | somebody who reads Croatian, Chinese and Polish | v0.33.0, v0.35.0 |
 | CR-07 · Pedestrians walking dogs | REQ-087, REQ-026 | 2, 3 | in the game since 0.32.35 | P4, P5, P8 | – | – | v0.33.0 |
 | CR-08 · Near-miss heckles, angry motorists and witnesses to damage | REQ-088, REQ-028, REQ-031 | 1, 2, 3 | in the game since 0.32.35, with the drivers who yell and smoke; the pogo stick crushes hedges since 0.34.9 | P1, P2, P3, P6, P7, P8, AU0 | – | the recording of one line | v0.33.0, v0.35.0 |
-| CR-09 · Recheck aerial and map features around all three schools | REQ-089, REQ-018, REQ-049, REQ-069, REQ-070 | 1 | in the game, with [the check of the three schools](schools.md) | SC1 to SC9 | – | a pair of pictures of the Feldbergschule from above | v0.32.0 |
+| CR-09 · Recheck aerial and map features around all three schools | REQ-089, REQ-018, REQ-049, REQ-069, REQ-070 | 1 | in the game, with [the check of the three schools](schools.md) | SC1 to SC9 | – | – | v0.32.0 |
 | CR-10 · A horn for every vehicle type | REQ-086 | 1, 2, 3 | in the game since 0.33.8, and people near it look | S1, S3, S7 | – | – | v0.34.0 |
 | CR-11 · Blue regular car with twin white stripes | REQ-083 | 2 | in the game since 0.32.28 | S4 | – | – | v0.33.0 |
 | CR-12 · Tap S on foot to summon the car | REQ-071, REQ-006, REQ-030 | 1 | in the game since 0.32.44 | B4, B8 | – | – | v0.33.0 |
@@ -366,7 +366,7 @@ State on 2026-12-28, version 0.35.0. *Built* means: committed with its tests. *N
 | CR-17 · Fire paint balloons from the tank | REQ-097, REQ-058 | 1, 3 | in the game since 0.32.50 | A4, A5, A6, AU1, A8 | – | – | v0.34.0 |
 | CR-18 · Make map markers larger and easier to spot | REQ-063, REQ-054 | 2 | in the game: the big map in v0.32.0, the minimap since 0.32.29 | S5, S6 | – | – | v0.33.0 |
 | CR-19 · Raise the airplane’s top speed to 200 km/h | REQ-057, REQ-064 | 2 | in the game | A1 | – | – | v0.32.0 |
-| CR-20 · Add pedestrians and civilian traffic when performance allows | REQ-091, REQ-026 | 0, 1, 3, 4 | twice the people and cars on high quality since 0.32.31; cars use gaps between people since 0.32.8; the numbers follow the time of the computer since 0.33.7; the measurements at the end are open | N0, G1 | – | G2 to G6: the measurements at the end | v0.33.0, v0.34.0 |
+| CR-20 · Add pedestrians and civilian traffic when performance allows | REQ-091, REQ-026 | 0, 1, 3, 4 | twice the people and cars on high quality since 0.32.31; cars use gaps between people since 0.32.8; the numbers follow the time of the computer since 0.33.7; [measured at the end](perf.md#people-and-cars-apart-and-the-finished-game-against-the-first-numbers-req-091), except on a phone | N0, G1 | – | G2 to G6: the measurements at the end | v0.33.0, v0.34.0 |
 | CR-21 · Frequent fawns and occasional wolves in wooded areas | REQ-092 | 1, 2 | in the game since 0.32.33; the animals follow the load of the computer since 0.34.8 | W1 to W5, AU1 | – | – | v0.33.0, v0.35.0 |
 | CR-22 · Higher ramps and applause for each new ramp jump | REQ-067 | 1, 2 | in the game: the ramps in v0.32.0, the crowd since 0.32.30 | T5, T6, T7 | – | – | v0.33.0 |
 | CR-23 · Kids’ bicycle with a cat on the rear rack | REQ-093, REQ-058, REQ-068 | 1, 3 | in the game since 0.32.48; the rider and the cat since 0.32.51; seen from the side on the way since 0.34.18 | R2, AU3, R4 | – | – | v0.34.0, v0.35.0 |
