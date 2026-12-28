@@ -488,7 +488,9 @@ test("REQ-015 in the car with the map open the HUD box and its texts stay in the
     const { name, speed } = modeWords("car", 200 / 3.6, false, id);
     return `${name} · ${speed}`;
   });
-  expect(lines).toEqual(["Car · 200 km/h", "Buggy · 200 km/h", "Tank · 200 km/h"]);
+  expect(lines).toEqual(
+    ["Car", "Buggy", "Tank", "Bus", "Bicycle"].map((name) => `${name} · 200 km/h`),
+  );
   // Wider letters stand for the wide fonts of other systems.
   for (const spacing of ["normal", "0.06em"]) {
     await page.evaluate((spacing) => (document.body.style.letterSpacing = spacing), spacing);

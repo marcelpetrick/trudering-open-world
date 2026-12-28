@@ -272,8 +272,9 @@ describe("the help key", () => {
   });
 
   it("is no key of a menu, and none that no feature uses yet", () => {
-    for (const code of ["KeyU", "KeyM", "KeyG", "KeyB", "KeyT", "KeyX"])
-      expect(isGameKey(code), code).toBe(false);
+    for (const code of ["KeyU", "KeyM", "KeyG", "KeyB"]) expect(isGameKey(code), code).toBe(false);
+    // The balloons of the airplane and the shots of the tank (REQ-096, REQ-097).
+    for (const code of ["KeyT", "KeyX"]) expect(isGameKey(code), code).toBe(true);
   });
 
   it("lists each game key once", () => {
