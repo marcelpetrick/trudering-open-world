@@ -8,6 +8,7 @@ import { WATER } from "../../../src/throws/burst";
 import { openThrows as openPart } from "../../../src/throws/open";
 import { installThrows } from "../../../src/throws/scene";
 import { DRIVING, FLYING, flightAt, throwGame, vehicleOf, type Setup } from "./game";
+import { wordsOf } from "../text/lines";
 
 vi.mock("../../../src/throws/open", async (original) => {
   const real = await original<typeof import("../../../src/throws/open")>();
@@ -81,7 +82,7 @@ describe("the late part", () => {
     expect(openThrows).toHaveBeenCalledOnce();
     openThrows.mockRejectedValueOnce(new Error("offline"));
     press("drop");
-    await vi.waitFor(() => expect(calls.note).toHaveBeenCalledWith("load", say().load.missing));
+    await vi.waitFor(() => expect(wordsOf(calls.note)).toEqual([["load", say().load.missing]]));
     press("drop");
     await loaded();
     expect(view().balls).toBe(1);
@@ -145,7 +146,7 @@ describe("the choice", () => {
     expect(view().load).toBe("paint");
     press("load");
     expect(view().load).toBe("water");
-    expect(calls.note.mock.calls).toEqual([
+    expect(wordsOf(calls.note)).toEqual([
       ["load", say().load.nowPaint, 1500],
       ["load", say().load.nowWater, 1500],
     ]);

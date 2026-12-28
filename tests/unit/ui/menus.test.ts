@@ -9,6 +9,7 @@ import { createMaps } from "../../../src/ui/maps";
 import { createMenus, type MenusOptions } from "../../../src/ui/menus";
 import { createMinimap } from "../../../src/ui/minimap";
 import { TestElement } from "./testDom";
+import { wordsOf } from "../text/lines";
 
 const NAMES = ["help", "about", "options", "changelog", "paint", "vehicles", "sources"] as const;
 type Name = (typeof NAMES)[number];
@@ -196,7 +197,7 @@ describe("the menus", () => {
     expect(hint).not.toHaveBeenCalled();
     menus.openHelp();
     await vi.waitFor(() => expect(hint).toHaveBeenCalledOnce());
-    expect(hint.mock.lastCall?.[0]).toMatch(/^The menu did not load\./);
+    expect(wordsOf(hint)[0]?.[0]).toMatch(/^The menu did not load\./);
   });
 });
 

@@ -14,3 +14,9 @@ export const lineText = (entries: readonly LineEntry[]) =>
 /** The line of the mode, for example "Car · 50 km/h · Repairing". */
 export const modeText = ({ name, speed, note }: ModeWords) =>
   [name, speed, note].filter(Boolean).join(" · ");
+
+/** The calls of a mock, with the words that a note says now in place of the function (REQ-084). */
+export const wordsOf = ({ mock }: { readonly mock: { readonly calls: readonly unknown[][] } }) =>
+  mock.calls.map((call) =>
+    call.map((part) => (typeof part === "function" ? (part as () => unknown)() : part)),
+  );

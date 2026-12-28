@@ -13,6 +13,7 @@ import type { StreetChecks } from "../../../../src/police/scene";
 import { flatGame, GROUND } from "../../game/flatGame";
 import { graphOf, lane } from "../../npc/fixtures";
 import { car } from "../street";
+import { wordsOf } from "../../text/lines";
 
 const graph = graphOf([
   lane(
@@ -112,7 +113,7 @@ describe("a speed check in the game (REQ-094)", () => {
     expect([show.mock.calls, checks().flash()]).toEqual([[], 0]);
     const { pass: again } = open();
     expect(again(64)?.ticket).toEqual({ kmh: 64, limit: 50, site: 0 });
-    expect(show).toHaveBeenCalledExactlyOnceWith("ticket", "Ticket: 64 km/h, 50 allowed");
+    expect(wordsOf(show)).toEqual([["ticket", "Ticket: 64 km/h, 50 allowed"]]);
     expect(checks().flash()).toBe(0.6);
     calm.matches = true;
     expect(checks().flash()).toBeCloseTo(0.25, 9);

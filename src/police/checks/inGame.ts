@@ -66,7 +66,7 @@ export function bringChecks(game: Game, graph: RoadGraph, seed: number, start: S
           const news = now.step(view);
           if (news?.ticket) {
             const { kmh: speed, limit } = news.ticket;
-            notes.show("ticket", say().ticket.speed({ speed, limit }));
+            notes.show("ticket", () => say().ticket.speed({ speed, limit }));
           }
           return news;
         },

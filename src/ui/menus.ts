@@ -40,7 +40,7 @@ export interface MenusOptions {
   /** The car stands at a car repair shop (REQ-050). */
   readonly atWorkshop: () => boolean;
   /** Says something to the player. */
-  readonly hint: (text: string) => void;
+  readonly hint: (text: () => string) => void;
   /** Notes that the game goes on without something. */
   readonly missing: (text: string) => void;
   /** Makes the guard of the maps. */
@@ -72,7 +72,7 @@ export function createMenus(options: MenusOptions) {
     },
     failed(error, asked) {
       options.missing(`The menus did not load: ${messageOf(error)}`);
-      if (asked) options.hint(say().guard.menu);
+      if (asked) options.hint(() => say().guard.menu);
     },
   });
 

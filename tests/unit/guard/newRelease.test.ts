@@ -3,6 +3,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { AGAIN, createReleaseCheck } from "../../../src/guard/newRelease";
 import { fakePage } from "./fakePage";
+import { wordsOf } from "../text/lines";
 
 const NEW_RELEASE = "There is a new version of the game. Load the page again.";
 
@@ -43,7 +44,7 @@ describe("REQ-080 the hint about a newer release", () => {
       ["https://example.org/game/?car=tank", { cache: "no-store" }],
     ]);
     expect(querySelectorAll).toHaveBeenCalledWith("script[src]");
-    expect(show.mock.calls).toEqual([[NEW_RELEASE]]);
+    expect(wordsOf(show)).toEqual([[NEW_RELEASE]]);
   });
 
   it("waits until the game can show it", async () => {
@@ -51,7 +52,7 @@ describe("REQ-080 the hint about a newer release", () => {
     await check();
     tell(show);
     tell(show);
-    expect(show.mock.calls).toEqual([[NEW_RELEASE]]);
+    expect(wordsOf(show)).toEqual([[NEW_RELEASE]]);
   });
 
   it.each([

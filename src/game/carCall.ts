@@ -88,14 +88,14 @@ export function createCarCall(game: CallGame, options: CallOptions): CalledCar {
     if (!arrived) return;
     const { x, z } = play.car;
     options.honk({ id: OWN_CAR, variant: 0, pattern: "normal", seconds: 0.5, x, z });
-    if (distance() > ENTER_DISTANCE) notes.show("call", say().call.asNear);
+    if (distance() > ENTER_DISTANCE) notes.show("call", () => say().call.asNear);
   }
 
   /** What the search for a place found; undefined while it goes on in the next picture. */
   function answer(found: CallAnswer | undefined) {
     if (!found) return;
     if (found === "nowhere") {
-      notes.show("call", say().call.nowhere);
+      notes.show("call", () => say().call.nowhere);
       return;
     }
     // It leaves its old place at once.
@@ -123,7 +123,7 @@ export function createCarCall(game: CallGame, options: CallOptions): CalledCar {
       coming: caller.coming,
       distance: distance(),
     });
-    if (problem) notes.show("call", say().call[problem]);
+    if (problem) notes.show("call", () => say().call[problem]);
     else answer(guarded.call(play.walker));
   }
   const takeAway = game.actions.give("call", {

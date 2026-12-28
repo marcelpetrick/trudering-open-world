@@ -56,7 +56,7 @@ export function installThrows(game: Game) {
       },
       failed(error, asked) {
         game.guard.missing(`The balloons do not load: ${messageOf(error)}`);
-        if (asked) game.notes.show("load", say().load.missing);
+        if (asked) game.notes.show("load", () => say().load.missing);
       },
     });
     let needed = false;
@@ -113,8 +113,8 @@ export function installThrows(game: Game) {
       press() {
         if (!flies()) return;
         load = load === "water" ? "paint" : "water";
-        const { nowWater, nowPaint } = say().load;
-        game.notes.show("load", load === "water" ? nowWater : nowPaint, NOTE_MS);
+        const now = load === "water" ? "nowWater" : "nowPaint";
+        game.notes.show("load", () => say().load[now], NOTE_MS);
       },
     },
     fire: {

@@ -47,7 +47,7 @@ it.each<[NoteId, string, number]>([
   ["bus", "bus-notice", 4000],
 ])("shows the note %s and takes it away after its time", (id, element, ms) => {
   const { notes, textOf, after } = setup();
-  notes.show(id, "Straße 🚗");
+  notes.show(id, () => "Straße 🚗");
   expect(textOf(element)).toBe("Straße 🚗");
   after(ms - 1);
   expect(textOf(element)).toBe("Straße 🚗");
@@ -57,10 +57,10 @@ it.each<[NoteId, string, number]>([
 
 it("counts from the latest text of a note, and each note for itself", () => {
   const { notes, textOf, after } = setup();
-  notes.show("call", "Your car is right here.");
-  notes.show("ticket", "Ticket: 60 km/h, 50 allowed");
+  notes.show("call", () => "Your car is right here.");
+  notes.show("ticket", () => say().ticket.speed({ speed: 60, limit: 50 }));
   after(2000);
-  notes.show("call", "Your car is on its way.");
+  notes.show("call", () => "Your car is on its way.");
   after(1000);
   expect([textOf("ticket"), textOf("call-hint")]).toEqual(["", "Your car is on its way."]);
   after(2000);
@@ -70,20 +70,23 @@ it("counts from the latest text of a note, and each note for itself", () => {
 it("shows a note for as long as the caller says (REQ-080)", () => {
   const { notes, textOf, after } = setup();
   expect(LONG_NOTE_MS).toBe(10_000);
-  notes.show("call", "There is a new version.", LONG_NOTE_MS);
+  notes.show("call", () => "There is a new version.", LONG_NOTE_MS);
   after(9999);
   expect(textOf("call-hint")).toBe("There is a new version.");
   after(1);
   expect(textOf("call-hint")).toBe("");
 });
 
-it("says a note at once in another language, or takes away one that it cannot say anew (REQ-084)", () => {
+it("says every note at once in another language (REQ-084)", () => {
   const { notes, textOf, after } = setup();
   notes.show("call", () => say().call.near);
-  notes.show("ticket", "Ticket: 60 km/h, 50 allowed");
+  notes.show("ticket", () => say().ticket.speed({ speed: 60, limit: 50 }));
   after(2000);
   setLanguage(MARKED);
-  expect([textOf("call-hint"), textOf("ticket")]).toEqual(["⟦Your car is right here.⟧", ""]);
+  expect([textOf("call-hint"), textOf("ticket")]).toEqual([
+    "⟦Your car is right here.⟧",
+    "⟦Ticket: 60 km/h, 50 allowed⟧",
+  ]);
   // Its time goes on, and what has gone does not come back.
   after(1000);
   setLanguage();
@@ -100,7 +103,7 @@ it("writes to the page only when a note comes or goes (REQ-073)", () => {
     set: (value: string) => void writes.push((text = value)),
   });
   after(4000);
-  notes.show("ticket", "Ticket: 60 km/h, 50 allowed");
+  notes.show("ticket", () => "Ticket: 60 km/h, 50 allowed");
   for (let frame = 0; frame < 300; frame++) after(16);
   expect(writes).toEqual(["Ticket: 60 km/h, 50 allowed", ""]);
 });

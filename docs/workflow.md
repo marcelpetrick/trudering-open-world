@@ -137,16 +137,16 @@ There is a review for each task before its merge, one for the whole branch befor
 
 ### 5. Check and merge
 
-1. Run every unit test, the lint and the document checks.
+1. Run the lint, the document checks and the tests that reach the change ([tests by risk](../AGENTS.md#working-style-owner-2026-12-24)).
 2. Commit one coherent change at a time, with the ID of its requirement and a higher patch version.
-3. Push the branch. Ten CI jobs run the same [localPipeline.sh](../localPipeline.sh).
+3. Push the branch. Twelve CI jobs run the same [localPipeline.sh](../localPipeline.sh).
 4. When all twelve are green on this commit, move `main` to it. There is no merge commit.
 5. Remove the worktree and the temporary files.
 
 ```mermaid
 flowchart LR
     local["All unit tests and lint"] -->|"green"| commit["Commit on wip/task"]
-    commit -->|"push"| ci{"Ten CI jobs"}
+    commit -->|"push"| ci{"Twelve CI jobs"}
     ci -->|"red"| cause["Find the cause and fix it"]
     cause --> local
     ci -->|"all green"| main["main moves to this commit"]

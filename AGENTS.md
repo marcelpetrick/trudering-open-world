@@ -78,7 +78,7 @@ Run implementation and review tasks as subagents, up to eight at a time. Think b
 1. **Prepare.** Create a git worktree on a `wip/<task>` branch from `main`.
 2. **Brief.** Write a brief with the outcome, the files the subagent may touch, the checks that must pass, and a report format (result, files, evidence, open points).
 3. **Run.** The subagent works only in its worktree. It never commits, pushes or tags.
-4. **Check.** The coordinator reads the report and the diff, runs every unit test, lint and document check, and has the change reviewed in a fresh context.
+4. **Check.** The coordinator reads the report and the diff, runs the lint, the document checks and the tests that reach the change (rule 13 of the working style), and has the change reviewed in a fresh context.
 5. **Commit and merge.** The coordinator commits on the `wip/<task>` branch (Conventional Commit, requirement ID, patch bump) and pushes it. When all CI jobs are green on that commit, the coordinator moves `main` to it without a merge commit, pushes `main`, and removes the worktree.
 6. **Fall back.** If a subagent cannot finish a task, the coordinator does it directly.
 7. **Parallel work.** Use only the subagent accounts the owner currently allows. At most eight subagents run at the same time (owner, 2026-12-26; four before), and only when their file scopes do not overlap and the memory of the machine allows it. Each brief lists the files it may touch.

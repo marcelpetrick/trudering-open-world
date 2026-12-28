@@ -17,12 +17,12 @@ const SCRIPT = /assets\/index-[\w-]+\.js/;
 export function createReleaseCheck(page: Page) {
   let resting = false;
   let found = false;
-  let show: ((text: string) => void) | undefined;
+  let show: ((text: () => string) => void) | undefined;
 
   function tellOnce() {
     if (!found || !show) return;
     found = false;
-    show(say().guard.newRelease);
+    show(() => say().guard.newRelease);
   }
 
   return {
@@ -44,7 +44,7 @@ export function createReleaseCheck(page: Page) {
       else page.setTimeout(() => (resting = false), AGAIN);
     },
     /** Shows the hint with `how`, now or as soon as a newer release is known. */
-    tell: (how: (text: string) => void) => {
+    tell: (how: (text: () => string) => void) => {
       show = how;
       tellOnce();
     },

@@ -259,7 +259,8 @@ export function createDriving(game: DrivingGame, options: DrivingOptions) {
       play.car.speed,
     );
     if (!hit) return;
-    options.notes.show("ticket", say().ticket.speed({ speed: hit.kmh, limit: hit.limit }));
+    const { kmh: speed, limit } = hit;
+    options.notes.show("ticket", () => say().ticket.speed({ speed, limit }));
   }
 
   /**

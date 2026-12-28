@@ -14,6 +14,7 @@ import { IDLE_PICNIC } from "../../../src/picnic/state";
 import { say } from "../../../src/text/language";
 import { straight } from "../npc/fixtures";
 import { asVehicle, fakeVehicle, flatGame, heightAt } from "./flatGame";
+import { wordsOf } from "../text/lines";
 
 /** The player stands 3 m beside a street that leads north along x = 0; the car is far away. */
 const PLAYER = { x: 3, z: -200 };
@@ -121,7 +122,7 @@ describe("a call", () => {
     const { session } = all.play;
     all.tap();
     expect(all.play.session).toBe(session);
-    expect(said(all).mock.calls).toEqual([["call", say().call.coming]]);
+    expect(wordsOf(said(all))).toEqual([["call", say().call.coming]]);
   });
 
   it.each([
@@ -144,7 +145,7 @@ describe("a call", () => {
       const { session } = all.play;
       all.tap();
       expect(all.play.session).toBe(session);
-      expect(said(all).mock.calls).toEqual([["call", say().call[problem]]]);
+      expect(wordsOf(said(all))).toEqual([["call", say().call[problem]]]);
     },
   );
 
@@ -157,7 +158,7 @@ describe("a call", () => {
     // While it searches, the car keeps its own steps.
     expect(all.call.drives()).toBe(false);
     for (let i = 0; i < 3 / STEP; i++) all.call.drives();
-    expect(said(all).mock.calls).toEqual([["call", say().call.nowhere]]);
+    expect(wordsOf(said(all))).toEqual([["call", say().call.nowhere]]);
     expect(all.play.session).toBe(session);
   });
 
@@ -169,7 +170,7 @@ describe("a call", () => {
     all.play.walker = { ...all.play.walker, x: PLAYER.x + ENTER_DISTANCE };
     all.arrive();
     expect(all.gap()).toBeGreaterThan(ENTER_DISTANCE);
-    expect(said(all).mock.calls).toEqual([["call", say().call.asNear]]);
+    expect(wordsOf(said(all))).toEqual([["call", say().call.asNear]]);
     expect(all.honk).toHaveBeenCalledOnce();
   });
 

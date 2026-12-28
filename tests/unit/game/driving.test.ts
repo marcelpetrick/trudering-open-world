@@ -17,6 +17,7 @@ import { STEP } from "../../../src/game/walker";
 import type { RoadSurface } from "../../../src/roads/height";
 import { say } from "../../../src/text/language";
 import { asVehicle, fakeVehicle, flatGame, GROUND, heightAt } from "./flatGame";
+import { wordsOf } from "../text/lines";
 
 const DRIVING: Play["mode"] = { ground: "car", flying: false };
 /** In the air, `above` m over the ground. */
@@ -382,9 +383,7 @@ describe("what the vehicle runs into", () => {
     expect(notes.show).not.toHaveBeenCalled();
     streetLife.observeCar.mockReturnValue({ kmh: 72, limit: 50 });
     move(1);
-    expect(notes.show.mock.calls).toEqual([
-      ["ticket", say().ticket.speed({ speed: 72, limit: 50 })],
-    ]);
+    expect(wordsOf(notes.show)).toEqual([["ticket", say().ticket.speed({ speed: 72, limit: 50 })]]);
   });
 });
 

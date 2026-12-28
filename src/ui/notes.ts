@@ -12,11 +12,8 @@ import { onLanguage } from "../text/language";
 
 export type NoteId = "ticket" | "call" | "jump" | "load" | "bus";
 
-/**
- * The words of a note. A function says them again when the player chooses another language; a plain
- * text cannot, so its note goes away then.
- */
-export type NoteText = string | (() => string);
+/** Says the words of a note, also again when the player chooses another language (REQ-084). */
+export type NoteText = () => string;
 
 export interface Notes {
   /** Shows the text for some time (ms), in place of an older one of the same note. */
@@ -45,6 +42,8 @@ const LOOKS: readonly Look[] = [
   { id: "bus", element: "bus-notice", ms: 4000 },
 ];
 
+const nothing: NoteText = () => "";
+
 /** `now` is the clock in ms: the one of the game, which the scenes of the tests turn by hand. */
 export function createNotes(lane: HTMLElement, now: () => number) {
   const make = ({ id, element, ms }: Look) => {
@@ -52,11 +51,11 @@ export function createNotes(lane: HTMLElement, now: () => number) {
     node.setAttribute("id", element);
     node.setAttribute("role", "status");
     lane.append(node);
-    return { id, node, ms, until: Infinity, text: "" as NoteText };
+    return { id, node, ms, until: Infinity, text: nothing };
   };
   const notes = LOOKS.map(make);
   onLanguage(() => {
-    for (const { node, text } of notes) node.textContent = typeof text === "string" ? "" : text();
+    for (const { node, text } of notes) node.textContent = text();
   });
   const noteOf = (id: NoteId) => notes.find((note) => note.id === id) as (typeof notes)[number];
 
@@ -64,7 +63,7 @@ export function createNotes(lane: HTMLElement, now: () => number) {
     show(id: NoteId, text: NoteText, ms?: number) {
       const note = noteOf(id);
       note.text = text;
-      note.node.textContent = typeof text === "string" ? text : text();
+      note.node.textContent = text();
       note.until = now() + (ms ?? note.ms);
     },
     /** Takes away what has stood long enough. Call it with each step, in a house and in a scene too. */
@@ -73,7 +72,7 @@ export function createNotes(lane: HTMLElement, now: () => number) {
       for (const note of notes) {
         if (time < note.until) continue;
         note.until = Infinity;
-        note.text = "";
+        note.text = nothing;
         note.node.textContent = "";
       }
     },
