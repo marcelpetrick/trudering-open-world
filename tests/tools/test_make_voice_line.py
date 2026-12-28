@@ -92,19 +92,19 @@ def test_a_line_that_does_not_fit_its_bubble_is_not_written(monkeypatch, tmp_pat
 def test_a_file_that_is_too_big_is_refused(monkeypatch, tmp_path):
     programs(monkeypatch)
     monkeypatch.setattr(line, "MOST_BYTES", 1000)
-    with pytest.raises(SystemExit, match="^more than 1000 bytes$"):
+    with pytest.raises(SystemExit, match=r"^more than 1000 bytes$"):
         line.main(["--output", str(tmp_path / "line.wav")])
 
 
 def test_a_program_that_is_missing_or_fails_is_named(monkeypatch):
-    with pytest.raises(SystemExit, match="^no-such-program-here is not installed$"):
+    with pytest.raises(SystemExit, match=r"^no-such-program-here is not installed$"):
         line.run("no-such-program-here")
 
     def fail(command, **_):
         raise subprocess.CalledProcessError(1, command, stderr="no such voice\n")
 
     monkeypatch.setattr(subprocess, "run", fail)
-    with pytest.raises(SystemExit, match="^espeak-ng failed: no such voice$"):
+    with pytest.raises(SystemExit, match=r"^espeak-ng failed: no such voice$"):
         line.run("espeak-ng")
 
 
