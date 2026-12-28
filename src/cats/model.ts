@@ -14,7 +14,20 @@ import {
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
-const material = new MeshStandardMaterial({ vertexColors: true, flatShading: true });
+const material = new MeshStandardMaterial({ vertexColors: true });
+
+/** The round parts of a cat go round in 12 steps and down in 8, its cones round in 8. */
+const [AROUND, DOWN, EAR] = [12, 8, 8];
+/** So many corners have a round part and a cone. rider.ts finds the parts by them. */
+export const OVAL = (AROUND + 1) * (DOWN + 1);
+export const CONE = 4 * EAR + 3;
+/** The tail grows from the hips by this much back and, in a curve, up (m). */
+const TAIL_BACK = 0.21;
+const TAIL_UP = 0.19;
+const SIDEWAYS = new Vector3(1, 0, 0);
+
+/** The colour of a corner of a round part: from its row, and from its place on the unit ball. */
+type Paint = (row: number, at: Vector3) => number;
 
 /** The colours of a cat, then its sizes in m. */
 export type Coat = readonly [
@@ -73,15 +86,18 @@ export function createCatModel(coat: Coat) {
     return bone;
   }
 
-  function part(geometry: BufferGeometry, color: number, bone: Bone) {
-    const vertexCount = geometry.getAttribute("position").count;
-    const tint = new Color(color);
+  function part(geometry: BufferGeometry, paint: Paint, bone: Bone) {
+    const position = geometry.getAttribute("position");
+    const vertexCount = position.count;
+    const tint = new Color();
+    const at = new Vector3();
     const colors = new Float32Array(vertexCount * 3);
     const weights = new Float32Array(vertexCount * 4);
     const indices = new Uint16Array(vertexCount * 4);
     const index = bones.indexOf(bone);
     for (let i = 0; i < vertexCount; i++) {
-      tint.toArray(colors, i * 3);
+      at.fromBufferAttribute(position, i);
+      tint.setHex(paint(Math.floor(i / (AROUND + 1)), at)).toArray(colors, i * 3);
       weights[i * 4] = 1;
       indices[i * 4] = index;
     }
@@ -89,7 +105,20 @@ export function createCatModel(coat: Coat) {
     geometry.setAttribute("skinIndex", new BufferAttribute(indices, 4));
     geometry.setAttribute("skinWeight", new BufferAttribute(weights, 4));
     parts.push(geometry);
+    return geometry;
   }
+
+  const plain = (color: number) => () => color;
+  /** Tabby stripes: every second ring is dark. */
+  const rings: Paint = (row) => (row % 2 ? fur : accent);
+  const back: Paint = (row, { y }) => (y < -0.1 ? muzzle : row % 2 ? accent : fur);
+  /** Marks on the brow from the eyes to the neck, and a light chin. */
+  const brow: Paint = (row, { x, y }) =>
+    y < -0.5 ? muzzle : row < 3 && Math.abs(x) < 0.3 * row - 0.1 && row > 0 ? accent : fur;
+
+  const ball = () => new SphereGeometry(1, AROUND, DOWN);
+  /** With its poles ahead and behind, so its rings go round the cat. */
+  const lying = () => ball().rotateX(Math.PI / 2);
 
   function oval(
     x: number,
@@ -98,34 +127,53 @@ export function createCatModel(coat: Coat) {
     sx: number,
     sy: number,
     sz: number,
-    color: number,
+    color: number | Paint,
     bone = body,
+    shape = ball(),
   ) {
-    part(new SphereGeometry(1, 8, 5).scale(sx, sy, sz).translate(x, y, z), color, bone);
+    const paint = typeof color === "number" ? plain(color) : color;
+    part(shape, paint, bone).scale(sx, sy, sz).translate(x, y, z);
   }
 
-  oval(0, legHeight + 0.07, 0, width / 2, tall, 0.29, fur);
-  oval(0, legHeight + 0.15, 0.25, 0.126, 0.12, 0.112, fur);
+  oval(0, legHeight + 0.07, 0, width / 2, tall, 0.29, back, body, lying());
+  oval(0, legHeight + 0.15, 0.25, 0.126, 0.12, 0.112, brow);
   oval(0, legHeight + 0.112, 0.337, 0.073, 0.046, 0.039, muzzle);
   oval(0, legHeight + 0.136, 0.37, 0.026, 0.016, 0.014, pink);
   for (const side of [-1, 1]) {
-    const ear = new ConeGeometry(0.064, 0.134, 3).scale(1, 1, 0.68).rotateZ(-side * 0.24);
-    part(ear.translate(side * 0.087, legHeight + 0.267, 0.239), fur, body);
-    const inset = new ConeGeometry(0.039, 0.088, 3).scale(1, 1, 0.5).rotateZ(-side * 0.24);
-    part(inset.translate(side * 0.087, legHeight + 0.264, 0.273), pink, body);
+    const ear = new ConeGeometry(0.064, 0.134, EAR).scale(1, 1, 0.55).rotateZ(-side * 0.24);
+    part(ear.translate(side * 0.087, legHeight + 0.267, 0.239), plain(fur), body);
+    const inset = new ConeGeometry(0.042, 0.092, EAR).scale(1, 1, 0.4).rotateZ(-side * 0.24);
+    part(inset.translate(side * 0.087, legHeight + 0.258, 0.262), plain(pink), body);
     oval(side * 0.065, legHeight + 0.176, 0.337, 0.016, 0.021, 0.01, 0x343032);
   }
 
   const tail = joint(0, legHeight + 0.09, -0.26);
-  const stem = new SphereGeometry(1, 8, 5).scale(brush, brush, 0.19).rotateX(0.57);
-  part(stem.translate(0, legHeight + 0.167, -0.384), fur, tail);
-  oval(0, legHeight + 0.24, -0.505, brush * 0.8, brush, 0.056, accent, tail);
+  /** A piece of the tail between two places along its curve: 0 is the root, 1 the end of the stem. */
+  function tailPiece(from: number, to: number, thick: number, paint: Paint) {
+    const geometry = part(lying(), paint, tail);
+    const position = geometry.getAttribute("position");
+    const normal = geometry.getAttribute("normal");
+    const at = new Vector3();
+    for (let i = 0; i < OVAL; i++) {
+      at.fromBufferAttribute(position, i);
+      const along = from + ((to - from) * (1 - at.z)) / 2;
+      const up = Math.atan2(2 * TAIL_UP * along, TAIL_BACK);
+      normal.setXYZ(i, ...at.clone().applyAxisAngle(SIDEWAYS, up).toArray());
+      // As thick near its ends as in the middle, with round ends.
+      const girth = thick / (0.35 + 0.65 * Math.hypot(at.x, at.y));
+      at.set(at.x * girth, at.y * girth, 0).applyAxisAngle(SIDEWAYS, up);
+      const [y, z] = [0.1 + TAIL_UP * along ** 2, 0.25 + TAIL_BACK * along];
+      position.setXYZ(i, at.x, at.y + legHeight + y, at.z - z);
+    }
+  }
+  tailPiece(0, 1, brush, rings);
+  tailPiece(0.85, 1.2, brush, plain(accent));
 
   function leg(side: number, z: number) {
     const x = (side * width) / 3;
     const bone = joint(x, legHeight, z);
-    oval(x, legHeight * 0.53, z, shin, legHeight * 0.51, 0.044, fur, bone);
-    oval(x, 0.031, z + 0.024, paw, 0.031, 0.06, accent, bone);
+    oval(x, legHeight * 0.53, z, shin, legHeight * 0.51, 0.044, rings, bone);
+    oval(x, 0.031, z + 0.024, paw, 0.031, 0.06, muzzle, bone);
     return bone;
   }
 

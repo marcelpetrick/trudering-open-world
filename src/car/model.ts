@@ -47,6 +47,7 @@ import { buildDamageRig, showDamage, type DamageRig, type Separation } from "./s
 import { bodySway, wheelPose } from "./wheelDamage";
 import type { Flight } from "./flight";
 import { CAR_STEP_SECONDS, type CarState } from "./physics";
+import { mirrorAtFlatAngles } from "./glass";
 import { createReflectionMap } from "./reflections";
 import { CAR_LENGTH, CAR_WIDTH, redHatchback, type VehicleSpec } from "./spec";
 
@@ -488,6 +489,7 @@ export function createCarModel(): CarModel {
     envMap,
     envMapIntensity: 1.4,
   });
+  mirrorAtFlatAngles(glass);
   const chrome = new MeshStandardMaterial({
     color: 0xf3f5f8,
     roughness: 0.12,

@@ -392,6 +392,10 @@ describe("the shader of the paint (REQ-083)", () => {
     expect(fragment).toContain("gl_FrontFacing");
     expect(fragment).toContain(`decalMarks[${MOST_MARKS}]`);
     expect(vertex).toContain("vDecal = uv;");
+    // The clear coat mirrors more than plain lacquer (REQ-079). The tank has none and skips it.
+    expect(
+      at("#ifdef USE_CLEARCOAT\nmaterial.clearcoatF0 = vec3( 0.12 );\n#endif"),
+    ).toBeGreaterThan(at("#include <lights_physical_fragment>"));
     // The varying must not be one of three.js.
     expect(Object.values(ShaderChunk).join("")).not.toContain("decal");
   });

@@ -17,6 +17,7 @@ import {
   type MeshStandardMaterial,
 } from "three";
 import { DECAL_IDS, type DecalId } from "./decalChoice";
+import { COAT } from "./reflections";
 import type { LateVehicleId, VehicleId } from "./spec";
 
 /** A side of the vehicle. The roof is a second top: that of the red car, or the turret of the tank. */
@@ -213,6 +214,12 @@ const RED_PAINT = 0.22;
 /** Paint brighter than this (0 to 1) hides white. */
 const LIGHT_PAINT = 0.35;
 
+/** The clear coat mirrors the street (REQ-079). The tank has none. */
+const COAT_SURFACE = `
+#ifdef USE_CLEARCOAT
+material.clearcoatF0 = vec3( ${COAT} );
+#endif`;
+
 /** Lets the paint of a vehicle draw its decals. Its body needs a plan (unfold). */
 export function addDecals(material: MeshStandardMaterial, places: DecalPlaces) {
   const { hearts, number } = places;
@@ -238,11 +245,8 @@ export function addDecals(material: MeshStandardMaterial, places: DecalPlaces) {
     // Before the vertex colours, which are the dirt of the tank.
     let fragment = add(shader.fragmentShader, "common", FRAGMENT_HEADER);
     fragment = add(fragment, "map_fragment", FRAGMENT_DRAW);
-    shader.fragmentShader = add(
-      fragment,
-      "metalnessmap_fragment",
-      "metalnessFactor *= 1.0 - decalShare;",
-    );
+    fragment = add(fragment, "metalnessmap_fragment", "metalnessFactor *= 1.0 - decalShare;");
+    shader.fragmentShader = add(fragment, "lights_physical_fragment", COAT_SURFACE);
   };
   material.customProgramCacheKey = () => "decals";
 

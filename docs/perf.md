@@ -414,6 +414,31 @@ Measured on 2026-12-26 in Node, one step of the simulation at 60 Hz, with ten ca
 - **Download:** the start code has 1,415,233 bytes, less than 5,000 more than without this feature. The [limit](#check-a-performance-budget) is 1,462,099 ([D-029](decisions.md#decisions)). The sound of the horns is a script of its own of 2.6 kB (1.4 kB with gzip) that loads when the audio starts.
 - **Not measured:** the time in a browser on a graphics card.
 
+## Paint, glass, people and cats (REQ-079)
+
+[REQ-079](requirements.md#requirements) · [Paint and glass](tech.md#b54-bodies-of-the-traffic-cars-req-077)
+
+No new draw call, render pass, texture file or download. Counted on 2026-12-28 on high, before → after:
+
+| What | Before | After |
+|---|---:|---:|
+| Corners for each person (runs of the shader) | 360 | 207 |
+| Triangles for each person | 120 | 280 |
+| Corners for each cat | 924 | 2,012 |
+| Looks into the mirror picture for each pixel of paint or glass | 3 | 3 |
+| Start code, minified | 828.13 kB | 830.28 kB |
+
+| Triangles per picture (the test of the limits) | Measured | Limit |
+|---|---:|---:|
+| start | 584,221 | 611,393 |
+| junction | 456,624 | 483,109 |
+| forest | 421,996 | 449,698 |
+| drive50 | 560,746 | 597,030 |
+| planeHigh | 462,067 | 509,369 |
+
+- At the start of the game on low: 154 draw calls before and after, 512,431 → 519,247 triangles (+1.3 %).
+- **Not measured:** the time on a graphics card. The machine of this change gave the browser no card. Run `npm run bench:scenes -- --gpu` with both builds in turn before the release.
+
 ## Light of a summer day (REQ-079)
 
 [REQ-079](requirements.md#requirements) · [How it works](tech.md#b25-look-world-format-2-client-sky-light-and-post-processing-d-023) · [D-035](decisions.md#d-035-the-light-of-a-summer-day)

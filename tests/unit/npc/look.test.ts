@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import {
   createFigureGeometry,
@@ -28,7 +29,65 @@ describe("NPC looks", () => {
       if (limb === LIMB.rightLeg || limb === LIMB.rightArm) expect(x).toBeLessThan(0);
       if (limb === LIMB.rightForearm) expect(x).toBeLessThan(0);
     });
-    expect(positions.length / 9).toBeLessThanOrEqual(120);
+  });
+
+  it("REQ-079 has round limbs, and still gives the card less work for each person", () => {
+    const geometry = createFigureGeometry();
+    const { position, normal, part, limb } = geometry.attributes;
+    // The twelve plain boxes had 360 corners, each with a run of the shader, and 120 triangles.
+    expect(position?.count).toBe(207);
+    expect((geometry.index?.count ?? NaN) / 3).toBe(280);
+    const at = (of: typeof position, i: number) =>
+      new Vector3().fromBufferAttribute(of as never, i);
+    const corners = Array.from({ length: position?.count ?? 0 }, (_, i) => i);
+    for (const i of corners) expect(at(normal, i).length()).toBeCloseTo(1, 5);
+    // Every triangle faces the same way as the light of its corners: none is inside out.
+    const index = Array.from(geometry.index?.array ?? []);
+    for (let i = 0; i < index.length; i += 3) {
+      const [a, b, c] = index.slice(i, i + 3) as [number, number, number];
+      const [p, q, r] = [a, b, c].map((corner) => at(position, corner)) as [
+        Vector3,
+        Vector3,
+        Vector3,
+      ];
+      const facing = q.sub(p).cross(r.sub(p));
+      for (const corner of [a, b, c]) expect(facing.dot(at(normal, corner))).toBeGreaterThan(0);
+    }
+    const of = (wanted: number, on: number) =>
+      corners.filter((i) => part?.getX(i) === wanted && limb?.getX(i) === on);
+    // The head looks round from above, not square, and is narrower at the neck.
+    const width = (y: number) =>
+      Math.max(
+        ...of(PART.skin, LIMB.body)
+          .filter((i) => Math.abs((position?.getY(i) ?? NaN) - y) < 1e-6)
+          .map((i) => position?.getX(i) ?? NaN),
+      );
+    expect(width(1.42)).toBeLessThan(0.6 * width(1.675));
+    // No sleeve is open where an arm can turn it to the eye: at the shoulder and at the elbow one
+    // corner closes it.
+    const ends = ([y, on]: readonly [number, number]) =>
+      of(PART.top, on).filter((i) => Math.abs((position?.getY(i) ?? NaN) - y) < 1e-6);
+    for (const end of [
+      [1.42, LIMB.leftArm],
+      [1.42, LIMB.rightArm],
+      [ELBOW_HEIGHT, LIMB.rightArm],
+      [ELBOW_HEIGHT + 0.05, LIMB.rightForearm],
+    ] as const)
+      expect(ends(end)).toHaveLength(1);
+    // Both hands show skin, on the arms that swing.
+    for (const arm of [LIMB.leftArm, LIMB.rightForearm]) expect(of(PART.skin, arm)).toHaveLength(9);
+    // Two dark eyes look ahead.
+    const eyes = of(PART.shoes, LIMB.body);
+    expect(eyes).toHaveLength(8);
+    for (const i of eyes) {
+      expect(position?.getZ(i)).toBeCloseTo(0.106, 6);
+      expect(normal?.getZ(i)).toBe(1);
+    }
+    // The hair goes further down at the back than over the brow.
+    const hair = of(PART.hair, LIMB.body).map((i) => at(position, i));
+    const lowest = (side: number) =>
+      Math.min(...hair.filter(({ z }) => side * z > 0.08).map(({ y }) => y));
+    expect(lowest(-1)).toBeLessThan(lowest(1) - 0.05);
   });
 
   it("cuts only the right arm at the elbow, and it looks whole while it hangs (REQ-088)", () => {

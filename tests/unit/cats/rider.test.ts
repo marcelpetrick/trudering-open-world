@@ -8,6 +8,7 @@ import {
   stepRiderCat,
   type RiderCat,
 } from "../../../src/cats/rider";
+import { CONE, OVAL } from "../../../src/cats/model";
 
 const DEG = Math.PI / 180;
 const calm = { lift: 0, ring: false, bump: false };
@@ -125,7 +126,7 @@ describe("the cat on the rack (REQ-093)", () => {
   const [body] = cat.mesh.skeleton.bones;
 
   /** The corners of a part, from this one on, at the size on the bicycle in the frame of the cat. */
-  function points(first: number, count = 54): Vector3[] {
+  function points(first: number, count = OVAL): Vector3[] {
     cat.mesh.updateMatrixWorld(true);
     return Array.from({ length: count }, (_, i) =>
       cat.mesh.getVertexPosition(first + i, new Vector3()).multiplyScalar(0.6),
@@ -134,11 +135,9 @@ describe("the cat on the rack (REQ-093)", () => {
   const all = () => points(0, cat.mesh.geometry.getAttribute("position").count);
   const boxOf = (at: Vector3[]) => new Box3().setFromPoints(at);
   // The first corner of each part, in the order of the model: right legs first, front before rear.
-  const [BODY, HEAD, NOSE, TAIL] = [0, 54, 162, 384];
-  const [SHINS, PAWS] = [
-    [492, 600, 708, 816],
-    [546, 654, 762, 870],
-  ];
+  const [BODY, HEAD, NOSE, TAIL] = [0, OVAL, 3 * OVAL, 6 * OVAL + 4 * CONE];
+  const SHINS = [2, 4, 6, 8].map((part) => TAIL + part * OVAL);
+  const PAWS = SHINS.map((first) => first + OVAL);
 
   it("is one grey cat in one draw", () => {
     const meshes: unknown[] = [];
@@ -179,9 +178,35 @@ describe("the cat on the rack (REQ-093)", () => {
     }
   });
 
+  it("REQ-079 is lit as a soft body: every corner faces out of its part", () => {
+    const { position, normal } = cat.mesh.geometry.attributes;
+    const at = (from: typeof position, i: number) =>
+      new Vector3().fromBufferAttribute(from as never, i);
+    for (let i = 0; i < (normal?.count ?? 0); i++) expect(at(normal, i).length()).toBeCloseTo(1, 5);
+    for (const first of [BODY, HEAD, ...SHINS, ...PAWS]) {
+      const corners = Array.from({ length: OVAL }, (_, i) => first + i);
+      const middle = boxOf(corners.map((i) => at(position, i))).getCenter(new Vector3());
+      for (const i of corners)
+        expect(at(position, i).sub(middle).dot(at(normal, i))).toBeGreaterThan(0);
+    }
+    // The rings of the tail face away from its middle, its two ends along it.
+    for (const first of [TAIL, TAIL + OVAL]) {
+      for (const ring of [1, 4]) {
+        const corners = Array.from({ length: 12 }, (_, i) => first + ring * 13 + i);
+        const middle = new Vector3();
+        for (const i of corners) middle.addScaledVector(at(position, i), 1 / 12);
+        for (const i of corners)
+          expect(at(position, i).sub(middle).normalize().dot(at(normal, i))).toBeGreaterThan(0.9);
+      }
+      const way = at(position, first + 8 * 13).sub(at(position, first));
+      expect(at(normal, first).dot(way)).toBeLessThan(0);
+      expect(at(normal, first + 8 * 13).dot(way)).toBeGreaterThan(0);
+    }
+  });
+
   it("lays its tail around the left side, outside the rack", () => {
     cat.show(restingRiderCat, 0);
-    const tail = points(TAIL, 108);
+    const tail = points(TAIL, 2 * OVAL);
     const tip = tail.at(-1) ?? new Vector3(NaN);
     expect(tail[0]?.z).toBeLessThan(-0.1);
     expect(tip.z).toBeGreaterThan(0.08);
@@ -238,12 +263,16 @@ describe("the cat on the rack (REQ-093)", () => {
 
   it("bobs the tip of its tail up for a positive angle, and nothing else", () => {
     cat.show(restingRiderCat, 0);
-    const [before, others] = [points(TAIL, 108), points(0, TAIL)];
+    const [before, others] = [points(TAIL, 2 * OVAL), points(0, TAIL)];
     cat.show({ ...restingRiderCat, tail: 0.3 }, 0);
-    expect((points(TAIL, 108).at(-1)?.y ?? NaN) - (before.at(-1)?.y ?? NaN)).toBeGreaterThan(0.05);
+    expect((points(TAIL, 2 * OVAL).at(-1)?.y ?? NaN) - (before.at(-1)?.y ?? NaN)).toBeGreaterThan(
+      0.05,
+    );
     expect(points(0, TAIL)).toEqual(others);
     cat.show({ ...restingRiderCat, tail: -0.3 }, 0);
-    expect((points(TAIL, 108).at(-1)?.y ?? NaN) - (before.at(-1)?.y ?? NaN)).toBeLessThan(-0.05);
+    expect((points(TAIL, 2 * OVAL).at(-1)?.y ?? NaN) - (before.at(-1)?.y ?? NaN)).toBeLessThan(
+      -0.05,
+    );
   });
 
   it("lifts its nose by 6° with the ears, and lowers head and back in a duck", () => {
@@ -279,18 +308,18 @@ it("gives the third cat a grey coat, a size of its own and every vertex a bone (
   const { mesh } = createGreyCat();
   const colour = mesh.geometry.getAttribute("color");
   expect(new Color().fromBufferAttribute(colour, 0).getHex()).toBe(0x8d949c);
-  // The first oval, of 54 vertices, is the body: 0.28 m wide, with its widest ring 18° off the middle.
-  const across = Array.from({ length: 54 }, (_, i) =>
+  // The first oval is the body: 0.28 m wide.
+  const across = Array.from({ length: OVAL }, (_, i) =>
     mesh.geometry.getAttribute("position").getX(i),
   );
-  expect(Math.max(...across)).toBeCloseTo(0.14 * Math.cos(Math.PI / 10), 6);
+  expect(Math.max(...across)).toBeCloseTo(0.14, 6);
   expect(mesh.skeleton.bones).toHaveLength(9);
   const bone = mesh.geometry.getAttribute("skinIndex");
   const counts = Array.from({ length: 9 }, () => 0);
   for (let i = 0; i < bone.count; i++) counts[bone.getX(i)] = (counts[bone.getX(i)] ?? NaN) + 1;
   // Body, tail, four legs, the head with its five ovals, and each ear with its pink inside.
-  const cone = new ConeGeometry(1, 1, 3).getAttribute("position").count;
-  expect(counts).toEqual([54, 108, 108, 108, 108, 108, 270, 2 * cone, 2 * cone]);
+  expect(new ConeGeometry(1, 1, 8).getAttribute("position").count).toBe(CONE);
+  expect(counts).toEqual([1, 2, 2, 2, 2, 2, 5].map((n) => n * OVAL).concat(2 * CONE, 2 * CONE));
 });
 
 it("turns the ears, lifts the tail and the nose, and nothing else (REQ-093)", () => {

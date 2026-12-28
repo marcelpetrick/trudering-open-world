@@ -9,18 +9,16 @@ import {
   Box3,
   CatmullRomCurve3,
   Euler,
+  Matrix3,
   Matrix4,
   Quaternion,
   Skeleton,
   Vector3,
   type BufferAttribute,
 } from "three";
-import { type Coat, createCatModel } from "./model";
+import { CONE, type Coat, createCatModel, OVAL } from "./model";
 
 const GREY: Coat = [0x8d949c, 0x656c75, 0xd9a3a6, 0xd5d8db, 0.28, 0.135, 0.27, 0.042, 0.04, 0.043];
-/** The corners of the round parts and of the cones of a cat (model.ts). */
-const OVAL = 54;
-const CONE = 15;
 
 export interface RiderCat {
   /** Turn of the ears forward (rad). */
@@ -191,23 +189,33 @@ const TAIL_WAY: readonly Place[] = [
 /** The rings of the stem and of the darker tip: how far along the tail, and how thick. */
 const STEM = [
   [0, 0],
-  [0.04, 0.8],
-  [0.25, 1],
-  [0.45, 1],
-  [0.66, 1],
+  [0.03, 0.7],
+  [0.08, 0.95],
+  [0.2, 1],
+  [0.32, 1],
+  [0.44, 1],
+  [0.56, 1],
+  [0.67, 1],
   [0.7, 0],
 ] as const;
 const TIP = [
   [0.62, 0],
-  [0.66, 1.02],
+  [0.65, 1.02],
+  [0.71, 1.02],
   [0.78, 1.02],
-  [0.88, 0.95],
-  [0.96, 0.65],
+  [0.85, 1],
+  [0.91, 0.9],
+  [0.96, 0.7],
+  [0.99, 0.4],
   [1, 0],
 ] as const;
 
+/** The places of the corners and the directions that they face. */
+type Shape = Record<"position" | "normal", BufferAttribute>;
+
 /** Gives the oval that begins at a corner a new half size, tilt about x (rad) and middle. */
-function mould(at: BufferAttribute, first: number, half: Place, tilt: number, middle: Place) {
+function mould(shape: Shape, first: number, half: Place, tilt: number, middle: Place) {
+  const { position: at, normal } = shape;
   const corner = new Vector3();
   const corners = Array.from({ length: OVAL }, (_, i) => first + i);
   const box = new Box3();
@@ -216,12 +224,15 @@ function mould(at: BufferAttribute, first: number, half: Place, tilt: number, mi
   const size = new Vector3(...half).divide(box.getSize(new Vector3()).divideScalar(2));
   const turn = new Quaternion().setFromEuler(new Euler(tilt, 0, 0));
   const to = new Matrix4().compose(new Vector3(...middle), turn, size);
-  for (const i of corners)
+  const facing = new Matrix3().getNormalMatrix(to);
+  for (const i of corners) {
     at.setXYZ(i, ...corner.fromBufferAttribute(at, i).sub(from).applyMatrix4(to).toArray());
+    normal.setXYZ(i, ...corner.fromBufferAttribute(normal, i).applyNormalMatrix(facing).toArray());
+  }
 }
 
 /** Bends the oval that begins at a corner into a piece of the tail: its rows become the rings. */
-function bend(at: BufferAttribute, first: number, rings: typeof STEM | typeof TIP) {
+function bend({ position, normal }: Shape, first: number, rings: typeof STEM | typeof TIP) {
   const way = new CatmullRomCurve3(TAIL_WAY.map((place) => new Vector3(...place)));
   const around = OVAL / rings.length;
   rings.forEach(([along, thick], row) => {
@@ -231,18 +242,23 @@ function bend(at: BufferAttribute, first: number, rings: typeof STEM | typeof TI
     const side = new Vector3().crossVectors(ahead, up);
     for (let i = 0; i < around; i++) {
       const angle = (i * 2 * Math.PI) / (around - 1);
-      const corner = middle
+      const out = up
         .clone()
-        .addScaledVector(up, -Math.cos(angle) * thick * GREY[7])
-        .addScaledVector(side, Math.sin(angle) * thick * GREY[7]);
-      at.setXYZ(first + row * around + i, ...corner.toArray());
+        .multiplyScalar(-Math.cos(angle))
+        .addScaledVector(side, Math.sin(angle));
+      const corner = middle.clone().addScaledVector(out, thick * GREY[7]);
+      position.setXYZ(first + row * around + i, ...corner.toArray());
+      // The ends are round: there it faces along the tail.
+      out.multiplyScalar(thick).addScaledVector(ahead, Math.sign(row - 1) * (1 - thick) ** 2);
+      normal.setXYZ(first + row * around + i, ...out.normalize().toArray());
     }
   });
 }
 
 /** Folds the standing cat into the sitting one. */
-function fold(at: BufferAttribute) {
-  mould(at, 0, BACK, -BACK_UP, BACK_AT);
+function fold(shape: Shape) {
+  const at = shape.position;
+  mould(shape, 0, BACK, -BACK_UP, BACK_AT);
   const axis = new Vector3(0, Math.sin(BACK_UP), Math.cos(BACK_UP));
   const middle = new Vector3(...BACK_AT);
   const corner = new Vector3();
@@ -254,8 +270,8 @@ function fold(at: BufferAttribute) {
   }
   for (let i = HEAD; i < TAIL; i++)
     at.setXYZ(i, ...corner.fromBufferAttribute(at, i).add(HEAD_MOVE).toArray());
-  bend(at, TAIL, STEM);
-  bend(at, TAIL + OVAL, TIP);
+  bend(shape, TAIL, STEM);
+  bend(shape, TAIL + OVAL, TIP);
   [-1, 1].forEach((side, index) => {
     const front = LEGS + 2 * index * OVAL;
     const rear = front + 4 * OVAL;
@@ -263,11 +279,11 @@ function fold(at: BufferAttribute) {
     const length = Math.hypot(top[1] - paw[1], top[2] - paw[2]);
     const middle: Place = [side * 0.056, (top[1] + paw[1]) / 2, (top[2] + paw[2]) / 2];
     const tilt = Math.atan2(top[2] - paw[2], top[1] - paw[1]);
-    mould(at, front, [0.042, length / 2 + 0.01, 0.045], tilt, middle);
-    mould(at, front + OVAL, [0.041, 0.031, 0.06], 0, [side * paw[0], paw[1], paw[2] + 0.02]);
+    mould(shape, front, [0.042, length / 2 + 0.01, 0.045], tilt, middle);
+    mould(shape, front + OVAL, [0.041, 0.031, 0.06], 0, [side * paw[0], paw[1], paw[2] + 0.02]);
     // The thigh and the shin lie folded at the side of the rump, on a long flat foot.
-    mould(at, rear, [0.055, 0.105, 0.15], 0.25, [side * 0.108, 0.125, -0.06]);
-    mould(at, rear + OVAL, [0.04, 0.028, 0.1], 0, [side * 0.132, 0.028, 0.035]);
+    mould(shape, rear, [0.055, 0.105, 0.15], 0.25, [side * 0.108, 0.125, -0.06]);
+    mould(shape, rear + OVAL, [0.04, 0.028, 0.1], 0, [side * 0.132, 0.028, 0.035]);
   });
 }
 
@@ -289,8 +305,7 @@ export function createRiderCat() {
     Bone,
   ];
   const { geometry } = mesh;
-  fold(geometry.getAttribute("position") as BufferAttribute);
-  geometry.computeVertexNormals();
+  fold(geometry.attributes as Shape);
 
   // Only the back with the head leans and ducks. All paws and the folded legs stay on the rack.
   const skin = geometry.getAttribute("skinIndex");

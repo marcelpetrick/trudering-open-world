@@ -14,6 +14,7 @@ import {
   type WebGLRenderer,
 } from "three";
 import { describe, expect, it, vi } from "vitest";
+import { COAT } from "../../../src/car/reflections";
 import { carForm } from "../../../src/cars/carForms";
 import { createCarMaterial, showType } from "../../../src/cars/carMaterial";
 import { LETTERS } from "../../../src/cars/carPlates";
@@ -199,6 +200,17 @@ describe("REQ-077 the material of the cars", () => {
     expect(fragmentShader).toMatch(
       /carGlow \+= vec3\([^)]*\) \* lens \* max\(0\.0, vCarLamps\.w - 1\.0\);/,
     );
+  });
+
+  it("REQ-079 mirrors the street in a clear coat that is stronger than plain lacquer", () => {
+    const material = createCarMaterial(1);
+    const { fragmentShader } = compile(material);
+    // The same strength as the paint of the player's vehicles (decals.ts).
+    expect(fragmentShader).toContain(`material.clearcoatF0 = vec3( ${COAT} );`);
+    expect(COAT).toBeGreaterThan(0.04);
+    // It adds no look into the picture: three.js reads the map as often as before.
+    for (const chunk of ["lights_fragment_begin", "lights_fragment_maps", "lights_fragment_end"])
+      expect(fragmentShader.split(`#include <${chunk}>`)).toHaveLength(2);
   });
 
   it("says so when an update of three.js has moved a part of the shader", () => {

@@ -8,6 +8,8 @@ import {
   CAT_RADIUS,
   RED,
   WHITE,
+  CONE,
+  OVAL,
   boundLift,
   createCatModel,
 } from "../../../src/cats/model";
@@ -171,14 +173,89 @@ function posed({ mesh }: Cat): number[] {
   ).flat();
 }
 
+/** The colours of a part from this corner on, by how often they occur in the coat. */
+function coloursOf({ mesh }: Cat, first: number, count = OVAL) {
+  const at = mesh.geometry.getAttribute("color");
+  return Array.from({ length: count }, (_, i) =>
+    new Color().fromBufferAttribute(at, first + i).getHex(),
+  );
+}
+
+it("REQ-079 is soft: light runs over round parts, and the ears are round at the back", () => {
+  const { mesh } = createCatModel(RED);
+  expect(mesh.material.flatShading).toBe(false);
+  const { position, normal } = mesh.geometry.attributes;
+  expect([OVAL, CONE]).toEqual([13 * 9, 35]);
+  // Body, head, muzzle, nose; two ears with their inside and an eye; tail, tip; four legs, four paws.
+  expect(position?.count).toBe(16 * OVAL + 4 * CONE);
+  // The light follows the shape: the back looks up, the flanks to their sides.
+  for (let i = 0; i < OVAL; i++) {
+    const [x, y] = [position?.getX(i) ?? NaN, (position?.getY(i) ?? NaN) - 0.32];
+    if (Math.abs(x) > 0.1) expect(Math.sign(normal?.getX(i) ?? NaN)).toBe(Math.sign(x));
+    if (Math.abs(y) > 0.1) expect(Math.sign(normal?.getY(i) ?? NaN)).toBe(Math.sign(y));
+  }
+});
+
+it("REQ-079 has a coat pattern: stripes over the back and round the tail, a light belly and paws", () => {
+  const cat = createCatModel(RED);
+  const [fur, accent, , light] = RED;
+  const { position } = cat.mesh.geometry.attributes;
+  const back = coloursOf(cat, 0);
+  /** The colours along the spine, or under the belly, from the head to the tail. */
+  const along = (side: number) =>
+    Array.from({ length: OVAL }, (_, i) => i)
+      .filter((i) => Math.abs(position?.getX(i) ?? NaN) < 1e-6)
+      .filter((i) => side * ((position?.getY(i) ?? NaN) - 0.32) > 0.01)
+      .sort((a, b) => (position?.getZ(b) ?? NaN) - (position?.getZ(a) ?? NaN))
+      .map((i) => back[i]);
+  expect(along(1)).toEqual([accent, fur, accent, fur, accent, fur, accent]);
+  expect(along(-1)).toEqual([light, light, light, light, light, light, light]);
+  const tail = 6 * OVAL + 4 * CONE;
+  // Ring by ring, from the root on.
+  expect(
+    coloursOf(cat, tail)
+      .filter((_, i) => i % 13 === 0)
+      .map((colour) => colour === accent),
+  ).toEqual([true, false, true, false, true, false, true, false, true]);
+  expect(new Set(coloursOf(cat, tail + OVAL))).toEqual(new Set([accent]));
+  for (const leg of [0, 1, 2, 3]) {
+    const shin = tail + (2 + 2 * leg) * OVAL;
+    expect(new Set(coloursOf(cat, shin))).toEqual(new Set([fur, accent]));
+    expect(new Set(coloursOf(cat, shin + OVAL))).toEqual(new Set([light]));
+  }
+  // The brow has marks, the chin is light.
+  expect(new Set(coloursOf(cat, OVAL))).toEqual(new Set([fur, accent, light]));
+});
+
+it("REQ-079 carries its tail in a curve, up at the end, in one piece with its tip", () => {
+  const { mesh } = createCatModel(RED);
+  const { position } = mesh.geometry.attributes;
+  const tail = 6 * OVAL + 4 * CONE;
+  const middle = (ring: number) => {
+    const at = new Vector3();
+    for (let i = 0; i < 12; i++)
+      at.add(new Vector3().fromBufferAttribute(position as never, tail + ring * 13 + i));
+    return at.divideScalar(12);
+  };
+  const slope = (from: number, to: number) => {
+    const way = middle(to).sub(middle(from));
+    return way.y / -way.z;
+  };
+  expect(slope(0, 3)).toBeLessThan(0.3);
+  expect(slope(5, 8)).toBeGreaterThan(0.9);
+  // The tip begins inside the stem.
+  const start = new Vector3().fromBufferAttribute(position as never, tail + OVAL);
+  expect(start.distanceTo(middle(8))).toBeLessThan(0.07);
+});
+
 /** One number for a list: it changes when a value or the order changes. */
 const print = (values: ArrayLike<number>) =>
   Array.from(values).reduce((sum, value, i) => sum + value * ((i % 97) + 1), 0);
 
-// Read from the model before it had ears and a head that move (v0.31.0).
+// Read from the model with the soft shape and the coat pattern (REQ-079).
 it.each([
-  ["red", 14718.48036, 34069.79529, 14683.12952, 10914.52828, 15534.0967],
-  ["white", 16200.99256, 102239.5803, 16204.24124, 12428.6649, 17252.96643],
+  ["red", 32642.15088, 101546.77226, 32636.81037, 24490.46131, 34387.22894],
+  ["white", 35943.13776, 228034.09359, 36015.87762, 27885.86184, 38181.7973],
 ] as const)(
   "keeps the shape, colours and poses of the %s cat (REQ-093)",
   (coat, shape, colour, trot, sit, leap) => {
@@ -186,7 +263,7 @@ it.each([
     const { geometry } = cat.mesh;
     // The head and the ears of these two never move, so they have no joints for them.
     expect(cat.mesh.skeleton.bones).toHaveLength(6);
-    expect(geometry.getAttribute("position").count).toBe(924);
+    expect(geometry.getAttribute("position").count).toBe(16 * OVAL + 4 * CONE);
     expect(print(geometry.getAttribute("position").array)).toBeCloseTo(shape, 3);
     expect(print(geometry.getAttribute("color").array)).toBeCloseTo(colour, 3);
     cat.pose(1, false);

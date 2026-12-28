@@ -52,8 +52,8 @@ function faceColor(p: Vec3, azimuth: number, elevation: number): Rgb {
   if (side < 0.24 && Math.abs(elevation + 0.45) < 0.05) {
     return mix(PALETTE.lips, skin(p), smooth((side - 0.16) / 0.08));
   }
-  const brow =
-    side > 0.14 && side < 0.52 && Math.abs(elevation - 0.15 + 0.06 * (side - 0.3)) < 0.016;
+  // Level and a whole line, so the face looks friendly.
+  const brow = side > 0.14 && side < 0.52 && Math.abs(elevation - 0.165) < 0.02;
   if (brow) return mix(PALETTE.brow, PALETTE.skin, 0.25);
   const flush = 0.12 * gauss(side - 0.6, 0.2) * gauss(elevation + 0.15, 0.1);
   return skin(p, flush);
@@ -81,7 +81,7 @@ function addSkull(b: FigureBuilder) {
     const elevation = Math.asin(Math.max(-1, Math.min(1, dy)));
     // Jaw and chin narrow below the cheeks; the back of the head curves into the neck.
     const low = Math.max(0, -dy);
-    const width = 1 - 0.3 * smooth((low - 0.1) / 0.9) - 0.2 * smooth((low - 0.6) / 0.4);
+    const width = 1 - 0.2 * smooth((low - 0.1) / 0.9) - 0.16 * smooth((low - 0.6) / 0.4);
     const backPull = 1 - 0.38 * smooth((low - 0.15) / 0.75) * smooth(-dz / 0.5);
     const depth = dz >= 0 ? 1 - 0.1 * smooth((low - 0.5) / 0.5) : backPull;
     const base: Vec3 = [dx * SKULL.rx * width, dy * SKULL.ry, dz * SKULL.rz * depth];
@@ -91,7 +91,7 @@ function addSkull(b: FigureBuilder) {
     const thickness =
       inHair *
       (0.009 +
-        0.008 * smooth(elevation / 0.9) +
+        0.013 * smooth(elevation / 0.9) +
         0.003 * noise([u * 30, v * 30, 0]) +
         0.0012 * strands);
     const out = relief(azimuth, elevation) * (1 - inHair) + thickness;
@@ -119,7 +119,7 @@ export function eyeCentre(side: number): Vec3 {
 function addEyes(b: FigureBuilder) {
   for (const side of [1, -1]) {
     const [cx, cy, cz] = eyeCentre(side);
-    const r = 0.013;
+    const r = 0.014;
     b.sphere(14, 10, (dir) => {
       // Looking ahead and a little in, as eyes converge on the way ahead.
       const look = dir[2] * Math.cos(0.05) - side * dir[0] * Math.sin(0.05);

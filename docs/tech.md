@@ -669,6 +669,7 @@ Read `window.__game.broken.trees` for the records. The [scene](../tests/e2e/scen
   from the player or after 120 blocked ticks, it moves directly to a clear slot if one
   is available.
 - [Models](../src/cats/model.ts) use one vertex-coloured skinned mesh per cat, in three coats: red, white and grey. The red cat's torso is 1.5 times as wide as the white cat's. The legs and tail swing as the cat moves and fold into a sit pose when it arrives. `perk` turns the ears, the tail and the nose on top of the pose; the two cats that follow do not use it.
+- **Soft cats (REQ-079).** Every round part has 12 × 8 fields and smooth light. The tail bends up in a curve. The colours of the corners make the coat pattern, so there is no texture: stripes over the back, the legs and the tail, marks on the brow, a light belly and light paws. `OVAL` and `CONE` say how many corners a part has. The sitting cat on the bicycle ([rider.ts](../src/cats/rider.ts)) finds the parts with them.
 - [The grey cat](../src/cats/rider.ts) sits on the rear rack of the bicycle (REQ-093); [bicycleRide.ts](../src/car/bicycleRide.ts) puts it there. `createRiderCat()` gives its mesh: add it to the `cat` seat of the bicycle, which has the size 0.6. It sits and looks ahead past the rider, with its tail around the left side. When the bicycle leans, its paws stay in their places and its back leans half as far. The tail bobs over bumps as a spring of 3 Hz. At a ring of the bell the ears go up in 0.08 s, stay up for 0.9 s and sink in 0.35 s. In a bump the cat ducks in 0.1 s and gets up in 0.4 s. Give `ring` only in the step in which the bell rings, and `lift: 0` with reduced motion.
 - Create the [companion group](../src/cats/index.ts) with `createCats(scene, world.collider,
   world.heightAt, MAX_FRAME)`. Call `update(seconds, walkerFrame, view)` once per frame
@@ -1716,7 +1717,14 @@ tubes and shaped spheres ([builder.ts](../src/character/builder.ts)). Each verte
 most two bones, so the joints bend smoothly. `cloth.ts` colours the vertices: twill denim,
 canvas with folds, rib cuffs, skin and hair. The skeleton in [rig.ts](../src/character/rig.ts)
 has 21 bones: pelvis, spine, chest, neck, head, and per side a collarbone, upper arm, forearm,
-hand, thigh, shin, foot and toes.
+hand, thigh, shin, foot and toes. The top of a sleeve leans to the neck, so the shoulder slopes
+in one line, and the jacket is wider than the thighs at its hem (REQ-079).
+
+**The other people (REQ-079).** [look.ts](../src/npc/look.ts) builds one figure for all of them:
+rings of 4 to 8 corners that share their light, so heads, shoulders and limbs look round. It has
+hands, two eyes and hair, 207 corners and 280 triangles. The plain boxes before had 360 corners
+and 120 triangles. The card runs its shader once for each corner, so near and far people share
+this shape: a second one would need another draw call and would pop at the change.
 
 **The gait.** [gait.ts](../src/character/gait.ts) turns the body motion into a pose on every
 60 Hz step:
@@ -3166,6 +3174,12 @@ They lie one after the other in one buffer. So the cars of a level are two uploa
 **Damage.** A hit car gets the near body as a mesh of its own, with its points in its own buffers. The attribute `wear` holds broken lamps, cracked glass and the depth of the dents in the paint. The shader gives a dent creases and scratches there, without a triangle or a draw call more. Broken panes leave the index list. The dark ground under a car shows only while it stands on its wheels.
 
 **Shared reflections.** Three.js filters the small sky picture of the car paint with 42 draw calls at its first use. The traffic, the red car and the buggy now share one picture, so this happens once.
+
+**Paint and glass that mirror a street (REQ-079).** No car mirrors the real houses; that would need a render pass. They all mirror one small picture, 128 × 64 points, that [reflections.ts](../src/car/reflections.ts) paints at the start: sky with a few clouds and the sun, nine houses with trees between them, the pavement and the road. A change of the light paints it again. The size costs nothing while the game runs, because three.js makes a cube of 256 × 256 points a side from it in any case.
+
+- **Paint:** the clear coat mirrors three times as much as plain lacquer (`COAT`, 0.12 in place of 0.04). One line in the shader of the player's vehicles ([decals.ts](../src/car/decals.ts)) and of the other cars ([carMaterial.ts](../src/cars/carMaterial.ts)) sets it, after the chunk `lights_physical_fragment`. Dents, dirt and decals work as before. The tank has no clear coat and skips the line.
+- **Glass:** [glass.ts](../src/car/glass.ts) covers more of what is behind a pane, the flatter one looks at it, up to 92 %. The mirror is as bright on clear glass as on dark glass. The red car and the bus use it. The glass of the other cars did so already.
+- All chunks of three.js for the light stay in their place, so a change of the light reaches paint and glass too.
 
 **To add a type:** add a row to `CAR_SHAPES`, a design to `CAR_DESIGNS` in the same place, and its number to `CAR_MIX`. Then run the check.
 

@@ -48,6 +48,7 @@ import {
   type Chassis,
 } from "./model";
 import { block, merged, pipe, type Spot } from "./parts";
+import { mirrorAtFlatAngles } from "./glass";
 import { createReflectionMap } from "./reflections";
 import { allSteps, looksOf, showSoot, type VehicleModel } from "./vehicleModel";
 
@@ -779,6 +780,7 @@ export function* buildBus(): Generator<undefined, BusModel> {
     envMap,
     envMapIntensity: 1.2,
   });
+  mirrorAtFlatAngles(glass);
   const lens = new MeshStandardMaterial({
     color: 0xe9edf0,
     emissive: 0xffe9bd,

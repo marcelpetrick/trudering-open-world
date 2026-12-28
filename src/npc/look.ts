@@ -7,96 +7,72 @@ import { BufferGeometry, Float32BufferAttribute } from "three";
 
 type Vec3 = readonly [number, number, number];
 
-interface Style {
-  readonly colour: Vec3;
-  readonly extra: Readonly<Record<string, number>>;
-}
+/**
+ * A ring of corners round a limb: its height, half its width and its depth, and its middle. Its front
+ * is higher than its middle by the lift. A ring with no width is one point.
+ */
+type Ring = readonly [y: number, wide: number, deep: number, x?: number, z?: number, lift?: number];
 
 class Builder {
-  readonly positions: number[] = [];
-  readonly normals: number[] = [];
-  readonly colours: number[] = [];
-  readonly extra = new Map<string, number[]>();
+  private readonly positions: number[] = [];
+  private readonly limbs: number[] = [];
+  private readonly parts: number[] = [];
+  private readonly index: number[] = [];
 
-  /**
-   * Adds a flat quad a-b-c-d with an area above 0, turned so that its normal points away from
-   * `centre`.
-   */
-  quad(corners: readonly Vec3[], centre: Vec3, style: Style) {
-    const [a, b, c, d] = corners as [Vec3, Vec3, Vec3, Vec3];
-    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]] as const;
-    const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]] as const;
-    let n: Vec3 = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-    const [mx, my, mz] = [
-      (a[0] + c[0]) / 2 - centre[0],
-      (a[1] + c[1]) / 2 - centre[1],
-      (a[2] + c[2]) / 2 - centre[2],
-    ];
-    const outward = n[0] * mx + n[1] * my + n[2] * mz >= 0;
-    const length = Math.hypot(...n);
-    n = outward
-      ? [n[0] / length, n[1] / length, n[2] / length]
-      : [-n[0] / length, -n[1] / length, -n[2] / length];
-    const order = outward ? [a, b, c, a, c, d] : [a, c, b, a, d, c];
-    for (const point of order) {
-      this.positions.push(...point);
-      this.normals.push(...n);
-      this.colours.push(...style.colour);
-      for (const [name, value] of Object.entries(style.extra)) {
-        const values = this.extra.get(name) ?? [];
-        values.push(value);
-        this.extra.set(name, values);
-      }
-    }
+  private corner(x: number, y: number, z: number, limb: number, part: number) {
+    this.positions.push(x, y, z);
+    this.limbs.push(limb);
+    this.parts.push(part);
   }
 
-  /**
-   * Adds a six-sided block from its bottom and top rectangles, each given as
-   * [x0, x1, z0, z1] at heights y0 and y1, with one style on all its sides.
-   */
-  block(
-    bottom: readonly [number, number, number, number],
-    y0: number,
-    top: readonly [number, number, number, number],
-    y1: number,
-    style: Style,
-  ) {
-    const corner = (r: typeof bottom, y: number, i: number): Vec3 => [
-      i === 0 || i === 3 ? r[0] : r[1],
-      y,
-      i < 2 ? r[2] : r[3],
-    ];
-    const low = [0, 1, 2, 3].map((i) => corner(bottom, y0, i));
-    const high = [0, 1, 2, 3].map((i) => corner(top, y1, i));
-    const centre: Vec3 = [
-      (bottom[0] + bottom[1] + top[0] + top[1]) / 4,
-      (y0 + y1) / 2,
-      (bottom[2] + bottom[3] + top[2] + top[3]) / 4,
-    ];
-    const sides = [
-      low,
-      high,
-      [low[0], low[3], high[3], high[0]],
-      [low[1], low[2], high[2], high[1]],
-      [low[0], low[1], high[1], high[0]],
-      [low[3], low[2], high[2], high[3]],
-    ];
-    for (const corners of sides) this.quad(corners as Vec3[], centre, style);
+  /** A flat plate that looks ahead, about its middle, with half its width and its height. */
+  plate([x, y, z]: Vec3, [wide, tall]: readonly [number, number], limb: number, part: number) {
+    const first = this.limbs.length;
+    for (const [side, up] of [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ] as const)
+      this.corner(x + side * wide, y + up * tall, z, limb, part);
+    this.index.push(first, first + 1, first + 2, first, first + 2, first + 3);
+  }
+
+  /** Joins rings from the bottom up. They share their corners, so the light makes the limb round. */
+  tube(sides: number, rings: readonly Ring[], limb: number, part: number) {
+    let below: number[] = [];
+    for (const [y, wide, deep, x = 0, z = 0, lift = 0] of rings) {
+      const first = this.limbs.length;
+      const ring = Array.from({ length: sides }, (_, i) => first + (wide > 0 ? i : 0));
+      for (const corner of new Set(ring)) {
+        const turn = (2 * Math.PI * (corner - first + 0.5)) / sides;
+        const [across, ahead] = [Math.sin(turn), Math.cos(turn)];
+        this.corner(x + wide * across, y + lift * ahead, z + deep * ahead, limb, part);
+      }
+      below.forEach((a, i) => {
+        const next = (i + 1) % sides;
+        const [b, c, d] = [below[next], ring[next], ring[i]] as [number, number, number];
+        if (a !== b) this.index.push(a, b, c);
+        if (c !== d) this.index.push(a, c, d);
+      });
+      below = ring;
+    }
   }
 
   geometry(): BufferGeometry {
     const geometry = new BufferGeometry();
     geometry.setAttribute("position", new Float32BufferAttribute(this.positions, 3));
-    geometry.setAttribute("normal", new Float32BufferAttribute(this.normals, 3));
-    geometry.setAttribute("color", new Float32BufferAttribute(this.colours, 3));
-    for (const [name, values] of this.extra)
-      geometry.setAttribute(name, new Float32BufferAttribute(values, 1));
+    // The shader sets the colour of each part.
+    const white = this.positions.map(() => 1);
+    geometry.setAttribute("color", new Float32BufferAttribute(white, 3));
+    geometry.setAttribute("limb", new Float32BufferAttribute(this.limbs, 1));
+    geometry.setAttribute("part", new Float32BufferAttribute(this.parts, 1));
+    geometry.setIndex(this.index);
+    geometry.computeVertexNormals();
     geometry.computeBoundingSphere();
     return geometry;
   }
 }
-
-const WHITE: Vec3 = [1, 1, 1];
 
 /**
  * Which part of a figure swings: legs about the hips, arms about the shoulders. The right arm has an
@@ -116,6 +92,8 @@ export const FOLD_INWARDS = 0.215;
 /** The arms are so far (m) from the middle, and their hands so high when they hang. */
 const ARM_SIDE = 0.245;
 const HAND_HEIGHT = 0.78;
+/** The sleeves end here, and the hands begin. */
+const CUFF_HEIGHT = 0.86;
 /** The forearm goes on above the elbow, so that a folded arm has no gap there. */
 const OVERLAP = 0.05;
 /** The mouth of a figure. */
@@ -135,36 +113,71 @@ export function handAt(raise: number, fold: number): [number, number, number] {
   ];
 }
 
+/** The sleeve of an arm that hangs: half its width and its depth at a height. */
+const sleeve = (y: number, x: number): Ring => [y, 0.012 + 0.032 * y, 0.02 + 0.031 * y, x];
+
 export function createFigureGeometry(): BufferGeometry {
   const builder = new Builder();
-  const box = (
-    x0: number,
-    x1: number,
-    y0: number,
-    y1: number,
-    z0: number,
-    z1: number,
-    limb: number,
-    part: number,
-  ) => {
-    const rect = [x0, x1, z0, z1] as const;
-    builder.block(rect, y0, rect, y1, { colour: WHITE, extra: { limb, part } });
-  };
+  const { body } = LIMB;
   for (const [side, leg, arm] of [
     [1, LIMB.leftLeg, LIMB.leftArm],
     [-1, LIMB.rightLeg, LIMB.rightArm],
   ] as const) {
-    const [l0, l1] = [side * 0.03, side * 0.17].sort((a, b) => a - b) as [number, number];
-    box(l0, l1, 0.08, HIP_HEIGHT, -0.08, 0.08, leg, PART.legs);
-    box(l0, l1, 0, 0.08, -0.08, 0.12, leg, PART.shoes);
-    const [a0, a1] = [side * 0.2, side * 0.29].sort((a, b) => a - b) as [number, number];
-    const bottom = arm === LIMB.rightArm ? ELBOW_HEIGHT : HAND_HEIGHT;
-    box(a0, a1, bottom, 1.42, -0.06, 0.06, arm, PART.top);
+    const [hip, x] = [side * 0.1, side * ARM_SIDE];
+    const trousers: Ring[] = [
+      [0.05, 0.052, 0.058, hip],
+      [HIP_HEIGHT + 0.02, 0.084, 0.09, hip],
+    ];
+    builder.tube(6, trousers, leg, PART.legs);
+    const shoe: Ring[] = [
+      [0, 0.056, 0.115, hip, 0.025],
+      [0.08, 0.05, 0.078, hip, 0.01],
+    ];
+    builder.tube(6, shoe, leg, PART.shoes);
+    // The end at the elbow is closed: it shows when the forearm folds.
+    const right = arm === LIMB.rightArm;
+    const elbow: Ring[] = [[ELBOW_HEIGHT, 0, 0, x], sleeve(ELBOW_HEIGHT + 0.01, x)];
+    const shoulder: Ring[] = [
+      [1.405, 0.044, 0.053, side * 0.232],
+      [1.42, 0, 0, side * 0.222],
+    ];
+    const upper = [...(right ? elbow : [sleeve(CUFF_HEIGHT, x)]), sleeve(1.36, x), ...shoulder];
+    builder.tube(6, upper, arm, PART.top);
+    const hand = right ? LIMB.rightForearm : arm;
+    const palm: Ring[] = [
+      [HAND_HEIGHT, 0, 0, x],
+      [HAND_HEIGHT + 0.04, 0.03, 0.042, x],
+      [CUFF_HEIGHT + 0.02, 0.024, 0.032, x],
+    ];
+    builder.tube(4, palm, hand, PART.skin);
+    builder.plate([side * 0.032, 1.606, 0.106], [0.011, 0.014], body, PART.shoes);
   }
-  const elbow = ELBOW_HEIGHT + OVERLAP;
-  box(-0.29, -0.2, HAND_HEIGHT, elbow, -0.06, 0.06, LIMB.rightForearm, PART.top);
-  box(-0.2, 0.2, 0.88, 1.45, -0.11, 0.11, LIMB.body, PART.top);
-  box(-0.1, 0.1, 1.45, 1.7, -0.11, 0.1, LIMB.body, PART.skin);
-  box(-0.11, 0.11, 1.66, 1.75, -0.12, 0.11, LIMB.body, PART.hair);
+  const top = ELBOW_HEIGHT + OVERLAP;
+  const forearm: Ring[] = [
+    sleeve(CUFF_HEIGHT, -ARM_SIDE),
+    sleeve(top - 0.01, -ARM_SIDE),
+    [top, 0, 0, -ARM_SIDE],
+  ];
+  builder.tube(6, forearm, LIMB.rightForearm, PART.top);
+  const jacket: Ring[] = [
+    [0.86, 0.205, 0.142],
+    [1.33, 0.222, 0.128],
+    [1.425, 0.215, 0.098],
+    [1.48, 0.07, 0.07, 0, -0.005],
+  ];
+  builder.tube(8, jacket, body, PART.top);
+  const head: Ring[] = [
+    [1.42, 0.056, 0.06, 0, -0.01],
+    [1.51, 0.064, 0.075, 0, -0.004],
+    [1.555, 0.092, 0.105],
+    [1.675, 0.1, 0.104],
+  ];
+  builder.tube(8, head, body, PART.skin);
+  const hair: Ring[] = [
+    [1.62, 0.115, 0.124, 0, -0.005, 0.045],
+    [1.712, 0.1, 0.107, 0, -0.008],
+    [1.75, 0, 0, 0, -0.01],
+  ];
+  builder.tube(8, hair, body, PART.hair);
   return builder.geometry();
 }

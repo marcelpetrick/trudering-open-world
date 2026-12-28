@@ -19,7 +19,7 @@ import {
   Vector4,
   ZeroFactor,
 } from "three";
-import { createReflectionMap } from "../car/reflections";
+import { COAT, createReflectionMap } from "../car/reflections";
 import { CAR_DESIGNS, type CarDesign } from "./carDesigns";
 import { carForm } from "./carForms";
 import { FINISH, PIECE, type Finish } from "./carMold";
@@ -582,6 +582,7 @@ if (${is(FINISH.glass)}) {
 /** The ground under a car mirrors nothing, else it shines brown on the dark road. */
 const LIGHT_SURFACE = `
 material.clearcoat = carShine.y;
+material.clearcoatF0 = vec3( ${COAT} );
 if (${is(FINISH.shade)}) {
   material.specularColorBlended = vec3(0.0);
   material.specularF90 = 0.0;
