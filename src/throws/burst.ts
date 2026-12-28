@@ -20,7 +20,7 @@ export const REACH: Readonly<Record<Load, number>> = { water: 2.5, paint: 1.5 };
 const MARK = { wide: 2.4, below: 1.4 };
 
 type Range = readonly [number, number];
-/** They are so big that the pilot sees them from 35 m above. */
+/** Near the camera; far away a burst is larger, see splashScale. */
 const DROPS: Readonly<
   Record<
     Load,
@@ -40,6 +40,9 @@ const DROPS: Readonly<
 const MIST: Range = [0.6, 2.4];
 /** The drops fly out at most so far off the normal (rad). */
 const SPREAD = Math.PI / 3;
+/** Up to this far (m) from the camera a burst has its own size, and it never gets more times larger. */
+const NEAR = 15;
+const LARGEST = 3;
 const SMOKE = 8;
 
 type Vec3 = readonly [number, number, number];
@@ -69,24 +72,34 @@ function outwards([nx, ny, nz]: Vec3, random: Random): Vec3 {
   ];
 }
 
-/** The drops of a burst, then its mist. `floor` is the height of the ground there. */
-export function spray(burst: Burst, floor: number, random: Random): Particle[] {
+/**
+ * How many times larger a burst is, so many metres from the camera: up to 45 m it looks as large as
+ * at 15 m, so the pilot sees it, too.
+ */
+export const splashScale = (metres: number): number =>
+  Math.min(LARGEST, Math.max(1, metres / NEAR));
+
+/**
+ * The drops of a burst, then its mist. `floor` is the height of the ground there. A larger `scale`
+ * makes the same picture larger: the same number of drops flies as long, but farther.
+ */
+export function spray(burst: Burst, floor: number, random: Random, scale = 1): Particle[] {
   const { load, colour, x, y, z, nx, ny, nz } = burst;
   const { count, speed, life, size, mist } = DROPS[load];
   const shares = sharesOf(colour);
   const particle = (index: number): Particle => {
     const heavy = index < count;
     const way = outwards([nx, ny, nz], random);
-    const fast = heavy ? between(random, ...speed) : between(random, 0.4, 1.2);
+    const fast = scale * (heavy ? between(random, ...speed) : between(random, 0.4, 1.2));
     return {
       ...{ x, y, z, floor, age: 0, glow: false, ...shares },
       ...{ vx: way[0] * fast, vy: way[1] * fast, vz: way[2] * fast },
       life: between(random, ...life),
-      size0: heavy ? size[0] : MIST[0],
-      size1: heavy ? size[1] : MIST[1],
+      size0: scale * (heavy ? size[0] : MIST[0]),
+      size1: scale * (heavy ? size[1] : MIST[1]),
       alpha0: heavy ? 0.95 : 0.3,
       alpha1: heavy ? 0.7 : 0,
-      rise: heavy ? -9.81 : 0,
+      rise: heavy ? -9.81 * scale : 0,
       drag: heavy ? 0 : 1.5,
     };
   };

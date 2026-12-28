@@ -6,6 +6,7 @@ import type { StreetLifeData } from "../../src/street/furniture";
 import { worldJson } from "../unit/worldFile";
 import { MAX_CALLS } from "./helpers/budget";
 import { draws, drawsOnDemand, goesOn } from "./helpers/guard";
+import { place } from "./helpers/house";
 import { inTheMiddle, outsideScreen, overlappingPairs, shownParts } from "./helpers/layout";
 import { insideFootprint } from "./helpers/sceneWorld";
 import { expect, test, type Page } from "./helpers/test";
@@ -200,6 +201,54 @@ test("REQ-087 REQ-088 REQ-084 dogs walk, and people and drivers say what they th
 
   const render = await page.evaluate(() => window.__game?.render);
   expect(render?.calls ?? Infinity).toBeLessThanOrEqual(MAX_CALLS);
+});
+
+test("REQ-088 CR-08 somebody who sees the pogo stick crush a hedge scolds the player", async ({
+  page,
+}, info) => {
+  test.setTimeout(300_000);
+  await drawsOnDemand(page);
+  await page.goto("./?npc=1&teleport&volume=0");
+  await page.waitForFunction(() => window.__ready === true, null, SLOW);
+  await page.waitForFunction(() => window.__game?.npc?.street, null, SLOW);
+  const tried = new Set<number>();
+  let line: Heard | undefined;
+  while (!line && tried.size < 6) {
+    const { states, street } = await npc(page);
+    // The nearest hedge that somebody looks at.
+    const [spot] = states.pedestrians
+      .filter(({ state }) => state === "walk")
+      .flatMap((person) =>
+        hedges.flatMap((hedge, ref) => {
+          const [x, z] = pointOn(hedge, hedge.length / 2);
+          const [dx, dz] = [x - person.x, z - person.z];
+          const far = Math.hypot(dx, dz);
+          const ahead = (dx * Math.sin(person.heading) + dz * Math.cos(person.heading)) / far;
+          const free = !tried.has(ref) && far > 8 && far < 20 && ahead > 0.5;
+          return free && !insideFootprint({ x, z }) ? [{ ref, far, x, z }] : [];
+        }),
+      )
+      .sort((a, b) => a.far - b.far);
+    if (!spot) {
+      await page.waitForTimeout(500);
+      continue;
+    }
+    tried.add(spot.ref);
+    await place(page, spot.x, spot.z, 0);
+    await page.keyboard.press("KeyJ");
+    line = await hears(page, "witness", lastTime(street), 8000);
+    if (line) break;
+    await page.keyboard.press("KeyJ");
+  }
+  expect(line?.line).toBeTruthy();
+  await expect.poll(() => subtitle(page), { intervals: [50] }).not.toBe("");
+  const { incidents } = (await npc(page)).street;
+  expect(incidents.find(({ who }) => who === line?.speaker)).toMatchObject({
+    ...{ kind: "property", what: "hedge", by: "foot" },
+  });
+  await draws(page, true);
+  await goesOn(page);
+  await page.screenshot({ path: info.outputPath("pogo_hedge.png") });
 });
 
 test("REQ-088 CR-08 the driver smokes first, with an English subtitle", async ({ page }, info) => {

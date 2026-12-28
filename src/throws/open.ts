@@ -14,7 +14,17 @@ import type { Plane } from "../plane/flight";
 import { takeAway } from "../takeAway";
 import { createBalloons, type Hanging } from "./balloons";
 import { createBreakWatch } from "./broken";
-import { loudness, markOf, muzzleSmoke, paintOf, REACH, shakenDrops, spray, WATER } from "./burst";
+import {
+  loudness,
+  markOf,
+  muzzleSmoke,
+  paintOf,
+  REACH,
+  shakenDrops,
+  splashScale,
+  spray,
+  WATER,
+} from "./burst";
 import {
   dropFrom,
   shotFrom,
@@ -90,7 +100,9 @@ export async function openThrows(game: Game) {
     const { at, size } = markOf(burst, groundAt);
     marks.add(at, size, bursts);
     const floor = groundAt(x, z);
-    for (const drop of spray(burst, floor, random)) game.effects.puff(drop);
+    const { x: eyeX, y: eyeY, z: eyeZ } = game.camera.position;
+    const scale = splashScale(Math.hypot(x - eyeX, y - eyeY, z - eyeZ));
+    for (const drop of spray(burst, floor, random, scale)) game.effects.puff(drop);
     const ear = game.ear();
     const level = loudness(Math.hypot(x - ear.x, y - ear.y, z - ear.z));
     game.audio.burst(load === "water" ? "splash" : "splat", level);

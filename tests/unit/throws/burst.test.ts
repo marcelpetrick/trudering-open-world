@@ -10,6 +10,7 @@ import {
   paintOf,
   REACH,
   shakenDrops,
+  splashScale,
   spray,
   WATER,
 } from "../../../src/throws/burst";
@@ -58,6 +59,33 @@ describe("the drops", () => {
         expect([puff.rise, puff.alpha1]).toEqual([0, 0]);
       }
     }
+  });
+
+  it.each(["water", "paint"] as const)(
+    "of %s are the same burst, only larger, for a camera far away",
+    (load) => {
+      for (const [nx, ny] of [
+        [0, 1],
+        [1, 0],
+      ] as const) {
+        const at = burst({ load, nx, ny, nz: 0 });
+        const near = spray(at, 1, createRandom(3));
+        expect(spray(at, 1, createRandom(3), 1)).toEqual(near);
+        const far = spray(at, 1, createRandom(3), 3);
+        expect(far).toHaveLength(near.length);
+        far.forEach((drop, index) => {
+          const small = near[index] as typeof drop;
+          for (const key of ["vx", "vy", "vz", "size0", "size1", "rise"] as const)
+            expect(drop[key]).toBeCloseTo(3 * small[key], 9);
+          for (const key of ["x", "y", "z", "life", "alpha0", "alpha1", "drag", "r"] as const)
+            expect(drop[key]).toBe(small[key]);
+        });
+      }
+    },
+  );
+
+  it("grow with the distance of the camera from 15 m on, up to three times at 45 m", () => {
+    expect([0, 6, 15, 30, 45, 200].map(splashScale)).toEqual([1, 1, 1, 2, 3, 3]);
   });
 
   it("of paint have its colour, and those of water are a light blue", () => {

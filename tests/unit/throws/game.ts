@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The yard as a whole game for the balloons: what they ask of it is recorded, and the two slots of the
 // frame run by hand.
-import { Scene } from "three";
+import { PerspectiveCamera, Scene } from "three";
 import { vi } from "vitest";
 import type { VehicleSpec } from "../../../src/car/spec";
 import type { Particle } from "../../../src/fx/particles";
@@ -57,6 +57,7 @@ export function throwGame({ yard, start, bodies, people = [], scenes, empty }: S
   };
   const now = { held: false, ear: { x: 0, y: 0, z: 0 } };
   const scene = new Scene();
+  const camera = new PerspectiveCamera();
   const game = {
     scenes: scenes ?? false,
     play,
@@ -79,7 +80,7 @@ export function throwGame({ yard, start, bodies, people = [], scenes, empty }: S
     notes: { show: calls.note },
     gauges: { add: calls.gauge },
     actions: { give: calls.give },
-    scene,
+    ...{ scene, camera },
     compile: calls.compile,
     effects: { puff: (particle: Particle) => void puffs.push(particle) },
     audio: { burst: calls.burst },
@@ -111,7 +112,21 @@ export function throwGame({ yard, start, bodies, people = [], scenes, empty }: S
   const run = (steps: number) => {
     for (let step = 0; step < steps; step++) picture();
   };
-  return { game, play, place, calls, puffs, slots, scene, now, parts, picture, run, values };
+  return {
+    game,
+    play,
+    place,
+    calls,
+    puffs,
+    slots,
+    scene,
+    camera,
+    now,
+    parts,
+    picture,
+    run,
+    values,
+  };
 }
 export type ThrowGame = ReturnType<typeof throwGame>;
 

@@ -69,6 +69,22 @@ describe("a drop", () => {
     ]);
   });
 
+  it.each(["water", "paint"] as const)(
+    "of %s makes a larger burst when the camera is far, with as many drops, and the same mark",
+    async (load) => {
+      const { drop, puffs, camera, throws } = await setup();
+      camera.position.set(0, 0, 9);
+      drop(load);
+      const near = puffs.splice(0);
+      const { last } = throws.state;
+      camera.position.set(last?.x ?? 0, (last?.y ?? 0) + 45, last?.z ?? 0);
+      drop(load);
+      expect(puffs).toHaveLength(near.length);
+      expect(puffs[0]?.size0).toBeCloseTo(3 * (near[0]?.size0 ?? 0), 9);
+      expect(throws.state.marks).toBe(2);
+    },
+  );
+
   it("of paint has the next of the six colours, and the one that hangs shows it", async () => {
     const { throws, drop, calls, group } = await setup();
     const balls = group.children[1] as InstancedMesh;

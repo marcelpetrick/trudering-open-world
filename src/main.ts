@@ -149,6 +149,7 @@ import { createChuteModel } from "./plane/chuteModel";
 import { createPlaneModel } from "./plane/model";
 import { createPlaneScene } from "./plane/scene";
 import { createSolids } from "./plane/solids";
+import { createHedgeCrusher } from "./pogo/hedges";
 import { createPogoModel, soleHeight } from "./pogo/model";
 import { blendPogo, mountPogo, stepPogo, type PogoFrame, type PogoInput } from "./pogo/physics";
 import { pogoPose } from "./pogo/pose";
@@ -847,6 +848,11 @@ async function start() {
   stick.group.visible = false;
   scene.add(stick.group);
   const pogoFrame: PogoFrame = { x: 0, y: 0, z: 0, heading: 0, spring: 0 };
+  // REQ-088: it crushes the hedge on which it lands, and whoever sees it complains.
+  const crushHedge = createHedgeCrusher({
+    ...{ street: streetObjects, grid: () => breakables.grid, breaks: breaking.breaks },
+    harm: (broken) => npcs.now?.harm(broken),
+  });
   const riderPose = createFigurePose();
   // The toy airplane (REQ-057): in the air while flight is set. Fly mode without it is a camera
   // that stands still (?view, ?profile and the scenes of the tests).
@@ -1419,6 +1425,7 @@ async function start() {
       play.previousPogo = play.pogo;
       play.pogo = stepPogo(play.pogo, input, play.orbit.yaw, walkerWorld);
       if (play.pogo.bounces > play.previousPogo.bounces) audio.boing(play.pogo.lastJump);
+      crushHedge(play.previousPogo, play.pogo);
       stepMissions();
     }
     const { x, z, vx, vz, heading } = play.pogo;

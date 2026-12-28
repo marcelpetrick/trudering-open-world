@@ -1365,6 +1365,7 @@ The wave uses the existing instanced figure. The walk attribute of a person (`in
 - **Hold.** A slow display with an idle computer changes nothing: fewer people would not make it faster. If the browser does not tell the time of the card, only late pictures count against the card.
 - **Rest.** After a fall nobody new comes for 60 s. A level that was too much twice stays closed until the page closes.
 - **Not counted.** A menu, a house, the airplane, a jump, a hidden page, and the 5 s after each of them.
+- **Animals.** `mood` tells the animals of the woods the state after each look: `rise` (spare time), `hold`, `pause` (load) or `fall` (load for 6 s). A chase and the rest of 60 s do not count for it ([B58](#b58-the-animals-of-the-woods-req-092)).
 - **Card.** The game asks for the time of every eighth picture, collects the answers while it runs, and deletes each question once.
 
 **Test hook.** `window.__game.npc.states` lists every car (`id`, `state`, `x`, `z`, `heading`, `speed`, `room` left on its lane, `flash` of the headlights) and every person (`id`, `state`, `x`, `z`, `heading`, and `shout`, the line in their bubble or `null`). `window.__game.npc.drawnBubbles` counts the bubbles drawn in the last frame. `window.__game.audio.shouts` counts the shouts that reached the sound, also while muted. `window.__game.npc.events` holds the latest 64 reactions (`honk`, `pass`, `flee`, `look`, `greet`) with the simulated time and place. A honk also has its `reason`, `pattern`, `variant` (the type of the car) and `seconds`. `createNpcLayer` takes an optional `onHonk` callback, and `main.ts` plays the horn with it. The `?teleport` hook takes an optional start speed for the car, so the e2e test can roll the car at a person.
@@ -1725,6 +1726,9 @@ the walker:
    follows the keys at a rate of 8/s on the spring and only 1.5/s in the air.
 5. Walls, tree trunks, the parked car and traffic cars stop the stick, also in the air. It
    uses the walker's collision, so it never jumps over them or into a building.
+6. A landing on a hedge crushes 2 m of it ([hedges.ts](../src/pogo/hedges.ts), REQ-088). The hedge
+   breaks by the rules of the vehicles ([Only houses hold](#only-houses-hold-req-059)), and a
+   person who sees it complains. Everything else holds.
 
 **Why 5.6 m/s.** A 2.5 m jump at real gravity lasts 1.43 s. At the running speed of 4 m/s it
 would cover only 5.7 m. With Shift the stick moves at 5.6 m/s, so a full jump covers 8 m.
@@ -1775,7 +1779,7 @@ Open the high-quality [house scenes](../tests/e2e/scenes/houses.spec.ts) to chec
 
 The [appearance builder](../pipeline/appearance.py) reads OSM wall material and colour first. It uses the LoD2 function, building height and stable building key when tags are missing. The [entrance builder](../pipeline/house_fronts.py) checks for an OSM entrance within 0.8 m of an exterior wall. Otherwise it picks the eligible wall closest to a road. It checks clearance for a 1.0 × 2.1 m house door or a 2.5 × 2.1 m garage door. The ODbL appearance table holds these choices by building key. It places 15,739 doors in the three circles, including 2,134 garage doors. A building without a wall that passes the clearance checks gets no door. The Feldbergschule has a glass double door of 2.4 m under its name sign (`MAIN_ENTRANCE`, [A-69](requirements.md#assumptions-to-confirm)).
 
-The [local rules](../src/look/houseRules.ts) change this table when the game loads it ([A-55](requirements.md#assumptions-to-confirm)): most untagged brick becomes plaster, untagged plaster gets a colour of the area, and loud mapped colours become pale.
+The [local rules](../src/look/houseRules.ts) change this table when the game loads it ([A-55](requirements.md#assumptions-to-confirm)): most untagged brick becomes plaster, untagged plaster gets a colour of the area, and loud mapped colours become pale. Bright purple is already gone from the table: `natural_tone` in the appearance builder takes most of the colour out of such a wall (2 houses).
 
 The [facade shader](../src/look/facadeMaterial.ts) draws frames, sashes, glass, curtains, sills, wing and roller shutters, railings and doors in wall coordinates. A window lies 13 cm and a curtain 32 cm behind the wall: the shader moves them with the view direction, so no triangles are added. Each building has a seed from 0 to 255 that picks its frame, shutter and door colours. All values per building are whole numbers and the shader rounds them, because interpolation can change 2.0 to 1.9999999.
 
@@ -3239,7 +3243,7 @@ How it works:
 - **Homes.** Up to 90 herds of 1 to 3 fawns, at least 85 m apart, and up to 5 homes of a wolf, at least 400 m apart and 60 m from the fawns. In each visit a wolf is at home at about half of its homes. All homes come from the seed of the visit, so no animal appears because the player comes.
 - **Awake.** Homes within 160 m wake up (110 m on low quality), at most 24 fawns and 2 wolves. They sleep again beyond 200 m.
 - **Flight.** A fawn runs off from a walker at 14 m, a runner at 26 m, a vehicle at 40 m and a noise at 60 m; a wolf at 25, 32, 45 and 60 m. After about 40 s of peace it is calm again. The leaves rustle when a herd runs off. No vehicle touches an animal, and a wolf hunts nobody.
-- **Not used yet.** `herd.limit` allows fewer animals when time is short. Nothing calls it: the governor of the crowd ([REQ-091](requirements.md#requirements)) changes only people and cars.
+- **Short of time.** In each step `forest.ts` gives `herd.limit` the `mood` of the governor of the crowd ([REQ-091](requirements.md#requirements)). In `pause` and `fall` no animal wakes up, and for 10 s after them only fawns do. `fall` allows at most 12 fawns and 1 wolf until `rise`. While the governor has not loaded, nothing is limited.
 - **Use.** `update` draws only the first animals of the list, as many as the mesh was made for. Compile the mesh before it joins the scene ([B46](#b46-work-only-for-what-changes-req-073)).
 
 **Make the grid again.** After a change of the land classes, houses, lanes or street life, run `python -m pipeline wildlife --out web/public/world/turnerschule`. It is done when `wildlife.bin.gz` stands in `manifest.json` with its new size.
@@ -3269,6 +3273,7 @@ How it works:
 - **Flight.** Balls with a radius of 0.25 m fall without drag in steps of 1/60 s, cut into moves of at most 0.2 m, so they pass through nothing. The first contact bursts them. A ball that hits nothing goes after 10 s.
 - **Start.** A drop leaves 0.6 m below the airplane with its speed, and 14 m/s ahead and 3 m/s down on top. A shot leaves the muzzle at 26 m/s, 12° above the horizon, plus the speed of the tank. It takes only the compass direction of the gun.
 - **What stops it.** The ground, houses and plants come from the solids of the airplane. Fences, hedges, walls and street furniture come from the car grid, so what is broken stops no ball. Posts, cars and people count too.
+- **Size of the burst.** `splashScale` gives 1 up to 15 m from the camera and 3 from 45 m on. The size, the speed and the fall of the drops grow with it, so the splash looks the same, only larger. The number of drops and their time stay.
 - **Reload.** 2 s for the tank, 0.5 s for the airplane, in fixed steps. A press in that time is lost.
 - **Marks.** All marks are one mesh with 64 places of 49 points; the newest one takes the oldest place. A mark is 2.4 m wide. Where no surface lies below a point nothing shows, so no mark hangs over an edge. Trees, posts and furniture get a few small blobs. Below a car or a person that was hit, a mark of 1.4 m lies on the ground. Water dries in 12 s. Paint fades from 120 s on and is gone after 130 s.
 - **Drawing.** A shader (GLSL) in the Lambert material draws the splats, so nothing is downloaded ([D-041](decisions.md#decisions)). All balloons are one instanced mesh with 21 places and 336 triangles each. Compile both meshes before they join the scene.
