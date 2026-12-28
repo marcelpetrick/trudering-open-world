@@ -75,6 +75,22 @@ describe("spawn slots", () => {
 });
 
 describe("NPC simulation", () => {
+  it("asks once for each place where a new car may start, not for each try (REQ-073)", () => {
+    const npc = createNpcSimulation(graph, { seed: 4 });
+    npc.step(1 / 60, view());
+    const slots = new Set(laneSlots(graph, 15).map(({ x, z }) => `${x} ${z}`));
+    const asked = new Map<string, number>();
+    const canSee = (x: number, z: number) => {
+      const place = `${x} ${z}`;
+      if (slots.has(place)) asked.set(place, (asked.get(place) ?? 0) + 1);
+      return false;
+    };
+    // Far from the first place some of the cars are gone, so new ones start.
+    npc.step(1, view(230, 0, { canSee }));
+    expect(asked.size).toBeGreaterThan(50);
+    expect(Math.max(...asked.values())).toBe(1);
+  });
+
   it("fills the ring around the player at once (cars may have moved for one step)", () => {
     const npc = createNpcSimulation(graph, { seed: 4 });
     npc.step(1 / 60, view());

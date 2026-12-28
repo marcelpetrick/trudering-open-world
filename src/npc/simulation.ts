@@ -485,8 +485,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     return empty || !sees ? slots : slots.filter(({ x, z }) => !sees(x, z));
   }
 
-  function spawnCar(view: NpcView, filling: boolean) {
-    const ring = hidden(slotsInRing(carGrid, view.x, view.z, carRing), view, filling);
+  function spawnCar(view: NpcView, ring: readonly Slot[]) {
     const slot = chooseSlot(ring, view.x, view.z, pick);
     if (!slot) return;
     const inTheWay = [...(view.police ?? []), ...(view.lying ?? []).filter(onRoad)];
@@ -702,7 +701,10 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     const few = Math.max(start.cars, cars.length + NEWCOMERS.cars);
     const carTarget = carFill ? mostCars : Math.min(mostCars, few);
     const carTries = carFill ? 4 * carTarget : TOP_UP_TRIES;
-    for (let i = 0; i < carTries && cars.length < carTarget; i++) spawnCar(view, carFill);
+    if (cars.length < carTarget) {
+      const ring = hidden(slotsInRing(carGrid, view.x, view.z, carRing), view, carFill);
+      for (let i = 0; i < carTries && cars.length < carTarget; i++) spawnCar(view, ring);
+    }
     populatePeople(view);
   }
 

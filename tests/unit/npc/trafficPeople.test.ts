@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-091: cars pass people beside them slowly and go between the groups of people on a crossing.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { boxGap } from "../../../src/cars/collision";
 import { CAR_SHAPES } from "../../../src/cars/carShapes";
 import {
@@ -60,6 +60,45 @@ const FREE = change(0, 1, 50, {});
 /** True when a standing car 1 m before the person drives off as on a free street. */
 const drivesOff = (east: number, more: Partial<Obstacle>, shift = 0) =>
   change(0, 1, east, more, shift) === FREE;
+
+describe("the work for people beside the way (REQ-073)", () => {
+  // This lane leads north-east, so many sidewalks are in the rectangle around it.
+  const slant = graphOf([
+    lane(
+      [
+        [0, 0],
+        [300, -300],
+      ],
+      50,
+      [],
+      { to: 0 },
+    ),
+  ]);
+  const beside = (right: number, along: number, more: Partial<Obstacle> = {}) =>
+    person((along + right) * Math.SQRT1_2, (along - right) * Math.SQRT1_2, more);
+  const asked = (obstacles: Obstacle[]) => {
+    const one = car(50, 8, slant);
+    const atan2 = vi.spyOn(Math, "atan2");
+    stepTraffic(slant, [one], DT, { obstacles, trafficLightState: lightsOff, pick: () => 0 });
+    const calls = atan2.mock.calls.length;
+    atan2.mockRestore();
+    return calls;
+  };
+
+  it("has no car that needs more room beside somebody than the band in which it stops", () => {
+    // The band reaches 1.3 m from the middle of the lane (LANE_HALF_WIDTH), the room beside 0.1 m.
+    const widest = Math.max(...CAR_SHAPES.map(({ width }) => width));
+    expect(widest / 2 + 0.1).toBeLessThan(1.3);
+  });
+
+  it("does not ask for the lane beside somebody on a sidewalk", () => {
+    const none = asked([]);
+    expect(asked([beside(1.5, 70)])).toBeGreaterThan(none);
+    expect(asked([beside(1.7, 70), beside(-3, 70)])).toBe(none);
+    // Somebody who crosses may come into the way.
+    expect(asked([beside(3, 70, { crosses: true })])).toBeGreaterThan(none);
+  });
+});
 
 describe("somebody beside the way of a car (REQ-091)", () => {
   /** The slowest speed, and the one beside them, of a car that comes at 13 m/s. */

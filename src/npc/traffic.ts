@@ -770,10 +770,12 @@ function meetPerson(
   hit: { s: number; offset: number },
 ): "stops" | "slows" | "free" {
   const { x, z, radius, heading = 0, pace = USUAL_PACE, crosses } = person;
-  const place = lanePose(lane, hit.s);
   const side = hit.offset + car.shift;
   const aside = Math.abs(side);
   const inBand = aside <= LANE_HALF_WIDTH + radius;
+  // Most people are on a sidewalk and stay there.
+  if (!inBand && !crosses) return "free";
+  const place = lanePose(lane, hit.s);
   /** How fast (m/s) they walk to the right of the lane, and towards its centre. */
   const across = pace * Math.sin(place.heading - heading);
   const nearing = side > 0 ? -across : across;
@@ -786,7 +788,8 @@ function meetPerson(
     if (!inBand) return "free";
     return sweepsOver(car, path, person, start + hit.s) ? "stops" : "slows";
   }
-  if (!crosses || pace === 0) return inBand ? "stops" : "free";
+  // Who stands here is in the way: no car is wider than the band.
+  if (!crosses || pace === 0) return "stops";
   // Beyond the end of this stretch the next one tells how far aside they are.
   const beyond = (x - place.x) * Math.sin(place.heading) + (z - place.z) * Math.cos(place.heading);
   if (Math.abs(beyond) > LANE_HALF_WIDTH + radius) return "free";
