@@ -28,12 +28,22 @@
 
 ## The police chase, v0.30.36
 
-[trudering-police-chase-v0.30.36-4x5.mp4](trudering-police-chase-v0.30.36-4x5.mp4) shows the police, the buggy and the damage to trees, for LinkedIn, made on 2026-12-27. The buggy flees through Reiherweg from a police car and rams a tree. Then the officers get out and arrest the player, and the picture fades. All parts of the display are in view, and the address of the game stands below the picture.
+[trudering-police-chase-v0.30.36-4x5.mp4](trudering-police-chase-v0.30.36-4x5.mp4) shows the police, the buggy and the damage to trees, for LinkedIn, made on 2026-12-27, with its sound since 2026-12-28. The buggy flees through Reiherweg from a police car and rams a tree. Then the officers get out and arrest the player, and the picture fades. All parts of the display are in view, and the address of the game stands below the picture.
 
-- **Format:** 1080 × 1350 (4:5), 18 seconds, 30 frames per second, H.264 with sound (AAC), 24 MB.
+- **Format:** 1080 × 1350 (4:5), 18 seconds, 30 frames per second, H.264 with sound (AAC, 48 kHz, two equal channels, −16 LUFS), 24 MB.
 - **First picture for a post:** [trudering-police-chase-v0.30.36-4x5-poster.png](trudering-police-chase-v0.30.36-4x5-poster.png).
-- **Credits:** the credit of the map data is in every frame. Keep it when you crop the clip. The siren is [WWS Policecarsiren](https://commons.wikimedia.org/wiki/File:WWS_Policecarsiren.ogg) by Work With Sounds / Konrad Gutkowski, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), changed: cut to a loop, mono, resampled. Name it when you publish the clip. The other recordings are free of conditions (CC0), see [assets.md](../assets.md).
-- **How it was made:** by a script outside this repository, so `npm run clip` does not make it again. That command makes the teaser clips below.
+- **Credit of the map:** it is in every frame. Keep it when you crop the clip.
+- **Credit of the siren:** name it when you publish the clip. Copy this line: Siren: [WWS Policecarsiren](https://commons.wikimedia.org/wiki/File:WWS_Policecarsiren.ogg) by Work With Sounds / Konrad Gutkowski, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), changed: cut to a loop, mono, resampled, mixed with other sounds.
+- **Other sounds:** all come from the game, and none of them needs a credit, see [assets.md](../assets.md). There is no music.
+
+| Sound | Source | Licence |
+|---|---|---|
+| Siren | [WWS Policecarsiren](https://commons.wikimedia.org/wiki/File:WWS_Policecarsiren.ogg) by Work With Sounds / Konrad Gutkowski | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), needs the credit above |
+| Engine of the buggy | [Car Engine Contact Recording - Mini Cooper S 2019 Gunning it](https://freesound.org/people/TheLittleCrow/sounds/669622/) by TheLittleCrow | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Gear lever | [Some sounds](https://opengameart.org/content/some-sounds-0) by Ziph | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Tyres, brakes, wind, crash, falling part, car door, steps, shouts, batons and whistle | made by the game itself ([src/audio/](../../src/audio/)) | GPL-3.0-or-later (own work) |
+
+- **How it was made:** by a script outside this repository, so `npm run clip` does not make it again. That command makes the teaser clips below. The picture and the sound come from two runs of the same chase in v0.30.36. The crash and the arrest match to within 0.05 seconds. Two sounds are set by hand, because the game does not play them there: the steps of the officers and the part that falls after the crash. The crash, the falling part and the arrest are louder against the siren than in the game, and the steps are quieter than those of the player.
 
 ## Teaser clips, v0.5.0
 
