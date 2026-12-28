@@ -98,19 +98,20 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 | Light (step 28) | 0.30.36 | on `main` |
 | Calm display (step 34) | 0.30.37 | on `main` |
 
-**v0.32.0 is the latest release** ([2026-12-27](timeline.md)). It has the first parts of the [change requests](#change-requests-of-2026-12-26). The state of its parts at the release:
+**v0.33.0 is the latest release** ([2026-12-28](timeline.md)). It has most of the [change requests](#change-requests-of-2026-12-26). The state of its parts:
 
-| Part of v0.32.0 | Versions | State |
+| Part of v0.33.0 | Requirement | State |
 |---|---|---|
-| Hedges that a slow car can drive through (CR-14) | 0.31.10 | in the game |
-| Higher ramps, and earth before one of them (CR-22) | 0.31.12 | in the game |
-| School yards with open gates, courts and play equipment (CR-09) | 0.31.13 to 0.31.16, 0.31.37, 0.31.38, 0.31.61, 0.31.62, 0.31.70 | in the game |
-| Marks with a shape and the bus stops on the big map (CR-18) | 0.31.39, 0.31.60 | in the game |
-| Airplane with 200 km/h and a dial to 220 (CR-19) | 0.31.51 | in the game |
-| `main.ts`: shared state, list of the features, late parts one after the other (B2) | 0.31.59 | in the game; the list is empty |
-| Rules, models and sounds for the other change requests | 0.31.11, 0.31.18 to 0.31.67 | built, not in the game yet |
+| Four languages, subtitles for spoken lines | REQ-084 | in the game |
+| School bus and bicycle with the grey cat | REQ-090, REQ-093 | in the game; guests of the bus follow |
+| Balloons with water and paint, paint from the tank | REQ-096, REQ-097 | in the game |
+| Speed checks, up to ten police cars, an officer at the tank | REQ-094, REQ-061, REQ-095 | in the game |
+| Dogs, near misses, drivers who complain, fawns and a wolf | REQ-087, REQ-088, REQ-092 | in the game |
+| Twice the people and cars on high quality | REQ-091 | in the game; the numbers follow the computer in v0.34.0 |
+| Tap S to call the car, repair in 3 s, a parachute to steer, a crowd at the ramps, the blue car with stripes | REQ-071, REQ-036, REQ-067, REQ-083 | in the game |
+| Boost and horns | REQ-085, REQ-086 | built after the release, for v0.34.0 |
 
-**What comes next:** the parts of the change requests that the game does not use yet, and those that are open.
+**What comes next, v0.34.0:** the boost, the horns, guests in the bus, a crowd that follows the time of the computer, and cheaper streets. After it: shade below people and cars, the measurements at the end, and a review of all 23 change requests.
 
 State before that, on 2026-12-26 at about 14:00 UTC. **v0.30.0** is the current release: bark damage, cars that fold under the tank, a start without long stops, and far streets without dots (REQ-073, REQ-076, REQ-082; steps 17, 41, 45 and the first half of 44). **v0.31.0** follows with the light, `main.ts` in parts, less to draw, decals on the car and the tank, and a faster pipeline (steps 25, 28, 36, 46, 47 and the rest of 44). Each release with its picture is in the [timeline](timeline.md); the next steps are in the [plan for v0.27.0 to v0.33.0](#plan-for-v0270-to-v0330-owner-wishes-of-2026-12-24).
 
