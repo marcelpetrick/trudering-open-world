@@ -90,14 +90,15 @@ export function createCarEvents(game: EventGame, options: EventOptions) {
 
   /** REQ-088: tells the people in the street what the player has broken. */
   function harm(kind: Broken["kind"], [x, z]: readonly [number, number]) {
+    // Nobody blames the player for a car that rolls on without them.
+    if (play.mode.ground !== "car") return;
     game.npcs.now?.harm({ kind, x, z, by: "vehicle" });
   }
 
   /** The rule for the vehicle of the player: breaks an obstacle or lets it hold (stepCarSession). */
   const breaks = ((...hit) => {
     const done = options.breaking.breaks(...hit);
-    // Nobody blames the player for a car that rolls on without them.
-    if (done && play.mode.ground === "car") harm(done.kind, done.point);
+    if (done) harm(done.kind, done.point);
     return done;
   }) satisfies Breaks;
 

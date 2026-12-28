@@ -311,6 +311,16 @@ describe("what the player breaks, for those who see it (REQ-088)", () => {
     const rolling = setup({ start: { mode: START_MODE } });
     rolling.breaks.mockReturnValue({ kind: "hedge", point: [3, 4] });
     strike(rolling);
+    rolling.send(
+      crashOf({ kind: "post", point: [5, 6] }),
+      { type: "crush", kind: "parked", x: 1, z: 5, speed: 6, obstacle: {} } as unknown as CarEvent,
+      {
+        type: "roof",
+        roof: { kind: "parked", id: 9 },
+        point: [1, 2],
+        speed: 7,
+      } as unknown as CarEvent,
+    );
     expect(rolling.harm).not.toHaveBeenCalled();
   });
 
