@@ -341,12 +341,12 @@ State on 2026-12-28, version 0.32.44. *Built* means: committed with its tests. *
 | CR-02 · Random roadside speed checks | REQ-094, REQ-022 | 1, 2 | in the game since 0.32.37 | PO2, PO4 | – | – | v0.33.0 |
 | CR-03 · Escalating police reinforcements | REQ-061, REQ-051, REQ-082 | 1, 2, 3 | in the game since 0.32.45 | AU2, PO1, P3 | – | PO5: count the rammed police cars | v0.34.0 |
 | CR-04 · Officers can pull the player from a stopped tank | REQ-095, REQ-051 | 1, 3 | in the game since 0.32.47 | PO3 | – | PO6 | v0.34.0 |
-| CR-05 · Shift boost and tachometer gauge | REQ-085 | 1, 2 | in the game since 0.33.1 | T2, B5, T3 | – | – | v0.34.0 |
+| CR-05 · Shift boost and tachometer gauge | REQ-085 | 1, 2 | in the game since 0.33.6 | T2, B5, T3 | – | – | v0.34.0 |
 | CR-06 · Language selection and complete localization | REQ-084 | 1 | in the game since 0.32.43 | B1, B3, B6, B7 | – | – | v0.33.0 |
 | CR-07 · Pedestrians walking dogs | REQ-087, REQ-026 | 2, 3 | in the game since 0.32.35 | P4, P5, P8 | – | P9 | v0.33.0 |
 | CR-08 · Near-miss heckles, angry motorists and witnesses to damage | REQ-088, REQ-028, REQ-031 | 1, 2, 3 | in the game since 0.32.35, with the drivers who yell and smoke | P1, P2, P3, P6, P7, P8, AU0 | – | P9 | v0.33.0 |
 | CR-09 · Recheck aerial and map features around all three schools | REQ-089, REQ-018, REQ-049, REQ-069, REQ-070 | 1 | in the game, with [the check of the three schools](schools.md) | SC1 to SC9 | – | – | v0.32.0 |
-| CR-10 · A horn for every vehicle type | REQ-086 | 1, 2, 3 | in the game since 0.33.3, and people near it look | S1, S3, S7 | – | – | v0.34.0 |
+| CR-10 · A horn for every vehicle type | REQ-086 | 1, 2, 3 | in the game since 0.33.8, and people near it look | S1, S3, S7 | – | – | v0.34.0 |
 | CR-11 · Blue regular car with twin white stripes | REQ-083 | 2 | in the game since 0.32.28 | S4 | – | – | v0.33.0 |
 | CR-12 · Tap S on foot to summon the car | REQ-071, REQ-006, REQ-030 | 1 | in the game since 0.32.44 | B4, B8 | – | – | v0.33.0 |
 | CR-13 · Drive a school bus and carry passengers between bus stops | REQ-090, REQ-058 | 1, 2, 3 | the bus drives since 0.32.48; its guests are in work | AU3, R1, R3 | – | R5, R6, R8 | v0.34.0 |
@@ -356,7 +356,7 @@ State on 2026-12-28, version 0.32.44. *Built* means: committed with its tests. *
 | CR-17 · Fire paint balloons from the tank | REQ-097, REQ-058 | 1, 3 | in the game since 0.32.50 | A4, A5, A6, AU1, A8 | – | the key and the button, A9 | v0.34.0 |
 | CR-18 · Make map markers larger and easier to spot | REQ-063, REQ-054 | 2 | in the game: the big map in v0.32.0, the minimap since 0.32.29 | S5, S6 | – | – | v0.33.0 |
 | CR-19 · Raise the airplane’s top speed to 200 km/h | REQ-057, REQ-064 | 2 | in the game | A1 | – | – | v0.32.0 |
-| CR-20 · Add pedestrians and civilian traffic when performance allows | REQ-091, REQ-026 | 0, 1, 3, 4 | twice the people and cars on high quality since 0.32.31; cars use gaps between people since 0.32.8; the numbers follow the time of the computer since 0.33.2; the measurements at the end are open | N0, G1 | – | G2 to G6, LC | v0.33.0, v0.34.0 |
+| CR-20 · Add pedestrians and civilian traffic when performance allows | REQ-091, REQ-026 | 0, 1, 3, 4 | twice the people and cars on high quality since 0.32.31; cars use gaps between people since 0.32.8; the numbers follow the time of the computer since 0.33.7; the measurements at the end are open | N0, G1 | – | G2 to G6, LC | v0.33.0, v0.34.0 |
 | CR-21 · Frequent fawns and occasional wolves in wooded areas | REQ-092 | 1, 2 | in the game since 0.32.33, a coat that stands out from the leaves since 0.32.46 | W1 to W5, AU1 | W6 | – | v0.33.0 |
 | CR-22 · Higher ramps and applause for each new ramp jump | REQ-067 | 1, 2 | in the game: the ramps in v0.32.0, the crowd since 0.32.30 | T5, T6, T7 | – | – | v0.33.0 |
 | CR-23 · Kids’ bicycle with a cat on the rear rack | REQ-093, REQ-058, REQ-068 | 1, 3 | in the game since 0.32.48; the rider and the cat since 0.32.51 | R2, AU3, R4 | – | R7, R8 | v0.34.0 |

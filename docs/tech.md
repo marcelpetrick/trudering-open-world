@@ -167,7 +167,7 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 | `game/` | the order of the parts in a step of 1/60 s and in a picture ([frame.ts](../src/game/frame.ts), [B11a](#b11a-architecture-c4)), keys, modes (on foot, driving, flying), walker, collision, everything solid that moves, camera, options, choice of the vehicle, calling the car ([B47](#b47-leaving-the-airplane-and-calling-the-car-req-071)). [actionTable.ts](../src/game/actionTable.ts) is the one table of all keys and touch buttons, and [actions.ts](../src/game/actions.ts) says what they do now. [play.ts](../src/game/play.ts) holds the state that all parts share, [debug.ts](../src/game/debug.ts) the test view `window.__game`, [late.ts](../src/game/late.ts) what loads after the first picture, and [features.ts](../src/game/features.ts) the list of the features ([B11a](#b11a-architecture-c4)). [dangers.ts](../src/game/dangers.ts) lists what animals run away from |
 | `character/`, `character.ts`, `picnic/`, `pogo/` | the player figure, its walk, the picnic and the pogo stick |
 | `cats/` | the two cats that follow, and the grey one on the rack of the bicycle ([B10](#b10-the-cats-walking-companions)) |
-| `car/`, `fx/` | the red car, the buggy, the tank, the [school bus](#school-bus-req-090) and the [bicycle](#riding-the-bicycle-req-093): physics, damage, repair; sparks, smoke and explosion ([B9](#b9-vehicles)). Not in the game yet: the rules of the boost ([boost.ts](../src/car/boost.ts), REQ-085) |
+| `car/`, `fx/` | the red car, the buggy, the tank, the [school bus](#school-bus-req-090) and the [bicycle](#riding-the-bicycle-req-093): physics, damage, repair; the boost on Shift ([boost.ts](../src/car/boost.ts) has its rules, [boostFeature.ts](../src/car/boostFeature.ts) its key, its bar and its button, REQ-085); sparks, smoke and explosion ([B9](#b9-vehicles)) |
 | `plane/` | the toy airplane ([B42](#b42-toy-airplane-req-057)) and the parachute with its landing ([B47](#b47-leaving-the-airplane-and-calling-the-car-req-071)) |
 | `throws/` | water balloons and paint shots: flight, first contact, burst, reload, marks and the drawn balloons ([B59](#b59-balloons-and-marks-of-paint-req-096-and-req-097)) |
 | `wildlife/` | the fawns and wolves in the woods: where they live, what they do and how they look ([B58](#b58-the-animals-of-the-woods-req-092)) |
@@ -446,7 +446,7 @@ The player chooses the bus in the vehicle menu and drives it. No riders get in y
 
 #### Riding the bicycle (REQ-093)
 
-The player chooses the bicycle in the vehicle menu and rides it, with the grey cat on the rack. It moves no car, breaks nothing and takes no damage. No key rings the bell yet ([REQ-086](requirements.md#requirements)).
+The player chooses the bicycle in the vehicle menu and rides it, with the grey cat on the rack. It moves no car, breaks nothing and takes no damage. B rings the bell ([REQ-086](requirements.md#requirements)).
 
 | File | Job |
 |---|---|
@@ -454,7 +454,7 @@ The player chooses the bicycle in the vehicle menu and rides it, with the grey c
 | [bicycleSpec.ts](../src/car/bicycleSpec.ts) | The numbers for the physics of the car. |
 | [pedal.ts](../src/car/pedal.ts) | The pure riding rules: pedals, lean, bump and the pose of the rider. |
 | [bicycleRide.ts](../src/car/bicycleRide.ts) | The bicycle in the game: joins the model, the rules, the rider and the cat. |
-| [bell.ts](../src/car/bell.ts) | One press of the bell: the sound, and the ears of the cat. |
+| [honk.ts](../src/game/honk.ts) | One press of B: the horn of the vehicle, or the bell and the ears of the cat. |
 
 The choices are in [A-93](requirements.md#assumptions-to-confirm), the tests of the rules in [pedal.test.ts](../tests/unit/car/pedal.test.ts).
 
@@ -1192,7 +1192,7 @@ The owner asked for engine sounds when you speed up, brake and shift gears, and 
 
 #### The later sounds (REQ-086)
 
-The game plays the crowd, the talk, the lighter, the balloons, the leaves, the doors and the air brake of the bus, and the clink of the bicycle at a bump. No key plays the own horns and the bell yet. All are made in code: no file, no library and no licence question. The browser loads them as one part when the audio starts, so the start code stays small. If that fails, they are silent, and the next call loads the part again ([test](../tests/unit/audio/lateSounds.test.ts)).
+The game plays the crowd, the talk, the lighter, the balloons, the leaves, the doors and the air brake of the bus, and the clink of the bicycle at a bump. B plays the own horns and the bell ([honk.ts](../src/game/honk.ts)). All are made in code: no file, no library and no licence question. The browser loads them as one part when the audio starts, so the start code stays small. If that fails, they are silent, and the next call loads the part again ([test](../tests/unit/audio/lateSounds.test.ts)).
 
 | File in `src/audio/` | Sound | Call |
 |---|---|---|
@@ -2670,7 +2670,7 @@ A round dial shows the speed while the player drives or flies ([REQ-064](require
 | [src/ui/speedoFace.ts](../src/ui/speedoFace.ts) | The picture as SVG text. |
 | [src/ui/speedometer.ts](../src/ui/speedometer.ts), [speedometer.css](../src/ui/speedometer.css) | The dial on the page: measures the other parts when something changed, writes what changed; its colours. |
 | [src/ui/modeLabel.ts](../src/ui/modeLabel.ts) | The mode as text, with the speed and a note such as "Repairing" in elements of their own. |
-| [src/ui/gauges.ts](../src/ui/gauges.ts), [gauges.css](../src/ui/gauges.css) | The bars beside the dial. The game shows the reload of the tank; the bar for the boost ([REQ-085](requirements.md#requirements)) is not used yet. |
+| [src/ui/gauges.ts](../src/ui/gauges.ts), [gauges.css](../src/ui/gauges.css) | The bars beside the dial. The game shows the reload of the tank and the charge of the boost ([REQ-085](requirements.md#requirements)). |
 
 How it works:
 
@@ -3180,7 +3180,7 @@ The diagram shows how a honk gets from the traffic to the sound (code view).
 
 **A later part.** The browser loads `hornSound.ts` with `horn.ts` when the audio starts, so the start code stays small. If that fails, the honks are silent, the game goes on, and the next honk loads the file again ([test](../tests/unit/audio/hornLoad.test.ts)).
 
-**The player's own horns** are other sounds, in [ownHorn.ts](../src/audio/ownHorn.ts) and [ownHornSound.ts](../src/audio/ownHornSound.ts) ([the later sounds](#the-later-sounds-req-086)). No key plays them yet (REQ-086).
+**The player's own horns** are other sounds, in [ownHorn.ts](../src/audio/ownHorn.ts) and [ownHornSound.ts](../src/audio/ownHornSound.ts) ([the later sounds](#the-later-sounds-req-086)). B and a touch button play them, and people within earshot look ([honk.ts](../src/game/honk.ts), REQ-086).
 
 **Headlights.** `flash` of a car is 1 while its driver flashes the headlights with a long honk. [carMotion.ts](../src/npc/carMotion.ts) then gives the car 2 instead of 1 as its driver, and the shader lights the lenses by what is above 1. So it needs no attribute of its own.
 
