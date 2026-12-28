@@ -417,6 +417,36 @@ How to repeat it:
 2. Count again. The analysis script of that day is not in the repo; [pipeline/](../pipeline/) reads the same files today.
 3. It is complete when the numbers below come out again.
 
+### Raw files for the world build
+
+The [world build](../README.md#world-data) reads these files from `data/raw/` (git ignores the folder):
+
+- `dgm1/`: DGM1 terrain tiles (GeoTIFF)
+- `dop40/`: DOP40 orthophoto tiles (GeoTIFF)
+- `lod2/`: LoD2 building tiles (CityGML)
+- `trees/124028_baeume.gpkg`: single trees
+- `alkis/`: land use, two ZIP files ([list](#152-official-street-areas-alkis-tatsächliche-nutzung))
+- `osm.json`: the OpenStreetMap extract from `tools/fetch_osm.py`
+
+One table that only tools and tests read goes to `data/build/` (git ignores it too); name another folder with `--tables`.
+
+The two scripts for the map need **Python 3.14**. The first one also needs the packages that `./localPipeline.sh` installs into `.venv`.
+
+1. Download the OpenStreetMap extract:
+
+   ```sh
+   .venv/bin/python tools/fetch_osm.py
+   ```
+
+   It is done when `data/raw/osm.json` exists.
+2. Print the tag coverage and feature counts:
+
+   ```sh
+   python3 tools/osm_inventory.py
+   ```
+
+   It prints a building, road, landuse and tree summary.
+
 ### 14.2 Buildings (LDBV LoD2)
 
 - **7,343 buildings** have their centroid inside the circle. OSM has 3,728 buildings in the same circle, so LoD2 also contains garages, sheds and carports.

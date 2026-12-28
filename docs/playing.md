@@ -1,0 +1,91 @@
+# How to play
+
+This page has the details that the [README](../README.md) leaves out. All keys are in the [controls](../README.md#controls), and in the game on **H**.
+
+## Vehicles
+
+- **Red car.** Six gears and up to 200 km/h. Crashes crumple the bonnet, bend wheels until they dangle, shatter windows and send doors flying off. A loose bumper drags a trail of sparks over the asphalt.
+- **Buggy.** It jumps over kerbs and climbs banks.
+- **Tank.** It weighs 60 t, turns on the spot, rolls over trees and fences and presses cars flat. **T** fires a balloon with paint. The gun needs 2 s to load; the bar beside the dial shows it.
+- **School bus.** Long and slow, up to 80 km/h, with 12 seats. Swing out wide in the bends.
+- **Bicycle.** Up to 22 km/h, with a basket in front and a grey cat on the rack. Nothing on it breaks, and hedges and fences stop it.
+
+Press **G** while the vehicle stands to choose one of them, one of ten colours, and stripes, hearts or a racing number. The blue car has two white stripes at first. Twelve car repair shops paint, too: stop there and press **C**, or tap **Paint**.
+
+- **Repair.** Hold **R**, or **Fix**, in the car or within 4 m of it. From 0 to 100 % takes 3 s.
+- **Call the car.** Tap **S** on foot, or tap **Call car**. It drives up to you and stops within 4 m. Hold **S** to walk backwards.
+- **Dial.** It shows the speed, the gear, the engine speed and the kilometres; the 50 km/h mark is red. The airplane has a scale of its own, up to 220 km/h.
+
+## Driving
+
+- **What gives way.** Every car breaks through a hedge at 10 km/h, and through fences, benches and bus shelters. At 50 km/h it fells a tree. Slower hits tear the bark until the tree falls. Only houses hold. The gaps stay open until you reload the page.
+- **Signs, lamps and traffic lights.** The first hit bends them, the second knocks them flat with sparks, and each hit dents the car. A knocked-out traffic light goes dark.
+- **Traffic.** Eight types of cars, from the small car to the delivery van and the cream taxi. They stop at red lights, and drivers honk when they have a reason. Ram one from the side and it takes off, rolls over and lands on its roof. After a crash the driver gets out and complains.
+- **Drift.** Pull the handbrake with **Space** in a bend, then hold the slide with gas and steering. On grass each vehicle leaves its own tracks, which fade within a minute.
+- **Jump.** Ten wooden ramps stand on the open ground around the town. One has a slope of earth before it. At 100 km/h you fly about 40 m, a crowd cheers, and the game shows your longest jump.
+
+![A drift on Heimgartenstraße: the red hatchback stands across the street, with smoke at the rear wheels, black tyre marks on the asphalt and brown tracks on the grass](img/readme-drift.png)
+
+![After a hit from behind: the bonnet of the red hatchback is folded up, glass and parts lie between the black tyre marks, and people walk by](img/readme-crash.png)
+
+## Police
+
+- **Speed checks.** A camera, an officer and a parked police car stand at the edge of a street, at other places in each visit. Pass faster than the limit of the street, 30 or 50 km/h, and the screen flashes red. A ticket shows your speed, and the police car starts after you.
+- **The chase.** Hit four cars, signs or lamps within 30 s, and the police come with blue lights and a recorded siren. The blue dots on the map are their cars. They drive round queues, over the sidewalk if they must, and follow you off the street. Up to four come with time, and up to ten if you ram them.
+- **The catch.** Officers get out and beat you up as in a cartoon. If your tank stands still, an officer runs to it and pulls you out.
+- **A place to hide.** Go into a house.
+
+The [table in the README](../README.md#controls) has the exact rules. Press **O** and clear **Police chases** to have no chases.
+
+![After a catch: two officers with batons, the player staggers with stars round the head, and the bubbles say "Halt, Bürscherl!" and "Bio-Watschn?"](img/arrest.png)
+
+## On foot
+
+- **Pogo stick.** Press **J** and bounce along. Hold **Space** for an 8 m leap, and the cats bound after you.
+- **Picnic.** Press **P** to lay out tea and biscuits for yourself and the cats, even in the middle of the street.
+- **Houses.** Walk up to a front door and press **E**. The rooms are made at that moment, always the same for the same house: homes with stairs, flats, schools, shops, churches and sheds. Sometimes somebody is at home and has something to say.
+- **Crows.** Walk to the sports ground beside the Feldbergschule and press **E** to throw peanuts. Feed the crows often and they come closer, until one or two walk with you.
+- **School yards.** The gates of the three schools stand open, for you and for a car. Inside are courts with goals and hoops, sand, slides, climbing frames and high-jump mats, placed after the [aerial photo and the map](schools.md).
+- **People.** They dodge cars, joke about a near miss, look at a crash and complain about damage. Some walk a dog: a shepherd, a poodle or a chihuahua. What they shout is German or Polish, and the subtitles are in your language.
+- **Animals of the woods.** Fawns graze there and flee when you come near. Now and then there is a wolf.
+
+![On the pogo stick above Turnerstraße, both cats bounding after it](img/readme-pogo.png)
+
+## Airplane
+
+Press **V** and take off. It flies at 79 km/h, or at up to 200 km/h with **Shift**; walls, crowns and the ground stop it softly. **T** drops a balloon, and **X** changes between water and paint. People who are hit shake off the water or look at the paint. Paint on a wall or a street stays for about 2 minutes, water for 12 seconds.
+
+Press **V** again to leave: on foot beside the airplane, or from the air with a small parachute. Steer it with **A** and **D**.
+
+## Errands
+
+Errands wait at your start place: bread from the bakery, groceries or medicine, and home again. Press **E** there, or tap **Errand**, and the clock runs. The violet way on the map and the violet beam in the street lead you to the next stop, on foot, on the pogo stick or in the car. In the car, stop there. Stand still next to a pedestrian and you may get a task for a school. At the end you see your points and your five best results, stored only in your browser. Press **E** twice to give up. Drive to a car repair shop, stop and press **C**, or tap **Paint**, to give your car a new colour. The shops are real ones, with their names from the map.
+
+![On an errand on Wasserburger Landstraße: the violet beam at the next stop, the sign of the bakery, the clock and the distance below the street name, and the walker with the two cats](img/errand.png)
+
+## Maps
+
+- **The small map** turns with you, so the way ahead is up. The arrow is you, the red mark is your car. Press **N** to show or hide it. On a phone it starts hidden: tap **Map** at the top.
+- **The big map** is on **M**, or a tap on the small one. Click a place on it, and both maps show the shortest way there. Each kind of place has a shape of its own, and the bus stops are on it.
+
+## Options
+
+Press **O**. On a phone, tap **⚙**, then **Game options**. The browser remembers your choice.
+
+- **Language.** English, Hrvatski, 中文（简体） or Deutsch.
+- **Text size.** 80 to 200 %, or Automatic, which makes the text larger on 1440p and 4K screens.
+- **Car damage.** Off: crashes no longer harm your car.
+- **Police chases.** Off: no police come.
+- **Arrest scene.** Off: a catch only holds you for 5 seconds.
+- **Map turns with me.** Off: north stays up on the map.
+- **Speedometer.** Off: the text at the top shows the speed.
+- **Show technical details.** On: a box shows the frames per second and a graph of the last 10 seconds with the longest frames. It is off at first.
+
+## On a phone
+
+Steer with the virtual stick, drag to look and pinch to zoom. Hold the phone either way; landscape shows more of the street. The **⚙** button has the sensitivity, the sound and the vibration.
+
+## More in the game
+
+- **H** shows the help, **I** who made the game, and **L** what each release brought and when.
+- **Sources** lists every data set, sound and code credit.

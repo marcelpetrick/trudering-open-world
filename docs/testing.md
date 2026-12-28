@@ -59,6 +59,12 @@ On GitHub the same tests run in [twelve jobs](#share-the-tests-between-the-ci-jo
 | Frame budget | the start view needs more draw calls or triangles than the limit in [smoke.spec.ts](../tests/e2e/smoke.spec.ts) |
 | [Performance regression budget](perf.md#check-a-performance-budget) | start-view draw calls or triangles, JavaScript bytes of the start, or shipped world bytes grow by more than 10 % over the [baseline](../tests/perf/baseline.json); a JavaScript part that loads later has more than 200,000 bytes (D-029) |
 
+To run only one part locally, set `PIPELINE_PART=checks` (everything except the browser tests), `PIPELINE_PART=drive` (the full-game tests about vehicles and the police), `PIPELINE_PART=touch` (the browser tests on phones and a tablet, and the driving and movement scenes), `PIPELINE_PART=scenes` (the scenes, except driving and movement) or `PIPELINE_PART=e2e` (the other browser tests), and optionally `PW_SHARD=1/3` for a share of the browser tests. It worked when the last line reads `localPipeline: PASS`.
+
+Set `PW_PORT=4317 ./localPipeline.sh` to run the browser tests on port 4317 in another worktree; the default is 4173. The browser tests start without traffic and switch it on with `?npc=1`. The last run leaves its screenshot in `test-results/` (`scene.png`).
+
+After all jobs pass on `main`, a last job publishes the repository-wide coverage to the `badges` branch; the two coverage badges of the README read it. The `main` branch is protected: the `checks` and `e2e` jobs are required checks (`drive`, `touch` and `scenes` run too, but do not block yet), force-pushes and deletion are blocked, and history stays linear. Dependabot reports vulnerable dependencies and opens security updates.
+
 Run one level alone while you work:
 
 ```sh

@@ -1258,6 +1258,38 @@ The owner asked for a "History" chart in the README, in the style of the owner's
 - Coverage comes from `docs/img/history-coverage.json`. `--measure` exports each sampled commit with `git archive` into a temporary folder and runs pytest and Vitest there with coverage. It reuses `.venv` and `node_modules`, so old commits run with today's packages.
 - The dashed line is the enforced minimum, read from `vitest.config.ts` (Vitest) and `localPipeline.sh` (`--cov-fail-under`, pytest).
 
+The chart covers the commits on `main` up to v0.14; the measured coverage points end at v0.5.
+
+![Lines per area and line coverage over the commits on main, with release flags](img/history.png)
+
+- **The bands** count lines in git at every commit on `main` (`git log --first-parent`). Nothing is checked out.
+  - data pipeline: `pipeline/` (Python and the Node encoder script)
+  - game client: `src/**/*.ts` without tests
+  - unit tests: `tests/unit/`, `tests/pipeline/` and `tests/tools/`
+  - browser tests: the code in `tests/e2e/`
+  - docs: `docs/**/*.md` and `README.md`
+- **The dark line** is the total. Its label shows the newest count.
+- **Coverage** is line coverage: Python from pytest-cov (`tools/`, `pipeline/` and `scripts/`), TypeScript from Vitest (`src/`). The points are dated measurements, cached in [docs/img/history-coverage.json](img/history-coverage.json). For each point, the commit was exported with `git archive` and its own tests were run with the packages pinned today. A gap means that the test run failed at that commit.
+- **The dashed line** is the enforced minimum. It is read from `vitest.config.ts` and `localPipeline.sh`.
+- **The orange flags** mark the release tags.
+
+Redraw the chart from git and the cache (`./localPipeline.sh` installs `.venv` first):
+
+```sh
+.venv/bin/python scripts/history_chart.py
+```
+
+It is done when it prints `wrote docs/img/history.png`. It walks `main`; add `--ref <branch>` for another branch.
+
+To add coverage points, measure the commits that are not in the cache yet. This is slow: a few minutes per commit. It needs `.venv` and `node_modules` from `./localPipeline.sh`.
+
+```sh
+.venv/bin/python scripts/history_chart.py --measure             # release tags and the newest commit
+.venv/bin/python scripts/history_chart.py --measure --every 10  # also every tenth commit
+```
+
+Commit `docs/img/history.png` and `docs/img/history-coverage.json` together.
+
 ### B23. NPC reactions: small state machines (REQ-028, 2026-12-16)
 
 Each traffic car and each person runs a small state machine on top of the lane driving of [REQ-026](requirements.md#requirements). There is no route planning and no learning ([A-25](requirements.md#assumptions-to-confirm)). The code is in `src/npc/traffic.ts` (cars), `src/npc/pedestrians.ts` (people) and `src/npc/simulation.ts` (events and the test hook). It uses only the seeded random numbers of the simulation, so the same seed gives the same states.

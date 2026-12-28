@@ -1171,6 +1171,24 @@ On 2026-12-21 the owner asked for repeatable measurements and a record of how pe
 changes over time. Review larger workloads before accepting them. Keep the timing history and
 use the deterministic start view and file sizes for the regression check.
 
+### v0.33.0 against v0.32.0
+
+On 2026-12-28 both builds ran side by side on a very busy machine (load about 80), without a graphics card, one run each. The values are the middle time of the processor per picture in ms; an idle machine needs about a third of them. v0.33.0 has twice the people and cars ([REQ-091](requirements.md#requirements), a wish of the owner), dogs, wild animals and speed checks.
+
+| Scene | v0.32.0 | v0.33.0 |
+|---|---|---|
+| start | 17.9 | 21.1 |
+| drive50 | 15.0 | 19.6 |
+| junction | 11.7 | 15.7 |
+| police | 20.4 | 25.9 |
+| planeLow | 14.1 | 16.8 |
+| forest | 8.5 | 10.2 |
+| crash | 14.4 | 22.5 |
+| menus | 12.8 | 18.0 |
+| tank | 14.3 | 17.8 |
+
+The processor has more to do in every scene, most of it in the groups people and traffic. On the idle machine the processor took 5.0 ms with 400 people and 20 cars, and the graphics card 10.5 ms, so there the card sets the pictures per second. That measurement is from before the dogs, the wild animals and the speed checks; it was not repeated for the release. Making the streets cheaper is the next step.
+
 ### Results on 2026-12-21
 
 All six rows ran one after another on the same idle laptop (Intel i9-12900H, Linux), with
