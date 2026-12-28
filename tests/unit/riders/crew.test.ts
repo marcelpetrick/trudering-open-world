@@ -589,12 +589,20 @@ describe("round everything that is there now (CR-13.3)", () => {
   const all = ({ joined }: Ride, riders: readonly number[]) =>
     riders.every((id) => joined.some((one) => one.id === id));
 
-  it("they go round the vehicle that stands where the bus was", { timeout: SLOW }, () => {
+  it("they go round a vehicle between them and the path", { timeout: SLOW }, () => {
     const { ride, riders } = leaving();
     const at = ride.now.bus as Spot;
+    const block = thing(-4, at.z, { ...size, halfLength: 6 });
     ride.now.bus = undefined;
-    ride.now.threats = [thing(at.x, at.z, size)];
-    ride.until(() => all(ride, riders), 20);
+    ride.now.threats = [block];
+    ride.until(
+      () => all(ride, riders),
+      40,
+      () => {
+        for (const { x, z } of ride.crew.guests())
+          expect(circleOutOfBox(x, z, 0.1, block)).toBeUndefined();
+      },
+    );
   });
 
   it("they find a new way when a car comes to stand in it", { timeout: SLOW }, () => {

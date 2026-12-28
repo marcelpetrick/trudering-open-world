@@ -145,6 +145,16 @@ describe("the way (REQ-090)", () => {
     expect(way[0]?.x).toBeLessThan(-0.1);
   });
 
+  it("goes round a car on dear ground, also from its very edge", () => {
+    // They stand on the carriageway, just inside the margin of a car: straight through is shorter.
+    const road: Price = (x, z) => (Math.abs(x) < 1.8 && z > -0.1 && z < 4 ? Infinity : 8);
+    const goal = { x: 0, z: 6 };
+    const { way } = search([goal], road) ?? { way: [] };
+    expect(way.at(-1)).toEqual(goal);
+    expect(lengthOf(HOME, way)).toBeGreaterThan(7);
+    expect(lineCost(HOME, goal, road)).toBe(Infinity);
+  });
+
   it("asks at most some hundred times about the ground in one piece", () => {
     let asked = 0;
     let most = 0;

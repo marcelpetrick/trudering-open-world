@@ -53,7 +53,7 @@ export function coverOf(box: Box, margin: number): (x: number, z: number) => boo
 
 /**
  * What the straight line costs; Infinity when something is in the way. Whoever stands in something
- * solid may get out of it, but does not go into it again.
+ * solid may get out of it when its edge is near, but does not go through it or into it again.
  */
 export function lineCost(from: Spot, to: Spot, price: Price): number {
   const long = apart(from, to);
@@ -64,7 +64,7 @@ export function lineCost(from: Spot, to: Spot, price: Price): number {
     const t = i / pieces;
     const now = price(from.x + (to.x - from.x) * t, from.z + (to.z - from.z) * t);
     if (now < Infinity) isOut = true;
-    else if (isOut) return Infinity;
+    else if (isOut || t * long > OUT) return Infinity;
     sum += now < Infinity ? now : INSIDE;
   }
   return isOut ? (sum * long) / Math.max(1, pieces) : Infinity;
