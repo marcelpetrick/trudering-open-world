@@ -298,6 +298,20 @@ describe("createSun", () => {
     expect(movers.shadow.camera.right).toBe(40);
   });
 
+  it("REQ-075 holds the shadow of the airplane at night too, where the light stands lower", () => {
+    const { movers, split, follow } = createSun();
+    split();
+    light.set(moonlight(moonOf(NIGHT, TRUDERING)));
+    const { x, y, z } = light.now.toSun;
+    for (let above = 10; above <= 200; above++) {
+      follow(0, 0, 0, above);
+      // How far beside the middle of the map it falls, seen along the light, with half a wing.
+      const aside = (above * Math.hypot(x, z)) / Math.hypot(x, y, z) + 6;
+      expect(movers.shadow.camera.right).toBeGreaterThan(aside);
+    }
+    light.set(DAY);
+  });
+
   it("REQ-079 turns all lights and redraws the static maps at once when the light changes", () => {
     const { sun, far, movers, split, follow } = createSun();
     split();

@@ -110,7 +110,8 @@ test("REQ-023 shows sky, fog, facade windows and textured ground on high", async
     `Look pixel fractions: sky ${sky.toFixed(3)}, flat sky ${flat.toFixed(3)}, glass ${glass.toFixed(3)}, plaster ${plaster.toFixed(3)}`,
   );
   // Clear clouds stand in the row as well (REQ-075): 0.896 of it is blue.
-  expect(sky, "a blue sky row with a cloud").toBeGreaterThanOrEqual(0.8);
+  expect(sky, "a blue sky row").toBeGreaterThanOrEqual(0.8);
+  expect(sky, "with a cloud").toBeLessThan(0.97);
   expect(flat, "the sky row is not the flat low-quality colour").toBe(0);
   expect(glass, "window panes on the facade").toBeGreaterThanOrEqual(0.08);
   expect(plaster, "plaster around the windows").toBeGreaterThanOrEqual(0.6);

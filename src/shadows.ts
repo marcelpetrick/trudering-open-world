@@ -245,7 +245,13 @@ export function createSun() {
     follow: (x: number, y: number, z: number, above = 0): boolean => {
       const changed = light.version !== version;
       if (changed) shine();
-      setHalf(movers, Math.max(widest, 20 * Math.ceil((0.6 * above + 10) / 20)));
+      // The lower the light stands, the farther beside it: the moon stands lower than the sun.
+      const { toSun } = light.now;
+      const aside = Math.max(
+        0.6,
+        Math.hypot(toSun.x, toSun.z) / Math.hypot(toSun.x, toSun.y, toSun.z),
+      );
+      setHalf(movers, Math.max(widest, 20 * Math.ceil((aside * above + 10) / 20)));
       focus.set(x, y, z);
       const start = sun.target.position.x === Infinity;
       let drawn = false;

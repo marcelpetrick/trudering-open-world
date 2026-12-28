@@ -246,13 +246,14 @@ const languageReady = startLanguage(window, guard.missing);
 // U or the touch Sound box mutes; the HUD and the box show it and the choice is stored.
 // The recorded siren, engine and levers load once the game is ready; without them generated
 // sounds play (REQ-051, REQ-042).
-const fetchSound = async (file: string) => {
-  const response = await fetch(new URL(file, new URL(import.meta.env.BASE_URL, document.baseURI)));
+const fetchSound = async (file: string, signal?: AbortSignal) => {
+  const place = new URL(file, new URL(import.meta.env.BASE_URL, document.baseURI));
+  const response = await fetch(place, signal && { signal });
   if (!response.ok) throw new Error(`Could not load ${file} (HTTP ${response.status}).`);
   return response.arrayBuffer();
 };
 const sirenRecording = createSirenRecording(() => fetchSound(sirenCredit.file));
-const carRecordings = createCarRecordings(fetchSound);
+const carRecordings = createCarRecordings((file) => fetchSound(file));
 // The crows (REQ-070) load when the player comes near them.
 const crowRecordings = {
   calls: createSirenRecording(() => fetchSound(crowSounds.calls)),
@@ -407,7 +408,12 @@ async function start() {
   // REQ-075: the night loads when it is chosen; the first picture shows it already.
   const time = startTime(location.search, displayOptions.current.time);
   const timeOfDay = createTimeOfDay({
-    open: async () => (await import("./night/open")).openNight(fetchSound, guard.missing),
+    // The start waits for the stars, but not for ever.
+    open: async () =>
+      (await import("./night/open")).openNight(
+        (file) => fetchSound(file, AbortSignal.timeout(10_000)),
+        guard.missing,
+      ),
     ...{ compile, cover: look.cover, missing: guard.missing },
     keep: (chosen) => {
       displayOptions.set("time", chosen);

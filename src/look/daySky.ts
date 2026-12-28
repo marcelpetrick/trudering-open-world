@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
- * REQ-075: the sky of the day that the player sees. The start does not wait for this part: it loads
- * beside the world. Without it (REQ-080) the colour of the haze stands behind the houses.
+ * REQ-075: the sky of the day that the player sees. It loads beside the world. Without it (REQ-080) the colour of the haze stands behind the houses.
  */
 import type { Color, ShaderMaterial, Vector3Like } from "three";
 import { SUN_AND_CLOUDS, sunAndClouds } from "./clouds";

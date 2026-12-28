@@ -53,7 +53,7 @@ void main() {
 		float sun = at.x * moonSun.x + sqrt( max( 1.0 - middle, 0.0 ) ) * moonSun.y;
 		vec3 ball = vec3( 1.0, 0.98, 0.92 ) * smoothstep( - 0.03, 0.3, sun ) * ( 1.0 - 0.3 * min( seas, 1.0 ) );
 		// The air shines in front of the dark side too, so it is never darker than the sky.
-		sky = max( sky, ball * smoothstep( 1.0, 0.88, middle ) );
+		sky = max( sky, ball * ( 1.0 - smoothstep( 0.88, 1.0, middle ) ) );
 	}
 	// A grain of less than one step of the screen, or the dark sky would have bands.
 	float grain = fract( sin( dot( gl_FragCoord.xy, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ) - 0.5;

@@ -16,7 +16,10 @@ const stored = (page: Page) => page.evaluate((key) => localStorage.getItem(key),
 const options = (page: Page) => page.getByRole("dialog", { name: "Options" });
 const times = (page: Page) => options(page).getByRole("group", { name: "Time of day" });
 
-/** The mean brightness (0 to 255) of the upper and of the lower half, without the boxes of the page. */
+/**
+ * The mean brightness (0 to 255) of the upper and of the lower half, without the boxes of the page,
+ * and the share of the upper half that is far brighter than its mean: stars and the moon.
+ */
 async function brightness(page: Page) {
   await draws(page, true);
   await goesOn(page, 2);
@@ -28,6 +31,13 @@ async function brightness(page: Page) {
   return page.evaluate(async (base64) => {
     const answer = await fetch(`data:image/png;base64,${base64}`);
     const image = await createImageBitmap(await answer.blob());
+    const whole = new OffscreenCanvas(image.width, image.height / 2).getContext("2d");
+    if (!whole) throw new Error("no 2D context");
+    whole.drawImage(image, 0, 0);
+    const sky = whole.getImageData(0, 0, image.width, image.height / 2).data;
+    const greys = Array.from({ length: sky.length / 4 }, (_, i) => sky[4 * i + 1] ?? 0);
+    const middle = greys.toSorted((a, b) => a - b)[greys.length >> 1] ?? 0;
+    const sparks = greys.filter((grey) => grey > middle + 60).length / greys.length;
     const context = new OffscreenCanvas(1, 2).getContext("2d");
     if (!context) throw new Error("no 2D context");
     context.imageSmoothingQuality = "high";
@@ -35,7 +45,7 @@ async function brightness(page: Page) {
     const { data } = context.getImageData(0, 0, 1, 2);
     const mean = (at: number) =>
       ((data[at] ?? NaN) + (data[at + 1] ?? NaN) + (data[at + 2] ?? NaN)) / 3;
-    return { upper: mean(0), lower: mean(4) };
+    return { upper: mean(0), lower: mean(4), sparks };
   }, png.toString("base64"));
 }
 const cost = (page: Page) =>
@@ -44,6 +54,14 @@ const cost = (page: Page) =>
     if (!game) throw new Error("window.__game is not set");
     return { ...game.render, programs: game.shaderPrograms };
   });
+
+/** Drags the view as far up as it goes, to the open sky over the school yard. */
+async function lookUp(page: Page) {
+  await page.mouse.move(240, 60);
+  await page.mouse.down();
+  await page.mouse.move(240, 250, { steps: 12 });
+  await page.mouse.up();
+}
 
 async function choose(page: Page, name: "Day" | "Night") {
   await page.keyboard.press("KeyO");
@@ -96,7 +114,11 @@ test("REQ-075 the address starts the night, the options switch it, and the choic
 
 test("REQ-075, REQ-080 the night comes back after a lost picture", async ({ page }) => {
   await open(page, "?time=night&volume=0&quality=high");
+  await lookUp(page);
   const before = await brightness(page);
+  console.log(`Night sky: ${JSON.stringify(before)}`);
+  // Stars and the moon stand in the picture: the plain dark haze has none of them.
+  expect(before.sparks).toBeGreaterThan(0.0002);
   await graphics(page, "lose");
   await expect(page.getByRole("alert")).toContainText("took the picture away", SLOW);
   await graphics(page, "restore");
@@ -104,6 +126,7 @@ test("REQ-075, REQ-080 the night comes back after a lost picture", async ({ page
   const after = await brightness(page);
   expect(Math.abs(after.upper - before.upper)).toBeLessThan(8);
   expect(Math.abs(after.lower - before.lower)).toBeLessThan(8);
+  expect(after.sparks).toBeGreaterThan(0.5 * before.sparks);
 });
 
 test("REQ-080 without the file of the stars the night has the moon alone", async ({
