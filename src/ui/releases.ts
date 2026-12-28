@@ -15,9 +15,10 @@ export interface Release {
 export const RELEASES: readonly Release[] = [
   {
     version: "0.34.0",
+    released: "2026-12-28T04:18:25Z",
     changes: [
       "Drive the school bus from stop to stop: people get on, ride along and get off again.",
-      "Hold Shift in any vehicle for a boost of up to 5 s. A gauge beside the dial shows it.",
+      "Hold Shift in the car, buggy, tank or bus for 5 s of boost. A gauge shows what is left.",
       "Press B: each vehicle has its own horn, the bicycle rings a bell, and people turn round.",
       "The streets fill as far as your computer has time for: up to 600 people and 30 cars.",
       "Traffic, people and dogs need about a quarter less computing time.",

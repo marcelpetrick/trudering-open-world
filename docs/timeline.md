@@ -4,6 +4,12 @@ The game's progress as screenshots. Each entry gives the version, the UTC timest
 
 Live: <https://marcelpetrick.github.io/trudering-open-world/>
 
+## v0.34.0 – 2026-12-28 04:18 UTC
+
+People ride in the school bus: they wait at the stops, get on, and get off at the next one. Hold Shift for a boost, with a gauge beside the dial. Each vehicle has its own horn, and the bicycle rings a bell. The streets fill as far as the computer has time for, up to 600 people and 30 cars, and they need about a quarter less computing time. With this version all 23 change requests of 2026-12-26 are in the game. Next: their final check against the text, and shade below more people and cars.
+
+![v0.34.0: the red car drives up Turnerstraße with the boost at 89 km/h; the green gauge "Boost!" stands beside the dial, above the small map](img/timeline/v0.34.0.png)
+
 ## v0.33.0 – 2026-12-28 01:50 UTC
 
 Drive a school bus, or ride a bicycle with a cat on its rack. Drop water and paint balloons from the airplane, and fire paint from the tank. Speed checks stand at the streets, up to ten police cars chase you, and an officer pulls you out of a tank that stands still. There are twice the people and cars, dogs on the leash, jokes with subtitles, fawns, and now and then a wolf. The game speaks English, Hrvatski, 中文 and Deutsch. Next: boost, a horn for every vehicle, and passengers for the bus.
