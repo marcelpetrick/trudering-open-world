@@ -14,5 +14,5 @@
     "MD060": false,
   },
   // Social media post texts are kept word for word as published; they are not docs.
-  "ignores": ["docs/LI_post*.md"],
+  "ignores": ["docs/LI_post*.md", "docs/2026*_post.md"],
 }
