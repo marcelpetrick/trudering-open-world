@@ -149,8 +149,21 @@ describe("the shared controls table", () => {
       },
       hud: { walk: "run", car: "boost", fly: "faster" },
     });
-    expect(listed).not.toContain("KeyB");
-    expect(enMenus.help.rows.honk.keys).toBe("B");
+    expect(enMenus.help.rows.run.car).toBe(
+      "boost (hold): five times the acceleration for up to 5 s",
+    );
+  });
+
+  it("names B for the horn wherever there is one (REQ-086)", () => {
+    expect(CONTROL_ROWS.find((row) => row.codes.includes("KeyB"))).toEqual({
+      ...{ keys: "B", codes: ["KeyB"] },
+      does: {
+        walk: "on the pogo stick: honk",
+        car: "honk; on the bicycle: ring the bell",
+        fly: "honk",
+      },
+      hud: { car: "honk", fly: "honk" },
+    });
   });
 
   it("has a use in the table for each text of the help (src/game/actionTable.ts)", () => {
@@ -213,7 +226,7 @@ describe("the shared controls table", () => {
       "on the sports ground: throw peanuts to the crows; it stands in the place of Pogo",
     );
     expect(TOUCH_ROWS.find((row) => row.gesture === "Car buttons")?.effect).toBe(
-      "Gas, Brake, Boost (hold), Handbrake, Exit, Fix (hold to repair), Paint (at a car repair shop)",
+      "Gas, Brake, Boost (hold), Handbrake, Exit, Horn (on the bicycle: Bell), Fix (hold to repair), Paint (at a car repair shop)",
     );
     expect(TOUCH_ROWS.slice(-2).map((row) => row.effect)).toEqual([
       "look sensitivity, button opacity, sound and vibration; Vehicles opens the choice of the vehicle and its colour; Game options opens the options: language, text size, car damage, police chases, the arrest scene, the turning map, the speedometer and the technical details",
@@ -239,7 +252,7 @@ describe("the HUD hint line", () => {
       "WASD walk · Shift run · drag to look · F car · G vehicles · J pogo · P picnic · V fly · M map · H help",
     );
     const drive =
-      "W/S drive · A/D steer · Shift boost · Space handbrake · R repair · F leave · G vehicles · V fly · M map · H help";
+      "W/S drive · A/D steer · Shift boost · Space handbrake · R repair · B horn · F leave · G vehicles · V fly · M map · H help";
     for (const id of ALL_VEHICLES) {
       const line = id === "tank" ? drive.replace("· F", "· T fire · F") : drive;
       expect(lineText(driveLine(id)), id).toBe(
@@ -247,7 +260,7 @@ describe("the HUD hint line", () => {
       );
     }
     expect(lineText(KEY_LINES.fly)).toBe(
-      "WASD fly · Shift faster · drag to look · Space up · T drop · X load · C down · V land · H help",
+      "WASD fly · Shift faster · drag to look · Space up · B horn · T drop · X load · C down · V land · H help",
     );
   });
 });

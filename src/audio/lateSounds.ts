@@ -5,7 +5,7 @@
  */
 import { createApplause } from "./applause";
 import type { OneShots } from "./oneShots";
-import type { HornId } from "./ownHorn";
+import type { HornId, HornStarts } from "./ownHorn";
 import { createOwnHorn } from "./ownHornSound";
 import type { Random } from "./random";
 import { createRideSounds } from "./rideSound";
@@ -35,7 +35,19 @@ export interface LateGraph {
 export function createLateSounds(graph: LateGraph, pressed: PressedHorn | undefined) {
   const { ctx, output, noise, random, shots, ducked } = graph;
   const crowd = createApplause(ctx, output, noise, random, ducked);
-  const horn = createOwnHorn(ctx, output);
+  const own = createOwnHorn(ctx, output);
+  let starts: HornStarts = {};
+  const horn = {
+    play(id: HornId, least?: number): void {
+      starts = { ...starts, [id]: (starts[id] ?? 0) + 1 };
+      own.play(id, least);
+    },
+    release: () => own.release(),
+    /** For the test view: each reading stays as it is. */
+    get starts() {
+      return starts;
+    },
+  };
   if (pressed && (pressed.held || ctx.currentTime - pressed.at <= LATE)) {
     horn.play(pressed.horn, pressed.least);
     if (!pressed.held) horn.release();
@@ -48,7 +60,7 @@ export function createLateSounds(graph: LateGraph, pressed: PressedHorn | undefi
     throws: createThrowSounds(ctx, shots, random),
     /** Mute, hidden page: ends what would go on after it. */
     stop(): void {
-      horn.cut();
+      own.cut();
       crowd.stop();
     },
   };

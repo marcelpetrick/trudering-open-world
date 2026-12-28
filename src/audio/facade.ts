@@ -10,7 +10,7 @@ import type { CrowSound } from "./crowCalls";
 import { squealLevel, type Slide } from "./drift";
 import type { Surface } from "./footsteps";
 import type { HonkingCar, HornEar, HornPlace } from "./horn";
-import type { HornId } from "./ownHorn";
+import type { HornId, HornStarts } from "./ownHorn";
 import { propellerLevel } from "./propeller";
 import type { RideSound } from "./rideSound";
 import { sirenGain, type SirenVoice } from "./siren";
@@ -103,6 +103,8 @@ export interface AudioProbe {
   readonly siren: SirenVoice | undefined;
   /** REQ-042: the engine that the car has now, from the recordings or generated. */
   readonly engine: "recording" | "generated";
+  /** REQ-086: how often each horn of the player has begun to sound; `ownHorns` counts the presses. */
+  readonly horns: HornStarts;
 }
 
 /** What reached the sound so far, counted also while muted or before the start. */

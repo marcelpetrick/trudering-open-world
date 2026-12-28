@@ -7,7 +7,8 @@
  * (REQ-088). The player's car
  * never touches anyone (REQ-031): people jump clear in time and shout at the driver. Those who
  * walk a dog (REQ-087) also pause and jog, and take no way through a fence (dogWalkers.ts). Who is hit
- * by water or paint (REQ-096) stands for a moment (splash.ts).
+ * by water or paint (REQ-096) stands for a moment (splash.ts). Who hears the player honk (REQ-086)
+ * looks at them.
  */
 import { CAR_LENGTH, CAR_WIDTH } from "../car/spec";
 import {
@@ -86,6 +87,9 @@ export interface Pedestrian {
   looking: number;
   lookX: number;
   lookZ: number;
+  /** REQ-086: true while they look at the vehicle of the player, and when (s) they last heard it honk. */
+  follows: boolean;
+  honkedAt: number;
   /** True after looking at the current picnic, until it is packed away. */
   sawPicnic: boolean;
   /** Seconds left greeting the walker; `greeted` stays true until the walker has gone. */
@@ -244,6 +248,11 @@ const DODGE_FADE = 1.2;
 /** People within this distance (m) of a crash look at it for LOOK_SECONDS. */
 export const LOOK_RANGE = 25;
 export const LOOK_SECONDS = 3;
+/** REQ-086: people within this distance (m) of a honk of the player look at them for HONK_LOOK (s) ... */
+export const HONK_RANGE = 12;
+export const HONK_LOOK = 1.2;
+/** ... and not again before this time (s) is over. */
+export const HONK_AGAIN = 10;
 /** People within this distance (m) glance at a picnic once. */
 const PICNIC_LOOK_RANGE = 6;
 /** People within this distance (m) of the walker greet them for GREET_SECONDS. */
@@ -295,6 +304,8 @@ export function createPedestrian(
     looking: 0,
     lookX: 0,
     lookZ: 0,
+    follows: false,
+    honkedAt: -Infinity,
     sawPicnic: false,
     greeting: 0,
     greeted: false,
@@ -333,6 +344,33 @@ export function pedestrianState(walk: WalkGraph, person: Pedestrian): Pedestrian
   if (person.waited > 0) return "wait";
   if (walk.edges[person.edge]?.crossing) return "cross";
   return person.jogging ? "jog" : "walk";
+}
+
+/** REQ-086: what they do when they have time to look at a honk. Nobody stops on a crossing. */
+const AT_LEISURE: ReadonlySet<PedestrianState> = new Set(["walk", "wait", "pause", "jog"]);
+
+/**
+ * REQ-086: the player honks at (x, z), `height` m above the ground, `time` s after the start. True when
+ * this person now looks at them.
+ */
+export function noticeHonk(
+  walk: WalkGraph,
+  person: Pedestrian,
+  x: number,
+  z: number,
+  height: number,
+  time: number,
+): boolean {
+  const pose = writePose(walk, person, spot);
+  if (Math.hypot(x - pose.x, height, z - pose.z) > HONK_RANGE) return false;
+  if (time - person.honkedAt < HONK_AGAIN) return false;
+  if (!AT_LEISURE.has(pedestrianState(walk, person))) return false;
+  person.honkedAt = time;
+  person.looking = HONK_LOOK;
+  person.follows = true;
+  person.lookX = x;
+  person.lookZ = z;
+  return true;
 }
 
 /** True while the person walks along the path (the legs swing). */
@@ -945,12 +983,17 @@ function react(walk: WalkGraph, person: Pedestrian, dt: number, world: Pedestria
   if (target) {
     if (noticePicnic) person.sawPicnic = true;
     person.looking = LOOK_SECONDS;
+    person.follows = false;
     person.lookX = target.x;
     person.lookZ = target.z;
     person.greeting = 0;
     emit("look");
   }
   if (person.looking > 0) {
+    if (person.follows && world.player) {
+      person.lookX = world.player.x;
+      person.lookZ = world.player.z;
+    }
     person.heading = facing(pose, { x: person.lookX, z: person.lookZ });
     person.looking = Math.max(0, person.looking - dt);
     return true;

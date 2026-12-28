@@ -502,8 +502,6 @@ interface Window {
       readonly started: boolean;
       readonly probe: import("./audio/facade").AudioProbe | undefined;
     };
-    /** REQ-093: the bell of the bicycle, until it has a key. */
-    readonly bell?: { allowed(): boolean; press(): void; release(): void };
     /** Live smoke, fire and explosion particles. */
     readonly effects: { readonly particles: number; readonly glow: number };
     /**

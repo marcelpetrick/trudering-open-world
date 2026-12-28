@@ -144,15 +144,15 @@ export const enMenus = {
         gesture: "Walk buttons",
         effect: "Car (get in), Call car (when the car is farther than 8 m), Fly, Picnic, Pogo",
       },
-      pogo: { gesture: "Pogo buttons", effect: "Jump (hold for a big jump), Walk (get off)" },
+      pogo: { gesture: "Pogo buttons", effect: "Jump (hold for a big jump), Horn, Walk (get off)" },
       car: {
         gesture: "Car buttons",
         effect:
-          "Gas, Brake, Boost (hold), Handbrake, Exit, Fix (hold to repair), Paint (at a car repair shop)",
+          "Gas, Brake, Boost (hold), Handbrake, Exit, Horn (on the bicycle: Bell), Fix (hold to repair), Paint (at a car repair shop)",
       },
       fly: {
         gesture: "Fly buttons",
-        effect: "▲ and ▼ fly up and down, Walk leaves the airplane on foot",
+        effect: "▲ and ▼ fly up and down, Horn honks, Walk leaves the airplane on foot",
       },
       errand: {
         gesture: "Errand button",

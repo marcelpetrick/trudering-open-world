@@ -10,7 +10,6 @@
 import type { Camera, Object3D, Scene } from "three";
 import type { GameAudio } from "../audio/facade";
 import { installRampCheers } from "../car/cheers";
-import { bell } from "../car/bell";
 import { boost } from "../car/boostFeature";
 import type { CarCollisionGrid } from "../car/collision";
 import type { CarEffects } from "../fx";
@@ -41,6 +40,7 @@ import type { Collider } from "./collision";
 import type { Danger } from "./dangers";
 import type { TestView } from "./debug";
 import type { Frame } from "./frame";
+import { installHonk } from "./honk";
 import type { LateQueue } from "./late";
 import type { Play, Seat } from "./play";
 import type { PlayerPlace } from "./playerPlace";
@@ -140,9 +140,9 @@ export const FEATURES: readonly Feature[] = [
   streetLife,
   policeFeature,
   installThrows,
-  bell,
   boost,
   crowdGovernor,
+  installHonk,
 ];
 
 export function installFeatures(game: Game, features: readonly Feature[] = FEATURES) {

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * REQ-086: the horn of each vehicle of the player, as numbers. Pure; ownHornSound.ts plays them, and
- * loads together with this file after the start. The game has no key for them yet (REQ-086).
+ * loads together with this file after the start. Which vehicle has which is in src/game/honk.ts.
  */
 
 export type HornId = "hatchback" | "buggy" | "tank" | "bus" | "airplane" | "pogo" | "bicycle";
+/** How often each has begun to sound. */
+export type HornStarts = Readonly<Partial<Record<HornId, number>>>;
 
 /** Two buzzing discs that sound as long as the key is held. */
 export interface DiscHorn {

@@ -75,6 +75,7 @@ import {
   PERSONAL_SPACE,
   PERSON_RADIUS,
   createPedestrian,
+  noticeHonk,
   pedestrianMoving,
   pedestrianPose,
   pedestrianState,
@@ -1131,6 +1132,16 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     /** The latest reactions (REQ-028), oldest first. */
     get events(): readonly NpcEvent[] {
       return events;
+    },
+    /**
+     * REQ-086: the player honks at (x, z), `height` m above the ground: people near them look at them for
+     * a moment. Traffic and police do not care. Returns how many look.
+     */
+    honk(x: number, z: number, height: number): number {
+      let count = 0;
+      for (const person of people)
+        if (noticeHonk(graph.walk, person, x, z, height, time)) count += 1;
+      return count;
     },
     /** A crash at (x, z): people near it stop and look at it in the next step (REQ-028). */
     alarm(x: number, z: number) {

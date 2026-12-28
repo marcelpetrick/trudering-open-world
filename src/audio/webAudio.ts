@@ -578,6 +578,7 @@ export function createAudio(
         windGain: windGain.gain.value,
         siren: siren.voice,
         engine: loops.playing ? "recording" : "generated",
+        horns: late.now?.horn.starts ?? {},
       };
     },
     setMode(next: AudioMode, quiet = false) {

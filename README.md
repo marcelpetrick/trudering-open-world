@@ -71,6 +71,7 @@ Press **H** in the game for this list. [How to play](docs/playing.md) explains t
 | Mouse drag, wheel | look around, zoom | | look around, zoom |
 | Space | on the pogo stick: hold to charge a big jump | handbrake | climb (hold) |
 | R (hold) | repair the car within 4 m | repair the car: from 0 to 100 % in 3 s | |
+| B | on the pogo stick: honk | honk; on the bicycle: ring the bell | honk |
 | T | | in the tank: fire a paint shot | drop a balloon |
 | X | | | water or paint in the balloons |
 | F or Enter | get in (within 4 m of the car, also from the pogo stick) | get out | |
@@ -94,9 +95,9 @@ Press **H** in the game for this list. [How to play](docs/playing.md) explains t
 | Drag on the right | look around |
 | Pinch | zoom |
 | Walk buttons | Car (get in), Call car (when the car is farther than 8 m), Fly, Picnic, Pogo |
-| Pogo buttons | Jump (hold for a big jump), Walk (get off) |
-| Car buttons | Gas, Brake, Boost (hold), Handbrake, Exit, Fix (hold to repair), Paint (at a car repair shop) |
-| Fly buttons | ▲ and ▼ fly up and down, Walk leaves the airplane on foot |
+| Pogo buttons | Jump (hold for a big jump), Horn, Walk (get off) |
+| Car buttons | Gas, Brake, Boost (hold), Handbrake, Exit, Horn (on the bicycle: Bell), Fix (hold to repair), Paint (at a car repair shop) |
+| Fly buttons | ▲ and ▼ fly up and down, Horn honks, Walk leaves the airplane on foot |
 | Errand button | accept the offered errand; Stop, tapped twice within 3 s, ends the running one |
 | Door button | at a house door you face: go in, or out again; it stands in the place of Picnic |
 | Feed button | on the sports ground: throw peanuts to the crows; it stands in the place of Pogo |

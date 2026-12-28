@@ -126,6 +126,37 @@ describe("REQ-086 a horn that is pressed before it has loaded", () => {
   });
 });
 
+describe("REQ-086 the starts of each horn, for the tests in the browser", () => {
+  it("counts what really sounds, and not a press that nobody hears", async () => {
+    const { audio, started } = await loaded();
+    const starts = () => audio.probe()?.horns;
+    expect(starts()).toEqual({});
+    audio.ownHorn("tank");
+    audio.ownHorn(undefined);
+    audio.ownHorn("tank");
+    audio.ownHorn("bicycle");
+    const before = starts();
+    expect(before).toEqual({ tank: 2, bicycle: 1 });
+    expect(started()).toHaveLength(7);
+    audio.mute(true);
+    audio.ownHorn("tank");
+    expect([starts(), audio.stats.ownHorns]).toEqual([before, 4]);
+    audio.mute(false);
+    audio.ownHorn("bus");
+    expect(starts()).toEqual({ tank: 2, bicycle: 1, bus: 1 });
+    // A reading of before stays as it was.
+    expect(before).toEqual({ tank: 2, bicycle: 1 });
+  });
+
+  it("counts a horn that waited for its sound, and none without the part", async () => {
+    const { audio } = game();
+    audio.ownHorn("hatchback");
+    expect(audio.probe()?.horns).toEqual({});
+    await vi.dynamicImportSettled();
+    expect(audio.probe()?.horns).toEqual({ hatchback: 1 });
+  });
+});
+
 describe("REQ-080 a later part that does not load", () => {
   it("is silent, tells it once for each try, and the next sound tries again", async () => {
     server.gone = true;

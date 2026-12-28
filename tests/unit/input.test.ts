@@ -271,10 +271,10 @@ describe("the help key", () => {
     expect(isHelpToggle(press({ altKey: true }))).toBe(false);
   });
 
-  it("is no key of a menu, and none that no feature uses yet", () => {
-    for (const code of ["KeyU", "KeyM", "KeyG", "KeyB"]) expect(isGameKey(code), code).toBe(false);
-    // The balloons of the airplane and the shots of the tank (REQ-096, REQ-097).
-    for (const code of ["KeyT", "KeyX"]) expect(isGameKey(code), code).toBe(true);
+  it("is no key of a menu", () => {
+    for (const code of ["KeyU", "KeyM", "KeyG"]) expect(isGameKey(code), code).toBe(false);
+    // The balloons of the airplane, the shots of the tank and the horn (REQ-096, REQ-097, REQ-086).
+    for (const code of ["KeyT", "KeyX", "KeyB"]) expect(isGameKey(code), code).toBe(true);
   });
 
   it("lists each game key once", () => {

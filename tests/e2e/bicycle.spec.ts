@@ -17,7 +17,7 @@ const game = (page: Page) =>
     if (!view) throw new Error("window.__game is not set");
     return {
       ...{ mode: view.mode, player: { ...view.player }, car: { ...view.car } },
-      horn: view.audio.lastHorn,
+      ...{ horn: view.audio.lastHorn, ownHorns: view.audio.ownHorns },
       broken: view.broken.things.map(({ kind }) => kind),
       render: { ...view.render },
     };
@@ -62,10 +62,7 @@ test("REQ-093 the bicycle: there at the start, get on, ride, lean, brake, ring, 
 
   // Only a press of the bell sounds like one.
   expect(bent.horn).toBeUndefined();
-  await page.evaluate(() => {
-    window.__game?.bell?.press();
-    window.__game?.bell?.release();
-  });
+  await page.keyboard.press("KeyB");
   expect((await game(page)).horn).toBe("bicycle");
 
   await page.keyboard.down("Space");
@@ -81,7 +78,10 @@ test("REQ-093 the bicycle: there at the start, get on, ride, lean, brake, ring, 
   await page.screenshot({ path: info.outputPath("off.png"), timeout: 60_000 });
   const off = await game(page);
   expect(apart(off.player, off.car)).toBeLessThan(1.5);
-  await page.evaluate(() => window.__game?.bell?.press());
+  // On foot there is no bell.
+  const { ownHorns } = off;
+  await page.keyboard.press("KeyB");
+  expect((await game(page)).ownHorns).toBe(ownHorns);
   await page.keyboard.press("KeyF");
   await expect.poll(async () => (await game(page)).mode).toBe("car");
 

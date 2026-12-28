@@ -92,7 +92,7 @@ export const ACTIONS = {
   /** On the bicycle it is the bell. */
   honk: {
     ...{ codes: ["KeyB"], press: "held", seats: [...ALL_VEHICLES, "fly", "pogo"], help: "honk" },
-    ...{ line: { car: "honk", fly: "honk" }, free: true, coming: true },
+    ...{ line: { car: "honk", fly: "honk" }, free: true },
   },
   fire: {
     ...{ codes: ["KeyT"], press: "once", seats: ["tank"], help: "fire" },

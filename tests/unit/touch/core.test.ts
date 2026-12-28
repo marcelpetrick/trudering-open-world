@@ -53,6 +53,7 @@ describe("keyboard input switching", () => {
     "ArrowRight",
     "KeyV",
     "KeyF",
+    "KeyB",
     "Enter",
     "Space",
   ])("recognises gameplay key %s outside the interface", (code) => {
@@ -60,7 +61,7 @@ describe("keyboard input switching", () => {
     expect(switchesToKeyboard({ ...keyboard, code }, true)).toBe(false);
   });
 
-  it.each(["Tab", "ShiftLeft", "ShiftRight", "Escape", "KeyB"])("preserves %s", (code) => {
+  it.each(["Tab", "ShiftLeft", "ShiftRight", "Escape", "KeyU"])("preserves %s", (code) => {
     expect(switchesToKeyboard({ ...keyboard, code }, false)).toBe(false);
     expect(switchesToKeyboard({ ...keyboard, code }, true)).toBe(false);
   });

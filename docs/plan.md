@@ -346,7 +346,7 @@ State on 2026-12-28, version 0.32.44. *Built* means: committed with its tests. *
 | CR-07 · Pedestrians walking dogs | REQ-087, REQ-026 | 2, 3 | in the game since 0.32.35 | P4, P5, P8 | – | P9 | v0.33.0 |
 | CR-08 · Near-miss heckles, angry motorists and witnesses to damage | REQ-088, REQ-028, REQ-031 | 1, 2, 3 | in the game since 0.32.35, with the drivers who yell and smoke | P1, P2, P3, P6, P7, P8, AU0 | – | P9 | v0.33.0 |
 | CR-09 · Recheck aerial and map features around all three schools | REQ-089, REQ-018, REQ-049, REQ-069, REQ-070 | 1 | in the game, with [the check of the three schools](schools.md) | SC1 to SC9 | – | – | v0.32.0 |
-| CR-10 · A horn for every vehicle type | REQ-086 | 1, 2, 3 | part built, not in the game yet | S1 | – | S3, S7 | v0.33.0; S7 in v0.34.0, or not at all |
+| CR-10 · A horn for every vehicle type | REQ-086 | 1, 2, 3 | in the game since 0.33.3, and people near it look | S1, S3, S7 | – | – | v0.34.0 |
 | CR-11 · Blue regular car with twin white stripes | REQ-083 | 2 | in the game since 0.32.28 | S4 | – | – | v0.33.0 |
 | CR-12 · Tap S on foot to summon the car | REQ-071, REQ-006, REQ-030 | 1 | in the game since 0.32.44 | B4, B8 | – | – | v0.33.0 |
 | CR-13 · Drive a school bus and carry passengers between bus stops | REQ-090, REQ-058 | 1, 2, 3 | the bus drives since 0.32.48; its guests are in work | AU3, R1, R3 | – | R5, R6, R8 | v0.34.0 |

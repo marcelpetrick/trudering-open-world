@@ -132,15 +132,16 @@ export const hrMenus: MenuTexts = {
       },
       pogo: {
         gesture: "Gumbi na pogo štapu",
-        effect: "Skoči (drži za velik skok), Hodaj (siđi)",
+        effect: "Skoči (drži za velik skok), Truba, Hodaj (siđi)",
       },
       car: {
         gesture: "Gumbi u autu",
-        effect: "Gas, Kočnica, Turbo (drži), Ručna, Izađi, Popravi (drži), Boja (kod autoservisa)",
+        effect:
+          "Gas, Kočnica, Turbo (drži), Ručna, Izađi, Truba (na biciklu: Zvonce), Popravi (drži), Boja (kod autoservisa)",
       },
       fly: {
         gesture: "Gumbi u letu",
-        effect: "▲ i ▼ lete gore i dolje, Hodaj napušta avion",
+        effect: "▲ i ▼ lete gore i dolje, Truba trubi, Hodaj napušta avion",
       },
       errand: {
         gesture: "Gumb Zadatak",

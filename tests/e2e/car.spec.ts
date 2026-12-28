@@ -47,7 +47,7 @@ test("F gets into the red car, W drives it, F gets out beside it", async ({ page
   await expect.poll(async () => (await state(page)).mode).toBe("car");
   await expect(page.locator("#mode")).toHaveText("Car · 0 km/h");
   await expect(page.locator("#controls")).toHaveText(
-    "W/S drive · A/D steer · Shift boost · Space handbrake · R repair · F leave · G vehicles · V fly · M map · H help",
+    "W/S drive · A/D steer · Shift boost · Space handbrake · R repair · B horn · F leave · G vehicles · V fly · M map · H help",
   );
 
   // V flies from the car and ends on foot beside it; F does nothing while flying.
