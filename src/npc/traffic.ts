@@ -881,7 +881,11 @@ function obstacleGap(
   // The stretches come in their order, so somebody on a later one is never nearer than on this one.
   for (const stretch of path) {
     if (!matters(stretch.start, SMALL)) break;
-    for (const index of grid.near(stretch.lane, pose, LOOKAHEAD)) {
+    // REQ-073: nobody farther behind the car than its own length can touch it, and nobody matters
+    // who is beyond the place where it stops anyway.
+    const [from, to] = [-half - SMALL, Math.min(found.gap, enough) + half + SMALL];
+    const { lane, start } = stretch;
+    for (const index of grid.near(lane, pose, LOOKAHEAD, from - start, to - start)) {
       const obstacle = obstacles[index] as Obstacle;
       if (counts(obstacle)) meet(car, path, stretch, obstacle, index, found);
     }

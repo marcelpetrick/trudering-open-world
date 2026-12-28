@@ -1,7 +1,28 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { describe, expect, it } from "vitest";
-import { lanePose, nearestOnLane, parseRoadGraph } from "../../../src/npc/graph";
+import { describe, expect, it, vi } from "vitest";
+import { lanePose, nearestOnLane, parseRoadGraph, type Lane } from "../../../src/npc/graph";
+import { createRng } from "../../../src/rng";
 import { graphOf, junction, lane, walkGraph } from "./fixtures";
+
+/** The nearest point of a lane, with every part of it measured. */
+function measuredOn({ xs, zs, along }: Lane, x: number, z: number) {
+  let [best, nearest] = [{ s: 0, offset: 0 }, Infinity];
+  for (let k = 0; k < xs.length - 1; k++) {
+    const [ax, az] = [xs[k] as number, zs[k] as number];
+    const [dx, dz] = [(xs[k + 1] as number) - ax, (zs[k + 1] as number) - az];
+    const span = Math.hypot(dx, dz);
+    const t = Math.min(Math.max(((x - ax) * dx + (z - az) * dz) / (span * span), 0), 1);
+    const [px, pz] = [ax + dx * t, az + dz * t];
+    const distance = Math.hypot(x - px, z - pz);
+    if (distance >= nearest) continue;
+    nearest = distance;
+    best = {
+      s: (along[k] as number) + t * span,
+      offset: ((x - px) * -dz + (z - pz) * dx) / span,
+    };
+  }
+  return best;
+}
 
 const valid = () => ({
   format: 1,
@@ -93,6 +114,40 @@ describe("road graph", () => {
     expect(nearestOnLane(east, 4, 2)).toEqual({ s: 4, offset: 2 });
     expect(nearestOnLane(east, 4, -1)).toEqual({ s: 4, offset: -1 });
     expect(nearestOnLane(east, 13, 6)).toEqual({ s: 16, offset: -3 });
+  });
+
+  it("finds the same nearest point as when each part of the lane is measured (REQ-073)", () => {
+    const rng = createRng(11);
+    for (let k = 0; k < 300; k++) {
+      const points: [number, number][] = [[rng.range(-900, 900), rng.range(-900, 900)]];
+      for (let i = rng.int(8); i >= 0; i--) {
+        const [x, z] = points.at(-1) as [number, number];
+        points.push([x + rng.range(-20, 20), z + rng.range(-20, 20)]);
+      }
+      const one = graphOf([lane(points, 30, [], { to: 0 })]).lanes[0] as Lane;
+      const corner = rng.int(one.xs.length);
+      // Beside a corner two parts are equally near: the first one counts, to the last digit.
+      const near = [one.xs[corner] as number, one.zs[corner] as number] as const;
+      for (const [x, z] of [
+        near,
+        [near[0] + rng.range(-3, 3), near[1] + rng.range(-3, 3)] as const,
+        [near[0] + rng.range(-60, 60), near[1] + rng.range(-60, 60)] as const,
+      ]) {
+        expect(nearestOnLane(one, x, z)).toEqual(measuredOn(one, x, z));
+      }
+    }
+  });
+
+  it("takes no exact measure of the parts of a lane that are clearly farther away (REQ-073)", () => {
+    const points = Array.from({ length: 21 }, (_, i): [number, number] => [10 * i, 0]);
+    const long = graphOf([lane(points, 30, [], { to: 0 })]).lanes[0] as Lane;
+    const hypot = vi.spyOn(Math, "hypot");
+    const hit = nearestOnLane(long, 14, 3);
+    const asked = hypot.mock.calls.length;
+    hypot.mockRestore();
+    expect(hit).toEqual({ s: 14, offset: 3 });
+    // The first part and the nearest one, each with its length and its distance.
+    expect(asked).toBe(4);
   });
 
   it("reads the walking graph with its crossings and links per vertex", () => {

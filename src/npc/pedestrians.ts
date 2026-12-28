@@ -42,6 +42,7 @@ import {
   splashRow,
   type Splash,
 } from "./splash";
+import { wayOf, waysOf } from "./walkWays";
 
 /** What a person does (REQ-028). Only people with a dog pause and jog (REQ-087). */
 export type PedestrianState =
@@ -418,15 +419,12 @@ function endVertex(walk: WalkGraph, person: Pedestrian, far: boolean): number {
 
 /** Writes the person's place and heading into `out`, so a step needs no new objects. */
 export function writePose(walk: WalkGraph, person: Pedestrian, out: Pose): Pose {
-  const from = endVertex(walk, person, false);
-  const to = endVertex(walk, person, true);
-  const ax = walk.xs[from] ?? 0;
-  const az = walk.zs[from] ?? 0;
-  let dx = (walk.xs[to] ?? 0) - ax;
-  let dz = (walk.zs[to] ?? 0) - az;
-  const length = Math.sqrt(dx * dx + dz * dz) || 1;
-  dx /= length;
-  dz /= length;
+  const ways = waysOf(walk);
+  const way = wayOf(walk, person.edge, person.forward);
+  const ax = ways[way] as number;
+  const az = ways[way + 1] as number;
+  const dx = ways[way + 2] as number;
+  const dz = ways[way + 3] as number;
   // The right-hand normal of (dx, dz) is (-dz, dx).
   out.x = ax + dx * person.t - dz * person.side + person.pushX + person.dodgeX;
   out.z = az + dz * person.t + dx * person.side + person.pushZ + person.dodgeZ;
@@ -440,12 +438,7 @@ export function pedestrianPose(walk: WalkGraph, person: Pedestrian): Pose {
 
 /** The direction in which the person's path leads them. */
 export function wayHeading(walk: WalkGraph, person: Pedestrian): number {
-  const from = endVertex(walk, person, false);
-  const to = endVertex(walk, person, true);
-  return Math.atan2(
-    (walk.xs[to] ?? 0) - (walk.xs[from] ?? 0),
-    (walk.zs[to] ?? 0) - (walk.zs[from] ?? 0),
-  );
+  return waysOf(walk)[wayOf(walk, person.edge, person.forward) + 4] as number;
 }
 
 /**
@@ -1016,6 +1009,8 @@ function react(walk: WalkGraph, person: Pedestrian, dt: number, world: Pedestria
 
 /** Edge (m) of a grid cell for the neighbour checks: only people in touching cells can be close. */
 const CELL = 1;
+/** Room (m) for rounding. */
+const SPARE = 0.01;
 /** Hash buckets of the grid, a power of two well above the number of people. */
 const BUCKETS = 1024;
 
@@ -1055,12 +1050,15 @@ function bucketOf(cx: number, cz: number): number {
   return hashOf(cx, cz) & (BUCKETS - 1);
 }
 
-/** Pushes the two people apart when they are closer than PERSONAL_SPACE. */
+/** The first and the last cell in which somebody can be who is up to `reach` m away. */
+const firstCell = (at: number, reach: number) => Math.floor((at - reach - SPARE) / CELL);
+const lastCell = (at: number, reach: number) => Math.floor((at + reach + SPARE) / CELL);
+
+/** Pushes the two people apart, who are closer than PERSONAL_SPACE. */
 function keepApart(people: readonly Pedestrian[], first: number, second: number) {
   const dx = (xs[first] as number) - (xs[second] as number);
   const dz = (zs[first] as number) - (zs[second] as number);
   const squared = dx * dx + dz * dz;
-  if (squared >= PERSONAL_SPACE * PERSONAL_SPACE) return;
   const distance = Math.sqrt(squared);
   const share = (PERSONAL_SPACE - distance) / 2;
   const ux = distance > 0 ? dx / distance : 1;
@@ -1073,20 +1071,24 @@ function keepApart(people: readonly Pedestrian[], first: number, second: number)
 function separate(people: readonly Pedestrian[]) {
   heads.fill(-1);
   for (let i = 0; i < people.length; i++) {
-    const cx = Math.floor((xs[i] as number) / CELL);
-    const cz = Math.floor((zs[i] as number) / CELL);
-    for (let nx = cx - 1; nx <= cx + 1; nx++) {
-      for (let nz = cz - 1; nz <= cz + 1; nz++) {
-        // Two of the nine cells can share a bucket: the cell test counts each neighbour once.
+    const x = xs[i] as number;
+    const z = zs[i] as number;
+    const toX = lastCell(x, PERSONAL_SPACE);
+    const toZ = lastCell(z, PERSONAL_SPACE);
+    for (let nx = firstCell(x, PERSONAL_SPACE); nx <= toX; nx++) {
+      for (let nz = firstCell(z, PERSONAL_SPACE); nz <= toZ; nz++) {
         for (let j = heads[bucketOf(nx, nz)] as number; j >= 0; j = links[j] as number) {
-          const inCell =
-            Math.floor((xs[j] as number) / CELL) === nx &&
-            Math.floor((zs[j] as number) / CELL) === nz;
-          if (inCell) keepApart(people, j, i);
+          const ox = xs[j] as number;
+          const oz = zs[j] as number;
+          const dx = ox - x;
+          const dz = oz - z;
+          if (dx * dx + dz * dz >= PERSONAL_SPACE * PERSONAL_SPACE) continue;
+          // Two of the cells can share a bucket: the cell test counts each neighbour once.
+          if (Math.floor(ox / CELL) === nx && Math.floor(oz / CELL) === nz) keepApart(people, j, i);
         }
       }
     }
-    const bucket = bucketOf(cx, cz);
+    const bucket = bucketOf(Math.floor(x / CELL), Math.floor(z / CELL));
     links[i] = heads[bucket] as number;
     heads[bucket] = i;
   }
@@ -1135,13 +1137,16 @@ function fillGrid(count: number) {
  * The grid holds the places before the step; nobody has gone farther than a cell since then.
  */
 function crowds(i: number, x: number, z: number) {
-  const cx = Math.floor(x / CELL);
-  const cz = Math.floor(z / CELL);
-  for (let nx = cx - 1; nx <= cx + 1; nx++) {
-    for (let nz = cz - 1; nz <= cz + 1; nz++) {
+  const toX = lastCell(x, NO_CLOSER);
+  const toZ = lastCell(z, NO_CLOSER);
+  for (let nx = firstCell(x, NO_CLOSER); nx <= toX; nx++) {
+    for (let nz = firstCell(z, NO_CLOSER); nz <= toZ; nz++) {
       for (let j = heads[bucketOf(nx, nz)] as number; j >= 0; j = links[j] as number) {
         if (j === i) continue;
-        const [ox, oz] = [xs[j] as number, zs[j] as number];
+        const ox = xs[j] as number;
+        const oz = zs[j] as number;
+        // Most of them are clearly farther away, so they need no exact measure.
+        if ((x - ox) ** 2 + (z - oz) ** 2 > (NO_CLOSER + SPARE) ** 2) continue;
         const after = Math.hypot(x - ox, z - oz);
         if (after >= NO_CLOSER) continue;
         if (after < Math.hypot((xs[i] as number) - ox, (zs[i] as number) - oz)) return true;

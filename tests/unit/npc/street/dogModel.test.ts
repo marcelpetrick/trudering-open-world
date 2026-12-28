@@ -313,6 +313,22 @@ describe("the mesh of the dogs (REQ-087)", () => {
     expect(dogs.mesh.count).toBe(1);
   });
 
+  it("asks for the ground only under dogs that are near enough (REQ-073)", () => {
+    const dogs = createDogMesh(3);
+    const asked: number[] = [];
+    const ground = (x: number) => {
+      asked.push(x);
+      return 0;
+    };
+    const far = dogAt({ x: DOG_DISTANCE + 5 });
+    dogs.update([far, dogAt({ x: 9, shown: false }), dogAt({ x: 1 })], ground, eye);
+    // The dog, and its walker at x = 0.
+    expect(asked).toEqual([1, 0]);
+    // A far dog still takes one of the places, as it may come near.
+    dogs.update([far, far, far, dogAt()], ground, eye);
+    expect(dogs.mesh.count).toBe(0);
+  });
+
   it("puts its steps into the standard shader of three.js", () => {
     const shader = { vertexShader: ShaderLib.standard.vertexShader };
     patchDogShader(shader);

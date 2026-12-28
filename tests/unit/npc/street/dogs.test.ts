@@ -365,6 +365,41 @@ describe("the list of the dogs (REQ-087)", () => {
   });
 });
 
+describe("the work of a step (REQ-073)", () => {
+  it("reads each box once, however many dogs there are", () => {
+    let reads = 0;
+    const box = {
+      get x() {
+        reads += 1;
+        return 300;
+      },
+      ...{ z: 0, heading: 0, halfLength: 2, halfWidth: 0.9 },
+    };
+    const boxes = Object.defineProperties({}, Object.getOwnPropertyDescriptors(box)) as typeof box;
+    const dogs = createDogs(straight);
+    const people = [50, 60, 70, 80].map((t, i) => owner({ id: i + 1, t }));
+    dogs.step(DT, people, around());
+    reads = 0;
+    dogs.step(DT, people, around({ boxes: [boxes] }));
+    expect(reads).toBe(1);
+  });
+
+  it("asks once for each way of a dog that walks beside its walker", () => {
+    const person = owner();
+    const asked = { houses: 0, fences: 0 };
+    const { run } = pair(person, {
+      insideFootprint: () => (asked.houses++, false),
+      fenceBetween: () => (asked.fences++, false),
+    });
+    run(2);
+    Object.assign(asked, { houses: 0, fences: 0 });
+    run(1);
+    // Three places from the walker to the place of the dog and one from the dog; a fence on both
+    // ways, and one between the two at the end.
+    expect(asked).toEqual({ houses: 60 * 4, fences: 60 * 3 });
+  });
+});
+
 describe("the leash (REQ-087)", () => {
   const holder = (change: Partial<Holder> = {}): Holder => ({
     x: 0,

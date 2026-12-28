@@ -223,27 +223,39 @@ export function lanePose(lane: Lane, s: number): Pose {
   return { x: ax + dx * t, z: az + dz * t, heading: Math.atan2(dx, dz) };
 }
 
+/** Room for rounding: a share of the squared distance, and square metres. */
+const ROUNDING = 1 + 1e-9;
+const ROUNDING_AREA = 1e-6;
+
 /** The distance along a lane of the nearest lane point, and the side offset (+ is right). */
 export function nearestOnLane(lane: Lane, x: number, z: number): { s: number; offset: number } {
   const { xs, zs, along } = lane;
-  let best = { s: 0, offset: 0 };
-  let bestDistance = Infinity;
+  let s = 0;
+  let offset = 0;
+  let nearest = Infinity;
+  /** A part whose squared distance is above this is not the nearest one. */
+  let most = Infinity;
   for (let k = 0; k < xs.length - 1; k++) {
     const ax = xs[k] as number;
     const az = zs[k] ?? 0;
     const dx = (xs[k + 1] as number) - ax;
     const dz = (zs[k + 1] ?? 0) - az;
+    if (dx === 0 && dz === 0) continue;
+    const reach = (x - ax) * dx + (z - az) * dz;
+    // A quick measure first: only a part that can be the nearest one needs the exact measure.
+    const about = Math.min(Math.max(reach / (dx * dx + dz * dz), 0), 1);
+    if ((x - ax - dx * about) ** 2 + (z - az - dz * about) ** 2 > most) continue;
     const span = Math.hypot(dx, dz);
-    if (span === 0) continue;
-    const t = Math.min(Math.max(((x - ax) * dx + (z - az) * dz) / (span * span), 0), 1);
+    const t = Math.min(Math.max(reach / (span * span), 0), 1);
     const px = ax + dx * t;
     const pz = az + dz * t;
     const distance = Math.hypot(x - px, z - pz);
-    if (distance < bestDistance) {
-      bestDistance = distance;
-      // The right-hand normal of (dx, dz) is (-dz, dx).
-      best = { s: (along[k] ?? 0) + t * span, offset: ((x - px) * -dz + (z - pz) * dx) / span };
-    }
+    if (distance >= nearest) continue;
+    nearest = distance;
+    most = distance * distance * ROUNDING + ROUNDING_AREA;
+    s = (along[k] ?? 0) + t * span;
+    // The right-hand normal of (dx, dz) is (-dz, dx).
+    offset = ((x - px) * -dz + (z - pz) * dx) / span;
   }
-  return best;
+  return { s, offset };
 }

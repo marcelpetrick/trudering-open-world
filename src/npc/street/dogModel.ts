@@ -468,7 +468,9 @@ export function createDogMesh(most: number) {
   const buffers = [mesh.instanceMatrix, legs, bodies, coats, hands, bends, collars];
   const matrix = new Matrix4();
   const turn = new Euler();
-  const colour = new Color();
+  /** The coats in the working colour space, converted once. */
+  const coloursOf = (breed: Breed) => COATS[breed].map((hex) => new Color(hex));
+  const colours = { 1: coloursOf(1), 2: coloursOf(2), 3: coloursOf(3) };
 
   return {
     mesh,
@@ -480,10 +482,15 @@ export function createDogMesh(most: number) {
       frustum?: SphereTest,
       distance = DOG_DISTANCE,
     ) {
-      const items = dogs
-        .filter(({ shown }) => shown)
-        .slice(0, most)
-        .map((dog) => ({ dog, x: dog.x, y: heightAt(dog.x, dog.z), z: dog.z }));
+      const items: { dog: DogView; x: number; y: number; z: number }[] = [];
+      let places = most;
+      for (const dog of dogs) {
+        const { x, z, shown } = dog;
+        if (!shown) continue;
+        if (places-- === 0) break;
+        if (Math.hypot(x - eye.x, z - eye.z) > distance) continue;
+        items.push({ dog, x, y: heightAt(x, z), z });
+      }
       mesh.count = packInstances(
         items,
         eye,
@@ -497,9 +504,9 @@ export function createDogMesh(most: number) {
           mesh.setMatrixAt(slot, matrix.setPosition(x, y, z));
           legs.setXYZW(slot, ...limbs.legs);
           bodies.setXYZW(slot, limbs.head, limbs.tail, limbs.lean, breed);
-          const choice = COATS[breed];
-          colour.set(choice[createRng(mixSeed(88, look)).int(choice.length)] as number);
-          coats.setXYZ(slot, colour.r, colour.g, colour.b);
+          const choice = colours[breed];
+          const { r, g, b } = choice[createRng(mixSeed(88, look)).int(choice.length)] as Color;
+          coats.setXYZ(slot, r, g, b);
           const lead = leadOf(dog, limbs, heightAt(holder.x, holder.z) - y);
           const { hand, collar } = lead;
           hands.setXYZW(slot, hand.x, hand.y, hand.z, dog.state === "loose" ? -1 : lead.sag);

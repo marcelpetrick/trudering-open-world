@@ -167,24 +167,30 @@ function isOpen(from: XZ, to: XZ, world: DogWorld, boxes: readonly Box[]): boole
   return true;
 }
 
-/** The place `back` m behind the walker on their way, and the unit direction of the way there. */
+/**
+ * The place `back` m behind the walker, who is at `end`, on their way there, and the unit direction of
+ * that way.
+ */
 function onTrail(
   trail: readonly XZ[],
+  end: XZ,
   back: number,
 ): XZ & { readonly dx: number; readonly dz: number } {
   let left = back;
-  for (let i = trail.length - 1; i > 0; i--) {
-    const [to, from] = [trail[i] as XZ, trail[i - 1] as XZ];
+  let to = end;
+  for (let i = trail.length; i > 0; i--) {
+    const from = trail[i - 1] as XZ;
     const length = apart(from, to);
     if (length < left && i > 1) {
       left -= length;
+      to = from;
       continue;
     }
     const [dx, dz] = length > 0 ? [(to.x - from.x) / length, (to.z - from.z) / length] : [0, 0];
     const way = Math.min(left, length);
     return { x: to.x - dx * way, z: to.z - dz * way, dx, dz };
   }
-  return { ...(trail[0] as XZ), dx: 0, dz: 0 };
+  return { x: end.x, z: end.z, dx: 0, dz: 0 };
 }
 
 /** The first place on the way round the walker, when they stand in the way; else the end of it. */
@@ -205,6 +211,35 @@ function roundWalker(dog: XZ, to: XZ, walker: XZ): XZ {
 export function createDogs(walk: WalkGraph) {
   const dogs = new Map<number, Follower>();
   const home = { x: 0, z: 0 };
+  /**
+   * Three numbers for each box of this step: its place, and from which distance (m) a dog need not think
+   * of it. So each dog reads numbers, and not a hundred objects (REQ-073).
+   */
+  let places = new Float64Array(0);
+  /** The boxes near the dog at hand; each step of a dog fills the list again. */
+  const near: Box[] = [];
+
+  function placeBoxes(boxes: readonly Box[]) {
+    if (places.length < 3 * boxes.length) places = new Float64Array(6 * boxes.length);
+    let at = 0;
+    for (const { x, z, halfLength, halfWidth } of boxes) {
+      places[at++] = x;
+      places[at++] = z;
+      places[at++] = halfLength + halfWidth + 3;
+    }
+  }
+
+  function findNear({ x, z }: XZ, boxes: readonly Box[]) {
+    near.length = 0;
+    for (let i = 0; i < boxes.length; i++) {
+      const dx = (places[3 * i] as number) - x;
+      const dz = (places[3 * i + 1] as number) - z;
+      const reach = places[3 * i + 2] as number;
+      // Nearly all of them are farther away along one axis alone.
+      if (Math.abs(dx) >= reach || Math.abs(dz) >= reach) continue;
+      if (Math.hypot(dx, dz) < reach) near.push(boxes[i] as Box);
+    }
+  }
 
   /** A new dog at its place, with the way of its walker behind them as far as that is open. */
   function appear(person: Pedestrian, world: DogWorld): Follower {
@@ -219,7 +254,7 @@ export function createDogs(walk: WalkGraph) {
       trail.unshift(at);
     }
     const free = isOpen(pose, home, world, world.boxes);
-    const at = free ? home : onTrail(trail, BEHIND);
+    const at = free ? home : onTrail(trail.slice(0, -1), pose, BEHIND);
     return {
       ...{ id: person.id, breed: person.dog as Breed, look: person.look, x: at.x, z: at.z },
       ...{ heading, state: "follow", phase: 0, swing: 0, sit: 0, sniff: 0 },
@@ -228,22 +263,28 @@ export function createDogs(walk: WalkGraph) {
     };
   }
 
-  /** The places that the dog would like, the best one first. */
-  function wishes(dog: Follower, person: Pedestrian): XZ[] {
-    const { holder: walker } = dog;
-    const trail = [...dog.trail, walker];
-    const behind = onTrail(trail, BEHIND);
-    const beside = onTrail(trail, HOME_BACK);
+  /** The best place for the dog that is open from its walker; undefined without one. */
+  function wishOf(
+    { holder: walker, trail }: Follower,
+    person: Pedestrian,
+    world: DogWorld,
+    boxes: readonly Box[],
+  ): XZ | undefined {
+    const jump = person.fleeing > 0 ? Math.hypot(person.jumpX, person.jumpZ) : 0;
+    if (jump > 0) {
+      const share = COVER / jump;
+      const cover = { x: walker.x + person.jumpX * share, z: walker.z + person.jumpZ * share };
+      if (isOpen(walker, cover, world, boxes)) return cover;
+    }
+    const beside = onTrail(trail, walker, HOME_BACK);
     // The left of (dx, dz) is (dz, -dx).
     const left = {
       x: beside.x + beside.dz * HOME_LEFT,
       z: beside.z - beside.dx * HOME_LEFT,
     };
-    const jump = Math.hypot(person.jumpX, person.jumpZ);
-    if (person.fleeing <= 0 || jump === 0) return [left, behind];
-    const share = COVER / jump;
-    const cover = { x: walker.x + person.jumpX * share, z: walker.z + person.jumpZ * share };
-    return [cover, left, behind];
+    if (isOpen(walker, left, world, boxes)) return left;
+    const behind = onTrail(trail, walker, BEHIND);
+    return isOpen(walker, behind, world, boxes) ? behind : undefined;
   }
 
   /** Where the dog goes on its side of a fence, while its walker is on the other one. */
@@ -277,16 +318,17 @@ export function createDogs(walk: WalkGraph) {
     boxes: readonly Box[],
   ) {
     const { holder: walker, trail } = dog;
-    const wish = wishes(dog, person).find((at) => isOpen(walker, at, world, boxes));
-    const ways = [
-      ...(wish ? [wish] : []),
-      ...(dog.cut ? waysAlone(dog, person, world, boxes) : []),
-      ...[...trail].reverse(),
-    ];
-    const goal = ways.find((at) => isOpen(dog, at, world, boxes));
+    const mayGo = (at: XZ) => isOpen(dog, at, world, boxes);
+    const wish = wishOf(dog, person, world, boxes);
+    const goal =
+      wish && mayGo(wish)
+        ? wish
+        : ((dog.cut ? waysAlone(dog, person, world, boxes).find(mayGo) : undefined) ??
+          trail.findLast(mayGo));
     if (!goal) return;
     const next = roundWalker(dog, goal, walker);
-    const to = isOpen(dog, next, world, boxes) ? next : goal;
+    // Mostly the walker is not in the way: then this is the way that is open.
+    const to = next === goal || mayGo(next) ? next : goal;
     const most = person.fleeing > 0 ? FRIGHT_SPEED : FASTEST;
     const speed = person.fleeing > 0 ? most : Math.min(most, pace + CATCH_UP * apart(dog, goal));
     Object.assign(dog, towards(dog, to, speed * dt));
@@ -349,14 +391,14 @@ export function createDogs(walk: WalkGraph) {
 
   function stepDog(dog: Follower, person: Pedestrian, dt: number, world: DogWorld) {
     const from = { x: dog.x, z: dog.z };
-    const boxes = world.boxes.filter((box) => apart(box, dog) < box.halfLength + box.halfWidth + 3);
+    findNear(dog, world.boxes);
     const { x, z, heading } = pedestrianPose(walk, person);
     const arm = ARM_SHARE * Math.sin(person.phase) * legSwing(person);
     const pace = apart(dog.holder, { x, z }) / dt;
     dog.holder = { x, z, heading, arm };
-    follow(dog, person, dt, pace, world, boxes);
-    makeWay(dog, world, boxes);
-    keepClear(dog, world, boxes);
+    follow(dog, person, dt, pace, world, near);
+    makeWay(dog, world, near);
+    keepClear(dog, world, near);
     if (apart(dog.trail.at(-1) as XZ, dog.holder) >= TRAIL_STEP) {
       dog.trail.push({ x, z });
       if (dog.trail.length > TRAIL_POINTS) dog.trail.shift();
@@ -376,6 +418,7 @@ export function createDogs(walk: WalkGraph) {
     step(seconds: number, people: readonly Pedestrian[], world: DogWorld) {
       const steps = Math.max(1, Math.ceil(seconds / LONGEST_STEP - 1e-9));
       const here = new Set<number>();
+      placeBoxes(world.boxes);
       for (const person of people) {
         if (person.dog === 0) continue;
         here.add(person.id);
@@ -414,25 +457,28 @@ export function handOf(holder: Holder): XYZ {
   return { ...place, y: SHOULDER_HEIGHT - ARM_LENGTH * Math.cos(arm) };
 }
 
+/** Touching the body is not through it. */
+const INSIDE_X = BODY_X - 1e-6;
+const INSIDE_Z = BODY_Z - 1e-6;
+/** The part of a way from `from` to `to` (0 to 1) that is in the body. */
+const part = { from: 0, to: 1 };
+
+/** Leaves of the part what is less than `inside` from 0 along one axis; false when that is nothing. */
+function clip(start: number, end: number, inside: number): boolean {
+  const way = end - start;
+  if (way === 0) return Math.abs(start) < inside;
+  const one = (-inside - start) / way;
+  const other = (inside - start) / way;
+  part.from = Math.max(part.from, Math.min(one, other));
+  part.to = Math.min(part.to, Math.max(one, other));
+  return part.from < part.to;
+}
+
 /** True when the straight way from a to b leads through the body, which is a rectangle about 0. */
 function throughBody(a: XZ, b: XZ): boolean {
-  let [from, to] = [0, 1];
-  for (const [start, end, half] of [
-    [a.x, b.x, BODY_X],
-    [a.z, b.z, BODY_Z],
-  ] as const) {
-    const way = end - start;
-    // Touching the body is not through it.
-    const inside = half - 1e-6;
-    if (way === 0) {
-      if (Math.abs(start) >= inside) return false;
-      continue;
-    }
-    const [one, other] = [(-inside - start) / way, (inside - start) / way];
-    from = Math.max(from, Math.min(one, other));
-    to = Math.min(to, Math.max(one, other));
-  }
-  return from < to;
+  part.from = 0;
+  part.to = 1;
+  return clip(a.x, b.x, INSIDE_X) && clip(a.z, b.z, INSIDE_Z);
 }
 
 /** The corners of the body from the left hand on: round the front, and round the back. */
@@ -441,8 +487,36 @@ const AROUND = [BODY_Z, -BODY_Z].map((z): readonly XZ[] => [
   { x: -BODY_X, z },
   { x: -BODY_X, z: -z },
 ]);
-const wayLength = (way: readonly XZ[]) =>
-  way.reduce((sum, at, i) => (i > 0 ? sum + apart(way[i - 1] as XZ, at) : 0), 0);
+/** All ways round it that begin at a corner beside the hand, or at the next one. */
+const ROUND_BODY: readonly (readonly XZ[])[] = AROUND.flatMap((way) =>
+  [
+    [0, 1],
+    [0, 2],
+    [1, 2],
+    [1, 3],
+  ].map(([a, b]) => way.slice(a, b)),
+);
+
+/** The length (m) of the way from a to b by these corners. */
+function wayLength(a: XZ, corners: readonly XZ[], b: XZ): number {
+  let length = 0;
+  let at = a;
+  for (const corner of corners) {
+    length += apart(at, corner);
+    at = corner;
+  }
+  return length + apart(at, b);
+}
+
+/** True when the way from a to b by these corners leads nowhere through the body. */
+function isRound(a: XZ, corners: readonly XZ[], b: XZ): boolean {
+  let at = a;
+  for (const corner of corners) {
+    if (throughBody(at, corner)) return false;
+    at = corner;
+  }
+  return !throughBody(at, b);
+}
 
 /**
  * The corners of the walker, none to two, round which the leash runs from the hand to the collar, so
@@ -454,28 +528,24 @@ export function leashBends(holder: Holder, collar: XZ): XZ[] {
   const [offX, offZ] = [collar.x - x, collar.z - z];
   const hand = { x: HAND_LEFT, z: -ARM_LENGTH * Math.sin(holder.arm) };
   const end = { x: offX * cos - offZ * sin, z: offX * sin + offZ * cos };
-  const ways = [
-    [],
-    ...AROUND.flatMap((way) =>
-      [
-        [0, 1],
-        [0, 2],
-        [1, 2],
-        [1, 3],
-      ].map(([a, b]) => way.slice(a, b)),
-    ),
-  ]
-    .map((bends) => [hand, ...bends, end])
-    .filter((way) => way.every((at, i) => i === 0 || !throughBody(way[i - 1] as XZ, at)))
-    .sort((a, b) => wayLength(a) - wayLength(b));
+  // Most dogs are on the side of the hand, and no way is shorter than the straight one.
+  if (!throughBody(hand, end)) return [];
+  let best: readonly XZ[] = [];
+  let shortest = Infinity;
+  for (const corners of ROUND_BODY) {
+    const length = wayLength(hand, corners, end);
+    if (length >= shortest || !isRound(hand, corners, end)) continue;
+    best = corners;
+    shortest = length;
+  }
   // A dog that stands on the feet of its walker has no way round them.
-  return (ways[0] ?? []).slice(1, -1).map((at) => inWorld(holder, at.x, at.z));
+  return best.map((at) => inWorld(holder, at.x, at.z));
 }
 
 /** The way of the leash on the ground, from below the hand to below the collar, and its length (m). */
 export function leashLength(holder: Holder, collar: XYZ): number {
   const hand = handOf(holder);
-  const way = wayLength([hand, ...leashBends(holder, collar), collar]);
+  const way = wayLength(hand, leashBends(holder, collar), collar);
   return Math.hypot(way, hand.y - collar.y);
 }
 
