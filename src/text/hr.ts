@@ -170,6 +170,13 @@ const start: Texts = {
     stop: "Zaustavi se do kraja da putnici uđu.",
     riders: ({ riders }) =>
       plural(riders, { one: "# putnik", few: "# putnika", other: "# putnika" }),
+    doors: "Vrata su otvorena. Pričekaj.",
+    next: {
+      ahead: ({ metres }) => `Sljedeća stanica: ${num(metres)} m ravno`,
+      left: ({ metres }) => `Sljedeća stanica: ${num(metres)} m lijevo`,
+      right: ({ metres }) => `Sljedeća stanica: ${num(metres)} m desno`,
+      behind: ({ metres }) => `Sljedeća stanica: ${num(metres)} m iza tebe`,
+    },
   },
   map: {
     title: "Karta",

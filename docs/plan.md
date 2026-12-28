@@ -349,7 +349,7 @@ State on 2026-12-28, version 0.32.44. *Built* means: committed with its tests. *
 | CR-10 · A horn for every vehicle type | REQ-086 | 1, 2, 3 | in the game since 0.33.8, and people near it look | S1, S3, S7 | – | – | v0.34.0 |
 | CR-11 · Blue regular car with twin white stripes | REQ-083 | 2 | in the game since 0.32.28 | S4 | – | – | v0.33.0 |
 | CR-12 · Tap S on foot to summon the car | REQ-071, REQ-006, REQ-030 | 1 | in the game since 0.32.44 | B4, B8 | – | – | v0.33.0 |
-| CR-13 · Drive a school bus and carry passengers between bus stops | REQ-090, REQ-058 | 1, 2, 3 | the bus drives since 0.32.48; its guests are in work | AU3, R1, R3 | – | R5, R6, R8 | v0.34.0 |
+| CR-13 · Drive a school bus and carry passengers between bus stops | REQ-090, REQ-058 | 1, 2, 3 | the bus drives since 0.32.48; people ride in it since 0.33.14 | AU3, R1, R3, R5, R6, R8 | – | – | v0.34.0 |
 | CR-14 · All cars can crush hedges at 10 km/h | REQ-059 | 1, 2 | in the game, without the bus | T4 | – | R5 (the bus) | v0.32.0; with the bus v0.33.0 |
 | CR-15 · Steer the parachute and animate the landing | REQ-071 | 2 | built, in the game since 0.32.22 | A2, A3 | – | – | v0.33.0 |
 | CR-16 · Drop water or paint balloons from the airplane | REQ-096 | 1, 2, 3 | in the game since 0.32.50 | A4, A5, AU1, P2, SP, A7 | – | the keys and buttons, A9 | v0.34.0 |

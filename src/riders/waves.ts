@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * Who waits at the bus stops (REQ-090): groups from random numbers of their own, so the crowd in the
- * streets stays the same. The game does not use this file yet: that comes with the guests of the bus
- * (REQ-090). Pure.
+ * streets stays the same. Pure.
  */
 import { MOST_GUESTS } from "../npc/places";
 import type { Spot } from "../police/footpath";
@@ -38,7 +37,10 @@ export interface WaitingPerson {
 }
 
 export interface WaitingStop extends Spot {
-  /** The places where somebody can stand (StopPlaces.waiting); none where nobody ever waits. */
+  /**
+   * The places where somebody can stand (StopPlaces.waiting); none where nobody ever waits, and none
+   * until they are found.
+   */
   readonly waiting: readonly Spot[];
 }
 
@@ -82,13 +84,16 @@ export function createWaves({
   seed,
   stops,
   newId,
+  start,
 }: {
   readonly seed: number;
   readonly stops: readonly WaitingStop[];
   readonly newId: () => number;
+  /** Where the player is when the groups come into a running game: then none appears in view. */
+  readonly start?: Spot;
 }) {
   let groups = stops.map(newGroup);
-  let last: Spot | undefined;
+  let last = start;
   const at = (stop: number): readonly WaitingPerson[] => {
     const group = groups[stop];
     return group?.here ? group.people : [];

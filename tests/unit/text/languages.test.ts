@@ -159,6 +159,11 @@ it("counts in Croatian with its three forms, in German with two", () => {
     ...["1 Fahrgast", "3 Fahrgäste"],
   ]);
   expect(zh.start.bus.riders({ riders: 3 })).toBe("3 名乘客");
+  expect([de, hr, zh].map(({ start }) => start.bus.next.behind({ metres: 1240 }))).toEqual([
+    "Nächste Haltestelle: 1240 m hinter dir",
+    "Sljedeća stanica: 1240 m iza tebe",
+    "下一站：后方 1240 m",
+  ]);
 });
 
 it("writes a part of one with the comma or the point of the language, and a list with its word", () => {

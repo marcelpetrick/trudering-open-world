@@ -176,7 +176,7 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 | `police/` | the chase ([B39](#b39-police-chase-req-051)), the officer who runs to a [standing tank](#an-officer-at-a-standing-tank-req-095), and in `police/checks/` the [speed checks](#speed-checks-req-094) |
 | `missions/` | errands, points, paint shops ([B40](#b40-missions-places-and-rules-req-050)) |
 | `inside/` | doors, and the rooms behind them ([B48](#b48-walk-in-houses-req-065)) |
-| `riders/` | who waits at the bus stops, boards the school bus and gets off ([B60](#b60-guests-of-the-school-bus-req-090)); not in the game yet |
+| `riders/` | who waits at the bus stops, boards the school bus and gets off ([B60](#b60-guests-of-the-school-bus-req-090)) |
 | `sport/` | the sports ground of the Feldbergschule and the yards of the three schools; the road worker lays them on the terrain ([B34a](#b34a-the-sports-ground-and-the-school-req-069)) |
 | `crows/` | the crows there, and the peanuts ([B49](#b49-the-crows-of-the-sports-ground-req-070)) |
 | `guard/` | keeps an error inside one part of the game ([B51](#b51-the-game-does-not-crash-req-080)) |
@@ -427,7 +427,7 @@ Each cell: greatest height, length, landing speed straight down. The buggy flies
 
 #### School bus (REQ-090)
 
-The player chooses the bus in the vehicle menu and drives it. No riders get in yet ([B60](#b60-guests-of-the-school-bus-req-090)). The choices are in [A-90](requirements.md#assumptions-to-confirm).
+The player chooses the bus in the vehicle menu and drives it. People ride in it from stop to stop ([B60](#b60-guests-of-the-school-bus-req-090)). The choices are in [A-90](requirements.md#assumptions-to-confirm).
 
 | File | Job |
 |---|---|
@@ -3280,7 +3280,7 @@ How it works:
 
 ### B60. Guests of the school bus (REQ-090)
 
-Pure rules; the game does not use them yet.
+People wait at the stops near the bus. They get on when it stands there, sit in it, and get off at the next other stop where it stops. The part loads with the bus and has a guard of its own ([B51](#b51-the-game-does-not-crash-req-080)).
 
 | File | Job |
 |---|---|
@@ -3288,8 +3288,13 @@ Pure rules; the game does not use them yet.
 | [places.ts](../src/riders/places.ts) | Up to 6 places to wait, the way to a door and the way back to the paths. |
 | [waves.ts](../src/riders/waves.ts) | Who waits at a stop, and when the next people come. An empty stop gets a new chance after 90 s. |
 | [service.ts](../src/riders/service.ts) | One visit of the bus: driving, opening, out, pause, boarding, closing, served. The doors shut when nobody reaches them for 15 s. |
+| [crew.ts](../src/riders/crew.ts), [guests.ts](../src/riders/guests.ts) | All guests as one group: each of them waits, boards, rides, gets off or walks away, and is in one place at a time. |
+| [hints.ts](../src/riders/hints.ts) | The words for the player: the next stop, the doors, how many ride along. |
+| [open.ts](../src/riders/open.ts), [scene.ts](../src/riders/scene.ts) | Bring the group into the game: the bus, the crowd, a fire, an arrest, a restart. |
 
 A stop without a way back to the paths has no guests: `wayOut` is false there, and the doors stay shut. On the map of today these are 7 of 80 stops.
+
+**On to the crowd.** Who gets off walks to the path and goes on there as one of the crowd, with the same clothes and paint marks. When the crowd is full by more than 16 people, they wait. If the bus explodes or the player changes the vehicle, its riders stand beside it, or 8 m or more away from a fire. Nobody vanishes in view.
 
 Check: `npx vitest run tests/unit/riders`.
 

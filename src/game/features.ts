@@ -23,6 +23,7 @@ import type { NpcSimulation } from "../npc/simulation";
 import { streetLife } from "../npc/street/feature";
 import type { Solids } from "../plane/solids";
 import { policeFeature } from "../police/feature";
+import { busRiders } from "../riders/scene";
 import type { PoliceScene } from "../police/scene";
 import type { StreetLifeData } from "../street/furniture";
 import type { Ramp } from "../street/ramps";
@@ -126,7 +127,7 @@ export interface Game {
   /** The files of the world, for what a late part reads, and the area that belongs to the game. */
   readonly world: Pick<
     Awaited<ReturnType<typeof loadWorld>>,
-    "area" | "files" | "manifestUrl" | "fetchFile" | "trees" | "solids"
+    "area" | "files" | "manifestUrl" | "fetchFile" | "trees" | "solids" | "roads"
   >;
 }
 
@@ -143,6 +144,7 @@ export const FEATURES: readonly Feature[] = [
   boost,
   crowdGovernor,
   installHonk,
+  busRiders,
 ];
 
 export function installFeatures(game: Game, features: readonly Feature[] = FEATURES) {

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-090: the school bus is there at the start when it was chosen before, turns, brakes with a hiss,
 // opens its door on the right, tears a hedge, and loads when the menu asks for it. Two page loads.
+// CR-13: people get on at one stop and off at another one, with the people in the streets.
 import { expect, test, type Page } from "./helpers/test";
 import { bus } from "../../src/car/busSpec";
 import { VEHICLE_STORAGE_KEY } from "../../src/game/vehicleChoice";
 import { MAX_CALLS, MAX_TRIANGLES } from "./helpers/budget";
-import { drawnNow, drawnSince, holdFor, ticks } from "./helpers/simTime";
+import { drawnNow, drawnSince, holdFor, ticks, ticksPassed } from "./helpers/simTime";
 
 /** The middle of a hedge is 12 m ahead of here, and the way is free before and behind it. */
 const HEDGE = { x: -29.961, z: -59.046, heading: 2.2273 };
@@ -128,4 +129,138 @@ test("REQ-090 the school bus: there at the start, get in, drive, brake, get out,
   await page.screenshot({ path: info.outputPath("menu.png"), timeout: 60_000 });
   expect((await game(page)).car).toMatchObject({ vehicle: "bus", colour: YELLOW, health: 100 });
   expect(await page.evaluate((key) => localStorage.getItem(key), VEHICLE_STORAGE_KEY)).toBe("bus");
+});
+
+type Riders = Required<NonNullable<NonNullable<Window["__game"]>["riders"]>>;
+type Waiting = Riders["waiting"][number];
+
+const riders = (page: Page) =>
+  page.evaluate(() => {
+    const now = window.__game?.riders;
+    // Before the guests have loaded there is only `ready`.
+    if (!now?.guests) return undefined;
+    return structuredClone({ ...now }) as Riders;
+  });
+const aboard = async (page: Page) => (await riders(page))?.aboard ?? [];
+const sorted = (ids: readonly number[]) => [...ids].sort((a, b) => a - b);
+const pass = async (page: Page, seconds: number) => {
+  await ticksPassed(page, await ticks(page), Math.round(seconds * 60));
+};
+/** Puts the bus so far (m) ahead of its place at a stop, on the lane, with a speed. */
+async function busAt(page: Page, { berth }: Waiting, ahead: number, speed: number) {
+  if (!berth) throw new Error("no lane at this stop");
+  const along = ahead - bus.exit.along;
+  const { x, z, heading } = berth;
+  await placeCar(
+    page,
+    x + along * Math.sin(heading),
+    z + along * Math.cos(heading),
+    heading,
+    speed,
+  );
+}
+/** Brakes to a full stop at a bus stop and waits until the visit is over. Returns the fewest riders meanwhile. */
+async function visit(page: Page, stop: Waiting) {
+  await page.keyboard.down("Space");
+  await busAt(page, stop, -1, 3);
+  const seen = { least: Infinity };
+  let from = await ticks(page);
+  await expect
+    .poll(
+      async () => {
+        const now = await riders(page);
+        seen.least = Math.min(seen.least, now?.aboard.length ?? Infinity);
+        // A car on the lane may have pushed the bus away from the stop.
+        const tick = await ticks(page);
+        if (now?.stage === "driving" && tick - from > 180) {
+          await busAt(page, stop, -1, 3);
+          from = tick;
+        }
+        return now?.stage === "served" && now.stop === stop.stop;
+      },
+      { timeout: 120_000, intervals: [100] },
+    )
+    .toBe(true);
+  // The last one is still in the door.
+  await pass(page, 1);
+  await page.keyboard.up("Space");
+  return seen;
+}
+
+test("REQ-090 CR-13 people ride in the school bus from one stop to another", async ({
+  page,
+}, info) => {
+  test.setTimeout(600_000);
+  await page.addInitScript(
+    ([key, id]) => {
+      localStorage.setItem(key, id);
+    },
+    [VEHICLE_STORAGE_KEY, "bus"] as const,
+  );
+  await page.goto("./?teleport&npc=1");
+  await ready(page);
+  await page.keyboard.press("KeyF");
+  await expect.poll(async () => (await game(page)).mode).toBe("car");
+  /** The first stop where people wait now, without one of them. */
+  const stopBut = async (not?: number) => {
+    const others = async () =>
+      ((await riders(page))?.waiting ?? []).filter(({ stop }) => stop !== not);
+    await expect.poll(async () => (await others()).length, { timeout: 180_000 }).toBeGreaterThan(0);
+    return (await others())[0] as Waiting;
+  };
+  const a = await stopBut();
+  const note = page.locator("#bus-notice");
+
+  // CR-13.1: a full stop, and they get in.
+  await visit(page, a);
+  const first = await aboard(page);
+  expect(sorted(first)).toEqual(sorted(a.ids));
+  await expect(note).toHaveText(`${first.length} passenger${first.length === 1 ? "" : "s"}`);
+  await drawnNow(page);
+  await page.screenshot({ path: info.outputPath("full.png"), timeout: 60_000 });
+  // CR-13.4: the same ones while the bus stands.
+  await pass(page, 5);
+  expect(await aboard(page)).toEqual(first);
+  expect((await riders(page))?.guests.filter(({ id }) => first.includes(id))).toEqual([]);
+
+  const b = await stopBut(a.stop);
+
+  // CR-13.2: a stop between two stops, and a drive past the second one.
+  await busAt(page, a, 22, 0);
+  await pass(page, 3);
+  await expect(note).toHaveText(
+    /^Next bus stop: \d+ m (ahead|to the left|to the right|behind you)$/,
+  );
+  await busAt(page, b, -12, 10);
+  await pass(page, 2);
+  const passing = await riders(page);
+  expect(passing).toMatchObject({ stage: "driving", aboard: first, doors: 0 });
+
+  // CR-13.3: at the second stop they get off, and then the next ones get on.
+  const { least } = await visit(page, b);
+  const second = await aboard(page);
+  expect(least).toBe(0);
+  expect(sorted(second)).toEqual(sorted(b.ids));
+  await drawnNow(page);
+  await page.screenshot({ path: info.outputPath("off.png"), timeout: 60_000 });
+  // The first ones walk on in the crowd, and nobody is there twice.
+  await expect
+    .poll(async () => sorted((await riders(page))?.adopted ?? []), { timeout: 120_000 })
+    .toEqual(expect.arrayContaining(sorted(first)));
+  const later = await riders(page);
+  const everybody = [
+    ...(later?.aboard ?? []),
+    ...(later?.adopted ?? []),
+    ...(later?.guests ?? []).map(({ id }) => id),
+  ];
+  expect(new Set(everybody).size).toBe(everybody.length);
+  const crowd = await page.evaluate(
+    () => window.__game?.npc?.states.pedestrians.map(({ id }) => id) ?? [],
+  );
+  expect(crowd.filter((id) => first.includes(id)).length).toBeGreaterThan(0);
+
+  // CR-13.3: back at the first stop nobody waits so soon, and the riders get off all the same.
+  expect((await riders(page))?.waiting.some(({ stop }) => stop === a.stop)).toBe(false);
+  await visit(page, a);
+  expect(await aboard(page)).toEqual([]);
 });

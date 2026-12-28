@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * Where a bus must stand to serve a stop (REQ-090): the lane beside it, its zone and the doors of the
- * bus. The game does not use this file yet: that comes with the guests of the bus (REQ-090). Pure.
+ * bus. Pure.
  */
 import { bus as BUS } from "../car/busSpec";
 import { lanePose, type Lane, type Pose } from "../npc/graph";
@@ -54,7 +54,7 @@ export interface Stop extends Spot {
 }
 
 /** The part of (dx, dz) along a heading, and the part to its right. */
-function split(dx: number, dz: number, heading: number) {
+export function split(dx: number, dz: number, heading: number) {
   const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
   return { ahead: dx * sin + dz * cos, right: dz * sin - dx * cos };
 }
@@ -83,12 +83,15 @@ export function createStops(
   });
 }
 
-/** The place `gap` metres beside a door of the bus. */
-export function doorSpot({ x, z, heading }: Pose, door: Door, gap: number): Spot {
+/** The place so far (m) ahead of a pose and to its right: the way back from `split`. */
+export function besidePose({ x, z, heading }: Pose, ahead: number, right: number): Spot {
   const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
-  const [aside, ahead] = [SIDE + gap, DOORS[door]];
-  return { x: x - aside * cos + ahead * sin, z: z + aside * sin + ahead * cos };
+  return { x: x - right * cos + ahead * sin, z: z + right * sin + ahead * cos };
 }
+
+/** The place `gap` metres beside a door of the bus. */
+export const doorSpot = (bus: Pose, door: Door, gap: number): Spot =>
+  besidePose(bus, DOORS[door], SIDE + gap);
 
 /** The bus on the middle of the lane with its front door at the stop. */
 export function berthAt({ x, z, heading }: Berth): Pose {

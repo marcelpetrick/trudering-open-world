@@ -52,6 +52,7 @@ import {
 import { armRaise, legSwing, writePose } from "./pedestrians";
 import {
   createNpcSimulation,
+  type Guest,
   type NpcOptions,
   type NpcView,
   type PlayerVehicle,
@@ -59,6 +60,7 @@ import {
 import type { WreckEvent } from "../cars/pileup";
 import type { BreakKind } from "../street/breakRules";
 import type { PostKind } from "../street/posts";
+import * as palette from "./palette";
 import { PERSON_PLACES } from "./places";
 import { createProtection } from "./protect";
 import { CAR_RING, MOST_CARS, PEDESTRIAN_RING } from "./spawn";
@@ -146,7 +148,7 @@ const DRAW_DISTANCE = 250;
 const BUBBLE_DISTANCE = 90;
 /** People further than this stand still in the picture (a cheap level of detail). */
 const ANIMATE_DISTANCE = 120;
-/** Leg swing in radians of a driver who walks. */
+/** Leg swing in radians of a driver or a guest of the bus who walks. */
 const SWING = 0.45;
 /** Impacts below this speed (m/s) are touches, not crashes, as in the player's damage model. */
 export const CRASH_SPEED = 5 / 3.6;
@@ -155,14 +157,14 @@ const REARM_SECONDS = 1;
 /** A vehicle that presses against a traffic car this long (s) pushes it off its lane (REQ-068). */
 const PRESS_SECONDS = 0.3;
 
-/** Colours in the working colour space, converted once. */
-const palette = (...hexes: number[]) => hexes.map((hex) => new Color(hex));
-const TOPS = palette(
-  ...[0x2b4c7e, 0xa33a3a, 0x3f6f4a, 0xd9cfc1, 0x4a4a4f, 0xc28d2c, 0x7b4f8c, 0x1f2a36, 0xe2e2df],
-);
-const LEGS = palette(0x2a3548, 0x3b3b3e, 0x6b5b45, 0x1d1f24, 0x56657a, 0x8a7f6e);
-const SKINS = palette(0xf1c7a5, 0xe0ac86, 0xc68a62, 0x9a6440, 0x6e4529);
-const HAIRS = palette(0x2b1d14, 0x5a3c22, 0x8c6a3e, 0xc9b27a, 0x9a9a96, 0x1a1a1a);
+/** The colours of the people (palette.ts) in the working colour space, converted once. */
+const working = (hexes: readonly number[]) => hexes.map((hex) => new Color(hex));
+const [TOPS, LEGS, SKINS, HAIRS] = [
+  working(palette.TOPS),
+  working(palette.LEGS),
+  working(palette.SKINS),
+  working(palette.HAIRS),
+];
 
 const FIGURE_HEADER = `
 attribute float limb;
@@ -487,8 +489,8 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
     cars.end();
     const personMatrices = people.instanceMatrix.array as Float32Array;
     const { pedestrians, aftermath } = simulation;
-    // The drivers who yell, and the guests once there are any (MOST_GUESTS), come before the crowd:
-    // when more people are in view than there are places, the end of the list has none.
+    // The drivers who yell and the guests of the bus come before the crowd: when more people are in
+    // view than there are places, the end of the list has none.
     const personItems = aftermath.drivers.map((driver, i) => {
       const { id, x, z, heading, phase, pace, shouting, waving, line } = driver;
       const [up, swing, rate] = WAVE;
@@ -502,6 +504,15 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
       wear(item, simulation.splashOf("driver", id));
       return item;
     });
+    for (const { id, x, z, heading, phase, pace, arm, look } of simulation.guests) {
+      const item = itemAt(personItems.length);
+      Object.assign(item, { x, z, heading, phase, arm, look, y: options.heightAt(x, z) });
+      item.swing = pace > 0 ? SWING : 0;
+      item.fold = 0;
+      item.row = -1;
+      wear(item, simulation.splashOf("guest", id));
+      personItems.push(item);
+    }
     for (const person of pedestrians) {
       const item = itemAt(personItems.length);
       writePose(graph.walk, person, item);
@@ -542,6 +553,8 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
   }
 
   let life: LayerLife | undefined;
+  /** REQ-090: tells who of the bus is in the street now. */
+  let guests: (() => readonly Guest[]) | undefined;
 
   function reportCrash(crash: NpcCrash) {
     // People nearby stop and look (REQ-028).
@@ -571,6 +584,10 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
     /** REQ-088: hangs the late part of the street life on the layer, or takes it off. */
     attach(next: LayerLife | undefined) {
       life = next;
+    },
+    /** REQ-090: draws the guests of the bus, whom `next` names in each step, or no more. */
+    host(next: (() => readonly Guest[]) | undefined) {
+      guests = next;
     },
     /** REQ-088: the player broke something; whoever saw it may say so. */
     harm(broken: Broken) {
@@ -611,7 +628,7 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
         probe.center.set(x, options.heightAt(x, z) + 1, z);
         return frustum.intersectsSphere(probe);
       };
-      simulation.step(seconds, { ...view, canSee });
+      simulation.step(seconds, { ...view, guests: guests?.(), canSee });
       stepMs = performance.now() - start;
       life?.step({ seconds, view, eye, frustum, canSee });
       const { aftermath } = simulation;

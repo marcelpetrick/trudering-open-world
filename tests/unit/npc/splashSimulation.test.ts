@@ -164,7 +164,7 @@ describe("the guests of the bus (REQ-090, REQ-096)", () => {
       { id: 1, x: 400, z: 400, pace: 0 },
       { id: 2, x: 401, z: 400, pace: 1.5 },
       { id: 3, x: 410, z: 400, pace: 0 },
-    ];
+    ].map((one) => ({ ...one, heading: 0, phase: 0, look: 0, arm: 0 }));
     expect(npc.everybody()).toHaveLength(npc.pedestrians.length);
     run(DT, { guests });
     expect(npc.everybody()).toHaveLength(npc.pedestrians.length + 3);

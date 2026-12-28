@@ -2,8 +2,7 @@
 /**
  * One visit of the bus at a stop (REQ-090): the doors open at a full stop, the riders from elsewhere
  * get off, and then those who wait get on. This file knows the order and the times; where the people
- * and the doors are, the caller knows. The game does not use it yet: that comes with the guests of the
- * bus (REQ-090). Pure.
+ * and the doors are, the caller knows (crew.ts). Pure.
  *
  * driving -> opening: a full stop in a zone with somebody to serve. This begins a visit. At a stop
  *   without a way back to the paths nobody gets on or off: the doors stay shut (A-90).

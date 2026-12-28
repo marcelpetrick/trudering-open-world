@@ -40,6 +40,7 @@ it("counts points and passengers in words", () => {
     "1 passenger",
     "12 passengers",
   ]);
+  expect(en.bus.next.left({ metres: 240 })).toBe("Next bus stop: 240 m to the left");
 });
 
 it("has a sentence for each vehicle, also for those that come next (REQ-090, REQ-093)", () => {

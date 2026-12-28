@@ -168,6 +168,13 @@ const start: Texts = {
   bus: {
     stop: "Halte ganz an, damit Leute einsteigen.",
     riders: ({ riders }) => plural(riders, { one: "# Fahrgast", other: "# Fahrgäste" }),
+    doors: "Türen offen. Bitte warten.",
+    next: {
+      ahead: ({ metres }) => `Nächste Haltestelle: ${num(metres)} m voraus`,
+      left: ({ metres }) => `Nächste Haltestelle: ${num(metres)} m links`,
+      right: ({ metres }) => `Nächste Haltestelle: ${num(metres)} m rechts`,
+      behind: ({ metres }) => `Nächste Haltestelle: ${num(metres)} m hinter dir`,
+    },
   },
   map: {
     title: "Karte",

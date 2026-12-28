@@ -154,6 +154,13 @@ const start: Texts = {
   bus: {
     stop: "完全停稳，让乘客上车。",
     riders: ({ riders }) => `${num(riders)} 名乘客`,
+    doors: "车门已开，请稍候。",
+    next: {
+      ahead: ({ metres }) => `下一站：前方 ${num(metres)} m`,
+      left: ({ metres }) => `下一站：左侧 ${num(metres)} m`,
+      right: ({ metres }) => `下一站：右侧 ${num(metres)} m`,
+      behind: ({ metres }) => `下一站：后方 ${num(metres)} m`,
+    },
   },
   map: {
     title: "地图",

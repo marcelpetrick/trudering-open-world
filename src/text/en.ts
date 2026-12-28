@@ -176,6 +176,14 @@ export const en = {
     stop: "Stop completely to let people on.",
     riders: ({ riders }: { riders: number }) =>
       plural(riders, { one: "# passenger", other: "# passengers" }),
+    doors: "The doors are open. Please wait.",
+    /** The way to the next stop, as the driver sees it. */
+    next: {
+      ahead: ({ metres }: { metres: number }) => `Next bus stop: ${num(metres)} m ahead`,
+      left: ({ metres }: { metres: number }) => `Next bus stop: ${num(metres)} m to the left`,
+      right: ({ metres }: { metres: number }) => `Next bus stop: ${num(metres)} m to the right`,
+      behind: ({ metres }: { metres: number }) => `Next bus stop: ${num(metres)} m behind you`,
+    },
   },
   /** The two maps and the line about the way (REQ-054, REQ-063); the signs are in mapText.ts. */
   map: {

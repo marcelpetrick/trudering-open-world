@@ -234,6 +234,25 @@ interface Window {
           >;
         }
       | undefined;
+    /**
+     * REQ-090: the guests of the bus, once they have loaded: who waits where (with the place of the
+     * bus on its lane), who is aboard, who is outside, and who went on in the crowd lately. `ready`:
+     * the places of all stops are found.
+     */
+    readonly riders?: {
+      readonly ready: boolean;
+      readonly stage?: import("./riders/service").Stage;
+      readonly stop?: number | undefined;
+      readonly doors?: number;
+      readonly aboard?: readonly number[];
+      readonly waiting?: readonly {
+        readonly stop: number;
+        readonly ids: readonly number[];
+        readonly berth: import("./riders/stops").Berth | undefined;
+      }[];
+      readonly guests?: readonly { readonly id: number; readonly x: number; readonly z: number }[];
+      readonly adopted?: readonly number[];
+    };
     /** REQ-029: the last frames-per-second reading; undefined before the first 0.5 s. */
     readonly fps: { readonly fps: number; readonly ms: number } | undefined;
     /**

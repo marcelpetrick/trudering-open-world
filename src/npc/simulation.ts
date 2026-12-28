@@ -68,7 +68,7 @@ import {
 } from "./drivers";
 import type { Hit } from "../cars/impact";
 import type { Probe } from "../perf/frameProfile";
-import type { Lane, Pose, RoadGraph } from "./graph";
+import type { Lane, Pose, RoadGraph, WalkEdge } from "./graph";
 import { createHorns, movingOf, type Honk } from "./horns";
 import type { CrowdLevel } from "./levels";
 import {
@@ -170,12 +170,16 @@ export interface NpcEvent extends Partial<Honk>, Pick<PedestrianEvent, "by"> {
 }
 
 /** REQ-090: somebody who waits for the bus, gets on or off, or walks away from it. */
-export interface Guest {
+export interface Guest extends Pose {
   readonly id: number;
-  readonly x: number;
-  readonly z: number;
   /** m/s; 0 while they stand. */
   readonly pace: number;
+  /** Of their steps, as for a walker. */
+  readonly phase: number;
+  /** Their clothes (palette.ts). */
+  readonly look: number;
+  /** How far the right arm is raised (rad). */
+  readonly arm: number;
 }
 
 export type HonkEvent = NpcEvent & Honk;
@@ -351,6 +355,12 @@ function mayReact({ stage, fleeing, pace }: Driver) {
 
 /** Without other word nobody has to stay. */
 const nobodyStays: ProtectTest = () => false;
+/** REQ-090: so many people from the bus may join a crowd that is complete; it shrinks by itself. */
+export const MORE_ADOPTED = 16;
+/** People on foot walk round a guest as round a thing of this size (m). */
+const GUEST_BOX = { heading: 0, halfLength: 0.2, halfWidth: 0.2 };
+/** They walk so far (m) to the right of the middle of the path, and from this pace on (m/s). */
+const ADOPTED = { side: 0.45, pace: 1.1 } as const;
 
 /** The place of the person at hand. */
 const spot: Pose = { x: 0, z: 0, heading: 0 };
@@ -721,6 +731,10 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     return walkers;
   }
 
+  /** REQ-090: the guests of the bus, for the cars. */
+  const guestsInTheWay = () =>
+    guests.map(({ x, z, heading, pace }) => ({ x, z, heading, pace, radius: PERSON_RADIUS }));
+
   function laneBox(
     car: TrafficCar,
     { x, z, heading }: Pose,
@@ -930,7 +944,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
         flightClock -= FLIGHT_STEP;
         stepWrecks();
       }
-      const walkers = peopleInTheWay();
+      const walkers = [...peopleInTheWay(), ...guestsInTheWay()];
       stepMarks(dt);
       stepAftermath(dt, {
         boxes: [
@@ -999,7 +1013,13 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
         laneRoom,
         cars: carBoxes(),
         pushers: [...(view.walker ? [{ ...view.walker, radius: PERSON_RADIUS }] : []), ...drivers],
-        boxes: [...(playerBox ? [playerBox] : []), ...police, ...wrecks, ...around],
+        boxes: [
+          ...(playerBox ? [playerBox] : []),
+          ...police,
+          ...wrecks,
+          ...around,
+          ...guests.map(({ x, z }) => ({ x, z, ...GUEST_BOX })),
+        ],
         threats: [...police, ...wrecks.map(threatOf)],
         playerCar: playerBox,
         walker: picnic ? undefined : view.walker,
@@ -1064,6 +1084,32 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     },
     get pedestrians(): readonly Pedestrian[] {
       return people;
+    },
+    /** REQ-090: the guests of the bus who are outside; they are none of the crowd. */
+    get guests(): readonly Guest[] {
+      return guests;
+    },
+    /**
+     * REQ-090: a guest who has reached a path goes on as one of the crowd, on the same spot, with
+     * their number, clothes and marks. `t` is the way (m) along the edge from its first end. False
+     * while the crowd is too large for one more: they ask again.
+     */
+    adopt(guest: Guest, edge: number, t: number, forward: boolean): boolean {
+      if (people.length >= wanted.people + MORE_ADOPTED) return false;
+      const { id, look, heading, phase } = guest;
+      const { length } = graph.walk.edges[edge] as WalkEdge;
+      const pace = ADOPTED.pace + (look % 6) / 10;
+      const along = forward ? t : length - t;
+      const person = createPedestrian(id, edge, along, forward, pace, ADOPTED.side, look);
+      Object.assign(person, { heading, phase, splash: marks.guest.get(id) });
+      // The way to their side of the path is a push, which fades out.
+      const { x, z } = writePose(graph.walk, person, spot);
+      person.pushX = guest.x - x;
+      person.pushZ = guest.z - z;
+      people.push(person);
+      marks.guest.delete(id);
+      guests = guests.filter((one) => one.id !== id);
+      return true;
     },
     step,
     carBoxes,

@@ -2,7 +2,7 @@
 /**
  * Where people wait at a bus stop, how they get to a door of the bus, and how those who got off find
  * the paths of the walkers (REQ-090). The search takes some time, so it is made ahead, stop by stop.
- * The game does not use this file yet: that comes with the guests of the bus (REQ-090). Pure.
+ * Pure.
  */
 import { bus as BUS } from "../car/busSpec";
 import type { Steps } from "../guard/steps";
@@ -123,8 +123,8 @@ interface PathSpot extends Spot {
   readonly t: number;
 }
 
-/** The places on the paths around a stop, crossings left out. */
-function pathsAround({ xs, zs, edges }: RoadGraph["walk"], stop: Stop): PathSpot[] {
+/** The places on the paths around a stop or another place, crossings left out. */
+function pathsAround({ xs, zs, edges }: RoadGraph["walk"], stop: Spot): PathSpot[] {
   return edges.flatMap(({ a, b, crossing, length }, edge) => {
     const start = { x: xs[a] as number, z: zs[a] as number };
     if (crossing || length === 0 || apart(start, stop) > PLACES.out + length) return [];
@@ -139,8 +139,16 @@ function pathsAround({ xs, zs, edges }: RoadGraph["walk"], stop: Stop): PathSpot
   });
 }
 
-/** The shortest way to a path from a place that somebody can reach from the bus. */
-function* wayOut(world: PlaceWorld, stop: Stop, bus: Pose | undefined): Steps<WayOut | undefined> {
+/**
+ * The shortest way to a path that begins at one of the places around `stop`, over no carriageway.
+ * With `reaches` only the places count from where that is true.
+ */
+export function* wayFrom(
+  world: PlaceWorld,
+  stop: Spot,
+  places: readonly Spot[],
+  reaches?: (from: Spot) => boolean,
+): Steps<WayOut | undefined> {
   let asked = 0;
   const isFree = (x: number, z: number) => {
     asked += 1;
@@ -149,10 +157,10 @@ function* wayOut(world: PlaceWorld, stop: Stop, bus: Pose | undefined): Steps<Wa
   const paths = pathsAround(world.graph.walk, stop);
   let least: number = PLACES.out;
   let best: WayOut | undefined;
-  for (const from of rowsAt(stop)) {
+  for (const from of places) {
     const before = apart(stop, from);
     if (before >= least || !isFree(from.x, from.z)) continue;
-    const isReached = !bus || wayToDoor(world, bus, from);
+    const isReached = !reaches || reaches(from);
     yield;
     if (!isReached) continue;
     const ways = paths
@@ -174,11 +182,15 @@ function* wayOut(world: PlaceWorld, stop: Stop, bus: Pose | undefined): Steps<Wa
   return best;
 }
 
-/** The places of all stops, in the order of the stops; those near `start` are done first. */
+/**
+ * The places of all stops, in the order of the stops; those near `start` are done first. `ready`
+ * hears of each stop at once.
+ */
 export function* findPlaces(
   world: PlaceWorld,
   stops: readonly Stop[],
   start: Spot,
+  ready?: (stop: number, places: StopPlaces) => void,
 ): Steps<readonly StopPlaces[]> {
   const found: StopPlaces[] = [];
   const order = stops
@@ -186,9 +198,11 @@ export function* findPlaces(
     .sort((a, b) => a.away - b.away);
   for (const { stop, index } of order) {
     const bus = stop.berth && berthAt(stop.berth);
-    const out = yield* wayOut(world, stop, bus);
+    const reaches = bus && ((from: Spot) => wayToDoor(world, bus, from) !== undefined);
+    const out = yield* wayFrom(world, stop, rowsAt(stop), reaches);
     const waiting = bus && out ? yield* waitingAt(world, stop, bus) : [];
     found[index] = { waiting, out };
+    ready?.(index, { waiting, out });
     yield;
   }
   return found;

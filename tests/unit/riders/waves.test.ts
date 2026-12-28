@@ -113,6 +113,30 @@ describe("groups near the player (REQ-090)", () => {
     expect(waves.at(0)).toEqual(group);
   });
 
+  it("do not appear in view when they come into a running game", () => {
+    let id = 0;
+    const options = { seed: seedWith(true), stops: [stop(0)], newId: () => id++ };
+    const waves = createWaves({ ...options, start: { x: 20, z: 0 } });
+    waves.step(at(20));
+    expect(waves.at(0)).toEqual([]);
+    waves.step(at(20, 1, unseen));
+    expect(waves.at(0).length).toBeGreaterThanOrEqual(3);
+    // A jump on the way there puts them there at once, as ever.
+    const other = createWaves({ ...options, start: { x: 900, z: 0 } });
+    other.step(at(20));
+    expect(other.at(0).length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("come once their places are found", () => {
+    const site = { ...stop(0), waiting: [] as WaitingStop["waiting"] };
+    const waves = start([site]);
+    waves.step(at(20));
+    expect(waves.at(0)).toEqual([]);
+    site.waiting = stop(0).waiting;
+    waves.step(at(20, 1, unseen));
+    expect(waves.at(0).length).toBeGreaterThanOrEqual(3);
+  });
+
   it("have ids of their own", () => {
     const waves = start([stop(0), stop(50), stop(100)]);
     waves.step(at(50));
