@@ -27,7 +27,7 @@ const SHIFT = ["ShiftLeft", "ShiftRight"] as const;
 
 export const ALL_VEHICLES: readonly VehicleId[] = VEHICLES.map(({ id }) => id);
 /** What has a motor to boost and a body to repair. A bicycle does not belong here. */
-export const MOTOR_VEHICLES: readonly VehicleId[] = ["hatchback", "buggy", "tank"];
+export const MOTOR_VEHICLES: readonly VehicleId[] = ["hatchback", "buggy", "tank", "bus"];
 /** The figure goes on its own feet, or on the pogo stick. */
 const AFOOT = ["walk", "pogo", "inside"] as const satisfies readonly Seat[];
 export const SEATS: readonly Seat[] = ["walk", "pogo", "chute", "inside", "fly", ...ALL_VEHICLES];

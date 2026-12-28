@@ -6,7 +6,7 @@ import { ACTION_IDS, ALL_VEHICLES, rowOf } from "../../../src/game/actionTable";
 import { GAME_KEY_CODES } from "../../../src/game/input";
 import type { Seat } from "../../../src/game/play";
 import { enMenus } from "../../../src/text/enMenus";
-import { KEY_LINES, KEY_ROWS } from "../../../src/ui/controls";
+import { driveLine, KEY_LINES, KEY_ROWS } from "../../../src/ui/controls";
 import { lineText } from "../text/lines";
 import { controlRows, controlsMarkdown, settingRows, touchRows } from "../../../src/ui/helpTables";
 import { isBigMapToggle } from "../../../src/ui/bigMap";
@@ -237,9 +237,14 @@ describe("the HUD hint line", () => {
     expect(lineText(KEY_LINES.walk)).toBe(
       "WASD walk · Shift run · drag to look · F car · G vehicles · J pogo · P picnic · V fly · M map · H help",
     );
-    expect(lineText(KEY_LINES.car)).toBe(
-      "W/S drive · A/D steer · Space handbrake · R repair · T fire · F leave · G vehicles · V fly · M map · H help",
-    );
+    const drive =
+      "W/S drive · A/D steer · Space handbrake · R repair · F leave · G vehicles · V fly · M map · H help";
+    for (const id of ALL_VEHICLES) {
+      const line = id === "tank" ? drive.replace("· F", "· T fire · F") : drive;
+      expect(lineText(driveLine(id)), id).toBe(
+        id === "bicycle" ? line.replace("R repair · ", "") : line,
+      );
+    }
     expect(lineText(KEY_LINES.fly)).toBe(
       "WASD fly · Shift faster · drag to look · Space up · T drop · X load · C down · V land · H help",
     );

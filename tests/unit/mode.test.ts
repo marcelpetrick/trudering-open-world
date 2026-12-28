@@ -263,13 +263,13 @@ describe("HUD text", () => {
       "WASD steer · Shift fast · hold Space big jump · J get off · F car · G vehicles · P picnic · V fly · H help",
     );
     expect(controlsText("fly", true)).toBe(
-      "WASD fly · Shift faster · drag to look · Space up · C down · V land · H help",
+      "WASD fly · Shift faster · drag to look · Space up · T drop · X load · C down · V land · H help",
     );
     expect(controlsText("car")).toBe(
       "W/S drive · A/D steer · Space handbrake · R repair · F leave · G vehicles · V fly · M map · H help",
     );
     expect(controlsText("fly")).toBe(
-      "WASD fly · Shift faster · drag to look · Space up · C down · V land · H help",
+      "WASD fly · Shift faster · drag to look · Space up · T drop · X load · C down · V land · H help",
     );
   });
 });

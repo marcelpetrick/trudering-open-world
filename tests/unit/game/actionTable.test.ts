@@ -22,7 +22,7 @@ const idsOf = (press: ActionRow["press"]) =>
 describe("the action table", () => {
   it("knows every vehicle, and each seat once", () => {
     expect(ALL_VEHICLES).toEqual(VEHICLES.map(({ id }) => id));
-    expect(MOTOR_VEHICLES).toEqual(["hatchback", "buggy", "tank"]);
+    expect(MOTOR_VEHICLES).toEqual(["hatchback", "buggy", "tank", "bus"]);
     expect(SEATS).toEqual(["walk", "pogo", "chute", "inside", "fly", ...ALL_VEHICLES]);
   });
 

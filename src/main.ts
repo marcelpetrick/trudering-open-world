@@ -945,7 +945,10 @@ async function start() {
     },
     ...{ resetCar: driving.reset, placeCar: driving.place },
     applySession: carEvents.apply,
-    changed: showPlayer,
+    changed() {
+      showPlayer();
+      showControls();
+    },
   });
 
   // REQ-065: the houses behind the doors. Their code loads when the first door is near. Scene mode
@@ -1099,7 +1102,9 @@ async function start() {
     const view = currentMode(play.mode);
     const indoors = porch?.phase === "inside";
     showButtons();
-    showControlsLine(indoors ? KEY_LINES.inside : keysOf(view, play.pogo !== undefined));
+    showControlsLine(
+      indoors ? KEY_LINES.inside : keysOf(view, play.pogo !== undefined, play.vehicle.spec.id),
+    );
     keyHint?.mode(indoors || play.pogo ? undefined : view);
   }
   onLanguage(() => {

@@ -42,7 +42,7 @@ test("REQ-057 the airplane takes off, stays above the ground and lands the playe
 
   await page.keyboard.press("KeyV");
   await expect(page.locator("#controls")).toHaveText(
-    "WASD fly · Shift faster · drag to look · Space up · C down · V land · H help",
+    "WASD fly · Shift faster · drag to look · Space up · T drop · X load · C down · V land · H help",
   );
   await ticksPassed(page, await ticks(page), 180);
   const up = await plane(page);

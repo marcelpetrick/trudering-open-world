@@ -3,6 +3,7 @@
 // from the table of the actions (src/game/actionTable.ts). The line of keys in the HUD reads them
 // here; what they do is in src/text/enMenus.ts, and helpTables.ts puts both together for the help and
 // the README. Unit tests keep them complete against the key handlers and the README.
+import type { VehicleId } from "../car/spec";
 import { ACTION_IDS, SEATS, rowOf, type ActionRow } from "../game/actionTable";
 import type { Mode } from "../game/mode";
 import type { Seat } from "../game/play";
@@ -40,12 +41,18 @@ export const KEY_ROWS: readonly KeyRow[] = (() => {
   });
 })();
 
-const inOrder = (mode: Mode) => KEY_ROWS.flatMap((row) => row.hud?.[mode] ?? []);
+/** The entries of what the player can do there, in the order of the rows. */
+const inOrder = (mode: Mode, seat: Seat) =>
+  KEY_ROWS.flatMap(({ id }) => {
+    const rows = ACTION_IDS.map(rowOf).filter(({ help, coming }) => help === id && !coming);
+    return rows.find((row) => row.seats.includes(seat) && row.line?.[mode])?.line?.[mode] ?? [];
+  });
+/** The line of keys at the wheel: only the tank fires. */
+export const driveLine = (vehicle: VehicleId): readonly LineEntry[] => inOrder("car", vehicle);
 /** The line of keys in each state; `page` shows while the world loads. */
 export const KEY_LINES = {
-  walk: inOrder("walk"),
-  car: inOrder("car"),
-  fly: inOrder("fly"),
+  walk: inOrder("walk", "walk"),
+  fly: inOrder("fly", "fly"),
   pogo: ["hop", "bounce", "jump", "getOff", "enter", "vehicles", "picnic", "fly", "help"],
   inside: ["walk", "run", "look", "goOut", "map", "sound", "help"],
   page: ["walk", "run", "look", "enter", "fly", "help"],

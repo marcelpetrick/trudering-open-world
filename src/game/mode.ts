@@ -3,7 +3,7 @@
 import type { CarInput, CarState } from "../car/physics";
 import { redHatchback, type VehicleId, type VehicleSpec } from "../car/spec";
 import { say } from "../text/language";
-import { KEY_LINES, type LineEntry } from "../ui/controls";
+import { driveLine, KEY_LINES, type LineEntry } from "../ui/controls";
 import type { ModeWords } from "../ui/modeLabel";
 import { createCollider, type Collider, type Point } from "./collision";
 import { STEP } from "./walker";
@@ -173,6 +173,11 @@ export function modeWords(
 }
 
 /** The line of keys of the mode (src/ui/controls.ts), or of the pogo stick on foot (REQ-047). */
-export function keysOf(mode: Mode, pogo = false): readonly LineEntry[] {
+export function keysOf(
+  mode: Mode,
+  pogo = false,
+  vehicle: VehicleId = "hatchback",
+): readonly LineEntry[] {
+  if (mode === "car") return driveLine(vehicle);
   return KEY_LINES[pogo && mode === "walk" ? "pogo" : mode];
 }
