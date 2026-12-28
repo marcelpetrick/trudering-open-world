@@ -14,6 +14,16 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.33.0",
+    changes: [
+      "Drive a school bus, or ride a bicycle with a cat on its rack. Press G to choose.",
+      "Drop water and paint balloons from the airplane, and fire paint from the tank: press T.",
+      "Speed checks at the street, up to ten police cars, and an officer who opens your tank.",
+      "Twice the people and cars, dogs on a leash, jokes with subtitles, and fawns in the woods.",
+      "English, Hrvatski, 中文 or Deutsch. Tap S to call the car, hold R for 3 s to repair it.",
+    ],
+  },
+  {
     version: "0.32.0",
     released: "2026-12-27T20:56:35Z",
     changes: [
