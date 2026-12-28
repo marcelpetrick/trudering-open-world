@@ -1173,7 +1173,9 @@
         </p>
       </header>
       <div id="notices"></div>
-      <p id="status" role="status">Loading Turnerschule…</p>
+      <!-- Empty until the script: the browser may draw a picture before it, and the text would be in the
+           wrong language then. -->
+      <p id="status" role="status"></p>
       <script>
         document.querySelector("#status").textContent = firstText;
       </script>

@@ -251,9 +251,8 @@ for (const [language, tongue] of Object.entries(TONGUES)) {
         ...[loading, start.loading.world, start.loading.houses],
         ...[start.loading.streets, start.loading.picture],
       ];
-      // The file of the page is English. Its script changes that before the browser draws the line.
-      const english = TONGUES.en.loading;
-      expect(said.filter((text) => text && (text !== english || tag === "en"))).toEqual(steps);
+      // The line is empty until the script of the page knows the language.
+      expect(said.filter(Boolean)).toEqual(steps);
       expect(painted.filter((text) => text && !steps.includes(text))).toEqual([]);
       expect(await pageLanguage(page)).toBe(tag);
       await expect(page).toHaveTitle(start.page.title);
