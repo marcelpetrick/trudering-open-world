@@ -43,6 +43,21 @@ describe("REQ-057 the solids are sorted ahead of the take-off", () => {
   });
 });
 
+describe("REQ-059 a felled tree", () => {
+  it("is gone for the airplane and the cameras, and its neighbour stays", () => {
+    const at = (x: number) => ({ x, z: 4, height: 9, kind: 1, variant: 1 }) as const;
+    // Both signs: a patch begins at 0.
+    const solids = solidsOf({ plants: [at(-20), at(20), at(32)] });
+    solids.fell(-20, 4);
+    expect(solids.touch(20, 1, 4, 0.35)).toBeGreaterThan(0);
+    solids.fell(20, 4);
+    // There is no tree at this place.
+    solids.fell(21, 4);
+    expect([-20, 20, 32].map((x) => solids.touch(x, 1, 4, 0.35) > 0)).toEqual([false, false, true]);
+    expect(solids.treeTop(20, 4)).toBe(-Infinity);
+  });
+});
+
 describe("REQ-061 the walls for a camera that turns round a vehicle", () => {
   it("are the houses and the ground, and no leaves", () => {
     const tree = { x: 20, z: 4, height: 9, kind: 1, variant: 1 } as const;

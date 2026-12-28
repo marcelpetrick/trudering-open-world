@@ -368,6 +368,12 @@ export function createSolids({ houses: geometries, plants, groundAt }: SolidSour
   return {
     contact,
     groundAt,
+    /** REQ-059: the tree at this place fell. What lies on the ground stops no plane and no camera. */
+    fell(x: number, z: number) {
+      const patch = patchAt(Math.floor(x / PATCH), Math.floor(z / PATCH));
+      const index = patch.findIndex((plant) => plant.x === x && plant.z === z);
+      if (index >= 0) patch.splice(index, 1);
+    },
     /** Call before touch() whenever the ball has moved: sorts the house cells near (x, z). */
     prepare(x: number, z: number) {
       sortAround(x, z, NEAR);

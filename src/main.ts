@@ -563,6 +563,7 @@ async function start() {
     removeTrunk(x, z) {
       world.collider.removeTrunk(x, z);
       contact?.fell(x, z);
+      solids.fell(x, z);
     },
     dust: (at, count) => effects.dust(at, count),
     sound: (kind, level) => audio.crash(kind, level),
