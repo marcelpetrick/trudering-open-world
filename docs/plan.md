@@ -113,7 +113,7 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 
 **Open, low:** a guest of the bus who is pushed to within 0.15 m of a fence can walk out on its other side ([review](reviews/2026-12-28.md#the-last-changes-before-v0340)).
 
-**What comes next:** shade below more people and cars, the measurements at the end, and a review of all 23 change requests against their text.
+**What comes next, v0.35.0:** [the check of all 23 change requests](reviews/2026-12-28.md#all-23-change-requests-against-v0340) found 62 of 80 criteria met. v0.35.0 closes most of the others: look around while driving, hedges with a fence behind them, "What's new" in four languages, larger splashes, and shade below more people and cars. After it: the measurements at the end.
 
 State before that, on 2026-12-26 at about 14:00 UTC. **v0.30.0** is the current release: bark damage, cars that fold under the tank, a start without long stops, and far streets without dots (REQ-073, REQ-076, REQ-082; steps 17, 41, 45 and the first half of 44). **v0.31.0** follows with the light, `main.ts` in parts, less to draw, decals on the car and the tank, and a faster pipeline (steps 25, 28, 36, 46, 47 and the rest of 44). Each release with its picture is in the [timeline](timeline.md); the next steps are in the [plan for v0.27.0 to v0.33.0](#plan-for-v0270-to-v0330-owner-wishes-of-2026-12-24).
 
@@ -316,6 +316,13 @@ Order: work on the same files runs one after the other; everything else runs at 
 
 | Question | Without an answer |
 |---|---|
+| May walkers go through whole fences? (CR-09) | yes, as now |
+| Who records the line "erstmal eene rochn"? (CR-08) | it stays text with a voice without words |
+| Ten police cars follow at 30 to 40 km/h; at 50 km/h about 7 are near. Is that enough? (CR-03) | yes |
+| May the bicycle stop at a hedge, and be without a boost? (CR-14, CR-05) | yes |
+| Nobody gets on or off at 7 of 80 stops. All right? (CR-13) | yes |
+| Which phone is the target, and who measures on it? (CR-20) | low quality keeps 100 people and 10 cars |
+| Who reads the Croatian, Chinese and Polish texts? (CR-06) | they stay as they are |
 | The sun stands in the north-west today, where it is never high. Move it to the south-west, as on a real afternoon? All shadows turn. | yes, in step 28 |
 | May the prettier light cost up to 1.5 ms per picture? | no: what it costs must be saved elsewhere |
 
