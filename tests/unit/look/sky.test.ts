@@ -27,8 +27,9 @@ it("REQ-079 the sky has the uniforms that its shaders ask for, and is drawn behi
   );
   expect(asked.sort()).toEqual(Object.keys(uniforms).sort());
   expect([side, depthWrite]).toEqual([BackSide, false]);
-  // The text that src/look/sky.ts replaces to get white clouds.
-  expect(fragmentShader.split("0.22 * 0.04")).toHaveLength(2);
+  expect(fragmentShader).toContain("vec3 direction = normalize(");
+  // It draws no clouds and no sun of its own, so the baked light has none.
+  expect([uniforms.cloudCoverage?.value, uniforms.showSunDisc?.value]).toEqual([0, 0]);
 });
 
 describe("REQ-073, REQ-080 the colour of the horizon", () => {

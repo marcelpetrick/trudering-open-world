@@ -264,8 +264,18 @@ export const enMenus = {
     fpsBox: "Show technical details",
     details: ({ version }: { version: string }) =>
       `Frames per second at the top right, with a graph of the last 10 s, and the title of the game. A narrow or low window shows the frame rate small. A low window and a touch screen leave out the title. This is version ${version}.`,
-    choices: { auto: "Automatic", off: "Off", small: "Small", large: "Large" },
+    choices: {
+      auto: "Automatic",
+      off: "Off",
+      small: "Small",
+      large: "Large",
+      day: "Day",
+      night: "Night",
+    },
     percent: ({ percent }: { percent: number }) => `${num(percent)} %`,
+    time: "Time of day",
+    timeFailed:
+      "The night did not load, so it stays day. Check the connection and choose it again.",
     language: "Language",
     languageFailed: "The language did not load. Check the connection and choose it again.",
   },

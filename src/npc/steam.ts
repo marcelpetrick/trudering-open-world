@@ -17,6 +17,7 @@ import {
 } from "three";
 import { createParticlePool, emitParticle, stepParticles, writeParticles } from "../fx/particles";
 import { fromBodyFrame, type Body } from "../cars/flight";
+import { DIM_SMOKE, smokeUniforms } from "../look/unlit";
 import { createRng } from "../rng";
 
 /** At most so many puffs, and puffs per second of an engine at full steam. */
@@ -29,9 +30,11 @@ const VERTEX = `
 attribute vec4 tint;
 attribute float size;
 uniform float scale;
+uniform float unlit;
 varying vec4 vTint;
 void main() {
   vTint = tint;
+  ${DIM_SMOKE}
   vec4 view = modelViewMatrix * vec4(position, 1.0);
   gl_PointSize = size * scale / max(0.1, -view.z);
   gl_Position = projectionMatrix * view;
@@ -63,7 +66,7 @@ export function createSteam(parent: Object3D) {
   /** Pixels per metre at 1 m from the camera. */
   const scale = { value: 1 };
   const material = new ShaderMaterial({
-    ...{ uniforms: { scale }, vertexShader: VERTEX, fragmentShader: FRAGMENT },
+    ...{ uniforms: { scale, ...smokeUniforms }, vertexShader: VERTEX, fragmentShader: FRAGMENT },
     ...{ transparent: true, depthWrite: false, blending: CustomBlending },
     ...{ blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor },
   });

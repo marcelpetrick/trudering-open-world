@@ -22,6 +22,7 @@ import type { BufferAttribute, BufferGeometry, Material, Object3D } from "three"
 import type { FetchFile } from "../guard/worldFetch";
 import type { Wreck } from "../cars/pileup";
 import { cullRanges } from "../look/ranges";
+import { dimWithLight } from "../look/unlit";
 import type { LightState as NpcLightState } from "../npc/traffic";
 import { patchShader, ROAD_MATERIALS } from "../roads/materials";
 import { uploadSlots } from "../uploadSlots";
@@ -159,12 +160,14 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
   const parts: (Object3D | null)[] = [
     lineTriangles === 0 ? null : named("Road markings", markingMesh(lines, paint)),
     solid,
-    mesh(
-      "Traffic signs",
-      faceGeometry,
-      new MeshBasicMaterial({ map: atlas, alphaTest: 0.5 }),
-      furniture.faces.triangles,
-    ),
+    furniture.faces.triangles === 0
+      ? null
+      : named(
+          "Traffic signs",
+          dimWithLight(
+            new Mesh(faceGeometry, new MeshBasicMaterial({ map: atlas, alphaTest: 0.5 })),
+          ),
+        ),
   ];
 
   // `matrix` is where the lens is drawn: `base` moved with its post (REQ-041).

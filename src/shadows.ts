@@ -46,6 +46,14 @@ const NEAR: Cover = { half: 40, pixels: 2048, refresh: 10, lift: 0.06 };
 const FAR: Cover = { half: 160, pixels: 1536, refresh: 24, lift: 0.3 };
 const MOVERS: Cover = { half: 40, pixels: 1024, refresh: 10, lift: 0.1 };
 
+/** How far (m) the maps see from the light by day. */
+const DEPTH = 350;
+/** From the middle of the widest map to its corner (m), with room for lower ground there. */
+const CORNER = FAR.half * Math.SQRT2 + 20;
+/** REQ-075: so far for this light. A low one looks along the ground, so its maps are deeper. */
+const depthFor = ({ x, y, z }: Vector3) =>
+  Math.max(DEPTH, Math.hypot(x, y, z) + (CORNER * Math.hypot(x, z)) / Math.hypot(x, y, z));
+
 const LOOP = `directionalLight = directionalLights[ i ];
 		getDirectionalLightInfo( directionalLight, directLight );
 		#if defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS )`;
@@ -152,7 +160,7 @@ function setCover(lamp: DirectionalLight, { half, pixels, lift }: Cover): void {
 function sunLight(...layers: number[]): DirectionalLight {
   const lamp = new DirectionalLight();
   lamp.castShadow = true;
-  Object.assign(lamp.shadow.camera, { near: 1, far: 350 });
+  Object.assign(lamp.shadow.camera, { near: 1, far: DEPTH });
   lamp.shadow.camera.layers.disableAll();
   for (const layer of layers) lamp.shadow.camera.layers.enable(layer);
   lamp.shadow.bias = -0.00015;
@@ -175,9 +183,16 @@ export function createSun() {
 
   let strength = STRENGTH;
   let version = -1;
+  const toLight = new Vector3();
   function shine() {
     ({ version } = light);
-    for (const lamp of lamps) lamp.color.setHex(light.now.sunColour);
+    const depth = depthFor(toLight.copy(light.now.toSun));
+    for (const { color, shadow } of lamps) {
+      color.setHex(light.now.sunColour);
+      if (shadow.camera.far === depth) continue;
+      shadow.camera.far = depth;
+      shadow.camera.updateProjectionMatrix();
+    }
     sun.intensity = strength * light.now.sun;
     far.intensity = movers.intensity = 0;
   }

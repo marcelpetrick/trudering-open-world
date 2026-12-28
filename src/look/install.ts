@@ -5,17 +5,21 @@ import {
   FogExp2,
   HemisphereLight,
   SRGBColorSpace,
-  Vector3,
+  type BoxGeometry,
+  type Mesh,
+  type Object3D,
   type PerspectiveCamera,
   type Scene,
+  type ShaderMaterial,
   type Texture,
   type WebGLRenderer,
 } from "three";
-import { ATMOSPHERE_PRESETS } from "./atmosphere";
+import { ATMOSPHERE_PRESETS, airAt } from "./atmosphere";
 import { lookQuality } from "./settings";
 import type { Probe } from "../perf/frameProfile";
+import { optional } from "../guard/files";
 import { createReflectionMap, repaintReflections } from "../car/reflections";
-import { light } from "./light";
+import { DAY, light } from "./light";
 import { createSkyLight, prepareReflections } from "./sky";
 
 interface SunShadows {
@@ -34,13 +38,14 @@ interface LookWorld {
 
 /**
  * Sets up the look (D-023). High uses the shadow light's sun, PMREM sky light and horizon fog.
- * Low uses the earlier flat sky colour, hemisphere light and fog.
+ * Low uses the earlier hemisphere light and fog, and a cheap sky (REQ-075).
  */
 export function installLook(
   renderer: WebGLRenderer,
   scene: Scene,
   camera: PerspectiveCamera,
   sunShadows: SunShadows,
+  missing: (text: string) => void,
 ) {
   const gl = renderer.getContext();
   const debug = gl.getExtension("WEBGL_debug_renderer_info");
@@ -49,33 +54,42 @@ export function installLook(
   const quality = gl.getExtension("EXT_color_buffer_float") ? requested : "low";
   const atmosphere = ATMOSPHERE_PRESETS[quality];
   renderer.toneMapping = CustomToneMapping;
-  renderer.toneMappingExposure = atmosphere.exposure;
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.info.autoReset = false;
   camera.far = atmosphere.far;
   camera.updateProjectionMatrix();
 
   sunShadows.setStrength(atmosphere.sun);
-  /** Read anew after each change of the light. */
-  const sunDirection = new Vector3().copy(light.now.toSun).normalize();
 
   const fog = new FogExp2(atmosphere.fogColor, atmosphere.fogDensity);
   scene.fog = fog;
+  scene.background = fog.color;
   let sky: ReturnType<typeof createSkyLight> | undefined;
   if (quality === "high") {
     sunShadows.split();
-    sky = createSkyLight(scene, renderer, sunDirection, atmosphere.fogTint);
-    scene.background = null;
-  } else {
-    scene.background = fog.color;
+    sky = createSkyLight(scene, renderer, DAY.toSun, atmosphere.fogTint);
   }
+  /** The sky that the player sees by day (REQ-075). */
+  let daySky: Mesh<BoxGeometry, ShaderMaterial> | undefined;
+  let nightSky: Object3D | undefined;
+  /** The haze of the day; high measures it in the sky. */
+  const dayHaze = fog.color.clone();
   /** The light of the sky and of the reflections, made beside the download of the world (REQ-073). */
   async function lit() {
-    const [letGo, horizon] = await Promise.all([
+    const [letGo, horizon, skies] = await Promise.all([
       prepareReflections(renderer, createReflectionMap()),
       sky?.light(),
+      optional("The sky", () => import("./daySky"), undefined, missing),
     ]);
-    if (horizon) fog.color.copy(horizon);
+    if (horizon) dayHaze.copy(horizon);
+    if (skies) {
+      daySky = sky
+        ? skies.dressSky(sky.dome, DAY.toSun, dayHaze)
+        : skies.createFlatSky(DAY.toSun, dayHaze);
+      daySky.visible = !nightSky;
+      scene.add(daySky);
+    }
+    shine();
     return letGo;
   }
   // The scene's hemisphere fill (main.ts) is kept; the sky light replaces most of it on high.
@@ -91,22 +105,23 @@ export function installLook(
   let shone = light.version;
   function shine() {
     const { now } = light;
-    scene.environmentIntensity = atmosphere.environment * now.sky;
+    const air = airAt(quality, now);
+    renderer.toneMappingExposure = air.exposure;
+    scene.environmentIntensity = air.environment;
+    if (now.haze === undefined) fog.color.copy(dayHaze);
+    else fog.color.setHex(now.haze);
     for (const fill of fills) {
-      fill.intensity = atmosphere.hemisphere * now.sky;
-      if (quality === "low") continue;
-      fill.color.setHex(now.skyColour);
-      fill.groundColor.setHex(now.groundColour);
+      fill.intensity = air.hemisphere;
+      fill.color.setHex(air.skyColour);
+      fill.groundColor.setHex(air.groundColour);
     }
   }
   shine();
-  /** REQ-079: the sky and what the cars mirror follow a change of the light. */
+  /** REQ-079: the haze, the fill and what the cars mirror follow a change of the light. */
   function followLight() {
     if (light.version === shone) return;
     shone = light.version;
     shine();
-    sunDirection.copy(light.now.toSun).normalize();
-    sky?.turn();
     repaintReflections();
   }
 
@@ -136,8 +151,16 @@ export function installLook(
       world.look?.update(camera.position.x, camera.position.z, upload);
       profile?.end("tiles");
       followLight();
-      sky?.tick(seconds);
+      // The clouds drift.
+      if (daySky) (daySky.material.uniforms.skyTime as { value: number }).value = seconds;
       renderer.render(scene, camera);
+    },
+    /** REQ-075: this sky takes the place of that of the day; without one the day comes back. */
+    cover: (night: Object3D | undefined) => {
+      if (nightSky) scene.remove(nightSky);
+      nightSky = night;
+      if (night) scene.add(night);
+      if (daySky) daySky.visible = !night;
     },
     /** REQ-080: makes the sky light again after a lost context. */
     restore: () => {

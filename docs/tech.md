@@ -182,7 +182,7 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 | `guard/` | keeps an error inside one part of the game ([B51](#b51-the-game-does-not-crash-req-080)) |
 | `map/` | the shortest way over the streets, and the pictures, marks and names of the big map ([B44](#b44-big-map-and-route-req-063)) |
 | `roads/`, `signs/`, `street/`, `trees/`, `look/` | roads, street-name signs, street furniture and what breaks, trees, houses, ground, sky and light |
-| `night/` | where the stars and the moon stand over Trudering, and the file of the stars (REQ-075); the game does not use it yet |
+| `night/` | the switch between day and night, the sky of the night with the moon and the stars where they stand over Trudering, and the light of the moon ([REQ-075](#day-and-night-req-075)) |
 | `audio/` | sound ([B20](#b20-sound-procedural-web-audio-2026-12-15)); some of it loads after the start ([the later sounds](#the-later-sounds-req-086)) |
 | `text/` | all texts of the game by key, in four languages, and in `spoken/` the subtitle of each spoken line ([B61](#b61-languages-and-subtitles-req-084)) |
 | `touch/`, `ui/` | touch controls; HUD, dialogs and maps, joined by [menus.ts](../src/ui/menus.ts) |
@@ -1569,14 +1569,27 @@ Set quality with `?quality=low` or `?quality=high`. The browser stores the choic
 
 | | low | high |
 |---|---|---|
-| Sky | flat colour | the `Sky` of three.js 0.187.0 with the sun of [light.ts](../src/look/light.ts), drawn darker than the light that it gives, so it is blue |
+| Sky | two blues, the sun and one read of a small picture of clouds | the `Sky` of three.js 0.187.0, drawn darker than the light that it gives, so it is blue, with the sun and two reads of the clouds |
 | Light | hemisphere 1.65 + sun 2.1 | sun 4.0 + hemisphere 1.6 + sky light from a PMREM environment (0.05) |
 | Contact with the ground | none | a soft dark patch below people, dogs, wild animals, cats, the player's vehicle, trees, houses and hedges ([contact.ts](../src/look/contact.ts)) |
 | Fog | exp2, fixed colour; less of it from above | the same, in the sky's horizon colour (aerial perspective). The sky dome blends to the same colour after tone mapping, as three.js does with fog, so the horizon and the mist meet without a seam. |
 | Ground | 0.4 m tiles within 250 m, the bare photo | 0.4 m tiles within 400 m, made of parts near the camera |
 | Output | native multisampling, our tone curve and sRGB | the same |
 
-**One state of the light** (REQ-079). [light.ts](../src/look/light.ts) holds the direction, the colours and the strength of the sun and of the sky. The shadows, the sky, the rooms and the reflections of the cars read it. To change the light while the game runs, call `light.set({ … })`. With the next picture all maps are drawn again and the sky is baked again, also while the player stands still, and the cars mirror the new sky. Left for the night ([REQ-075](requirements.md#requirements)): the haze and the colour of the drawn sky keep the values of the start. The sun stands in the south-west, 55° high.
+**One state of the light** (REQ-079). [light.ts](../src/look/light.ts) holds the direction, the colours and the strength of the sun and of the sky. The shadows, the sky, the rooms and the reflections of the cars read it. To change the light while the game runs, call `light.set({ … })`. With the next picture all maps are drawn again, also while the player stands still, the haze and the exposure change, and the cars mirror the new light. The baked light of the sky stays that of the day; the state only sets its strength. The sun stands in the south-west, 55° high.
+
+#### Day and night (REQ-075)
+
+[timeOfDay.ts](../src/night/timeOfDay.ts) switches between day and night. The night is a part of its own that loads when it is chosen ([open.ts](../src/night/open.ts)).
+
+- **The day sky.** [clouds.ts](../src/look/clouds.ts) has one piece of shader with the sun and the clouds. Low and high draw it over their own blue ([daySky.ts](../src/look/daySky.ts)). Code makes the picture of the clouds once, with the light on them. The clouds drift; no light of the world changes with them.
+- **The switch.** It loads the night, has its shaders built, puts the night sky in place of the day sky and sets the light state. Nothing is baked. The next picture draws the cached shadow maps once. When the night does not load, the day stays and the player reads why. Without the stars the night has the moon alone.
+- **The light of the moon.** [moonlight.ts](../src/night/moonlight.ts) has all numbers. The moon takes the place of the sun, so it casts the shadows. It stands lower, so the far shadow map gets more depth ([shadows.ts](../src/shadows.ts)). Low has no light from the dome, so its fill is twice as strong at night (`nightFill` in [atmosphere.ts](../src/look/atmosphere.ts)).
+- **The night sky.** [dome.ts](../src/night/dome.ts) draws the dark blue, the light above Munich and the moon with its phase. [starField.ts](../src/night/starField.ts) draws the stars in one draw call.
+- **Things that no light falls on**, such as traffic signs, smoke, steam and the mark of an errand, follow one shared number, `unlit` ([unlit.ts](../src/look/unlit.ts)). Give it to each new thing of this kind.
+- **Looking up.** [orbitCamera.ts](../src/game/orbitCamera.ts) turns up to 45°. At the ground the camera stops and the point that it looks at rises.
+
+To see the night, open the page with `?time=night`. It works when the moon stands in the south-west above Turnerstraße. `?time` alone adds the choice to the options. With the last part of the night, set `COMPLETE` in [timeOfDay.ts](../src/night/timeOfDay.ts) to true; then every player has the choice.
 
 **The ground near the player** (REQ-079). On high, the photo gives only the colour. [groundMaterial.ts](../src/look/groundMaterial.ts) does this for each pixel:
 

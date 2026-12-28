@@ -4,6 +4,7 @@
  * car, quieter and duller with the distance, and a little higher while the car comes nearer. Pure;
  * hornSound.ts plays it, and loads together with this file when the audio starts.
  */
+import { light } from "../look/light";
 import { share, type HornPattern } from "../npc/hornRules";
 import { honkGain } from "./bridge";
 import type { Ear } from "./crowCalls";
@@ -81,12 +82,8 @@ const SOUND_SPEED = 343;
 /** Faster than this (m/s) nothing passes; a car that was put elsewhere makes no squeak. */
 const FASTEST = 60;
 
-/**
- * Honks may be quieter at night: a factor for the hour of the day, 0 to 24. The game has no night yet,
- * so it is 1 at every hour.
- */
-export const nightLevel: (hour: number) => number = () => 1;
-const NOON = 12;
+/** REQ-075: at night, when the lamps are on, people honk half as loud. */
+const nightLevel = () => 1 - 0.5 * light.now.lamps;
 
 /** How the player hears the horn of a car at this place. */
 export function hearHorn(car: HornPlace, ear: HornEar): HeardHorn {
@@ -95,7 +92,7 @@ export function hearHorn(car: HornPlace, ear: HornEar): HeardHorn {
   const away = ((car.vx - ear.vx) * dx + (car.vz - ear.vz) * dz) / Math.max(distance, BESIDE);
   const speed = Math.min(FASTEST, Math.max(-FASTEST, away));
   return {
-    gain: honkGain(distance) * nightLevel(NOON),
+    gain: honkGain(distance) * nightLevel(),
     pan: (WIDEST * (dx * ear.rightX + dz * ear.rightZ)) / Math.max(distance, BESIDE),
     cutoff: Math.max(DULLEST, BRIGHT * Math.exp(-distance / DULL)),
     cents: -1200 * Math.log2(1 + speed / SOUND_SPEED),

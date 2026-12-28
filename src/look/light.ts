@@ -2,7 +2,7 @@
 /**
  * REQ-079: the light of the world as one state. The shadows, the sky, the rooms and the paint of the
  * cars read it, so all of them have the same sun. Whoever keeps something made from it compares
- * `version` and makes it again after a change.
+ * `version` and makes it again after a change. REQ-075: at night the same light comes from the moon.
  */
 interface Direction {
   readonly x: number;
@@ -21,6 +21,14 @@ export interface LightState {
   /** Strength as a share of the day: 1 is the day. The quality sets what that is (atmosphere.ts). */
   readonly sun: number;
   readonly sky: number;
+  /** The haze far away and the horizon behind it (sRGB hex); undefined: as the sky of the day has it. */
+  readonly haze: number | undefined;
+  /** The exposure as a share of the day. */
+  readonly exposure: number;
+  /** How bright a thing is that no light falls on, such as a sign or smoke, as a share of the day. */
+  readonly unlit: number;
+  /** How strongly lamps, headlights and windows shine: 0 by day, 1 at night. */
+  readonly lamps: number;
 }
 
 /** A clear summer afternoon with the sun in the south-west, 55° high (owner, 2026-12-26). */
@@ -31,7 +39,14 @@ export const DAY: LightState = {
   groundColour: 0x8f7f62,
   sun: 1,
   sky: 1,
+  haze: undefined,
+  exposure: 1,
+  unlit: 1,
+  lamps: 0,
 };
+
+/** `unlit` of now as a uniform. Give this object to the shader of a thing that no light falls on. */
+export const unlit = { value: DAY.unlit };
 
 let now = DAY;
 let version = 0;
@@ -47,5 +62,6 @@ export const light = {
   set(change: Partial<LightState>): void {
     now = { ...now, ...change };
     version += 1;
+    unlit.value = now.unlit;
   },
 };

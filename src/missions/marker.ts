@@ -3,6 +3,7 @@
 // at its foot. One mesh, so it costs one draw call while an errand runs.
 import { ConeGeometry, CylinderGeometry, Mesh, MeshBasicMaterial } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { dimWithLight } from "../look/unlit";
 import type { Spot } from "./places";
 
 /** The colour of the errands, also on the minimap and in the HUD. */
@@ -36,7 +37,7 @@ export function createTargetMarker(heightAt: (x: number, z: number) => number): 
     opacity: 0.7,
     depthWrite: false,
   });
-  const mesh = new Mesh(geometry, material);
+  const mesh = dimWithLight(new Mesh(geometry, material));
   mesh.name = "Errand target";
   mesh.visible = false;
   return {

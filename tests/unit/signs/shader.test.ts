@@ -2,6 +2,7 @@
 // REQ-045: the street-sign plate shader edit, checked against the shaders of the pinned three.js.
 import { ShaderLib } from "three";
 import { describe, expect, it } from "vitest";
+import { unlit } from "../../../src/look/light";
 import { BACK, EDGE, FRONT } from "../../../src/signs/geometry";
 import { injectChunk, patchPlateShader } from "../../../src/signs/shader";
 
@@ -27,6 +28,7 @@ describe("patchPlateShader", () => {
   const shader = () => ({
     vertexShader: ShaderLib.standard.vertexShader,
     fragmentShader: ShaderLib.standard.fragmentShader,
+    uniforms: {},
   });
 
   it("places each plate vertex from its anchor and size, and maps it into the atlas", () => {
@@ -51,14 +53,22 @@ describe("patchPlateShader", () => {
     const patched = shader();
     patchPlateShader(patched);
     const fragment = patched.fragmentShader;
-    expect(fragment.startsWith("varying float vPlateEdge;\n")).toBe(true);
+    expect(fragment).toContain("varying float vPlateEdge;\n");
     expect(fragment).toContain("#include <map_fragment>\ndiffuseColor.rgb = mix(");
     expect(fragment).toContain("#include <metalnessmap_fragment>\nroughnessFactor = mix(");
     expect(fragment).toContain("#include <emissivemap_fragment>\ntotalEmissiveRadiance +=");
   });
 
+  it("REQ-075 dims the plates with the other things that no light falls on", () => {
+    const patched = shader();
+    patchPlateShader(patched);
+    expect(patched.fragmentShader).toContain("uniform float unlit;");
+    expect(patched.fragmentShader).toContain("* 0.22 * unlit *");
+    expect(patched.uniforms).toEqual({ unlit });
+  });
+
   it("stops on a shader without the expected chunks", () => {
-    expect(() => patchPlateShader({ vertexShader: "", fragmentShader: "" })).toThrow(
+    expect(() => patchPlateShader({ vertexShader: "", fragmentShader: "", uniforms: {} })).toThrow(
       "Street signs: shader chunk uv_vertex is missing.",
     );
   });

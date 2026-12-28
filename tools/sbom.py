@@ -46,6 +46,7 @@ LICENCES = {
     "CC0": "CC0-1.0",
     "CC0 1.0": "CC0-1.0",
     "ODbL 1.0": "ODbL-1.0",
+    "BSD-3-Clause": "BSD-3-Clause",
 }
 # What the version of a source means: the keys in tools/sbom_sources.toml.
 VERSIONS = {

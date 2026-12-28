@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-078: the horn of each type of car, its strokes, and how the player hears it.
-import { describe, expect, it } from "vitest";
-import {
-  hearHorn,
-  hornOf,
-  nightLevel,
-  strokesOf,
-  type HornEar,
-  type HornPlace,
-} from "../../../src/audio/horn";
+import { afterEach, describe, expect, it } from "vitest";
+import { hearHorn, hornOf, strokesOf, type HornEar, type HornPlace } from "../../../src/audio/horn";
 import { CAR_MIX, CAR_SHAPES } from "../../../src/cars/carShapes";
+import { DAY, light } from "../../../src/look/light";
+
+afterEach(() => {
+  light.set(DAY);
+});
 
 const indexOf = (name: string) => CAR_SHAPES.findIndex((shape) => shape.name === name);
 const cents = (a: number, b: number) => 1200 * Math.log2(a / b);
@@ -95,7 +93,9 @@ describe("REQ-078 a horn in the ear of the player", () => {
     expect(pitch(-500)).toBe(pitch(-60));
   });
 
-  it("is as loud at night as by day, because the game has no night yet", () => {
-    expect([0, 3, 12, 23].map(nightLevel)).toEqual([1, 1, 1, 1]);
+  it("REQ-075 is half as loud at night, and otherwise the same", () => {
+    const day = hearHorn(at(20, 5), ear);
+    light.set({ lamps: 1 });
+    expect(hearHorn(at(20, 5), ear)).toEqual({ ...day, gain: day.gain / 2 });
   });
 });

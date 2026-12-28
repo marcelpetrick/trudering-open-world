@@ -6,44 +6,32 @@ import {
   PerspectiveCamera,
   PMREMGenerator,
   RGBAFormat,
-  SRGBColorSpace,
   Scene,
   WebGLRenderTarget,
+  Vector3,
   type Texture,
-  type Vector3,
   type WebGLRenderer,
 } from "three";
 import { Sky } from "./vendor/skyDome";
 import { horizonFog } from "./atmosphere";
+import type { LightState } from "./light";
 import { createRehearsal, unlessLost } from "./rehearsal";
 
-/** A clear late-morning sky with a few fair-weather clouds. */
+/** A clear late-morning sky. Its own clouds and sun are off: clouds.ts draws better ones for less. */
 const SKY_UNIFORMS = {
   turbidity: 2.2,
   rayleigh: 2.2,
   mieCoefficient: 0.004,
   mieDirectionalG: 0.8,
-  cloudCoverage: 0.22,
-  cloudDensity: 0.5,
-  cloudElevation: 0.6,
-  cloudScale: 0.00025,
+  cloudCoverage: 0,
+  showSunDisc: 0,
 };
-
-/** The sky as drawn, in proportion to the light that it gives: a blue one, not a white one. */
-const SKY_LEVEL = 0.1;
 
 /** One uniform of the Sky shader; throws if three.js renamed it. */
 function uniform(sky: Sky, name: string): { value: unknown } {
   const found = sky.material.uniforms[name];
   if (!found) throw new Error(`The three.js Sky has no uniform ${name}.`);
   return found;
-}
-
-function createSky(sunDirection: Vector3) {
-  const sky = new Sky();
-  (uniform(sky, "sunPosition").value as Vector3).copy(sunDirection).multiplyScalar(450_000);
-  for (const [name, value] of Object.entries(SKY_UNIFORMS)) uniform(sky, name).value = value;
-  return sky;
 }
 
 /** The views and the pixels per side of each, for the colour of the horizon. */
@@ -94,9 +82,9 @@ export async function horizonColor(renderer: WebGLRenderer, sky: Sky): Promise<C
 
 /** Clouds and the disc of the sun are left out of the baked lighting and the horizon colour. */
 export function clearSky(sunDirection: Vector3): Sky {
-  const sky = createSky(sunDirection);
-  uniform(sky, "cloudCoverage").value = 0;
-  uniform(sky, "showSunDisc").value = 0;
+  const sky = new Sky();
+  (uniform(sky, "sunPosition").value as Vector3).copy(sunDirection).multiplyScalar(450_000);
+  for (const [name, value] of Object.entries(SKY_UNIFORMS)) uniform(sky, name).value = value;
   sky.scale.setScalar(5);
   return sky;
 }
@@ -129,12 +117,8 @@ export async function prepareReflections(renderer: WebGLRenderer, reflections: T
   return () => trial.dispose();
 }
 
-/**
- * Adds the physically based sky (three.js Sky) with its sun in the direction of the shadow
- * light, and bakes it into the scene's environment light (PMREM). Resolves with the horizon colour
- * for the fog, so distant ground fades into the sky behind it.
- */
-async function addSky(scene: Scene, renderer: WebGLRenderer, sky: Sky, fogTint: number) {
+/** Bakes the sky into the light of the scene (PMREM). Resolves with the colour of its horizon. */
+async function lightWith(scene: Scene, renderer: WebGLRenderer, sky: Sky, fogTint: number) {
   const { stage, ready } = createRehearsal(renderer);
   // The shaders stay until this generator goes, so the real work finds them built.
   const trial = new PMREMGenerator(stage);
@@ -144,69 +128,32 @@ async function addSky(scene: Scene, renderer: WebGLRenderer, sky: Sky, fogTint: 
   const horizon = horizonFog(await horizonColor(renderer, sky), fogTint);
   scene.environment = bakeLight(renderer, sky).texture;
   trial.dispose();
-
-  uniform(sky, "cloudCoverage").value = SKY_UNIFORMS.cloudCoverage;
-  uniform(sky, "showSunDisc").value = 1;
-  // Give the visible horizon and the mist the same colour, including below the far terrain edge.
-  // Three.js mixes fog in after tone mapping, in the output colour space, so the sky does too.
-  const outputHorizon = new Color();
-  horizon.getRGB(outputHorizon, SRGBColorSpace);
-  sky.material.uniforms.lookHorizon = { value: outputHorizon };
-  const cloudLight = "0.22 * 0.04";
-  const output = /#include <tonemapping_fragment>\s*#include <colorspace_fragment>/;
-  const { fragmentShader } = sky.material;
-  if (!output.test(fragmentShader) || !fragmentShader.includes(cloudLight)) {
-    throw new Error("The three.js Sky shader has changed: update its patch.");
-  }
-  // White clouds: the light of three.js is too weak for them, and the air on the way takes green and
-  // blue from it, which made them mauve.
-  sky.material.fragmentShader = `uniform vec3 lookHorizon;\n${fragmentShader}`
-    .replace(cloudLight, "vec3( 0.034, 0.062, 0.062 )")
-    .replace(
-      output,
-      (steps) =>
-        `gl_FragColor.rgb *= ${SKY_LEVEL};\n${steps}\ngl_FragColor.rgb = mix(lookHorizon, gl_FragColor.rgb, smoothstep(0.0, 0.16, direction.y));`,
-    );
-  sky.material.needsUpdate = true;
-  sky.scale.setScalar(10_000);
-  sky.frustumCulled = false;
-  // Drawn last: the depth test then skips every pixel already covered.
-  sky.renderOrder = 1000;
-  scene.add(sky);
   return horizon;
 }
 
 /**
- * The sky with its light. The caller may change `sunDirection` and then call `turn`. `light` starts the
- * work and resolves with the colour of the horizon.
+ * The physically based sky (three.js Sky) with its sun in the direction of the shadow light, and its
+ * light. `light` starts the work and resolves with the colour of the horizon for the haze, so distant
+ * ground fades into the sky behind it. daySky.ts draws the sky. The baked light is always that of the
+ * day: the night only dims it (REQ-075).
  */
 export function createSkyLight(
   scene: Scene,
   renderer: WebGLRenderer,
-  sunDirection: Vector3,
+  toSun: LightState["toSun"],
   fogTint: number,
 ) {
-  const sky = clearSky(sunDirection);
-  const relight = () => {
-    const clear = clearSky(sunDirection);
-    scene.environment = bakeLight(renderer, clear).texture;
-    clear.geometry.dispose();
-    clear.material.dispose();
-  };
+  const direction = new Vector3().copy(toSun).normalize();
+  const dome = clearSky(direction);
   return {
-    light: () => addSky(scene, renderer, sky, fogTint),
-    /** Lets the clouds drift (seconds). */
-    tick: (seconds: number) => {
-      uniform(sky, "time").value = seconds;
-    },
+    dome,
+    light: () => lightWith(scene, renderer, dome, fogTint),
     /** REQ-080: bakes the light again after a lost graphics context. */
-    relight,
-    /** REQ-079: the sun stands elsewhere now. */
-    turn: () => {
-      (uniform(sky, "sunPosition").value as Vector3).copy(sunDirection).multiplyScalar(450_000);
-      const before = scene.environment?.renderTarget;
-      relight();
-      before?.dispose();
+    relight: () => {
+      const clear = clearSky(direction);
+      scene.environment = bakeLight(renderer, clear).texture;
+      clear.geometry.dispose();
+      clear.material.dispose();
     },
   };
 }

@@ -94,6 +94,13 @@ describe("REQ-057 plane camera", () => {
     expect(eye.y).toBeGreaterThanOrEqual(EYE_RADIUS - 1e-3);
   });
 
+  it("REQ-075 looks 45 degrees up at the sky in the air", () => {
+    const camera = newPlaneCamera(0);
+    turnPlaneCamera(camera, 0, -9);
+    const { eye, target } = settle(camera, pose(0, 60, 0));
+    expect(Math.atan2(target.y - eye.y, target.z - eye.z)).toBeCloseTo(Math.PI / 4, 9);
+  });
+
   it("comes closer in front of a wall at once, and moves back slowly", () => {
     const wall = { x0: -10, x1: 10, z0: -9, z1: -3, top: 20 };
     const source = { houses: [house(wall)] };

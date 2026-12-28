@@ -3,8 +3,7 @@ import type { SourceEntry } from "../ui/sources";
 
 /**
  * The stars (REQ-075), cut by tools/cut_stars.py. The licence asks for its text and the copyright
- * line beside the data: the script writes both into the file that `licenceUrl` links. Add this
- * credit to src/ui/sources.ts in the same change that ships the file (docs/assets.md).
+ * line beside the data: the script writes both into the file that `licenceUrl` links.
  */
 export const starCredit = {
   file: "stars/stars.bin",

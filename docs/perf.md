@@ -1268,6 +1268,29 @@ On 2026-12-28 three builds ran in turn on the same idle laptop (load about 1), t
 
 All three hold 60 pictures per second in all five scenes: the median interval is 16.67 ms, and 95 % are below 17 ms. The gain of v0.34.0 is smaller here than in the two runs above: traffic and people need about 0.35 ms less in the streets, and other parts take most of that again. In a third round of the night before, the junction once took 7.36 ms with v0.34.0 while other programs ran; it did not come back in these three rounds.
 
+### Day sky and night, first part (REQ-075)
+
+On 2026-12-28 the build before and the build with the new sky were compared on a busy machine (load about 100), without a graphics card. So this section has counts and sizes only. The times on the graphics card are still to be measured.
+
+| What | Before | Now | Now, at night |
+|---|---:|---:|---:|
+| Code of the start, `codeBytes` in [metrics.ts](../tests/perf/metrics.ts), bytes | 1,520,461 | 1,522,196 | the same |
+| Code of the day sky, loads during the start, bytes | 0 | 3,768 | the same |
+| Code of the night, loads when it is chosen, bytes | 0 | 0 | 7,370 |
+| Stars, load when the night is chosen, bytes | 0 | 0 | 25,667 |
+| Street on foot, draw calls and triangles | 239, 836,656 | the same | 245, 887,490 |
+| Driving | 233, 812,669 | the same | 240, 869,858 |
+| Houses | 140, 582,765 | the same | 141, 582,765 |
+| Low flight | 217, 799,601 | the same | 221, 815,948 |
+| High flight | 185, 767,160 | the same | 192, 835,710 |
+| Looking up on a field | 39, 87,964 | the same | 40, 87,964 |
+
+By day on high the new sky takes the place of the old one, so nothing is added. At night the stars are one more draw call. The moon stands lower than the sun, so a few more things reach the shadow maps. The views are drawn at 960 × 540 on high. The sky stands behind everything, so only the pixels that show the sky pay for it.
+
+Low had only one colour behind the houses. It now draws a sky with the sun and clouds: one more draw call and 12 more triangles (houses: 137 to 138 calls), and a second call for the stars at night.
+
+Code makes the picture of the clouds once at the start, 256 pixels wide on high and 128 on low. On high that took 156 to 177 ms of the processor on the busy machine when each pixel looked at nine puffs, and 1,107 ms in the first run. Now each puff writes only the pixels that it covers: 104 to 124 ms, and 165 ms in the first run. The picture is the same.
+
 ### Results on 2026-12-21
 
 All six rows ran one after another on the same idle laptop (Intel i9-12900H, Linux), with

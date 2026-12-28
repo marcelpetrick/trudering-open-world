@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The player's choices of the options menu (REQ-052, A-49). Pure: the browser storage is passed
 // in. The game code reads `current` at the moment it needs a choice, so a change counts at once.
+import { TIMES, type TimeOfDay } from "../night/timeOfDay";
 import { TEXT_SIZES, type TextSizeChoice } from "../ui/textSize";
 
 export interface GameOptions {
@@ -87,18 +88,21 @@ export type FpsBoxSize = (typeof FPS_BOX_SIZES)[number];
 export interface DisplayOptions {
   readonly textSize: TextSizeChoice;
   readonly fpsBox: FpsBoxSize;
+  /** REQ-075: day or night. */
+  readonly time: TimeOfDay;
 }
 
-export const DEFAULT_DISPLAY: DisplayOptions = { textSize: "auto", fpsBox: "off" };
+export const DEFAULT_DISPLAY: DisplayOptions = { textSize: "auto", fpsBox: "off", time: "day" };
 
 export const DISPLAY_STORAGE_KEYS: Readonly<Record<keyof DisplayOptions, string>> = {
   textSize: "trudering-open-world.text-size",
   fpsBox: "trudering-open-world.fps-box",
+  time: "trudering-open-world.time-of-day",
 };
 
 export const DISPLAY_CHOICES: {
   readonly [name in keyof DisplayOptions]: readonly DisplayOptions[name][];
-} = { textSize: ["auto", ...TEXT_SIZES], fpsBox: FPS_BOX_SIZES };
+} = { textSize: ["auto", ...TEXT_SIZES], fpsBox: FPS_BOX_SIZES, time: TIMES };
 
 export interface DisplayStore {
   /** The choices now. */
@@ -120,7 +124,11 @@ export function createDisplayOptions(
     const choices: readonly DisplayOptions[Name][] = DISPLAY_CHOICES[name];
     return choices.find((choice) => String(choice) === stored) ?? DEFAULT_DISPLAY[name];
   };
-  let current: DisplayOptions = { textSize: read("textSize"), fpsBox: read("fpsBox") };
+  let current: DisplayOptions = {
+    textSize: read("textSize"),
+    fpsBox: read("fpsBox"),
+    time: read("time"),
+  };
   return {
     get current() {
       return current;

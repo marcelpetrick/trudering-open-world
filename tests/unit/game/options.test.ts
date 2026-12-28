@@ -138,10 +138,11 @@ describe("createOptions (REQ-052)", () => {
 
 describe("the choices of the display (REQ-072)", () => {
   it("has Automatic text and no technical details (REQ-079) by default, each under a key of the game", () => {
-    expect(DEFAULT_DISPLAY).toEqual({ textSize: "auto", fpsBox: "off" });
+    expect(DEFAULT_DISPLAY).toEqual({ textSize: "auto", fpsBox: "off", time: "day" });
     expect(DISPLAY_STORAGE_KEYS).toEqual({
       textSize: "trudering-open-world.text-size",
       fpsBox: "trudering-open-world.fps-box",
+      time: "trudering-open-world.time-of-day",
     });
     expect(createDisplayOptions(() => memory()).current).toEqual(DEFAULT_DISPLAY);
   });
@@ -150,9 +151,9 @@ describe("the choices of the display (REQ-072)", () => {
     const storage = memory();
     const options = createDisplayOptions(() => storage);
     options.set("textSize", 150);
-    expect(options.current).toEqual({ textSize: 150, fpsBox: "off" });
+    expect(options.current).toEqual({ textSize: 150, fpsBox: "off", time: "day" });
     options.set("fpsBox", "large");
-    expect(options.current).toEqual({ textSize: 150, fpsBox: "large" });
+    expect(options.current).toEqual({ textSize: 150, fpsBox: "large", time: "day" });
     expect([...storage.values]).toEqual([
       ["trudering-open-world.text-size", "150"],
       ["trudering-open-world.fps-box", "large"],
@@ -160,19 +161,32 @@ describe("the choices of the display (REQ-072)", () => {
     expect(createDisplayOptions(() => storage).current).toEqual({
       textSize: 150,
       fpsBox: "large",
+      time: "day",
     });
     options.set("textSize", "auto");
     expect(createDisplayOptions(() => storage).current.textSize).toBe("auto");
+  });
+
+  it("REQ-075 keeps the night for the next visit", () => {
+    const storage = memory();
+    const options = createDisplayOptions(() => storage);
+    options.set("time", "night");
+    expect(options.current.time).toBe("night");
+    expect([...storage.values]).toEqual([["trudering-open-world.time-of-day", "night"]]);
+    expect(createDisplayOptions(() => storage).current.time).toBe("night");
+    options.set("time", "day");
+    expect(createDisplayOptions(() => storage).current.time).toBe("day");
   });
 
   it("takes the default for an unknown value and a blocked storage", () => {
     const storage = memory({
       "trudering-open-world.text-size": "110",
       "trudering-open-world.fps-box": "🚓",
+      "trudering-open-world.time-of-day": "dusk",
     });
     expect(createDisplayOptions(() => storage).current).toEqual(DEFAULT_DISPLAY);
     const options = createDisplayOptions(blocked);
     options.set("fpsBox", "small");
-    expect(options.current).toEqual({ textSize: "auto", fpsBox: "small" });
+    expect(options.current).toEqual({ textSize: "auto", fpsBox: "small", time: "day" });
   });
 });

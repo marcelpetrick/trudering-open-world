@@ -21,7 +21,11 @@ afterEach(() => setLanguage());
 const checkboxes = (element: TestElement) =>
   all(element, "input").filter((input) => input.attributes.get("type") === "checkbox");
 
-function render(options: GameOptions = DEFAULT_OPTIONS, display = DEFAULT_DISPLAY) {
+function render(
+  options: GameOptions = DEFAULT_OPTIONS,
+  display = DEFAULT_DISPLAY,
+  time?: NonNullable<Parameters<typeof renderOptions>[1]["time"]>,
+) {
   const container = new TestElement("div");
   container.append(new TestElement("p"));
   const calls: [keyof GameOptions, boolean][] = [];
@@ -36,6 +40,7 @@ function render(options: GameOptions = DEFAULT_OPTIONS, display = DEFAULT_DISPLA
       onChange: (name, value) => looks.push([name, value]),
       watchNote: (show) => (note = show),
     },
+    ...(time && { time }),
   });
   const [element] = container.children;
   if (!element) throw new Error("no dialog");
@@ -255,7 +260,9 @@ describe("the choices about the looks (REQ-072)", () => {
   });
 
   it("shows the stored choices and reports a new one with its value", () => {
-    const { element, looks } = render(DEFAULT_OPTIONS, { textSize: 150, fpsBox: "large" });
+    const { element, looks } = render(DEFAULT_OPTIONS, {
+      ...{ textSize: 150, fpsBox: "large", time: "day" },
+    });
     const size = group(element, "Text size");
     const box = group(element, "Show technical details");
     expect(radios(size).filter(([, , checked]) => checked)).toEqual([["150", "150 %", true]]);
@@ -280,6 +287,59 @@ describe("the choices about the looks (REQ-072)", () => {
     expect(line?.textContent).toBe(
       "200 % does not fit this window. It shows 125 %, the largest that fits here.",
     );
+  });
+});
+
+describe("day and night (REQ-075)", () => {
+  const radios = (element: TestElement) => all(group(element, "Time of day"), "input");
+  const checked = (element: TestElement) =>
+    radios(element)
+      .filter((input) => input.checked)
+      .map(({ attributes }) => attributes.get("value"));
+  /** Chooses as the browser does: one radio button is on, and it sends the event. */
+  const choose = (element: TestElement, value: string) => {
+    for (const input of radios(element)) input.checked = input.attributes.get("value") === value;
+    radios(element)
+      .find((input) => input.checked)
+      ?.listeners.get("change")?.();
+  };
+  const line = (element: TestElement) => all(group(element, "Time of day"), "p")[0];
+
+  it("is left out until the night is complete", () => {
+    expect(() => group(render().element, "Time of day")).toThrow("no group");
+  });
+
+  it("stands below the text size, with the time that shows now checked", () => {
+    const { element } = render(DEFAULT_OPTIONS, DEFAULT_DISPLAY, {
+      now: "night",
+      set: () => Promise.resolve(true),
+    });
+    const set = group(element, "Time of day");
+    expect(element.children[3]).toBe(set);
+    expect(all(set, "label").map(textOf)).toEqual(["Day", "Night"]);
+    expect(checked(element)).toEqual(["night"]);
+    expect(line(element)?.attributes.get("role")).toBe("status");
+  });
+
+  it("asks for the new time at once", async () => {
+    const set = vi.fn(() => Promise.resolve(true));
+    const { element } = render(DEFAULT_OPTIONS, DEFAULT_DISPLAY, { now: "day", set });
+    choose(element, "night");
+    expect(set).toHaveBeenCalledExactlyOnceWith("night");
+    await Promise.resolve();
+    expect([checked(element), line(element)?.textContent]).toEqual([["night"], ""]);
+  });
+
+  it("goes back to the day and says so when the night does not load, until the next choice", async () => {
+    const set = vi.fn(() => Promise.resolve(false));
+    const { element } = render(DEFAULT_OPTIONS, DEFAULT_DISPLAY, { now: "day", set });
+    choose(element, "night");
+    await vi.waitFor(() => expect(checked(element)).toEqual(["day"]));
+    expect(line(element)?.textContent).toBe(
+      "The night did not load, so it stays day. Check the connection and choose it again.",
+    );
+    choose(element, "day");
+    expect(line(element)?.textContent).toBe("");
   });
 });
 

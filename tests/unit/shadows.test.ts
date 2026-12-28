@@ -13,6 +13,9 @@ import {
 } from "three";
 import { afterEach, describe, expect, it } from "vitest";
 import { DAY, light } from "../../src/look/light";
+import { NIGHT, TRUDERING } from "../../src/night/directions";
+import { moonOf } from "../../src/night/moon";
+import { moonlight } from "../../src/night/moonlight";
 import { SHADOW_DISTANCE } from "../../src/trees/lod";
 import {
   MOVER_LAYER,
@@ -314,6 +317,41 @@ describe("createSun", () => {
     for (const { shadow } of [sun, far]) shadow.needsUpdate = false;
     expect(follow(10, 2, 20)).toBe(false);
     expect(sun.shadow.needsUpdate).toBe(false);
+  });
+
+  it("REQ-075 the maps hold trees and houses up to their rims, in the light of the sun and the moon", () => {
+    const { sun, far, movers, split, follow } = createSun();
+    split();
+    // The far map waits for the second picture.
+    follow(0, 0, 0);
+    follow(0, 0, 0);
+    const depths = () => {
+      const { position } = far;
+      const { near, far: end, right: half } = far.shadow.camera;
+      const length = position.length();
+      const places = [-half, half].flatMap((x) =>
+        [-half, half].flatMap((z) => [-10, 40].map((y) => [x, y, z] as const)),
+      );
+      const away = places.map(
+        ([x, y, z]) => length - (x * position.x + y * position.y + z * position.z) / length,
+      );
+      return { near, end, least: Math.min(...away), most: Math.max(...away) };
+    };
+    const day = depths();
+    // By day the depth stays, so that the shadows keep their place.
+    expect([day.near, day.end]).toEqual([1, 350]);
+    expect(day.least).toBeGreaterThan(day.near);
+    expect(day.most).toBeLessThan(day.end);
+    light.set(moonlight(moonOf(NIGHT, TRUDERING)));
+    follow(0, 0, 0);
+    const night = depths();
+    expect(night.least).toBeGreaterThan(night.near);
+    expect(night.most).toBeLessThan(night.end);
+    expect(night.end).toBeCloseTo(412, 0);
+    for (const { shadow } of [sun, movers]) expect(shadow.camera.far).toBe(night.end);
+    light.set(DAY);
+    follow(0, 0, 0);
+    expect(far.shadow.camera.far).toBe(350);
   });
 
   it("REQ-079 keeps the strength of the quality when the light changes", () => {

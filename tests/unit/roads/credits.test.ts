@@ -41,9 +41,10 @@ describe("road textures", () => {
       },
     ]);
     // Each texture is its own line next to the tree textures, the engine, lever and siren
-    // recordings, the three recordings of the crows, the voice of the driver, two libraries and the game itself.
+    // recordings, the three recordings of the crows, the voice of the driver, the stars, two
+    // libraries and the game itself.
     const lines = collectSources({ attribution: TEXTURE_CREDITS }).map((entry) => entry.what);
-    expect(lines).toHaveLength(TEXTURE_CREDITS.length + treeCredits.length + 10);
+    expect(lines).toHaveLength(TEXTURE_CREDITS.length + treeCredits.length + 11);
     expect(lines).toContain("Concrete Pavement texture");
   });
 });

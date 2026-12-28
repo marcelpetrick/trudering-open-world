@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { expect, it } from "vitest";
 import { crowCredits } from "../../../src/audio/credits";
+import { starCredit } from "../../../src/night/credits";
 import { collectSources, renderSources } from "../../../src/ui/sources";
 import manifest from "../../../web/public/world/turnerschule/manifest.json";
 
@@ -67,6 +68,13 @@ it("keeps one credit per dataset and sorts them with the code and asset credits"
     },
     { ...ravens, ...cc0 },
     { ...alaska, ...cc0 },
+    {
+      what: "Stars",
+      text: starCredit.text,
+      licence: "BSD-3-Clause",
+      url: "https://github.com/ofrohn/d3-celestial",
+      licenceUrl: "./stars/stars.LICENSE.txt",
+    },
     { ...osm, licenceUrl: "https://opendatacommons.org/licenses/odbl/1-0/" },
     {
       what: "three.js",
@@ -102,7 +110,7 @@ it("keeps the licence link of an entry and adds none for an unknown licence", ()
 
 it("credits each dataset in the shipped manifest exactly once", () => {
   const sources = collectSources(manifest);
-  expect(sources).toHaveLength(manifest.attribution.length + 13);
+  expect(sources).toHaveLength(manifest.attribution.length + 14);
   for (const { what, text, licence, url } of manifest.attribution) {
     expect(sources.filter((source) => source.what === what)).toEqual([
       { what, text, licence, url, licenceUrl: expect.stringMatching(/^https:/) as string },

@@ -6,9 +6,11 @@ import {
   Mesh,
   PerspectiveCamera,
   type BufferGeometry,
+  type MeshBasicMaterial,
   type MeshStandardMaterial,
   type Object3D,
 } from "three";
+import { light } from "../../../src/look/light";
 import { createStreetLife, loadStreetLife, parseStreetLife } from "../../../src/street";
 import type { CanvasLike } from "../../../src/street";
 import { collectThings } from "../../../src/street/things";
@@ -93,6 +95,17 @@ describe("street life", () => {
       { ...west, shelter: false, bench: false },
       other,
     ]);
+  });
+
+  it("REQ-075 dims the traffic signs at night, as no light falls on them", () => {
+    const { group } = createStreetLife(data, flat, fakeCanvas());
+    const signs = group.getObjectByName("Traffic signs") as Mesh;
+    const { color } = signs.material as MeshBasicMaterial;
+    const { unlit } = light.now;
+    light.set({ unlit: 0.25 });
+    (signs.onBeforeRender as unknown as () => void)();
+    light.set({ unlit });
+    expect(color.toArray()).toEqual([0.25, 0.25, 0.25]);
   });
 
   it("draws one mesh for each used batch", () => {

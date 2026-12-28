@@ -21,6 +21,7 @@ import {
   ShaderMaterial,
   Vector3,
 } from "three";
+import { DIM_SMOKE, smokeUniforms } from "../look/unlit";
 import { stepDebris, type Debris, type GroundHeight } from "./debris";
 import {
   DEBRIS_COUNT,
@@ -85,9 +86,11 @@ const vertexShader = `
 attribute vec4 tint;
 attribute float size;
 uniform float scale;
+uniform float unlit;
 varying vec4 vTint;
 void main() {
   vTint = tint;
+  ${DIM_SMOKE}
   vec4 view = modelViewMatrix * vec4(position, 1.0);
   gl_PointSize = size * scale / max(0.1, -view.z);
   gl_Position = projectionMatrix * view;
@@ -112,7 +115,7 @@ function createPoints(scale: { value: number }): Points {
   geometry.setAttribute("size", attribute(1));
   geometry.setDrawRange(0, 0);
   const material = new ShaderMaterial({
-    uniforms: { scale },
+    uniforms: { scale, ...smokeUniforms },
     vertexShader,
     fragmentShader,
     transparent: true,

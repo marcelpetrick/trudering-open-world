@@ -341,3 +341,8 @@ files = ["sounds/crow-flock.wav", "sounds/crow-flock.LICENSE.txt"]
 supplier = "Person: Marcel Petrick"
 since = "2026-12-28"
 files = ["sounds/driver-smoke.wav", "sounds/driver-smoke.LICENSE.txt"]
+
+[source."Stars"]
+supplier = "Person: Olaf Frohn"
+since = "2026-12-28"
+files = ["stars/stars.bin", "stars/stars.LICENSE.txt"]

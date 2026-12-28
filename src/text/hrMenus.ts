@@ -240,8 +240,17 @@ export const hrMenus: MenuTexts = {
     fpsBox: "Pokaži tehničke podatke",
     details: ({ version }) =>
       `Slike u sekundi gore desno, s grafom zadnjih 10 s, i naslov igre. Uzak ili nizak prozor pokazuje broj slika sitnim slovima. Nizak prozor i zaslon na dodir izostavljaju naslov. Ovo je verzija ${version}.`,
-    choices: { auto: "Automatski", off: "Isključeno", small: "Malo", large: "Veliko" },
+    choices: {
+      auto: "Automatski",
+      off: "Isključeno",
+      small: "Malo",
+      large: "Veliko",
+      day: "Dan",
+      night: "Noć",
+    },
     percent: ({ percent }) => `${num(percent)}\u00a0%`,
+    time: "Doba dana",
+    timeFailed: "Noć se nije učitala, pa ostaje dan. Provjeri vezu i odaberi je ponovno.",
     language: "Jezik",
     languageFailed: "Jezik se nije učitao. Provjeri vezu i odaberi ga ponovno.",
   },

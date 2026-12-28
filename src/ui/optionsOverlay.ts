@@ -2,6 +2,7 @@
 // The Options overlay (REQ-052, A-49): the language and each choice of the player. O, the Options
 // button in the help or the Game options button of the touch settings opens it.
 import { DISPLAY_CHOICES, type DisplayOptions, type GameOptions } from "../game/options";
+import { TIMES, type TimeOfDay } from "../night/timeOfDay";
 import { POLICE } from "../police/rules";
 import { chooseLanguage, LANGUAGE_NAMES, LANGUAGES, tagOf } from "../text/choice";
 import { language } from "../text/language";
@@ -23,6 +24,12 @@ export interface OptionsModel {
     onChange<Name extends keyof DisplayOptions>(name: Name, value: DisplayOptions[Name]): void;
     /** Writes the note about the text size now and after each change of it. */
     watchNote(show: (size: SizeNote) => void): void;
+  };
+  /** REQ-075: day and night; left out until the night is complete. */
+  readonly time?: {
+    readonly now: TimeOfDay;
+    /** Resolves with false when the night does not load. */
+    set(time: TimeOfDay): Promise<boolean>;
   };
 }
 
@@ -52,13 +59,25 @@ export function renderOptions(container: HTMLElement, model: OptionsModel): HTML
   };
   const sizeLine = statusLine();
   const languageLine = statusLine();
+  const timeLine = statusLine();
   let languageButtons: readonly HTMLInputElement[] = [];
+  let timeButtons: readonly HTMLInputElement[] = [];
+  let time = model.time?.now;
   /** REQ-084: the dialog fills itself again when the language is here. */
   async function changeLanguage(next: Language) {
     languageLine.textContent = "";
     if (await chooseLanguage(next)) return;
     languageLine.textContent = sayMenu().options.languageFailed;
     languageButtons.forEach((button, index) => (button.checked = LANGUAGES[index] === language()));
+  }
+  /** The night loads when it is chosen; without it the day stays. */
+  async function changeTime(next: TimeOfDay) {
+    timeLine.textContent = "";
+    time = next;
+    if (await model.time?.set(next)) return;
+    time = "day";
+    timeLine.textContent = sayMenu().options.timeFailed;
+    timeButtons.forEach((button, index) => (button.checked = TIMES[index] === time));
   }
 
   const dialog = mountDialog(container, "help options", (make) => {
@@ -143,6 +162,17 @@ export function renderOptions(container: HTMLElement, model: OptionsModel): HTML
       languageLine,
     );
     languageButtons = languages.buttons;
+    const times =
+      time &&
+      segments(
+        "time",
+        text.time,
+        TIMES.map((value) => ({ value, words: text.choices[value] })),
+        time,
+        (next) => void changeTime(next),
+        timeLine,
+      );
+    timeButtons = times?.buttons ?? [];
     sizeLine.textContent = size ? sizeText(size) : "";
     const details = make("p", text.details({ version: model.version }));
     return {
@@ -150,6 +180,7 @@ export function renderOptions(container: HTMLElement, model: OptionsModel): HTML
       content: [
         languages.set,
         looks("textSize", text.textSize, DISPLAY_CHOICES.textSize, sizeLine),
+        ...(times ? [times.set] : []),
         ...rows,
         looks("fpsBox", text.fpsBox, DISPLAY_CHOICES.fpsBox, details),
       ],

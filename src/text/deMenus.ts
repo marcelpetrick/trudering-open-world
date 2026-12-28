@@ -267,8 +267,18 @@ export const deMenus: MenuTexts = {
     fpsBox: "Technische Angaben zeigen",
     details: ({ version }) =>
       `Oben rechts die Bilder pro Sekunde mit einer Kurve der letzten 10 s, dazu der Titel des Spiels. Ein schmales oder niedriges Fenster zeigt die Bildrate klein. Ein niedriges Fenster und ein Touchscreen lassen den Titel weg. Das ist Version ${version}.`,
-    choices: { auto: "Automatisch", off: "Aus", small: "Klein", large: "Groß" },
+    choices: {
+      auto: "Automatisch",
+      off: "Aus",
+      small: "Klein",
+      large: "Groß",
+      day: "Tag",
+      night: "Nacht",
+    },
     percent: ({ percent }) => `${num(percent)}\u00a0%`,
+    time: "Tageszeit",
+    timeFailed:
+      "Die Nacht wurde nicht geladen, deshalb bleibt es Tag. Prüfe die Verbindung und wähle sie noch einmal.",
     language: "Sprache",
     languageFailed:
       "Die Sprache wurde nicht geladen. Prüfe die Verbindung und wähle sie noch einmal.",

@@ -115,6 +115,7 @@ import { parseView } from "./look/view";
 import { installMissions, type MissionGame } from "./missions/install";
 import { loadShops } from "./missions/load";
 import { CAR_COLOURS } from "./missions/paint";
+import { createTimeOfDay, startTime } from "./night/timeOfDay";
 import { createNpcLayer, loadRoadGraph, type RoadGraph } from "./npc";
 import { busyPlaces, crowdRing, trafficRing } from "./npc/crowd";
 import type { Computer } from "./npc/governor";
@@ -395,7 +396,7 @@ async function start() {
   window.addEventListener("resize", resize);
   resize();
   // Sky, light and fog for the chosen quality (D-023).
-  const look = installLook(renderer, scene, camera, sunShadows);
+  const look = installLook(renderer, scene, camera, sunShadows, guard.missing);
   // The picture can also go while the world loads.
   remakes.push(look.restore);
   // REQ-067: the ramps are placed once the streets, the trees and the paths are known.
@@ -403,6 +404,15 @@ async function start() {
   // REQ-073: a new layer waits for its shaders, but not for a graphics card that has gone away.
   const compile = (group: Object3D) =>
     unlessLost(gl, () => renderer.compileAsync(group, camera, scene));
+  // REQ-075: the night loads when it is chosen; the first picture shows it already.
+  const time = startTime(location.search, displayOptions.current.time);
+  const timeOfDay = createTimeOfDay({
+    open: async () => (await import("./night/open")).openNight(fetchSound, guard.missing),
+    ...{ compile, cover: look.cover, missing: guard.missing },
+    keep: (chosen) => {
+      displayOptions.set("time", chosen);
+    },
+  });
   const [loaded, letGoOfLight, shade] = await Promise.all([
     loadWorld(
       look.quality,
@@ -420,6 +430,7 @@ async function start() {
       undefined,
       guard.missing,
     ),
+    timeOfDay.set(time.start),
   ]);
   progress.say(say().loading.streets);
   // REQ-073: the long steps from here on are tasks of their own, so that the page can answer.
@@ -1317,6 +1328,7 @@ async function start() {
           },
           watchNote: (show) => textScale.watch(() => show(textScale.note())),
         },
+        ...(time.menu && { time: { now: timeOfDay.now, set: timeOfDay.choose } }),
       },
       vehicles: VEHICLES,
       chosen: play.vehicle.spec.id,
@@ -1592,6 +1604,7 @@ async function start() {
       picnicOrbit.distance *= 1 - 0.3 * tea.posture;
     }
     const eye = cameraPosition(picnicOrbit, lookAt, world.heightAt);
+    lookAt.y += eye.raised;
     camera.position.set(eye.x, eye.y, eye.z);
     camera.lookAt(lookAt);
   }
