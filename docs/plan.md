@@ -115,7 +115,7 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 
 **Open, low:** a guest of the bus who is pushed to within 0.15 m of a fence can walk out on its other side ([review](reviews/2026-12-28.md#the-last-changes-before-v0340)).
 
-**What comes next:** the answers of the owner to the [open questions](#change-requests-of-2026-12-26). **Open, low, after v0.35.0:** the soft shade of the bus on a ramp; a called car in a narrow yard; on a window of 932 × 430 with the largest text, "Reloading" touches the dial; a subtitle can belong to somebody out of view; the credit of the map stays German in every language; one or two long pictures at the junction ([numbers](perf.md#people-and-cars-apart-and-the-finished-game-against-the-first-numbers-req-091)). **Cleanup for later, low:** `car/` takes `freeWay` from `plane/`, and `npc/` takes the type `Mood` from `wildlife/`; both belong in a neutral place ([review](reviews/2026-12-28.md#the-whole-of-v0350)).
+**What comes next:** v0.36.0 with the [answers of the owner](#change-requests-of-2026-12-26): fences that stop people on foot, a voice for the cigarette, a boost for the bicycle, checked texts, and the small points that follow. **Open, low, after v0.35.0:** the soft shade of the bus on a ramp; a called car in a narrow yard; on a window of 932 × 430 with the largest text, "Reloading" touches the dial; a subtitle can belong to somebody out of view; the credit of the map stays German in every language; one or two long pictures at the junction ([numbers](perf.md#people-and-cars-apart-and-the-finished-game-against-the-first-numbers-req-091)). **Cleanup for later, low:** `car/` takes `freeWay` from `plane/`, and `npc/` takes the type `Mood` from `wildlife/`; both belong in a neutral place ([review](reviews/2026-12-28.md#the-whole-of-v0350)).
 
 State before that, on 2026-12-26 at about 14:00 UTC. **v0.30.0** is the current release: bark damage, cars that fold under the tank, a start without long stops, and far streets without dots (REQ-073, REQ-076, REQ-082; steps 17, 41, 45 and the first half of 44). **v0.31.0** follows with the light, `main.ts` in parts, less to draw, decals on the car and the tank, and a faster pipeline (steps 25, 28, 36, 46, 47 and the rest of 44). Each release with its picture is in the [timeline](timeline.md); the next steps are in the [plan for v0.27.0 to v0.33.0](#plan-for-v0270-to-v0330-owner-wishes-of-2026-12-24).
 
@@ -314,18 +314,18 @@ Order: work on the same files runs one after the other; everything else runs at 
 | 6 Events of the car | `src/car/events.ts` | stunt and crash tests |
 | 7 One step and one picture as a list of parts | `src/game/frame.ts` | scene pictures, speed test |
 
-**Open for the owner** (the choice in the second column applies without an answer):
+**Answered by the owner on 2026-12-28**, and one question that is still open:
 
-| Question | Without an answer |
+| Question | Answer |
 |---|---|
-| May walkers go through whole fences? (CR-09) | yes, as now |
-| Who records the line "erstmal eene rochn"? (CR-08) | it stays text with a voice without words |
+| May walkers go through whole fences? (CR-09) | no: fences stop people on foot ([D-050](decisions.md#decisions)), v0.36.0 |
+| Who records the line "erstmal eene rochn"? (CR-08) | it shall sound like an old German man, 50 years or more; made by a speech program, v0.36.0 |
 | Ten police cars follow at 30 to 40 km/h; at 50 km/h about 7 are near. Is that enough? (CR-03) | yes |
-| May the bicycle stop at a hedge, and be without a boost? (CR-14, CR-05) | yes |
+| May the bicycle stop at a hedge, and be without a boost? (CR-14, CR-05) | it may stop at a hedge, but it gets the boost ([D-051](decisions.md#decisions)), v0.36.0 |
 | Nobody gets on or off at 7 of 80 stops. All right? (CR-13) | yes |
-| Which phone is the target, and who measures on it? (CR-20) | low quality keeps 100 people and 10 cars |
-| Who reads the Croatian, Chinese and Polish texts? (CR-06) | they stay as they are |
-| May the prettier light cost up to 1.5 ms per picture? | no: what it costs must be saved elsewhere |
+| Which phone is the target, and who measures on it? (CR-20) | the owner played it on their phone: it runs well there; checked |
+| Who reads the Croatian, Chinese and Polish texts? (CR-06) | nobody from outside; the project cross-checks them itself ([D-052](decisions.md#decisions)), v0.36.0 |
+| May the prettier light cost up to 1.5 ms per picture? | open; without an answer no: what it costs must be saved elsewhere |
 
 **Order:** speed before beauty, because the new details need the time that speed 1 to 3 win. Each step works in rounds: measure or look, change, compare, review in a fresh context, and again until the review finds nothing. A step that makes the game slower than the release before is not merged.
 
@@ -377,7 +377,7 @@ The letters: B and C the ground, T driving, P people, PO police, R bus and bicyc
 
 **Order that must hold:** B2 before all other cuts of `main.ts`. The new world files of the schools (SC8) before every test with fixed numbers from the map. The filter for the crows (SC2) before SC8. The baseline (G1) before any higher number of people or cars. If time is short, S7 goes first, then the open benchmark page (G5).
 
-**Risks:** the start code, the draw calls and the triangles grow with each wave, so each wave is measured. Ten police cars and more traffic both cost processor time; the numbers of people and cars wait for that measurement. No native reader has checked Croatian, Chinese and Polish ([A-84](requirements.md#assumptions-to-confirm)). A phone is only simulated until the owner runs the benchmark on a real one.
+**Risks:** the start code, the draw calls and the triangles grow with each wave, so each wave is measured. Ten police cars and more traffic both cost processor time; the numbers of people and cars wait for that measurement. No native reader checks Croatian, Chinese and Polish; the project does it itself ([D-052](decisions.md#decisions)). The game runs well on the phone of the owner (2026-12-28); in the tests a phone is only simulated.
 
 **Open:** the release of the older steps 16 and 29 (night and sky) is not decided. v0.33.0 and v0.34.0 are also planned for older steps (21, 22, 26, 27, 30 to 33 and 36). Which of them goes with which wave is not decided.
 
@@ -585,6 +585,7 @@ The letters: B and C the ground, T driving, P people, PO police, R bus and bicyc
 | 2026-12-27 | "Put that clip into the repo." | the clip of the police chase, with its credits, is in [docs/media](media/README.md) |
 | 2026-12-27 | "Make a workflow.md that describes the work, research, implement, review and release workflow, with Mermaid diagrams." | [How the work runs](workflow.md#how-the-work-runs) |
 | 2026-12-28 | "Merge the features faster. A risk-based approach; the full test suite just for the release. More releases, more features done." | [D-049](decisions.md#decisions): tests by risk for each task; v0.33.0 takes no more features, the others follow in small releases |
+| 2026-12-28 | Answers to the open questions: fences stop people; an old German voice for "erstmal eene rochn"; a boost for the bicycle; 7 stops without guests and 7 police cars at 50 km/h are fine; the game runs well on the owner's phone; cross-check the texts yourself. "Make a plan, then get them done, and push for a new release." | [the questions](#change-requests-of-2026-12-26), D-050 to D-052, v0.36.0 |
 | 2026-12-26 | "Hold to repair in three seconds" (CR-01) | REQ-030, REQ-036; tasks T1 in the [plan of the change requests](#change-requests-of-2026-12-26) |
 | 2026-12-26 | "Random roadside speed checks" (CR-02) | REQ-094, REQ-022; tasks PO2, PO4 in the [plan of the change requests](#change-requests-of-2026-12-26) |
 | 2026-12-26 | "Escalating police reinforcements" (CR-03) | REQ-061, REQ-051, REQ-082; tasks AU2, PO1, P3, PO5 in the [plan of the change requests](#change-requests-of-2026-12-26) |

@@ -1581,7 +1581,7 @@ Measured on 2026-12-28 with v0.35.0 on the same laptop and in the same way as th
 - **All six** hold 60 pictures per second: the median interval is 16.67 ms, and 95 % are below 17 ms.
 - **Against the first numbers** (version 0.32.30 with 200 people and 10 cars: 4.9, 4.6 and 4.7 ms): the finished game with its normal 400 people and 20 cars takes 5.1, 5.0 and 5.0 ms (three runs, [table](#v0350-against-v0340-and-v0330)). That is 0.2 to 0.4 ms more, for twice the people and cars and all that came since.
 - **Open:** in each run at the junction, one or two pictures take 60 to 100 ms, also with the smallest crowd. In most runs the graphics card is busy with one of them for 66 to 79 ms; the processor never took longer than 19 ms for a picture. The cause is not known; the number of people and cars does not change it.
-- **Not measured:** a phone.
+- **Phone:** the owner played the game on their phone on 2026-12-28 and found that it runs well. No numbers were taken.
 
 ### Cars and people at crossings (REQ-091)
 
