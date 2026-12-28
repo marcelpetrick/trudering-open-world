@@ -1,5 +1,14 @@
 # Clips of the game
 
+## Trouble in the suburb, v0.33.0
+
+[trudering-trouble-v0.33.0-4x5.mp4](trudering-trouble-v0.33.0-4x5.mp4) shows the police, the crash damage and the paint tank, for LinkedIn, made on 2026-12-28 with build 0.32.56, shortly before v0.33.0. The red car passes a speed check at 84 km/h in a 30 zone, and the camera flashes. Next, the car rams the parked police car, and then ten police cars drive behind it. After that, the tank fires paint at a house front, a police car stops beside it, and an officer pulls the player out. The title and the address of the game stand over the last 1.5 seconds. The clip has English captions, so it also works without sound.
+
+- **Format:** 1080 × 1350 (4:5), 11 seconds, 30 frames per second, H.264 with sound (AAC), 12 MB.
+- **First picture for a post:** [trudering-trouble-v0.33.0-4x5-poster.png](trudering-trouble-v0.33.0-4x5-poster.png).
+- **Credits:** the credit of the map data is in every frame. Keep it when you crop the clip. The siren is [WWS Policecarsiren](https://commons.wikimedia.org/wiki/File:WWS_Policecarsiren.ogg) by Work With Sounds / Konrad Gutkowski, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), changed: cut to a loop, mono, resampled. Name it when you publish the clip. The other recordings are free of conditions (CC0), see [assets.md](../assets.md). There is no music.
+- **How it was made:** by a script outside this repository, so `npm run clip` does not make it again. The script drives the real game with key presses, draws each frame on its own and records the sound of the game. The scenes are staged: the script sets the starting places, thins out the traffic and calls the extra police cars. The cameras are those of the clip, not of the game, and the small map is missing. The sound of the shot with the ten police cars comes from a second run of the same scene.
+
 ## Funny rides, v0.33.0
 
 [trudering-funny-rides-v0.33.0-4x5.mp4](trudering-funny-rides-v0.33.0-4x5.mp4) shows the bicycle, the school bus, the airplane and the people of the street, for LinkedIn, made on 2026-12-28 with build 0.32.56, shortly before v0.33.0. Five shots with hard cuts:

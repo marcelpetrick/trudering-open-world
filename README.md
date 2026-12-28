@@ -24,13 +24,14 @@
 
 ## What you can do
 
-- 🚗 **Drive five vehicles.** Press **G**: a car with six gears and 200 km/h (the blue one has white stripes), a buggy, a tank, a school bus, and a bicycle with a cat on its rack. Hold **Shift** for a boost.
+- 🚗 **Drive five vehicles.** Press **G**: a car with six gears and 200 km/h (the blue one has white stripes), a buggy, a tank, a school bus, and a bicycle with a cat on its rack. Hold **Shift** for a boost. Each one has its own horn: press **B**.
+- 🚌 **Drive the school bus from stop to stop.** People wait there, get on, ride along and walk home.
 - 💥 **Crash, and repair in 3 seconds.** Doors fly off, trees fall, hedges and fences break. Only houses hold. Hold **R** and all is whole again.
 - 🚓 **Run from the police.** Pass a [speed check](docs/playing.md#police) too fast, or hit four cars, signs or lamps, and they come. Ram them and up to ten cars chase you. An officer even pulls you out of a tank.
 - 🎨 **Paint the town.** Drop balloons with water or paint from the airplane, or fire paint from the tank: press **T**.
 - 🛩️ **Fly.** Press **V** for a toy airplane with up to 200 km/h, and glide down with a parachute that you steer.
 - 🛹 **Jump and drift.** Ten wooden ramps with a cheering crowd, a handbrake, and tracks on asphalt and grass.
-- 🚶 **Meet people.** Up to 400 walk the streets around you, some with a dog. They joke, shout and complain, with subtitles.
+- 🚶 **Meet people.** Hundreds walk the streets around you, some with a dog. A fast computer shows more of them. They joke, shout and complain, with subtitles.
 - 🐈 **Take your cats along.** They follow you on foot, on the pogo stick and to a picnic. Tap **S** and your car comes, too.
 - 🦌 **Find the animals.** Fawns graze in the woods, now and then a wolf comes, and crows take peanuts from you.
 - 🏠 **Go inside.** Every house with a door has rooms: homes, shops, schools and churches.
@@ -52,7 +53,7 @@
 | ![The menu Vehicles: red car, buggy, tank, school bus and bicycle with their top speeds, and the colours, blue with white stripes](docs/img/readme-vehicles.png) | ![The options on O: a button for each language, English, Hrvatski, Chinese and Deutsch, the text size and the choices of the game](docs/img/options.png) | ![The big map on M: streets with their names, houses, marks with a shape for shops, the school, traffic lights and bus stops, and the green route to a goal](docs/img/big-map.png) |
 | Five vehicles, ten colours | Four languages | The big map with the route |
 
-More: [clips](docs/media/README.md) and [a picture of every release](docs/timeline.md).
+More: [the police chase](docs/media/trudering-police-chase-v0.30.36-4x5.mp4), [trouble in the suburb](docs/media/trudering-trouble-v0.33.0-4x5.mp4) and [funny rides](docs/media/trudering-funny-rides-v0.33.0-4x5.mp4) as videos, [all clips](docs/media/README.md) and [a picture of every release](docs/timeline.md).
 
 ## Controls
 
