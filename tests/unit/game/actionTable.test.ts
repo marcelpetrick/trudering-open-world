@@ -53,7 +53,8 @@ describe("the action table", () => {
       ...["vehicles", "sound", "map", "help", "about", "options", "news", "minimap"],
     ]);
     expect(idsOf("read")).toEqual([
-      ...["move", "turn", "run", "faster", "look", "jump", "handbrake", "climb", "repair", "sink"],
+      ...["move", "turn", "run", "faster", "look", "back", "jump", "handbrake", "climb", "repair"],
+      "sink",
     ]);
   });
 
@@ -85,6 +86,7 @@ describe("the action table", () => {
     ["KeyR", "walk", "repair"],
     ["KeyR", "chute", undefined],
     ["KeyS", "walk", "move"],
+    ["KeyQ", "bicycle", "back"],
     ["KeyQ", "walk", undefined],
   ] as const)("%s in the seat %s is %s", (code, seat, id) => {
     expect(actionOf(code, seat)).toBe(id);
@@ -110,8 +112,8 @@ describe("the touch buttons of the table (REQ-015)", () => {
   it("are there for every action that a finger cannot do with the stick or a drag", () => {
     const touched = new Set(spots.map(({ action }) => action));
     const without = ROWS.filter(([id, { press }]) => press !== "menu" && !touched.has(id));
-    // The stick turns, runs and flies fast, and a drag looks around.
-    expect(without.map(([id]) => id)).toEqual(["turn", "run", "faster", "look"]);
+    // The stick turns, runs and flies fast, and a drag looks around and back.
+    expect(without.map(([id]) => id)).toEqual(["turn", "run", "faster", "look", "back"]);
   });
 
   it("have the places of the design", () => {

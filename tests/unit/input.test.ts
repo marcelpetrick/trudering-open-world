@@ -57,7 +57,7 @@ describe("isGameKey", () => {
     }
   });
   it("ignores other keys", () => {
-    expect(isGameKey("KeyQ")).toBe(false);
+    expect(isGameKey("KeyK")).toBe(false);
     expect(isGameKey("F5")).toBe(false);
   });
 });
@@ -127,8 +127,8 @@ describe("routeKey", () => {
   it("ends navigation with any other game key and keeps it for other keys", () => {
     expect(routeKey(true, "KeyF", true)).toEqual({ navigating: false, toPage: false });
     expect(routeKey(true, "ShiftLeft", false)).toEqual({ navigating: false, toPage: false });
-    expect(routeKey(true, "KeyQ", true)).toEqual({ navigating: true, toPage: false });
-    expect(routeKey(false, "KeyQ", true)).toEqual({ navigating: false, toPage: false });
+    expect(routeKey(true, "KeyK", true)).toEqual({ navigating: true, toPage: false });
+    expect(routeKey(false, "KeyK", true)).toEqual({ navigating: false, toPage: false });
   });
 });
 

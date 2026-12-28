@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import type { ChaseLook } from "./look";
 import type { CarState } from "./physics";
 import { redHatchback, type VehicleSpec } from "./spec";
 
@@ -13,6 +14,8 @@ export interface ChaseCameraState {
   lookAt: CameraPoint;
   /** Vertical field of view in degrees. It widens with the speed. */
   fov: number;
+  /** How the player looks around; it turns the view, and not the places here (look.ts). */
+  look?: ChaseLook | undefined;
 }
 
 /** The walking field of view, and the widest one, at the top speed. */

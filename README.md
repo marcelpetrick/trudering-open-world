@@ -69,7 +69,8 @@ Press **H** in the game for this list. [How to play](docs/playing.md) explains t
 | S (tap) | call your car: it drives up to you; hold S to walk backwards | | |
 | A D ← → | step left and right | steer | turn left and right |
 | Shift | run; on the pogo stick: bounce faster | boost (hold): five times the acceleration for up to 5 s | fly faster |
-| Mouse drag, wheel | look around, zoom | | look around, zoom |
+| Mouse drag, wheel | look around, zoom | look around (drag); on the way the view swings back after 2 s | look around, zoom |
+| Q (hold) | | look straight back | |
 | Space | on the pogo stick: hold to charge a big jump | handbrake | climb (hold) |
 | R (hold) | repair the car within 4 m | repair the car: from 0 to 100 % in 3 s | |
 | B | on the pogo stick: honk | honk; on the bicycle: ring the bell | honk |

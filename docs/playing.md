@@ -18,6 +18,7 @@ Press **G** while the vehicle stands to choose one of them, one of ten colours, 
 
 ## Driving
 
+- **Look around.** Drag with the mouse, or with a finger on the free right side. The view stays for 2 s and then swings back while you drive. Hold **Q** to look straight back.
 - **Boost.** Hold **Shift** with the gas, or hold **Boost**. The gauge beside the dial shows the charge: 5 s when full, and full again after 20 s. When it is empty, let go once.
 - **Horn.** Press **B**. Each vehicle has a sound of its own, the bicycle rings a bell, and people near you turn round.
 - **What gives way.** Every car breaks through a hedge at 10 km/h, and through fences, benches and bus shelters. At 50 km/h it fells a tree. Slower hits tear the bark until the tree falls. Only houses hold. The gaps stay open until you reload the page.

@@ -174,6 +174,8 @@ describe("REQ-045 the view of the game", () => {
     expect(read.camera.fov).toBeCloseTo(50, 9);
     expect(read.camera).toMatchObject({ height: 360, pointScale: 13 });
     expect(read.camera.projection).toHaveLength(16);
+    sources.camera.position.set(1, 2, 3);
+    expect(read.camera.eye).toEqual({ x: 1, y: 2, z: 3 });
   });
 
   it("gives the bones above the smoothed ground of the gait", () => {

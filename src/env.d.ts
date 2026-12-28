@@ -579,13 +579,14 @@ interface Window {
     readonly streetLife?: Pick<import("./street").StreetLife, "aspect"> | undefined;
     /**
      * Vertical field of view (degrees) and matrix of the live projection, the drawing-buffer height
-     * in pixels, and the particle point scale (pixels per metre at 1 m).
+     * in pixels, the particle point scale (pixels per metre at 1 m), and where the camera is.
      */
     readonly camera: {
       readonly fov: number;
       readonly projection: readonly number[];
       readonly height: number;
       readonly pointScale: number;
+      readonly eye: { readonly x: number; readonly y: number; readonly z: number };
     };
   };
 }

@@ -47,7 +47,13 @@ export const zhMenus: MenuTexts = {
         car: "按住加速：加速度为五倍，最多 5 秒",
         fly: "飞得更快",
       },
-      look: { keys: "拖动鼠标、滚轮", walk: "看四周、缩放", fly: "看四周、缩放" },
+      look: {
+        keys: "拖动鼠标、滚轮",
+        walk: "看四周、缩放",
+        car: "拖动看四周；行驶时 2 秒后视角自动转回",
+        fly: "看四周、缩放",
+      },
+      back: { keys: "Q（按住）", car: "直接向后看" },
       jump: { keys: "空格", walk: "在弹跳杆上：按住可以大跳", car: "手刹", fly: "上升（按住）" },
       repair: {
         keys: "R（按住）",

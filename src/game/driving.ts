@@ -9,6 +9,7 @@ import type { GameAudio } from "../audio/facade";
 import { createPressing } from "../audio/pressing";
 import { updateChaseCamera } from "../car/camera";
 import { collideCar } from "../car/collision";
+import { AHEAD, freeTurn, lookView, stepLook } from "../car/look";
 import { stepDamage, WHEEL_NAMES } from "../car/damage";
 import { createCarEvents, type EventGame, type EventOptions } from "../car/events";
 import { carTelemetry, type CarState } from "../car/physics";
@@ -24,6 +25,7 @@ import type { Part } from "../guard/parts";
 import type { PeopleScene } from "../npc/scene";
 import { tankGround } from "../npc/tankGround";
 import type { FrameProfile } from "../perf/frameProfile";
+import type { Solids } from "../plane/solids";
 import type { createPoliceModel } from "../police/model";
 import type { PoliceScene } from "../police/scene";
 import type { StreetLife } from "../street";
@@ -33,7 +35,7 @@ import type { loadWorld } from "../loadWorld";
 import { say } from "../text/language";
 import type { Notes } from "../ui/notes";
 import type { Moment } from "./frame";
-import { carInput, repairPressed, type TouchInput } from "./input";
+import { carInput, looksBack, repairPressed, type TouchInput } from "./input";
 import { distanceToCar, DRIVERLESS, type Mode } from "./mode";
 import type { PlayerPlace } from "./playerPlace";
 import { RADIUS, STEP } from "./walker";
@@ -57,6 +59,7 @@ export interface DrivingGame extends EventGame {
   readonly audio: EventGame["audio"] &
     Pick<GameAudio, "crash" | "update" | "scrape" | "propeller" | "tracks" | "squeal" | "rolling">;
   readonly player: () => PlayerPlace;
+  readonly solids: Pick<Solids, "prepare" | "touch" | "wall">;
 }
 
 /** The car that comes to the player by itself (REQ-071). */
@@ -74,7 +77,7 @@ export interface DrivingOptions extends Omit<EventOptions, "phases" | "placeCar"
   readonly touch: TouchInput;
   readonly call: CalledCar;
   readonly police: EventOptions["police"] &
-    Pick<PoliceScene, "part" | "patrol" | "holds" | "out" | "step">;
+    Pick<PoliceScene, "part" | "patrol" | "holds" | "out" | "step" | "atTank">;
   readonly policeModel: Pick<ReturnType<typeof createPoliceModel>, "dent"> | undefined;
   readonly breakables: EventOptions["breakables"] & Pick<Breakables, "grid" | "roofs">;
   readonly breaking: EventOptions["breaking"] &
@@ -104,6 +107,8 @@ export interface DrivingOptions extends Omit<EventOptions, "phases" | "placeCar"
     readonly eye: View["position"];
     readonly target: View["lookAt"];
   }) => void;
+  /** Reduced motion: the view jumps where it would swing. */
+  readonly calm: () => boolean;
 }
 
 export function createDriving(game: DrivingGame, options: DrivingOptions) {
@@ -120,6 +125,11 @@ export function createDriving(game: DrivingGame, options: DrivingOptions) {
   let repairCarry = 0;
   let repairing = false;
   let driving = false;
+  /** The turn of the view to a side without leaves, while an officer comes to the tank (REQ-095). */
+  let aside: number | undefined;
+  const walls: Pick<Solids, "touch"> = {
+    touch: (x, y, z, radius) => game.solids.wall(x, y, z, radius),
+  };
 
   /** Draws the vehicle where it is, its springs and wheels moved by so many seconds. */
   function place(seconds: number) {
@@ -360,17 +370,28 @@ export function createDriving(game: DrivingGame, options: DrivingOptions) {
     },
     canBreak,
 
-    /** The chase view widens with speed; the walk and fly views use the base view. */
+    /**
+     * The chase view widens with speed; the walk and fly views use the base view. The player can
+     * look around from it, and it finds a free side of a tank that waits for an officer.
+     */
     chase: ({ seconds }: Pick<Moment, "seconds">) => {
-      play.chase = updateChaseCamera(
-        play.car,
-        play.vehicle.root.position.y,
-        seconds,
-        play.chase,
-        play.vehicle.spec,
-      );
-      options.setFov(play.chase.fov);
-      options.placeCamera({ eye: play.chase.position, target: play.chase.lookAt });
+      const { car, chase, vehicle } = play;
+      const rear = updateChaseCamera(car, vehicle.root.position.y, seconds, chase, vehicle.spec);
+      const { atTank } = police;
+      if (atTank === undefined || atTank === "back") aside = undefined;
+      else if (aside === undefined) {
+        game.solids.prepare(car.x, car.z);
+        aside = freeTurn(rear, car, game.solids);
+      }
+      const look = stepLook(chase?.look ?? AHEAD, {
+        ...{ seconds, speed: car.speed, aside: aside ?? 0 },
+        ...{ back: looksBack(keys), calm: options.calm() },
+      });
+      if (look.yaw + look.swing !== 0 || look.pitch !== 0) game.solids.prepare(car.x, car.z);
+      const { eye, target, reach } = lookView(rear, car, look, seconds, walls);
+      play.chase = { ...rear, look: { ...look, reach } };
+      options.setFov(rear.fov);
+      options.placeCamera({ eye, target });
     },
 
     /**

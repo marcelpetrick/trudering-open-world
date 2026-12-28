@@ -76,9 +76,12 @@ export const ACTIONS = {
   },
   faster: { codes: SHIFT, press: "read", seats: ["fly"], help: "run", line: { fly: "faster" } },
   look: {
-    ...{ codes: [], press: "read", seats: [...AFOOT, "chute", "fly"], help: "look" },
+    ...{ codes: [], press: "read", help: "look" },
+    seats: [...AFOOT, "chute", "fly", ...ALL_VEHICLES],
     line: { walk: "look", fly: "look" },
   },
+  /** On a touch screen the drag does it. */
+  back: { codes: ["KeyQ"], press: "read", seats: ALL_VEHICLES, help: "back" },
   jump: { codes: ["Space"], press: "read", seats: ["pogo"], help: "jump" },
   handbrake: {
     ...{ codes: ["Space"], press: "read", seats: ALL_VEHICLES, help: "jump" },

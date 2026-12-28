@@ -166,6 +166,18 @@ describe("the shared controls table", () => {
     });
   });
 
+  it("names the drag and Q for the view from a vehicle, without a HUD hint (REQ-061)", () => {
+    expect(CONTROL_ROWS.find((row) => row.keys === "Mouse drag, wheel")?.does).toEqual({
+      walk: "look around, zoom",
+      car: "look around (drag); on the way the view swings back after 2 s",
+      fly: "look around, zoom",
+    });
+    expect(CONTROL_ROWS.find((row) => row.codes.includes("KeyQ"))).toEqual({
+      ...{ keys: "Q (hold)", codes: ["KeyQ"] },
+      does: { car: "look straight back" },
+    });
+  });
+
   it("has a use in the table for each text of the help (src/game/actionTable.ts)", () => {
     const mode = (seat: Seat) =>
       seat === "fly" ? "fly" : ALL_VEHICLES.some((id) => id === seat) ? "car" : "walk";

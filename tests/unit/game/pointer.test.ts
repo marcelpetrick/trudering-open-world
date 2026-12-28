@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// REQ-006, REQ-015, REQ-057: a drag looks around and the wheel zooms, on foot and in the airplane.
+// REQ-006, REQ-015, REQ-057, REQ-061: a drag looks around, on foot, in a vehicle and in the airplane;
+// the wheel zooms on foot and in the airplane.
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { updateChaseCamera } from "../../../src/car/camera";
 import type { Flight } from "../../../src/game/play";
 import { createPointer } from "../../../src/game/pointer";
 import { newPlaneCamera } from "../../../src/plane/camera";
@@ -37,7 +39,11 @@ let game: ReturnType<typeof setup>;
 beforeEach(() => {
   game = setup();
 });
-const inCar = () => void (game.play.mode = { ground: "car", flying: false });
+/** At the wheel, after the first picture. */
+const inCar = () => {
+  game.play.mode = { ground: "car", flying: false };
+  game.play.chase = updateChaseCamera(game.play.car, 0, 0);
+};
 
 describe("a drag on the picture", () => {
   it("turns the view on foot by 0.005 rad per pixel, from move to move, until it ends", () => {
@@ -59,14 +65,58 @@ describe("a drag on the picture", () => {
     expect(play.orbit.yaw).toBeCloseTo(-0.2, 9);
   });
 
-  it("does not begin with another button or in a vehicle", () => {
+  it("does not begin with another button, or with a camera that stands still", () => {
     const { play, canvas, send } = game;
     send("pointerdown", { button: 2 });
-    inCar();
+    // Fly mode without an airplane (?view).
+    play.mode = { ground: "walk", flying: true };
     send("pointerdown");
     send("pointermove", { clientX: 100 });
     expect(canvas.setPointerCapture).not.toHaveBeenCalled();
     expect(play.orbit.yaw).toBe(0);
+  });
+
+  it("turns the view round the vehicle, and tells when it ends (REQ-061)", () => {
+    const { play, canvas, send } = game;
+    inCar();
+    const { position } = play.chase as NonNullable<typeof play.chase>;
+    send("pointerdown", { clientX: 100, clientY: 50 });
+    expect(canvas.setPointerCapture).toHaveBeenCalledOnce();
+    // A click is no look.
+    send("pointerup");
+    expect(play.chase?.look).toBeUndefined();
+    send("pointerdown", { clientX: 100, clientY: 50 });
+    send("pointermove", { clientX: 140, clientY: 70 });
+    expect(play.chase?.look).toMatchObject({ held: true });
+    expect(play.chase?.look?.yaw).toBeCloseTo(-0.2, 9);
+    expect(play.chase?.look?.pitch).toBeCloseTo(0.1, 9);
+    send("pointerup");
+    expect(play.chase?.look?.held).toBe(false);
+    // The camera behind the vehicle and that on foot stay as they are.
+    expect(play.chase?.position).toBe(position);
+    expect(play.orbit).toEqual({ yaw: 0, pitch: 0.35, distance: 6 });
+  });
+
+  it("ends a drag without a pointerup when the window loses the focus (REQ-061)", () => {
+    const { play, pointer, send } = game;
+    inCar();
+    send("pointerdown");
+    send("pointermove", { clientX: 40 });
+    pointer.stop();
+    expect(play.chase?.look?.held).toBe(false);
+    const look = play.chase?.look;
+    send("pointermove", { clientX: 900 });
+    expect(play.chase?.look).toEqual(look);
+  });
+
+  it("waits for the first picture in the vehicle", () => {
+    const { play, send } = game;
+    inCar();
+    play.chase = undefined;
+    send("pointerdown");
+    send("pointermove", { clientX: 40 });
+    send("pointerup");
+    expect(play.chase).toBeUndefined();
   });
 
   it("turns the camera of the airplane, and not that on foot", () => {
@@ -113,6 +163,9 @@ describe("the fingers (REQ-015)", () => {
     inCar();
     pointer.look({ yaw: 1, pitch: 0 });
     pointer.zoom(100);
+    expect(play.chase?.look).toMatchObject({ yaw: 1, held: true });
+    pointer.rest();
+    expect(play.chase?.look).toMatchObject({ yaw: 1, held: false });
     const view = fly();
     const before = { ...view };
     pointer.look({ yaw: 1, pitch: 0 });

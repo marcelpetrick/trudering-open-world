@@ -44,6 +44,8 @@ export interface TouchSink {
   /** Full stick state. Positive x is right and negative y is forward. */
   move(vector: StickVector): void;
   look(delta: LookDelta): void;
+  /** The finger that looks around goes up. */
+  rest?(): void;
   /** Pinch zoom in wheel units: negative zooms in. */
   zoom(delta: number): void;
   button(action: TouchButton, pressed: boolean): void;
@@ -261,7 +263,9 @@ export function mountTouchControls(
       stick.hidden = true;
       sink.move(ZERO_STICK);
       setRunning(false);
-    } else if (control !== "look" && control !== "pinch") {
+    } else if (control === "look") {
+      sink.rest?.();
+    } else if (control !== "pinch") {
       target.removeAttribute("data-pressed");
       sink.button(control, false);
     }

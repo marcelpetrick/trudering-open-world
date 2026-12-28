@@ -60,8 +60,10 @@ export const hrMenus: MenuTexts = {
       look: {
         keys: "Povlačenje mišem, kotačić",
         walk: "gledaj oko sebe, zumiraj",
+        car: "gledaj oko sebe (povuci); u vožnji se pogled vraća nakon 2 s",
         fly: "gledaj oko sebe, zumiraj",
       },
+      back: { keys: "Q (drži)", car: "gledaj ravno unatrag" },
       jump: {
         keys: "Razmaknica",
         walk: "na pogo štapu: drži za velik skok",

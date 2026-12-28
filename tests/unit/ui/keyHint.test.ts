@@ -85,7 +85,7 @@ describe("createKeyHint", () => {
     hint.start();
     hint.mode("car");
     expect(seen()).toBe(CAR);
-    press("KeyW", "KeyQ", "ArrowLeft");
+    press("KeyW", "KeyK", "ArrowLeft");
     expect(seen()).toBe(CAR);
     press("Space");
     expect(seen()).toBeUndefined();

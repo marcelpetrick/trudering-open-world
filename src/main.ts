@@ -127,6 +127,7 @@ import { createRng } from "./rng";
 import { gateShouts } from "./npc/street/startRules";
 import { wreckGrid } from "./npc/wreckGrid";
 import { createArrestStage } from "./police/arrestStage";
+import { VIEW } from "./police/arrestView";
 import { createPoliceModel } from "./police/model";
 import { createPoliceScene } from "./police/scene";
 import { createSight } from "./police/sight";
@@ -916,11 +917,14 @@ async function start() {
       },
     },
   );
+  // Asked in each picture, so there is one list for all of them.
+  const calm = matchMedia("(prefers-reduced-motion: reduce)");
   const driving = createDriving(host, {
     ...{ page: window, police, posts: postScene, breakables, breaking, streetLife, otherShapes },
     ...{ panelDebris, scrape, stunts, effectsPart, jumpNotice, notes, canStand, home },
     ...{ policeModel, carSpawn, keys, touch, profile, setFov, placeCamera, readSoftGround },
     call,
+    calm: () => calm.matches,
     observe: contacts?.car,
     showKeys: showControls,
     now: () => streetNow,
@@ -1076,6 +1080,7 @@ async function start() {
         if (vector.x !== 0 || vector.y !== 0) play.picnic = endPicnic(play.picnic);
       },
       look: pointer.look,
+      rest: pointer.rest,
       zoom: pointer.zoom,
       button: (button, down) => actions.touch(button, down),
       sound(on) {
@@ -1306,6 +1311,7 @@ async function start() {
     }),
     letGo() {
       actions.clear();
+      pointer.stop();
       touchControls.release();
     },
     mayChangeVehicle: () => !porch?.refuse(),
@@ -1390,6 +1396,7 @@ async function start() {
   });
   window.addEventListener("blur", () => {
     actions.clear();
+    pointer.stop();
   });
 
   // A slow GPU (software WebGL in CI) shows fewer frames instead of falling seconds behind the
@@ -1628,6 +1635,7 @@ async function start() {
         picnic: obstacle,
       },
       camera,
+      police.films ? VIEW.clear : 0,
     );
     moveHorns(audio, hornEar, hornPlace);
   }

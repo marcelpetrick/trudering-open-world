@@ -390,6 +390,7 @@ function viewOf(sources: ViewSources): GameView {
         projection: camera.projectionMatrix.toArray(),
         height: renderer.getDrawingBufferSize(drawingBuffer).y,
         pointScale: effects.pointScale,
+        eye: { x: camera.position.x, y: camera.position.y, z: camera.position.z },
       };
     },
     get runScene() {

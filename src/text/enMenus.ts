@@ -71,7 +71,13 @@ export const enMenus = {
         car: "boost (hold): five times the acceleration for up to 5 s",
         fly: "fly faster",
       },
-      look: { keys: "Mouse drag, wheel", walk: "look around, zoom", fly: "look around, zoom" },
+      look: {
+        keys: "Mouse drag, wheel",
+        walk: "look around, zoom",
+        car: "look around (drag); on the way the view swings back after 2 s",
+        fly: "look around, zoom",
+      },
+      back: { keys: "Q (hold)", car: "look straight back" },
       jump: {
         keys: "Space",
         walk: "on the pogo stick: hold to charge a big jump",

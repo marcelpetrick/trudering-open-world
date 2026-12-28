@@ -60,7 +60,13 @@ export const deMenus: MenuTexts = {
         car: "Turbo (halten): fünffache Beschleunigung, bis zu 5 s",
         fly: "schneller fliegen",
       },
-      look: { keys: "Maus ziehen, Mausrad", walk: "umsehen, zoomen", fly: "umsehen, zoomen" },
+      look: {
+        keys: "Maus ziehen, Mausrad",
+        walk: "umsehen, zoomen",
+        car: "umsehen (ziehen); während der Fahrt schwenkt die Sicht nach 2 s zurück",
+        fly: "umsehen, zoomen",
+      },
+      back: { keys: "Q (halten)", car: "direkt nach hinten schauen" },
       jump: {
         keys: "Leertaste",
         walk: "auf dem Pogostab: halten für einen großen Sprung",

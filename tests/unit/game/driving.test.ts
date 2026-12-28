@@ -9,17 +9,21 @@ import { CLEAN_WEAR, FULL_HEALTH, type WearState } from "../../../src/car/damage
 import { scrapeVoice } from "../../../src/car/scrape";
 import { newCarSession, WRECK_SECONDS, type CarSession } from "../../../src/car/session";
 import { bicycle } from "../../../src/car/bicycleSpec";
+import { updateChaseCamera } from "../../../src/car/camera";
+import { turnLook } from "../../../src/car/look";
 import type { CarInput } from "../../../src/car/physics";
 import { redHatchback, tank, type VehicleSpec } from "../../../src/car/spec";
 import { createDriving, type DrivingGame, type DrivingOptions } from "../../../src/game/driving";
 import type { Mode } from "../../../src/game/mode";
 import type { Play } from "../../../src/game/play";
 import { STEP } from "../../../src/game/walker";
+import type { Solids } from "../../../src/plane/solids";
 import type { RoadSurface } from "../../../src/roads/height";
 import { say } from "../../../src/text/language";
 import { asVehicle, fakeVehicle, flatGame, GROUND, heightAt } from "./flatGame";
 import { wordsOf } from "../text/lines";
 
+type Touch = Solids["touch"];
 const DRIVING: Play["mode"] = { ground: "car", flying: false };
 /** In the air, `above` m over the ground. */
 const flying = (above: number, climb: number) => ({
@@ -113,7 +117,7 @@ function setup(from: Setup = {}) {
     ...{ canStand: () => true, now: () => 1234, showKeys: vi.fn() },
     page: { dispatchEvent: vi.fn() },
     ...{ readSoftGround: vi.fn(), stepErrands: note("errands") },
-    ...{ setFov: vi.fn(), placeCamera: vi.fn() },
+    ...{ setFov: vi.fn(), placeCamera: vi.fn(), calm: () => false },
     ...(from.options as object),
   };
   const audio = {
@@ -121,9 +125,14 @@ function setup(from: Setup = {}) {
     ...{ update: vi.fn(), scrape: vi.fn(), propeller: vi.fn(), tracks: vi.fn(), squeal: vi.fn() },
     rolling: vi.fn(),
   };
+  const solids = {
+    prepare: vi.fn(),
+    touch: vi.fn<Touch>(() => 0),
+    wall: vi.fn<Touch>(() => 0),
+  };
   const game = {
     ...base,
-    audio,
+    ...{ audio, solids },
     world: {
       ...base.world,
       roads: surface === "none" ? undefined : { surfaceAt: () => surface, groundAt: heightAt },
@@ -769,5 +778,93 @@ describe("the chase view", () => {
     jumped.play.session = play.session;
     jumped.driving.chase({ seconds: 0.1 });
     expect(play.chase?.position).not.toEqual(jumped.play.chase?.position);
+  });
+
+  /** The last place of the camera, seen from the car: how far ahead it stands. */
+  const ahead = (placeCamera: ReturnType<typeof vi.fn>) =>
+    (placeCamera.mock.lastCall as [{ eye: { z: number } }])[0].eye.z;
+
+  it("is that of the chase camera to the last bit while nobody looks (REQ-061)", () => {
+    const { driving, move, play, keys, placeCamera, setFov, vehicle } = setup();
+    let before: Play["chase"];
+    // Away, a drift to the left, reverse, and a stop; the pictures come at three speeds.
+    const ways = [["KeyW"], ["KeyW", "KeyA"], ["KeyW", "KeyA", "Space"], ["KeyD"], ["KeyS"], []];
+    let farthest = 0;
+    for (let picture = 0; picture < 900; picture++) {
+      keys.clear();
+      for (const key of ways[Math.floor(picture / 150)] as string[]) keys.add(key);
+      const steps = 1 + (picture % 3);
+      move(steps);
+      const seconds = steps * STEP;
+      driving.chase({ seconds });
+      const { car, vehicle: drawn } = play;
+      before = updateChaseCamera(car, vehicle.root.position.y, seconds, before, drawn.spec);
+      expect(placeCamera).toHaveBeenLastCalledWith({ eye: before.position, target: before.lookAt });
+      expect(setFov).toHaveBeenLastCalledWith(before.fov);
+      farthest = Math.max(farthest, Math.hypot(car.x, car.z));
+    }
+    expect(farthest).toBeGreaterThan(50);
+  });
+
+  it("looks round the vehicle after a drag, and goes on behind it from the same place (REQ-061)", () => {
+    const { driving, play, placeCamera, solids } = setup();
+    driving.chase({ seconds: 0.1 });
+    // Without a look nobody asks for walls: the view is that of before.
+    expect(solids.prepare).not.toHaveBeenCalled();
+    const still = play.chase as NonNullable<Play["chase"]>;
+    play.chase = { ...still, look: turnLook(still.look, Math.PI, 0) };
+    driving.chase({ seconds: 0.1 });
+    expect(ahead(placeCamera)).toBeCloseTo(6, 9);
+    expect(play.chase.position).toEqual(still.position);
+    expect(solids.prepare).toHaveBeenCalledWith(0, 0);
+    // A wall right before the car: the camera stays over it.
+    solids.wall.mockImplementation((_x, _y, z) => (z > 3 ? 1 : 0));
+    for (let picture = 0; picture < 20; picture++) driving.chase({ seconds: 0.1 });
+    expect(ahead(placeCamera)).toBeGreaterThan(2.5);
+    expect(ahead(placeCamera)).toBeLessThanOrEqual(3);
+    expect(solids.touch).not.toHaveBeenCalled();
+  });
+
+  it("sorts the houses for a look that goes only up, as it asks for walls too (REQ-061)", () => {
+    const { driving, play, solids } = setup();
+    driving.chase({ seconds: 0.1 });
+    const still = play.chase as NonNullable<Play["chase"]>;
+    play.chase = { ...still, look: turnLook(still.look, 0, 0.3) };
+    driving.chase({ seconds: 0.1 });
+    expect(solids.wall).toHaveBeenCalled();
+    expect(solids.prepare).toHaveBeenCalledWith(0, 0);
+  });
+
+  it("looks back while Q is held, at once with reduced motion", () => {
+    const { driving, placeCamera, keys } = setup({ options: { calm: () => true } });
+    keys.add("KeyQ");
+    driving.chase({ seconds: 0.1 });
+    expect(ahead(placeCamera)).toBeCloseTo(6, 9);
+    keys.clear();
+    driving.chase({ seconds: 0.1 });
+    expect(ahead(placeCamera)).toBeCloseTo(-6, 9);
+  });
+
+  it("goes to a side without leaves while an officer runs to the tank (REQ-095)", () => {
+    const { driving, police, placeCamera, solids } = setup({
+      spec: tank,
+      options: { calm: () => true },
+    });
+    // A crown behind the tank.
+    solids.touch.mockImplementation((_x, _y, z) => (z < -8 ? 1 : 0));
+    const at = (state: string | undefined) => {
+      Object.assign(police, { atTank: state });
+      driving.chase({ seconds: 0.1 });
+      return ahead(placeCamera);
+    };
+    expect(at(undefined)).toBeCloseTo(-12, 9);
+    const free = at("run");
+    expect(free).toBeGreaterThanOrEqual(-8);
+    // It stays there up to the arrest scene, and asks only once.
+    const { length } = solids.touch.mock.calls;
+    expect(at("pull")).toBe(free);
+    expect(solids.touch.mock.calls).toHaveLength(length);
+    // The tank drives clear, and the officer goes back.
+    expect(at("back")).toBeCloseTo(-12, 9);
   });
 });

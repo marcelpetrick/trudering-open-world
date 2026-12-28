@@ -78,6 +78,11 @@ export function repairPressed(pressed: ReadonlySet<string>, touch: TouchInput = 
   return any(pressed, ACTIONS.repair.codes) || touch.held.has("repair");
 }
 
+/** True while Q is held: from a vehicle the player looks straight back (REQ-061). */
+export function looksBack(pressed: ReadonlySet<string>): boolean {
+  return any(pressed, ACTIONS.back.codes);
+}
+
 /** True while Space or the touch Jump button is held: charges the pogo jump (REQ-047). */
 export function jumpHeld(pressed: ReadonlySet<string>, touch: TouchInput = NO_TOUCH): boolean {
   return any(pressed, ACTIONS.jump.codes) || touch.held.has("jump");
