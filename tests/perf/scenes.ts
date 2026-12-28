@@ -18,7 +18,9 @@ export type Action =
       readonly speed?: number;
     }
   /** Reports hits of four traffic cars, which start a police chase. */
-  | { readonly do: "fourHits" };
+  | { readonly do: "fourHits" }
+  /** Rams the first police car that still drives, which calls more of them (REQ-061). */
+  | { readonly do: "ramPolice" };
 
 export interface BenchScene {
   readonly name: string;
@@ -84,6 +86,18 @@ export const SCENES: readonly BenchScene[] = [
     setup: [press("KeyF")],
     events: [{ at: 60, do: "fourHits" }],
     drive: { kmh: 60 },
+    storage: { [OPTION_STORAGE_KEYS.carDamage]: "0" },
+  },
+  {
+    name: "tenCars",
+    what: "60 s at 40 km/h with up to ten police cars behind",
+    frames: MINUTE,
+    setup: [press("KeyF")],
+    events: [
+      { at: 60, do: "fourHits" },
+      ...[300, 420, 540, 660].map((at) => ({ at, do: "ramPolice" }) as const),
+    ],
+    drive: { kmh: 40 },
     storage: { [OPTION_STORAGE_KEYS.carDamage]: "0" },
   },
   {

@@ -2,6 +2,7 @@
 // Scene benchmark (REQ-073). Usage, from the repository root:
 //   npm run bench:scenes -- [--gpu] [--scenes start,forest] [--runs 3] [--out file.json]
 //                           [--dist folder] [--label text] [--profile] [--layers]
+//                           [--query "people=200&cars=30"]
 //   npm run bench:scenes -- --compare before.json now.json
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -20,6 +21,7 @@ const { values, positionals } = parseArgs({
     out: { type: "string" },
     dist: { type: "string" },
     label: { type: "string" },
+    query: { type: "string" },
   },
 });
 
@@ -42,6 +44,7 @@ if (values.compare) {
     BENCH_OUT: values.out,
     BENCH_DIST: values.dist,
     BENCH_LABEL: values.label,
+    BENCH_QUERY: values.query,
   };
   const given = Object.entries(settings).filter(([, value]) => value !== undefined);
   execFileSync("npx", ["playwright", "test", "-c", "tests/perf/scenes.config.ts"], {

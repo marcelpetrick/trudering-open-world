@@ -59,6 +59,7 @@ describe("the scenes", () => {
       "drive120",
       "junction",
       "police",
+      "tenCars",
       "planeLow",
       "planeHigh",
       "forest",
@@ -75,7 +76,7 @@ describe("the scenes", () => {
       expect(at.at(-1) ?? 0, name).toBeLessThan(frames);
     }
     expect(SCENES.filter(({ drive }) => drive).map(({ drive }) => drive?.kmh)).toEqual([
-      50, 120, 60,
+      50, 120, 60, 40,
     ]);
   });
 

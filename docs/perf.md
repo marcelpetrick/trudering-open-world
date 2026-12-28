@@ -207,7 +207,8 @@ The rules are in [tech.md](tech.md#more-police-cars-req-061). Measured on 2026-1
 
 - **Goal:** 8 cars at 50 km/h ([REQ-061](requirements.md#requirements)). It is missed by 0.6.
 - **Fair:** of 16 starts of a player who never rams, ten cars caught 1, 0 and 1 at 60, 90 and 140 km/h. Four cars caught 5, 1 and 1.
-- **Step time** at 50 km/h, with all cars on the road: 0.48 ms with four cars and 0.97 ms with ten; another run gave 0.52 and 1.36 ms. The machine was busy (load 15 to 25), so this is a hint and not a proof. In a browser it is not measured.
+- **Step time** at 50 km/h, with all cars on the road: 0.48 ms with four cars and 0.97 ms with ten; another run gave 0.52 and 1.36 ms. The machine was busy (load 15 to 25), so this is a hint and not a proof.
+- **In the browser** (v0.35.0, 2026-12-28, graphics card, high quality, `--scenes tenCars`): 60 s at 40 km/h after four rammed police cars, four runs. In the two runs that counted them, ten police cars were on the road at the peak. The processor takes 5.8 ms per picture in the mean and 7.9 ms at 95 %; the police need 1.9 ms of it. The median interval is 16.67 ms, and the longest picture took 33 ms.
 - **Draw calls:** the same four meshes hold all ten cars.
 
 ### Speed checks (REQ-094)
@@ -598,6 +599,7 @@ The owner asked for three iterations of review, benchmark and repair (2026-12-23
 | `--runs 3` | Plays each scene three times and keeps the lowest value of each time. Other work on the machine only adds time. |
 | `--dist folder` | Plays a build made before, for example that of an older commit. |
 | `--label text` | Writes this text into the file instead of the commit. |
+| `--query "people=200&cars=30"` | Adds this to the address, for other numbers of people and cars. |
 | `--layers` | Also prints a table of the layers: triangles in the picture and in both shadow maps, draw calls, and how often the picture is filled. The times of such a run do not count, because the count itself takes time. |
 | `--profile` | Also writes a `.cpuprofile` per scene for Chrome DevTools and lists the functions with the most time and the most garbage. It slows the frames down. |
 
@@ -1560,6 +1562,26 @@ So high quality has 400 people and 20 cars since 0.32.31. Low quality keeps 100 
 measured. The larger numbers wait for the part that watches the time of a picture (CR-20.3). The
 triangles stay within their limits (start 558,219 of 611,393). To measure other numbers, add
 `?profile&people=600&cars=30` to the address.
+
+### People and cars apart, and the finished game against the first numbers (REQ-091)
+
+Measured on 2026-12-28 with v0.35.0 on the same laptop and in the same way as the table above, two runs each, load about 1. Each value is the time of the processor per picture in ms, mean and 95th percentile. The last column is the most time that one picture took on the screen at the junction.
+
+| Most people, most cars | Start, on foot | Drive at 50 km/h | Busy junction | Card, junction | Longest picture, junction |
+| --- | --- | --- | --- | --- | --- |
+| 200, 10 | 5.2, 7.7 | 4.8, 7.0 | 4.8, 7.0 | 10.3 | 100 |
+| 200, 20 | 5.0, 7.4 | 4.8, 7.0 | 4.9, 7.1 | 10.4 | 83 |
+| 200, 30 | 5.1, 7.8 | 4.8, 7.2 | 4.8, 7.1 | 10.5 | 63 |
+| 400, 10 | 5.3, 8.0 | 5.1, 7.7 | 5.0, 7.4 | 10.7 | 83 |
+| 400, 20 | 5.4, 8.1 | 5.0, 7.3 | 5.2, 7.7 | 10.4 | 65 |
+| 600, 30 | 5.3, 8.0 | 5.2, 7.9 | 5.4, 8.3 | 10.4 | 83 |
+
+- **Cars alone** make no difference that these runs can show: with 200 people, 10 and 30 cars differ by less than 0.1 ms in the mean.
+- **People** cost more: 400 instead of 200 take 0.1 to 0.3 ms more.
+- **All six** hold 60 pictures per second: the median interval is 16.67 ms, and 95 % are below 17 ms.
+- **Against the first numbers** (version 0.32.30 with 200 people and 10 cars: 4.9, 4.6 and 4.7 ms): the finished game with its normal 400 people and 20 cars takes 5.1, 5.0 and 5.0 ms (three runs, [table](#v0350-against-v0340-and-v0330)). That is 0.2 to 0.4 ms more, for twice the people and cars and all that came since.
+- **Open:** in each run at the junction, one or two pictures take 60 to 100 ms, also with the smallest crowd. In most runs the graphics card is busy with one of them for 66 to 79 ms; the processor never took longer than 19 ms for a picture. The cause is not known; the number of people and cars does not change it.
+- **Not measured:** a phone.
 
 ### Cars and people at crossings (REQ-091)
 

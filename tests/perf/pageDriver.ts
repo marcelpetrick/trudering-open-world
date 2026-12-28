@@ -149,6 +149,10 @@ export async function playScene({
         const detail = { kind: "car", id, point, normal: [-sin, -cos], impactSpeed: 1.6 };
         window.dispatchEvent(new CustomEvent("traffic-crash", { detail }));
       }
+    } else if (action.do === "ramPolice") {
+      const police = game?.police;
+      const slot = police?.slots?.indexOf("car") ?? -1;
+      if (slot >= 0) police?.ram?.(slot);
     } else {
       if (action.do !== "up") key("down", action.code);
       if (action.do !== "down") key("up", action.code);
@@ -201,6 +205,7 @@ export async function playScene({
   let clock = gpu ? performance.now() : 0;
   const frame = profile.frames(clock);
   let started = Infinity;
+  let mostPolice = 0;
   await new Promise<void>((done, fail) => {
     let last = performance.now();
     let ms = 0;
@@ -209,6 +214,7 @@ export async function playScene({
       const pose = poses[Math.max(0, at)];
       try {
         if (at >= 0) started = Math.min(started, performance.now());
+        mostPolice = Math.max(mostPolice, game.police?.cars.length ?? 0);
         const { frames } = game.drawn;
         const start = performance.now();
         while (events[0] && events[0].at <= at) act(events.shift() as Action);
@@ -271,6 +277,7 @@ export async function playScene({
     ...{ layers: counter?.sums, cardMs, skipped },
     end: {
       ...{ mode: game.mode, player, vehicle: car.vehicle, police: police?.phase },
+      mostPolice,
       car: [car.x, car.z, car.speed * 3.6],
       plane: plane && [plane.x, plane.y - plane.groundY, plane.z],
       npc: npc && [npc.cars, npc.pedestrians, npc.wrecks],

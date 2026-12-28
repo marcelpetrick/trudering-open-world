@@ -23,7 +23,8 @@ const wanted = process.env.BENCH_SCENES?.split(",");
 const picked = SCENES.filter(({ name }) => !wanted || wanted.includes(name));
 /** Frames before the measured ones. */
 const WARMUP = 180;
-const QUERY = "npc=1&quality=high&volume=0";
+/** BENCH_QUERY adds to the address, for example people=200&cars=30. */
+const QUERY = ["npc=1&quality=high&volume=0", process.env.BENCH_QUERY].filter(Boolean).join("&");
 const READY = { timeout: 180_000 };
 
 const graph = parseRoadGraph(
