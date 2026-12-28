@@ -24,7 +24,7 @@ export interface LookAssets {
   /** Ground tiles to stream near the camera. */
   rects: TileRect[];
   /** The land-class mask and detail textures used on high. */
-  groundDetail?: Omit<GroundDetail, "bounds"> | undefined;
+  groundDetail?: Omit<GroundDetail, "bounds" | "overview"> | undefined;
   /** Loads an image of the walls and roofs by name; the houses are drawn without it until then. */
   loadSurface: LoadSurface;
   houseStyles?: HouseStyles | undefined;
@@ -56,7 +56,7 @@ export function* buildLook(
       repeatingColor(texture, ANISOTROPY);
     }
   }
-  const detail = groundDetail && { ...groundDetail, bounds };
+  const detail = groundDetail && { ...groundDetail, bounds, overview };
   const options = { anisotropy: ANISOTROPY, detail };
   const ground = createLookGround(field, {
     rects: assets.rects,

@@ -453,6 +453,44 @@ The triangles before are from version 0.30.8; the roofs of the houses have a few
 - **Download:** the start code grew by 5,874 bytes to 1,427,934 (limit 1,462,099). The contact shade is a part of 4,008 bytes that only high loads.
 - **Low quality:** the same two maps, one light fewer for each pixel and the cheaper tone curve.
 
+## The ground near the player (REQ-079)
+
+[REQ-079](requirements.md#requirements) · [How it works](tech.md#b25-look-world-format-2-client-sky-light-and-post-processing-d-023)
+
+Measured on 2026-12-28 on high, the unchanged game of the same day → with the new ground.
+
+| Reads of pictures for each pixel of the ground | Before | After |
+|---|---:|---:|
+| up to 70 m, lawn or paving | 17 | 12 |
+| up to 70 m, gravel or soil | 17 | 9 |
+| 70 m to 110 m, one part | 17 | 10 |
+| 110 m to 150 m | 17 | 2 |
+| farther away | 1 | 2, one of them small and plain |
+
+Where parts meet, each further picture adds 3 reads.
+
+| Ground alone, processor time of the software renderer in ms | Median | Fastest |
+|---|---:|---:|
+| from the plane, 95 m high | 4,970 → 4,060 | 4,320 → 3,600 |
+| start junction | 17,070 → 13,580 | 15,680 → 12,260 |
+| down at a lawn | 1,240 → 1,050 | 1,110 → 860 |
+| garden beside a house | 16,660 → 12,550 | 14,790 → 10,250 |
+| forest | 14,940 → 9,850 | 13,120 → 8,450 |
+
+- **How:** 1280 × 720 in software (llvmpipe), both builds in turn with changing order, 18 pictures of each. The machine was busy (load average 47 to 77), so the processor time of the drawing process counts, not the clock. Read it as a hint: **the graphics card is not measured yet.**
+- **What did not work:** a first version read the wide patches with the full filter at every distance and faded out at 150 m. The ground from the plane then took 26 % longer than before, and the start junction 11 %.
+- **Draw calls and triangles:** the same; only the shader changed.
+- **Graphics memory:** one more picture of 512 × 512 pixels, 1.4 MB with its smaller copies (calculated).
+- **Start:** the game makes this picture once while it loads, in 120 to 360 ms on the busy machine.
+- **Download:** the start code grew by 2894 bytes (1.4 kB with gzip). No new file.
+- **Low quality:** the shader is the same as before.
+
+To measure on the card, build both versions and run this for each in turn, at least four times:
+
+```sh
+npm run bench:scenes -- --gpu --dist /path/to/build --scenes start,drive50,forest,planeLow,planeHigh --out /path/to/result.json
+```
+
 ## Fences, hedges and shoved cars (REQ-059)
 
 On 2026-12-23 fences and hedges got boards, pickets, wires and leaves from a shader. Fixed views on high, before and after, in Chromium with SwiftShader:
