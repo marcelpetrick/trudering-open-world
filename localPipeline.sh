@@ -104,29 +104,40 @@ show_unfinished_jobs() {
   local index
   for index in "${job_pids[@]}"; do
     printf 'localPipeline: stopped while "%s" was running:\n' "${job_names[$index]}"
-    cat -- "$results_dir/$index"
+    # A job that has just started may have no file yet. That must not end the clean-up.
+    cat -- "$results_dir/$index" 2>/dev/null || true
   done
 }
 
 # Run all jobs that the function "$1" starts, and print the output of each in one piece.
 # Start it only as a background job: its traps and exits stay in that job.
 run_jobs() {
-  local results_dir pid index
+  local results_dir pid index stopped=""
   results_dir="$(mktemp -d)"
   declare -A job_pids=()
   declare -a job_names=()
   trap 'cancel_jobs; rm -rf -- "$results_dir"' EXIT
-  trap 'show_unfinished_jobs; exit 1' INT TERM
+  # Until every job is started and its pid noted, only remember a signal: the clean-up would
+  # miss a job that runs but is not noted yet.
+  trap 'stopped=1' INT TERM
   set -m
   "$1"
+  trap 'show_unfinished_jobs; exit 1' INT TERM
+  if [[ -n "$stopped" ]]; then
+    show_unfinished_jobs
+    exit 1
+  fi
 
   # Poll the jobs instead of wait -n: wait -n missed jobs killed by a signal on Bash 5.3 and
   # hung with a job list on the Bash 5.2 of CI. wait "$pid" returns the saved status of an
   # ended job on every Bash version.
+  # Use no "continue" or "break" here: Bash skips the commands of a trap that is due at that
+  # moment, so the signal is lost and the jobs run on.
   while ((${#job_pids[@]})); do
     for pid in "${!job_pids[@]}"; do
-      kill -0 "$pid" 2>/dev/null && continue
-      if wait "$pid" 2>/dev/null; then
+      if kill -0 "$pid" 2>/dev/null; then
+        : # It still runs.
+      elif wait "$pid" 2>/dev/null; then
         unset 'job_pids[$pid]'
       else
         index="${job_pids[$pid]}"

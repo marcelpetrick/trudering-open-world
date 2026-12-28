@@ -545,6 +545,99 @@ def test_signal_to_pipeline_stops_every_job_and_shows_the_unfinished_one(
     assert "localPipeline: PASS" not in output
 
 
+def run_job_functions(tmp_path, body):
+    """Start a shell with only the job functions of the script, in its own session."""
+    script = (ROOT / "localPipeline.sh").read_text(encoding="utf-8")
+    functions = script[script.index("start_job() {") : script.index("start_lints() {")]
+    return subprocess.Popen(
+        ["bash", "-euo", "pipefail", "-c", f"{functions}\n{body}"],
+        cwd=tmp_path,
+        env=dict(os.environ, TMPDIR=str(tmp_path)),
+        text=True,
+        encoding="utf-8",
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        start_new_session=True,
+    )
+
+
+def output_and_survivors(process):
+    """Wait for the shell, then stop what it left behind and return its output and those PIDs."""
+    with process:
+        with suppress(subprocess.TimeoutExpired):
+            process.wait(timeout=LIMIT)
+        survivors = wait_for_session_end(process.pid)
+        for pid in survivors:
+            kill_child(pid)
+        output, _ = process.communicate(timeout=LIMIT)
+    return output, survivors
+
+
+def test_a_signal_while_the_jobs_are_polled_is_never_lost(tmp_path):
+    """REQ-012: Bash skips the commands of a trap that is due at a "continue", so one TERM was lost.
+
+    The poll does not pause here, so about one round in ten hit such a moment before the repair:
+    60 rounds miss the fault about twice in 1000 runs.
+    """
+    # The outer shell waits only after it has set its traps; the inner one sleeps when it polls.
+    ready = [tmp_path / "waiting", tmp_path / "polling"]
+    body = """
+    wait() { : >waiting; builtin wait "$@"; }
+    sleep() { : >polling; }
+    start_all() { for name in 1 2 3 4 5 6 7 8; do start_job "$name" command sleep 30; done; }
+    in_parallel start_all
+    """
+    for _ in range(60):
+        for path in ready:
+            path.unlink(missing_ok=True)
+        process = run_job_functions(tmp_path, body)
+        deadline = time.monotonic() + LIMIT
+        while not all(path.exists() for path in ready):
+            assert time.monotonic() < deadline, "the poll did not start"
+            time.sleep(0.001)
+        process.terminate()
+        _, survivors = output_and_survivors(process)
+        assert survivors == []
+        assert process.returncode == 143
+
+
+def test_a_signal_before_the_pid_of_a_job_is_noted_still_stops_that_job(tmp_path):
+    """REQ-012: the shell signals itself between the start of a job and the line that notes it."""
+    body = r"""
+    start_all() { start_job "first" command sleep 30; }
+    set -T
+    signal_self() { ((BASHPID > 1)) && kill -TERM "$BASHPID"; }
+    trap '[[ "$BASH_COMMAND" != "job_pids[\$!]="* ]] || signal_self' DEBUG
+    run_jobs start_all &
+    wait "$!"
+    """
+    process = run_job_functions(tmp_path, body)
+    output, survivors = output_and_survivors(process)
+    assert survivors == []
+    assert process.returncode == 1
+    assert 'localPipeline: stopped while "first" was running:\n' in output
+    assert list(tmp_path.glob("tmp.*")) == []
+
+
+def test_unfinished_jobs_without_a_log_file_do_not_end_the_clean_up(tmp_path):
+    """REQ-012: a signal can come before a job has opened its log file."""
+    body = """
+    results_dir=missing job_names=(first second)
+    declare -A job_pids=([4242]=0 [4243]=1)
+    show_unfinished_jobs
+    echo "clean-up goes on"
+    """
+    process = run_job_functions(tmp_path, body)
+    output, survivors = output_and_survivors(process)
+    assert survivors == []
+    assert process.returncode == 0
+    assert sorted(output.splitlines()) == [
+        "clean-up goes on",
+        'localPipeline: stopped while "first" was running:',
+        'localPipeline: stopped while "second" was running:',
+    ]
+
+
 def later_steps(calls):
     return [line.removeprefix("later ") for line in calls if line.startswith("later")]
 
