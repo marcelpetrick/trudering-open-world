@@ -21,6 +21,9 @@ MIN_OVERLAP = 0.6
 MIN_STOREY_CM = 220
 MAX_STOREY_CM = 450
 LEVELS = 2
+# The saturation from which a purple wall is loud, and the one it gets then.
+MAX_PURPLE = 0.25
+QUIET_PURPLE = 0.1
 KEY_MASK = (1 << 24) - 1
 OSM_FIELDS = (
     "building",
@@ -122,6 +125,22 @@ def colour(value: str) -> str | None:
         red, green, blue = ImageColor.getrgb(value)[:3]
     except ValueError:
         return None
+    return f"#{red:02x}{green:02x}{blue:02x}"
+
+
+def natural_tone(wall: str) -> str:
+    """Take most of the colour out of a violet or pink wall; every other colour stays as it is.
+
+    Nobody paints a house bright purple: such a tag is a slip in the map. The hues are those from
+    270 to 330 degrees, where green is the least channel and red and blue are close to each other.
+    """
+    red, green, blue = (int(wall[at : at + 2], 16) for at in (1, 3, 5))
+    high = max(red, blue)
+    purple = 2 * (min(red, blue) - green) >= high - green
+    if not purple or high - green <= MAX_PURPLE * high:
+        return wall
+    keep = QUIET_PURPLE * high / (high - green)
+    red, green, blue = (round(high - (high - part) * keep) for part in (red, green, blue))
     return f"#{red:02x}{green:02x}{blue:02x}"
 
 
@@ -258,7 +277,7 @@ def facade_style(
         roof = "metal" if utility or ((commercial or public) and key % 2 == 0) else "roof_tiles"
     return (
         material,
-        tagged_colour or palette[key % len(palette)],
+        natural_tone(tagged_colour) if tagged_colour else palette[key % len(palette)],
         roof,
         garage,
         block and key % 3 == 2,

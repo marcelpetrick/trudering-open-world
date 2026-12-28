@@ -15,6 +15,7 @@ import pytest
 from PIL import Image
 from shapely import LineString, Point, Polygon, STRtree, polygons
 
+from pipeline.appearance import natural_tone
 from pipeline.rasters import unpack_terrain
 from pipeline.roads import POSITION_SCALE, Ground, SurfaceHeight, decode
 from pipeline.trees import TREE_FIELDS
@@ -150,6 +151,16 @@ def test_the_manifest_lists_every_file_with_its_size_and_hash(manifest):
     }
     assert sorted(files) == sorted(listed)
     assert manifest["fileChecks"] == file_checks(files.items())
+
+
+def test_the_shipped_houses_have_their_mapped_colour_but_none_is_bright_purple(manifest):
+    with gzip.open(WORLD / manifest["files"]["buildingAppearance"], "rt", encoding="utf-8") as file:
+        table = json.load(file)
+    tagged = {key: row[1] for key, row in table["rows"].items() if row[1]}
+    drawn = {key: table["facades"][key][1] for key in tagged}
+    assert drawn == {key: natural_tone(colour) for key, colour in tagged.items()}
+    changed = {key: (tagged[key], drawn[key]) for key in tagged if tagged[key] != drawn[key]}
+    assert changed == {"3428862": ("#dc8add", "#ddc7dd"), "8528449": ("#89499d", "#998d9d")}
 
 
 def test_house_finishes_and_door_sizes_in_the_shipped_slice(manifest):

@@ -3,7 +3,7 @@ import pytest
 from shapely import STRtree
 from shapely.geometry import LineString, Point, box
 
-from pipeline.appearance import facade_style, seed
+from pipeline.appearance import facade_style, natural_tone, seed
 from pipeline.details import roof_opening, wants_chimney
 from pipeline.house_fronts import street_front
 
@@ -11,6 +11,32 @@ from pipeline.house_fronts import street_front
 def test_wall_material_and_colour_tags_take_priority_over_the_seed():
     tags = ("detached", "#12ab34", 2, "brick", "#111111", "slate")
     assert facade_style(9, "31001_1000", 5, tags) == ("brick", "#12ab34", "slate", False, False)
+
+
+@pytest.mark.parametrize(
+    ("tagged", "drawn"),
+    [
+        # The two loud ones of the map: violet and pink.
+        ("#89499d", "#998d9d"),
+        ("#dc8add", "#ddc7dd"),
+        # The ends of the range of hues, and just outside of it: blue and red.
+        ("#8000ff", "#f2e6ff"),
+        ("#7f00ff", "#7f00ff"),
+        ("#ff0080", "#ffe6f2"),
+        ("#ff007f", "#ff007f"),
+        # Old rose and the dark grey of slate stay, and so do all other colours.
+        ("#a58296", "#a58296"),
+        ("#3d3846", "#3d3846"),
+        ("#a52a2a", "#a52a2a"),
+        ("#33e1d0", "#33e1d0"),
+        ("#ffffff", "#ffffff"),
+        ("#000000", "#000000"),
+    ],
+)
+def test_no_house_is_bright_purple(tagged, drawn):
+    assert natural_tone(tagged) == drawn
+    tags = ("detached", tagged, 2, "brick", None, None)
+    assert facade_style(9, "31001_1000", 5, tags)[1] == drawn
 
 
 @pytest.mark.parametrize(

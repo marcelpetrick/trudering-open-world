@@ -251,7 +251,7 @@
   "fileChecks": {
     "building-appearance-osm.json.gz": {
       "bytes": 230747,
-      "sha256": "fd41a0e1f457caf5a2a38d5259c368ec4e4b4f84a4e7f8b6a32ca4bb5082c851",
+      "sha256": "b8a84af4e12246bc39d4c1d045ce6c754c7f57d5cec1ff07591c8b3be98d6c5a",
       "unpacked": 1719868
     },
     "buildings.glb.gz": {
