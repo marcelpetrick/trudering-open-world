@@ -16,6 +16,7 @@ const start: Texts = {
     title: "Trudering 开放世界 – 早期预览版",
     help: "帮助",
     sources: "来源",
+    changed: "（已修改）",
   },
   close: "关闭",
   loading: {
@@ -139,6 +140,7 @@ const start: Texts = {
   },
   boost: { name: "加速", active: "加速中！", empty: "已用完", charge: "加速能量" },
   reload: { name: "装填", busy: "装填中", ready: "就绪" },
+  voice: { left: "左侧", right: "右侧", behind: "身后" },
   honk: "喇叭",
   bell: "车铃",
   fire: "发射",

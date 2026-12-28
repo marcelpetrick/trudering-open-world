@@ -7,11 +7,15 @@
 import type { XZ } from "../npc/street/nearMiss";
 import { ROUNDING } from "../npc/street/startRules";
 import { lineSeconds } from "../npc/street/voices";
+import { say as text } from "../text/language";
 import type { Spoken, SpokenLine } from "../text/spoken/en";
 
 /** A short shout shows up to this far (m) from the player, and only in front of the camera. */
 export const NEAR = 12;
-/** A long line shows up to this far (m), in any direction: a car has soon left the speaker behind. */
+/**
+ * A long line shows up to this far (m), in any direction: a car has soon left the speaker behind. The
+ * sound reaches farther (honkGain in src/audio/bridge.ts).
+ */
 export const FAR = 40;
 /** A line stays at least this long (s) before another one takes its place. */
 export const HOLD = 1;
@@ -21,7 +25,18 @@ export interface Sight {
   readonly camera: XZ;
   /** The way that the camera looks, across the ground. */
   readonly look: XZ;
+  /** Half the width of the picture 1 m before the camera. Without it everybody is in the room. */
+  readonly wide?: number;
 }
+
+/** Where somebody out of the picture is, as the camera sees it. */
+export type Side = "left" | "right" | "behind";
+/** What stands on the page: the words or "", and where a speaker out of the picture is. */
+interface Shown {
+  readonly words: string;
+  readonly from: Side | undefined;
+}
+const NOTHING: Shown = { words: "", from: undefined };
 
 /** A line of the voices (src/npc/street/voices.ts), and not a short shout. */
 export interface Long {
@@ -35,7 +50,8 @@ export interface Long {
 
 interface Said {
   readonly line: SpokenLine;
-  readonly at: XZ;
+  /** Undefined in a house: the speaker is in the room of the player. */
+  readonly at: XZ | undefined;
   readonly long: Long | undefined;
 }
 
@@ -45,13 +61,27 @@ function wordsOf({ line, long }: Said, texts: Spoken | undefined): string {
   return words === (long ? long.spoken : line) ? "" : words;
 }
 
-const distance = ({ at }: Said, { player }: Sight) => Math.hypot(at.x - player.x, at.z - player.z);
+const distance = ({ at }: Said, { player }: Sight) =>
+  at ? Math.hypot(at.x - player.x, at.z - player.z) : 0;
+
+/** How far somebody is before the camera, and to its right. */
+function seen({ x, z }: XZ, { camera, look }: Sight) {
+  const [dx, dz] = [x - camera.x, z - camera.z];
+  return { ahead: dx * look.x + dz * look.z, right: dz * look.x - dx * look.z };
+}
 
 function inReach(said: Said, sight: Sight): boolean {
   if (said.long) return distance(said, sight) <= FAR;
-  const { camera, look } = sight;
-  const ahead = (said.at.x - camera.x) * look.x + (said.at.z - camera.z) * look.z;
-  return ahead > 0 && distance(said, sight) <= NEAR;
+  return (!said.at || seen(said.at, sight).ahead > 0) && distance(said, sight) <= NEAR;
+}
+
+/** Undefined for somebody in the picture. A wall or a car before them does not count. */
+function sideOf({ at }: Said, sight: Sight): Side | undefined {
+  if (!at || sight.wide === undefined) return undefined;
+  const { ahead, right } = seen(at, sight);
+  if (ahead > 0 && Math.abs(right) <= ahead * sight.wide) return undefined;
+  if (Math.abs(right) < -ahead) return "behind";
+  return right < 0 ? "left" : "right";
 }
 
 export function createSubtitleRule() {
@@ -61,14 +91,15 @@ export function createSubtitleRule() {
 
   return {
     /** Somebody says a line. The key is the German line, also when a Polish speaker says it. */
-    say: (line: SpokenLine, at: XZ, long?: Long): void => void fresh.push({ line, at, long }),
+    say: (line: SpokenLine, at: XZ | undefined, long?: Long): void =>
+      void fresh.push({ line, at, long }),
     /** The voices stop: their line ends, and none of them waits. */
     hush: (): void => {
       fresh = fresh.filter(({ long }) => !long);
       if (shown?.long) shown = undefined;
     },
-    /** One step. Returns the words that show now, or "". */
-    step: (dt: number, sight: Sight, texts: Spoken | undefined): string => {
+    /** One step. Returns what shows now. */
+    step: (dt: number, sight: Sight, texts: Spoken | undefined): Shown => {
       if (shown && (shown.age += dt) >= shown.seconds - ROUNDING) shown = undefined;
       // A long line goes first, then the nearest speaker.
       const [next] = fresh
@@ -87,10 +118,13 @@ export function createSubtitleRule() {
           shown = { ...next, age: 0, seconds };
         }
       }
-      return shown ? wordsOf(shown, texts) : "";
+      const words = shown ? wordsOf(shown, texts) : "";
+      return shown && words ? { words, from: sideOf(shown, sight) } : NOTHING;
     },
   };
 }
+
+const ARROWS = { left: "←", right: "→" } as const;
 
 /** `load` gets the texts of one language (src/text/spoken). */
 export function createSubtitles<Language extends string>(
@@ -99,9 +133,12 @@ export function createSubtitles<Language extends string>(
 ) {
   const element = parent.ownerDocument.createElement("div");
   element.setAttribute("id", "subtitle");
-  // A screen reader must not read out each shout.
-  element.setAttribute("aria-hidden", "true");
+  // It has no role, so a screen reader finds the line, but does not read out each shout.
   parent.append(element);
+  const sign = parent.ownerDocument.createElement("span");
+  sign.setAttribute("role", "img");
+  /** What stands on the page. */
+  let [written, named] = ["", ""];
   const { say, hush, step } = createSubtitleRule();
   let texts: Spoken | undefined;
   let chosen: Language | undefined;
@@ -112,8 +149,16 @@ export function createSubtitles<Language extends string>(
     hush,
     /** Call it once for each picture. */
     step(dt: number, sight: Sight) {
-      const words = step(dt, sight, texts);
-      if (element.textContent !== words) element.textContent = words;
+      const { words, from } = step(dt, sight, texts);
+      const name = from ? text().voice[from] : "";
+      if (words === written && name === named) return;
+      [written, named] = [words, name];
+      // This takes the sign away, too.
+      element.textContent = words;
+      if (!from) return;
+      sign.setAttribute("aria-label", name);
+      sign.textContent = from === "behind" ? name : ARROWS[from];
+      element.prepend(sign);
     },
     /** The language changes once it is there. If it does not load, the old one stays, and this fails. */
     async speak(language: Language): Promise<void> {

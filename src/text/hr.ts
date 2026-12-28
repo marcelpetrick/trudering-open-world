@@ -19,6 +19,7 @@ const start: Texts = {
     title: "Trudering Open World – rana verzija",
     help: "pomoć",
     sources: "Izvori",
+    changed: "(izmijenjeno)",
   },
   close: "Zatvori",
   loading: {
@@ -154,6 +155,7 @@ const start: Texts = {
   },
   boost: { name: "Turbo", active: "Turbo!", empty: "Prazno", charge: "Napunjenost turba" },
   reload: { name: "Punjenje", busy: "Puni se", ready: "Spremno" },
+  voice: { left: "Slijeva", right: "Zdesna", behind: "Iza tebe" },
   honk: "Truba",
   bell: "Zvonce",
   fire: "Pucaj",

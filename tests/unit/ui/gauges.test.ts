@@ -66,8 +66,8 @@ describe("the bars beside the dial", () => {
   });
 
   it.each([
-    ["left of the dial, as high as it", PLACE, true, "", "left:1000px;top:300px;height:200px"],
-    ["in its place without it", PLACE, false, "alone", "left:1200px;top:300px;height:200px"],
+    ["left of the dial, as high as it", PLACE, true, "", "left:1000px;top:300px;--dial:200px"],
+    ["in its place without it", PLACE, false, "alone", "left:1200px;top:300px;--dial:200px"],
     ["above the number alone", COMPACT, true, "flat", "left:1100px;top:400px;width:76px"],
     [
       ...["in the place of the number without it", COMPACT, false, "flat alone"],

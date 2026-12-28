@@ -3,6 +3,7 @@
 // and drivers say after a near miss, a crash and a break, the driver who smokes, and the subtitles.
 import { barrierPieces, pointOn } from "../../src/street/barriers";
 import type { StreetLifeData } from "../../src/street/furniture";
+import { en } from "../../src/text/en";
 import { worldJson } from "../unit/worldFile";
 import { MAX_CALLS } from "./helpers/budget";
 import { draws, drawsOnDemand, goesOn } from "./helpers/guard";
@@ -47,8 +48,9 @@ const teleport = (page: Page, x: number, z: number, heading: number, speed: numb
     [x, z, heading, speed] as const,
   );
 
+/** The words of the subtitle. A sign can stand before them: where a speaker out of the picture is. */
 const subtitle = (page: Page) =>
-  page.evaluate(() => document.querySelector("#subtitle")?.textContent ?? "");
+  page.evaluate(() => document.querySelector("#subtitle")?.lastChild?.textContent ?? "");
 
 type Heard = Street["heard"][number];
 /** Waits for a line of this manner that was not there before; undefined when none comes. */
@@ -296,4 +298,28 @@ test("REQ-088 CR-08 the driver smokes first, in the recording and with an Englis
   await draws(page, true);
   await goesOn(page);
   await page.screenshot({ path: info.outputPath("smoke.png") });
+});
+
+test("REQ-084 the subtitle says where a driver is whom the camera does not see", async ({
+  page,
+}, info) => {
+  test.setTimeout(240_000);
+  await start(page);
+  const { id } = await crash(page);
+  const driver = (await npc(page)).states.drivers.find((one) => one.id === id);
+  const heading = await page.evaluate(() => window.__game?.car.heading);
+  if (!driver || heading === undefined) throw new Error("nobody got out");
+  const sign = page.locator("#subtitle").getByRole("img");
+  const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+  // The car stands 20 m behind the driver, and looks away from them.
+  const at = [driver.x - 20 * sin, driver.z - 20 * cos] as const;
+  await teleport(page, ...at, heading + Math.PI, 0);
+  await expect.poll(() => subtitle(page), { intervals: [50] }).not.toBe("");
+  await expect(sign).toHaveText(en.voice.behind);
+  await expect(sign).toHaveAccessibleName(en.voice.behind);
+  const parts = await shownParts(page, "header, footer, #subtitle, #speedometer, #key-hint");
+  expect(parts.map(({ name }) => name)).toContain("subtitle");
+  expect(overlappingPairs(parts)).toEqual([]);
+  await draws(page, true);
+  await page.screenshot({ path: info.outputPath("behind.png") });
 });

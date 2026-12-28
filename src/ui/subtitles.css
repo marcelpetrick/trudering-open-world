@@ -11,6 +11,13 @@
   display: none;
 }
 
+/* Where somebody out of the picture speaks: an arrow, or words. */
+.hud #subtitle span {
+  margin-right: 0.5rem;
+  color: #ffdc72;
+  font-weight: 650;
+}
+
 /* It stays beside the middle third of the window, which belongs to the picture (A-82). */
 .hud > #subtitle {
   max-width: max(var(--side), 14rem);

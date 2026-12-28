@@ -21,6 +21,8 @@ export const en = {
     title: "Trudering open world – early preview",
     help: "help",
     sources: "Sources",
+    /** After the credit of the survey office, whose German wording stays; hidden in German. */
+    changed: "(changed)",
   },
   close: "Close",
   loading: {
@@ -160,6 +162,8 @@ export const en = {
   /** What the next vehicles can do; nothing shows it yet (REQ-090, REQ-093, REQ-094, REQ-097). */
   boost: { name: "Boost", active: "Boost!", empty: "Empty", charge: "Boost charge" },
   reload: { name: "Reload", busy: "Reloading", ready: "Ready" },
+  /** Before a subtitle: where somebody out of the picture is. */
+  voice: { left: "From the left", right: "From the right", behind: "Behind you" },
   honk: "Horn",
   bell: "Bell",
   fire: "Fire",

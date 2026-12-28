@@ -190,6 +190,10 @@
       footer p {
         margin: 0;
       }
+      /* The credit says it in German already. */
+      :root:lang(de) #credit [data-text] {
+        display: none;
+      }
       .quiet {
         display: flex;
         flex-wrap: wrap;
@@ -1185,15 +1189,20 @@
           <button id="sources-button" type="button" data-text="page.sources" hidden>Sources</button>
           <span id="version"></span>
         </p>
-        <p id="credit" lang="de">
-          Datenquelle: Bayerische Vermessungsverwaltung –
-          <a href="https://www.geodaten.bayern.de/" target="_blank" rel="noopener"
-            >www.geodaten.bayern.de</a
-          >,
-          <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener"
-            >CC BY 4.0</a
-          >, verändert ·
-          <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener"
+        <!-- The survey office and OpenStreetMap ask for their own wording. Only the note in brackets
+             is in the chosen language. -->
+        <p id="credit">
+          <span lang="de"
+            >Datenquelle: Bayerische Vermessungsverwaltung –
+            <a href="https://www.geodaten.bayern.de/" target="_blank" rel="noopener"
+              >www.geodaten.bayern.de</a
+            >,
+            <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener"
+              >CC BY 4.0</a
+            >, verändert</span
+          >
+          <span data-text="page.changed">(changed)</span> ·
+          <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" lang="en"
             >© OpenStreetMap contributors (ODbL)</a
           >
         </p>

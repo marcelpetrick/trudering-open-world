@@ -50,7 +50,7 @@ The [table in the README](../README.md#controls) has the exact rules. Press **O*
 - **Houses.** Walk up to a front door and press **E**. The rooms are made at that moment, always the same for the same house: homes with stairs, flats, schools, shops, churches and sheds. Sometimes somebody is at home and has something to say.
 - **Crows.** Walk to the sports ground beside the Feldbergschule and press **E** to throw peanuts. Feed the crows often and they come closer, until one or two walk with you.
 - **School yards.** The gates of the three schools stand open, for you and for a car. Inside are courts with goals and hoops, sand, slides, climbing frames and high-jump mats, placed after the [aerial photo and the map](schools.md).
-- **People.** Up to 600 fill the streets, as many as your computer has time for. They dodge cars, joke about a near miss, look at a crash and complain about damage. Some walk a dog: a shepherd, a poodle or a chihuahua. What they shout is German or Polish, and the subtitles are in your language.
+- **People.** Up to 600 fill the streets, as many as your computer has time for. They dodge cars, joke about a near miss, look at a crash and complain about damage. Some walk a dog: a shepherd, a poodle or a chihuahua. What they shout is German or Polish, and the subtitles are in your language. An arrow or "Behind you" says where somebody is whom you do not see.
 - **Animals of the woods.** Fawns graze there and flee when you come near. Now and then there is a wolf.
 
 ![On the pogo stick above Turnerstraße, both cats bounding after it](img/readme-pogo.png)

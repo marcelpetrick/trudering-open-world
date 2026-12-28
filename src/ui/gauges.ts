@@ -91,7 +91,7 @@ export function createGauges(document: Document) {
     const look = [flat && "flat", !shown && "alone"].filter(Boolean).join(" ");
     const style = flat
       ? `left:${left}px;top:${shown ? top : top + height}px;width:${width}px`
-      : `left:${shown ? left : left + width}px;top:${top}px;height:${height}px`;
+      : `left:${shown ? left : left + width}px;top:${top}px;--dial:${height}px`;
     if (style + look === stands) return;
     stands = style + look;
     box.setAttribute("class", look);

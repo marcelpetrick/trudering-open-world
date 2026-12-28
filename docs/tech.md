@@ -2703,7 +2703,7 @@ A round dial shows the speed while the player drives or flies ([REQ-064](require
 | [src/ui/speedoFace.ts](../src/ui/speedoFace.ts) | The picture as SVG text. |
 | [src/ui/speedometer.ts](../src/ui/speedometer.ts), [speedometer.css](../src/ui/speedometer.css) | The dial on the page: measures the other parts when something changed, writes what changed; its colours. |
 | [src/ui/modeLabel.ts](../src/ui/modeLabel.ts) | The mode as text, with the speed and a note such as "Repairing" in elements of their own. |
-| [src/ui/gauges.ts](../src/ui/gauges.ts), [gauges.css](../src/ui/gauges.css) | The bars beside the dial. The game shows the reload of the tank and the charge of the boost ([REQ-085](requirements.md#requirements)). |
+| [src/ui/gauges.ts](../src/ui/gauges.ts), [gauges.css](../src/ui/gauges.css) | The bars beside the dial. The game shows the reload of the tank and the charge of the boost ([REQ-085](requirements.md#requirements)). A word that is too long for the free corner beside the round dial moves to the left ([test](../tests/e2e/gauges.spec.ts)). |
 
 How it works:
 
@@ -3366,7 +3366,9 @@ Check: `npx vitest run tests/unit/riders`.
 - **The choice** is in the browser storage under `trudering-open-world.language`. The language of the browser does not count.
 - **A new text.** Add its key to `en.ts` or `enMenus.ts`, then to the three other languages. The type check fails while one is missing.
 - **What the subtitles hear:** the long lines of the street, the short shouts of people and drivers, the arrest scene and the people in the houses.
-- **What shows.** A short shout shows up to 12 m from the player and in front of the camera, a long line up to 40 m in any direction. A long line goes first. A line stays for at least 1 s. A subtitle with the same words as the spoken line is hidden, except that of the cigarette.
+- **What shows.** A short shout shows up to 12 m from the player and in front of the camera, a long line up to 40 m in any direction. The sound reaches farther than both. A long line goes first. A line stays for at least 1 s. A subtitle with the same words as the spoken line is hidden, except that of the cigarette.
+- **Who speaks.** Out of the picture, a sign stands before the words: ← or →, or "Behind you". `sideOf` in [subtitles.ts](../src/ui/subtitles.ts) finds the side in each picture from the place of the speaker at the start of the line, the way the camera looks and the width of its picture. In a house there is no sign.
 - **Place.** Above the key hint; on a touch screen last in the lane of the notices.
+- **The credit** at the foot is in [index.html](../index.html). The parts in German and in English have their own `lang`. Only the note in brackets, `page.changed`, follows the language; in German it is hidden.
 
 **Check it.** Run `npx vitest run tests/unit/text tests/unit/ui`, then `npm run build` and `npx playwright test tests/e2e/languages.spec.ts`. All tests pass.

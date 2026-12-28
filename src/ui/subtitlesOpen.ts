@@ -27,13 +27,16 @@ const TABLES: Readonly<Record<Locale, () => Promise<{ readonly spoken: Spoken }>
 
 /** In a house everybody is in the room: right before the eyes. */
 const ROOM: Sight = { player: { x: 0, z: 0 }, camera: { x: 0, z: 0 }, look: { x: 0, z: 1 } };
-const BESIDE = { x: 0, z: 1 };
 
 /** Which way a camera looks, across the ground. */
 function lookOf({ matrixWorld }: Pick<Camera, "matrixWorld">) {
   const to = matrixWorld.elements;
   return { x: -to[8], z: -to[10] };
 }
+
+/** Half the width of its picture, 1 m before it. */
+const wideOf = ({ projectionMatrix }: Pick<Camera, "projectionMatrix">) =>
+  1 / projectionMatrix.elements[0];
 
 type SubtitleGame = Pick<Game, "guard" | "frame" | "people" | "player" | "camera" | "speakers">;
 
@@ -89,7 +92,7 @@ export function openSubtitles(game: SubtitleGame, page: Document, tables = TABLE
       speakers.forEach(({ line, at }, index) => {
         // Every line of these lists has a subtitle (tests/unit/text/spoken.test.ts).
         if (began && line !== undefined && line !== before[index])
-          subtitles.say(line as SpokenLine, at ?? BESIDE);
+          subtitles.say(line as SpokenLine, at);
       });
       before = speakers.map(({ line }) => line);
     }
@@ -105,7 +108,7 @@ export function openSubtitles(game: SubtitleGame, page: Document, tables = TABLE
         const { camera } = game;
         const sight = now.indoors
           ? ROOM
-          : { player, camera: camera.position, look: lookOf(camera) };
+          : { player, camera: camera.position, look: lookOf(camera), wide: wideOf(camera) };
         subtitles.step(began ? (now.ticks - ticks) * STEP : 0, sight);
         ticks = now.ticks;
         began = true;

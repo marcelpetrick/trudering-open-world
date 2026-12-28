@@ -287,13 +287,30 @@ test("REQ-009 the credit and the version are on the screen without a click", asy
   await load(page);
   const credit = page.locator("#credit");
   await expect(credit).toHaveText(
-    /^\s*Datenquelle: Bayerische Vermessungsverwaltung –\s+www\.geodaten\.bayern\.de,\s+CC BY 4\.0, verändert ·\s+© OpenStreetMap contributors \(ODbL\)\s*$/,
+    /^\s*Datenquelle: Bayerische Vermessungsverwaltung –\s+www\.geodaten\.bayern\.de,\s+CC BY 4\.0, verändert\s+\(changed\) ·\s+© OpenStreetMap contributors \(ODbL\)\s*$/,
   );
   await expect(credit).toBeInViewport({ ratio: 1 });
   await expect(page.locator("#version")).toBeInViewport({ ratio: 1 });
   // Small is fine, but a player must be able to read it.
   const size = await credit.evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
   expect(size).toBeGreaterThanOrEqual(10);
+  // The wording of the licences stays; our own note follows the language (REQ-084).
+  const note = credit.locator("[data-text]");
+  for (const [language, words] of [
+    ["hr", "(izmijenjeno)"],
+    ["zh", "（已修改）"],
+    ["de", ""],
+  ] as const) {
+    await page.keyboard.press("KeyO");
+    await page
+      .locator(`dialog[open] input[name="language"][value="${language}"]`)
+      .evaluate((input) => (input as HTMLInputElement).click());
+    if (words) await expect(note).toHaveText(words);
+    await expect(note).toBeVisible({ visible: words !== "" });
+    await expect(credit).toContainText("verändert");
+    await page.keyboard.press("Escape");
+    await expect(credit).toBeInViewport({ ratio: 1 });
+  }
 });
 
 test("REQ-064 REQ-030 without the dial the speed and the repair show as text", async ({ page }) => {

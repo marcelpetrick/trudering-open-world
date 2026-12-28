@@ -4,11 +4,17 @@ import { describe, expect, it } from "vitest";
 import { spoken as de } from "../../../src/text/spoken/de";
 import { spoken as en, type Spoken, type SpokenLine } from "../../../src/text/spoken/en";
 import { spoken as hr } from "../../../src/text/spoken/hr";
-import { createSubtitleRule, createSubtitles, type Sight } from "../../../src/ui/subtitles";
+import { honkGain } from "../../../src/audio/bridge";
+import { setLanguage } from "../../../src/text/language";
+import { createSubtitleRule, createSubtitles, FAR, type Sight } from "../../../src/ui/subtitles";
+import { MARKED, strays } from "../text/marked";
 import { TestElement } from "./testDom";
 
-/** The camera stands 5 m behind the player and looks along +z. */
-const SIGHT: Sight = { player: { x: 0, z: 0 }, camera: { x: 0, z: -5 }, look: { x: 0, z: 1 } };
+/** The camera stands 5 m behind the player and looks along +z. It sees 45° to each side. */
+const SIGHT: Sight = {
+  ...{ player: { x: 0, z: 0 }, camera: { x: 0, z: -5 }, look: { x: 0, z: 1 } },
+  wide: 1,
+};
 const at = (z: number, x = 0) => ({ x, z });
 const PRINTER = "Der Drucker geht wieder nicht!";
 const SMOKE = "erstmal eene rochn";
@@ -20,11 +26,13 @@ function street(texts: Spoken = en) {
     ...rule,
     speak: (next: Spoken | undefined) => (language = next),
     /** One step of so many seconds. */
-    step: (dt = 0, sight = SIGHT) => rule.step(dt, sight, language),
+    step: (dt = 0, sight = SIGHT) => rule.step(dt, sight, language).words,
+    /** Where the one who speaks is, if not in the picture. */
+    from: (sight = SIGHT) => rule.step(0, sight, language).from,
     /** Says a line and returns what shows at once. */
     shows: (...said: Parameters<typeof rule.say>) => {
       rule.say(...said);
-      return rule.step(0, SIGHT, language);
+      return rule.step(0, SIGHT, language).words;
     },
   };
 }
@@ -182,6 +190,67 @@ describe("REQ-088 a long line", () => {
   });
 });
 
+describe("REQ-084 a speaker out of the picture", () => {
+  const long = { seconds: 3 };
+  const said = (z: number, x: number) => {
+    const { say, from } = street();
+    say("Mein Lack!", at(z, x), long);
+    return from;
+  };
+
+  it("has a side, from the edge of the picture on", () => {
+    // 10 m before the camera the picture ends 10 m beside its middle; left is +x with this view.
+    expect(said(5, 10)()).toBeUndefined();
+    expect(said(5, 10.1)()).toBe("left");
+    expect(said(5, -10)()).toBeUndefined();
+    expect(said(5, -10.1)()).toBe("right");
+    expect(said(5, 6)({ ...SIGHT, wide: 0.5 })).toBe("left");
+  });
+
+  it("is behind when that is nearer than a side", () => {
+    expect(said(-5, 8)()).toBe("left");
+    expect(said(-13, 8)()).toBe("left");
+    expect(said(-13.1, 8)()).toBe("behind");
+    expect(said(-13, -8)()).toBe("right");
+    expect(said(-13.1, -8)()).toBe("behind");
+    expect(said(-20, 0)()).toBe("behind");
+  });
+
+  it("changes the side while the camera turns, and has none in the picture or after the line", () => {
+    const { say, from, step } = street();
+    say("Mein Lack!", at(20), long);
+    expect(from()).toBeUndefined();
+    expect(from({ ...SIGHT, look: at(0, 1) })).toBe("right");
+    expect(from({ ...SIGHT, look: at(0, -1) })).toBe("left");
+    // A camera that looks down too has a shorter way across the ground.
+    expect(from({ ...SIGHT, look: at(-0.5) })).toBe("behind");
+    expect(step(3.1)).toBe("");
+    expect(from({ ...SIGHT, look: at(-1) })).toBeUndefined();
+  });
+
+  it("has a side for a shout beside the picture too", () => {
+    const { say, from } = street();
+    say("Langsam!", at(-3, 8));
+    expect(from()).toBe("left");
+  });
+
+  it("has no side in a house, also when the player is outside again before the line ends", () => {
+    const { say, from, step } = street();
+    const room: Sight = { player: SIGHT.player, camera: SIGHT.camera, look: SIGHT.look };
+    say("Mein Lack!", at(-20), long);
+    expect(from(room)).toBeUndefined();
+    const inside = street();
+    inside.say("Psst!", undefined);
+    expect(inside.step(0, { ...SIGHT, look: at(-1) })).toBe("Shh!");
+    expect(inside.from({ ...SIGHT, player: at(500), camera: at(500) })).toBeUndefined();
+    expect(step()).toBe("My paint!");
+  });
+
+  it("is never farther away than the sound", () => {
+    expect(honkGain(FAR)).toBeGreaterThan(0);
+  });
+});
+
 describe("REQ-084 a change of the language", () => {
   it("changes the words of the line that shows, and not its time", () => {
     const { step, shows, speak } = street();
@@ -206,8 +275,23 @@ describe("REQ-084 a change of the language", () => {
 });
 
 describe("REQ-084 the subtitle in the page", () => {
+  /** As in a page, a new text takes the place of all children. */
+  class Line extends TestElement {
+    override readonly ownerDocument = { createElement: (tag: string) => new Line(tag) };
+    constructor(tag: string) {
+      super(tag);
+      let text = "";
+      Object.defineProperty(this, "textContent", {
+        ...{ configurable: true, get: () => text },
+        set: (next: string) => {
+          text = next;
+          this.children.length = 0;
+        },
+      });
+    }
+  }
   const page = (load: (language: "en" | "hr" | "de") => Promise<Spoken>) => {
-    const lane = new TestElement("div");
+    const lane = new Line("div");
     const subtitles = createSubtitles(lane as unknown as HTMLElement, load);
     const element = lane.children[0] as TestElement;
     const says = (line: SpokenLine) => {
@@ -218,14 +302,37 @@ describe("REQ-084 the subtitle in the page", () => {
     return { lane, subtitles, element, says };
   };
 
-  it("is one line that screen readers leave out", () => {
+  it("is one line that a screen reader finds, but does not read out by itself", () => {
     const { lane, element } = page(() => Promise.resolve(en));
     expect(lane.children).toHaveLength(1);
-    expect(Object.fromEntries(element.attributes)).toEqual({
-      id: "subtitle",
-      "aria-hidden": "true",
-    });
+    // Neither hidden nor a live region.
+    expect(Object.fromEntries(element.attributes)).toEqual({ id: "subtitle" });
     expect(element.textContent).toBe("");
+  });
+
+  it("has a sign before the words of somebody out of the picture, in the chosen language", async () => {
+    const { subtitles, element } = page(() => Promise.resolve(en));
+    await subtitles.speak("en");
+    const sign = (look: Sight["look"]) => {
+      subtitles.step(0, { ...SIGHT, look });
+      return element.children.map(({ textContent, attributes }) => [
+        textContent,
+        attributes.get("role"),
+        attributes.get("aria-label"),
+      ]);
+    };
+    subtitles.say("Mein Lack!", at(3), { seconds: 3 });
+    expect(sign(at(1))).toEqual([]);
+    expect(sign(at(0, -1))).toEqual([["←", "img", "From the left"]]);
+    expect(sign(at(0, 1))).toEqual([["→", "img", "From the right"]]);
+    expect(sign(at(-1))).toEqual([["Behind you", "img", "Behind you"]]);
+    expect(element.textContent).toBe("My paint!");
+    setLanguage(MARKED);
+    expect(sign(at(-1))).toEqual([["⟦Behind you⟧", "img", "⟦Behind you⟧"]]);
+    expect(sign(at(0, 1))).toEqual([["→", "img", "⟦From the right⟧"]]);
+    expect(strays(element, ["My paint!"])).toEqual([]);
+    setLanguage();
+    expect(sign(at(1))).toEqual([]);
   });
 
   it("writes to the page only when the words change", async () => {

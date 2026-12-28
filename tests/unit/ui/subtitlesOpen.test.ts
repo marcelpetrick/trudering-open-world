@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-084: the subtitles in the game: who is heard, in which language, and where the line stands.
-import { PerspectiveCamera } from "three";
+import { PerspectiveCamera, Vector3 } from "three";
 import { afterEach, describe, expect, it, vi, beforeAll } from "vitest";
 import type { Game } from "../../../src/game/features";
 import type { Moment, Work } from "../../../src/game/frame";
@@ -18,7 +18,15 @@ import { openSubtitles } from "../../../src/ui/subtitlesOpen";
 class Node {
   readonly children: Node[] = [];
   parent: Node | undefined;
-  textContent = "";
+  private text = "";
+  get textContent() {
+    return this.text;
+  }
+  /** As in a page, a new text takes the place of all children. */
+  set textContent(text: string) {
+    this.text = text;
+    this.children.length = 0;
+  }
   readonly attributes: Record<string, string> = {};
   readonly ownerDocument = { createElement: () => new Node() };
   setAttribute(name: string, value: string) {
@@ -28,6 +36,9 @@ class Node {
     const list = this.parent?.children;
     list?.splice(list.indexOf(this), 1);
     this.parent = undefined;
+  }
+  prepend(node: Node) {
+    this.children.unshift(node);
   }
   append(node: Node) {
     node.remove();
@@ -100,21 +111,22 @@ async function open(tables?: Parameters<typeof openSubtitles>[2]) {
   openSubtitles(game as unknown as Game, page as unknown as Document, tables);
   await loaded();
   /** One picture after so many seconds. Returns the words on the page. */
+  const shown = () =>
+    [...lane.children, ...hud.children].find(({ attributes }) => attributes.id === "subtitle");
   const picture = (seconds = 0) => {
     ticks += Math.round(seconds * 60);
     const now = { ticks, seconds, indoors: state.indoors } as Moment;
     work?.guard?.run(() => work?.run(now), undefined);
-    const element = [...lane.children, ...hud.children].find(
-      ({ attributes }) => attributes.id === "subtitle",
-    );
-    return element?.textContent;
+    return shown()?.textContent;
   };
   const shout = (line: string | undefined, z = 5) => {
     const event = { kind: "flee", id: 1, time: 1, x: 0, z, line } as NpcEvent;
     layer?.events.push(event);
   };
   return {
-    ...{ hud, lane, note, hint, parts, missing, state, picture, shout },
+    ...{ hud, lane, note, hint, parts, missing, state, picture, shout, camera },
+    /** The name of the sign before the words. */
+    sign: () => shown()?.children[0]?.attributes["aria-label"],
     setTouch: (on: boolean) => (touch = on),
     setLayer: (next: typeof layer) => (layer = next),
     filled: () => work !== undefined,
@@ -190,6 +202,27 @@ describe("REQ-084 the subtitles in the game", () => {
     expect(picture()).toBe("");
   });
 
+  it.each([
+    ["beside the edge of the picture", 0.95, undefined],
+    ["past its right edge", 1.05, "From the right"],
+    ["past its left edge", -1.05, "From the left"],
+  ])("says where somebody %s is, as the real camera sees them", async (_name, edge, label) => {
+    const { picture, camera, sign } = await open();
+    picture();
+    // 20 m before the camera: from the middle of the picture to its edge, and on.
+    const { x, z } = new Vector3(edge, 0, new Vector3(0, 2, 15).project(camera).z).unproject(
+      camera,
+    );
+    speech.say("Mein Lack!", { x, z }, { seconds: 3 });
+    expect([picture(), sign()]).toEqual(["My paint!", label]);
+    camera.lookAt(0, 2, -100);
+    camera.updateMatrixWorld();
+    expect([picture(), sign()]).toEqual(["My paint!", "Behind you"]);
+    camera.lookAt(x, 2, z);
+    camera.updateMatrixWorld();
+    expect([picture(), sign()]).toEqual(["My paint!", undefined]);
+  });
+
   it("stands before the key hint, and last in the lane while fingers play", async () => {
     const { hud, lane, note, hint, picture, setTouch } = await open();
     picture();
@@ -199,7 +232,7 @@ describe("REQ-084 the subtitles in the game", () => {
     picture();
     expect(hud.children).toEqual([lane, hint]);
     expect(lane.children).toHaveLength(2);
-    expect(lane.children[1]?.attributes).toEqual({ id: "subtitle", "aria-hidden": "true" });
+    expect(lane.children[1]?.attributes).toEqual({ id: "subtitle" });
     setTouch(false);
     picture();
     expect(lane.children).toEqual([note]);

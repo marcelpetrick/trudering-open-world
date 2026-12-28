@@ -1,8 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* The bars beside the dial (gauges.ts). The box ends at the left edge of the dial, or on top of it. */
 #gauges {
+  /* So many bars show now. */
+  --bars: 1;
   position: fixed;
   display: flex;
+  height: var(--dial);
   gap: 0.375rem;
   padding-right: 0.375rem;
   pointer-events: none;
@@ -10,11 +13,16 @@
   transform: translateX(-100%);
 }
 
+#gauges:has(> :not([hidden]) ~ :not([hidden])) {
+  --bars: 2;
+}
+
 #gauges.alone {
   padding-right: 0;
 }
 
 #gauges.flat {
+  height: auto;
   flex-direction: column;
   padding: 0 0 0.375rem;
   transform: translateY(-100%);
@@ -68,11 +76,16 @@
 }
 
 /* The word lies flat in the corner beside the round dial, where the picture is free: that of the
-   boost above the bars, that of the reload below them. */
+   boost above the bars, that of the reload below them. It begins at the bars, and ends before the
+   dial: a word that is too long moves to the left. A box 1rem high can reach into the corner of a
+   round dial of the height d by d / 2 - sqrt(d * 1rem - 1rem * 1rem). The line below stays just under
+   that for each d, with a small gap. */
 #gauges b {
+  --corner: calc(0.276 * var(--dial) - 1rem);
   position: absolute;
   top: 0;
   left: 0;
+  transform: translateX(min(0px, var(--bars) * 1.375rem + var(--corner) - 100%));
   padding: 0 0.1875rem;
   font-size: 0.75rem;
   line-height: 1rem;
@@ -89,6 +102,7 @@
 #gauges.alone b {
   right: 0;
   left: auto;
+  transform: none;
 }
 
 /* A flat bar has no room for it; a screen reader has it there. */

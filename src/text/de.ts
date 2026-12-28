@@ -16,6 +16,7 @@ const start: Texts = {
     title: "Trudering Open World – frühe Vorschau",
     help: "Hilfe",
     sources: "Quellen",
+    changed: "(verändert)",
   },
   close: "Schließen",
   loading: {
@@ -153,6 +154,7 @@ const start: Texts = {
   },
   boost: { name: "Turbo", active: "Turbo!", empty: "Leer", charge: "Turbo-Ladung" },
   reload: { name: "Nachladen", busy: "Lädt nach", ready: "Bereit" },
+  voice: { left: "Von links", right: "Von rechts", behind: "Hinter dir" },
   honk: "Hupe",
   bell: "Klingel",
   fire: "Schuss",

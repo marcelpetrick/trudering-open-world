@@ -77,10 +77,27 @@ describe("index.html (REQ-084)", () => {
   it("has the English text of each key, so nothing jumps when the code comes", () => {
     const parts = [...PAGE.matchAll(/data-text="([^"]*)"[^>]*>([^<]*)</g)];
     expect(parts.map(([, key]) => key)).toEqual([
-      ...["page.title", "page.title", "page.help", "page.sources"],
+      ...["page.title", "page.title", "page.help", "page.sources", "page.changed"],
     ]);
     for (const [, key, text] of parts) expect(textAt(key as string)).toBe(text);
     expect(en.page.title).toBe("Trudering open world – early preview");
+  });
+
+  it("keeps the wording of the credits that their owners ask for, each in its own language (REQ-009)", () => {
+    const [, credit = ""] = /<p id="credit">([\s\S]*?)<\/p>/.exec(PAGE) ?? [];
+    const plain = (html: string) =>
+      html
+        .replaceAll(/<[^>]*>/g, "")
+        .replaceAll(/\s+/g, " ")
+        .trim();
+    const [, german = ""] = /<span lang="de"\s*>([\s\S]*?)<\/span\s*>/.exec(credit) ?? [];
+    expect(plain(german)).toBe(
+      "Datenquelle: Bayerische Vermessungsverwaltung – www.geodaten.bayern.de, CC BY 4.0, verändert",
+    );
+    const [, english = ""] = /lang="en"\s*>([^<]*)</.exec(credit) ?? [];
+    expect(english).toBe("© OpenStreetMap contributors (ODbL)");
+    // Nothing else but our own note, which follows the chosen language.
+    expect(plain(credit)).toBe(`${plain(german)} ${en.page.changed} · ${english}`);
   });
 
   it("shows the keys of the start before the code comes", () => {
