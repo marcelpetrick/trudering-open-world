@@ -13,6 +13,7 @@ import {
   prepareCanvas,
   type BubblePainter,
 } from "../bubbles";
+import type { BubbleLayout, Shape } from "../bubbleLayout";
 import { ROUNDING } from "./startRules";
 
 /** One place of the picture in pixels, and how many there are. */
@@ -142,6 +143,8 @@ interface Shown {
   readonly text: string;
   readonly line: LongLine;
   readonly slot: number;
+  /** What is drawn: as large as its words. */
+  readonly shape: Shape;
   left: number;
 }
 
@@ -159,7 +162,7 @@ export function createLongBubbles(canvas: LongCanvas) {
   let shown: Shown[] = [];
 
   /** Draws a bubble that is as large as its words need, with its tail at the foot of the place. */
-  function draw(slot: number, text: string, ink: string) {
+  function draw(slot: number, text: string, ink: string): Shape {
     const { width, height } = LONG_CELL;
     const rows = wrapLine(text);
     const widest = () => Math.max(...rows.map((row) => context.measureText(row).width));
@@ -178,16 +181,25 @@ export function createLongBubbles(canvas: LongCanvas) {
       context.fillText(row, width / 2, top + ROOM.above + (i + 0.5) * LINE);
     });
     map.needsUpdate = true;
+    const metres = LONG_SIZE.height / height;
+    return {
+      half: LONG_SIZE.height / 2,
+      wide: half * metres,
+      high: ((slot + 1) * height - top) * metres,
+    };
   }
 
-  /** Puts every bubble above its speaker. */
-  function place() {
-    shown.forEach(({ line, slot }, i) => {
+  /** Puts every bubble above its speaker; the layout keeps it in the picture and off the others. */
+  function place(layout?: Pick<BubbleLayout, "fitFor">) {
+    shown.forEach((one, i) => {
+      const { line, slot, shape } = one;
       const { x, y, z } = line.at();
       const size = line.quiet ? QUIET.size : 1;
       // A small one hangs lower, so that its tail is as near to the head.
       const lower = ((1 - size) * LONG_SIZE.height) / 2;
-      bubbles.place(i, x, y + LONG_LIFT - lower, z, slot, size);
+      const own = { x, y: y + LONG_LIFT - lower, z, size };
+      const at = layout?.fitFor(line)(own, shape) ?? own;
+      bubbles.place(i, at.x, at.y, at.z, slot, at.size);
     });
     bubbles.show(shown.length);
   }
@@ -210,8 +222,8 @@ export function createLongBubbles(canvas: LongCanvas) {
     /** Somebody begins to say a line. */
     say(text: string, line: LongLine) {
       const slot = takeSlot();
-      draw(slot, text, line.quiet ? QUIET.ink : INK);
-      shown.push({ text, line, slot, left: line.seconds });
+      const shape = draw(slot, text, line.quiet ? QUIET.ink : INK);
+      shown.push({ text, line, slot, shape, left: line.seconds });
       place();
     },
     /** All lines end now. */
@@ -220,11 +232,11 @@ export function createLongBubbles(canvas: LongCanvas) {
       place();
     },
     /** One step of simulated time: the bubbles follow their speakers, and go when their time is over. */
-    step(dt: number) {
+    step(dt: number, layout?: Pick<BubbleLayout, "fitFor">) {
       if (shown.length === 0) return;
       for (const one of shown) one.left -= dt;
       shown = shown.filter(({ left }) => left > ROUNDING);
-      place();
+      place(layout);
     },
     dispose() {
       mesh.geometry.dispose();

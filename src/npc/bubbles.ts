@@ -16,6 +16,7 @@ import {
 import { worldText } from "../ui/worldText";
 import { uploadSlots } from "../uploadSlots";
 import { writeTransform } from "../cars/instances";
+import type { Fit, Shape } from "./bubbleLayout";
 import { SHOUTS } from "./shout";
 
 /** The part of a 2D canvas context the atlas needs. */
@@ -54,6 +55,12 @@ export const BUBBLE_CELL = { width: 256, height: 96 } as const;
 export const BUBBLE_SIZE = { width: 1.6, height: 0.6 } as const;
 /** The bubble's centre stands this far (m) above the person's feet. */
 export const BUBBLE_LIFT = 2.3;
+/** What is drawn of it, for the place on the screen. */
+const SHAPE: Shape = {
+  half: BUBBLE_SIZE.height / 2,
+  wide: BUBBLE_SIZE.width / 2,
+  high: BUBBLE_SIZE.height,
+};
 
 /** Margins, corner radius, tail size and outline in pixels. */
 const PAD = 6;
@@ -212,9 +219,13 @@ export function createBubbles(
   const bubbles = createBubbleMesh(canvas, "Speech bubbles", BUBBLE_SIZE, lines.length, capacity);
   return {
     mesh: bubbles.mesh,
-    /** Puts bubble `slot` above the feet at (x, y, z), with line number `line`. */
-    write(slot: number, x: number, y: number, z: number, line: number) {
-      bubbles.place(slot, x, y + BUBBLE_LIFT, z, line);
+    /**
+     * Puts bubble `slot` above the feet at (x, y, z), with line number `line`. `fit` keeps it in the
+     * picture and off the others.
+     */
+    write(slot: number, x: number, y: number, z: number, line: number, fit: Fit = (at) => at) {
+      const at = fit({ x, y: y + BUBBLE_LIFT, z, size: 1 }, SHAPE);
+      bubbles.place(slot, at.x, at.y, at.z, line, at.size);
     },
     /** Shows the first `count` bubbles; none means no draw call. */
     show(count: number) {

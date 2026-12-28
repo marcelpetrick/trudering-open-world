@@ -560,6 +560,35 @@ describe("NPC layer", () => {
     expect(layer.stats.wrecks).toBe(0);
   });
 
+  it("keeps the bubbles in the picture and off each other (CR-08)", () => {
+    const layer = createNpcLayer(town(), { heightAt: () => 1, seed: 4, canvas: fakeCanvas() });
+    const view = camera();
+    layer.update(1 / 60, { x: 0, z: 0 }, view);
+    const [first] = layer.simulation.pedestrians;
+    if (!first) throw new Error("no people");
+    const people = [1, 2].map((id) => ({ ...first, id, shouting: 1, line: id }));
+    vi.spyOn(layer.simulation, "pedestrians", "get").mockReturnValue(people);
+    const { x, z } = pedestrianPose(town().walk, first);
+    /** The camera looks past them, so they stand near the right edge. */
+    view.position.set(x, 3, z + 10);
+    view.lookAt(x - 5.2, 3, z);
+    view.updateMatrixWorld();
+    layer.update(0, { x: 0, z: 0 }, view);
+    const mesh = layer.object3d.getObjectByName("Speech bubbles") as InstancedMesh;
+    expect(mesh.count).toBe(2);
+    const [low, high] = [12, 28].map((at) =>
+      new Vector3().fromArray(mesh.instanceMatrix.array, at).applyMatrix4(view.matrixWorldInverse),
+    ) as [Vector3, Vector3];
+    const across = view.projectionMatrix.elements[0];
+    const person = new Vector3(x, 1 + BUBBLE_LIFT, z).applyMatrix4(view.matrixWorldInverse);
+    // Half of the bubble would be outside at the place of the person.
+    expect(((person.x + 0.8) * across) / -person.z).toBeGreaterThan(1);
+    for (const one of [low, high]) expect(((one.x + 0.8) * across) / -one.z).toBeCloseTo(0.98, 5);
+    // A bubble is 0.6 m high; the second one stands right above the first.
+    expect(high.y - low.y).toBeGreaterThan(0.6);
+    expect(high.y - low.y).toBeLessThan(0.8);
+  });
+
   it("shows a speech bubble above each person who shouts, in one mesh (REQ-031)", () => {
     const layer = createNpcLayer(town(), { heightAt: () => 1, seed: 4, canvas: fakeCanvas() });
     const bubbles = layer.object3d.children.find(

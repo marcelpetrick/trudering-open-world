@@ -229,7 +229,7 @@ export function createLife(layer: People, world: LifeWorld, options: LifeOptions
     step(now: LayerStep) {
       watchMisses(now);
       voices.step(now.seconds, world.quiet());
-      bubbles.step(now.seconds);
+      bubbles.step(now.seconds, now.layout);
       smoke.step(now.seconds);
       stepDogs(now);
     },

@@ -27,6 +27,7 @@ import { keepRolling } from "../car/crush";
 import { redHatchback } from "../car/spec";
 import type { FetchFile } from "../guard/worldFetch";
 import { uploadSlots } from "../uploadSlots";
+import { createBubbleLayout, type BubbleLayout } from "./bubbleLayout";
 import { createBubbles, type BubbleCanvas } from "./bubbles";
 import {
   OWN_SHAPES,
@@ -133,6 +134,8 @@ export interface LayerStep {
   readonly eye: { readonly x: number; readonly y: number; readonly z: number };
   readonly frustum: Frustum;
   readonly canSee: (x: number, z: number) => boolean;
+  /** The places of all speech bubbles in this picture. */
+  readonly layout: Pick<BubbleLayout, "fitFor">;
 }
 
 /** REQ-088: the part of the street life that loads late (src/npc/street). */
@@ -318,6 +321,8 @@ function setColour(
 
 /** A person as drawn: their pose, the ground under them, how they move and what they say. */
 interface PersonItem extends Pose {
+  /** Who it is, for the place of their bubble: people and drivers have numbers of their own. */
+  key: number;
   y: number;
   phase: number;
   /** How far the legs swing (rad); 0 while they stand. */
@@ -378,6 +383,7 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
   const bubbles =
     options.canvas && createBubbles(options.canvas, PERSON_PLACES, [...SHOUTS, ...DRIVER_LINES]);
   if (bubbles) object3d.add(bubbles.mesh);
+  const layout = createBubbleLayout();
   // REQ-068: what lies on the road after a crash, the marks of the tyres, and steam.
   const looseParts = createLooseParts(object3d, options.heightAt);
   const skidMarks = createSkidMarks(object3d, options.heightAt);
@@ -431,7 +437,7 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
   const drawn: PersonItem[] = [];
   const itemAt = (i: number): PersonItem =>
     (drawn[i] ??= {
-      ...{ x: 0, y: 0, z: 0, heading: 0, phase: 0, swing: 0 },
+      ...{ key: 0, x: 0, y: 0, z: 0, heading: 0, phase: 0, swing: 0 },
       ...{ arm: 0, fold: 0, look: 0, row: -1, splash: undefined },
     });
 
@@ -496,6 +502,7 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
       const [up, swing, rate] = WAVE;
       const item = itemAt(i);
       Object.assign(item, { x, z, heading, phase, y: options.heightAt(x, z) });
+      item.key = -1 - id;
       item.swing = pace > 0 ? SWING : 0;
       item.arm = waving > 0 ? up + swing * Math.sin(rate * waving) : driver.raise;
       item.fold = driver.fold;
@@ -516,6 +523,7 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
     for (const person of pedestrians) {
       const item = itemAt(personItems.length);
       writePose(graph.walk, person, item);
+      item.key = person.id;
       item.y = options.heightAt(item.x, item.z);
       item.phase = person.phase;
       item.swing = legSwing(person);
@@ -544,7 +552,7 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
     if (bubbles) {
       const shouting = personItems.filter(({ row }) => row >= 0);
       const write = (item: PersonItem, slot: number) =>
-        bubbles.write(slot, item.x, item.y, item.z, item.row);
+        bubbles.write(slot, item.x, item.y, item.z, item.row, layout.fitFor(item.key));
       const most = PERSON_PLACES;
       bubbles.show(packInstances(shouting, eye, frustum, BUBBLE_DISTANCE, 1, write, most));
     }
@@ -630,7 +638,9 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
       };
       simulation.step(seconds, { ...view, guests: guests?.(), canSee });
       stepMs = performance.now() - start;
-      life?.step({ seconds, view, eye, frustum, canSee });
+      // The long lines come first, so the shouts make way for them.
+      layout.begin(camera, seconds);
+      life?.step({ seconds, view, eye, frustum, canSee, layout });
       const { aftermath } = simulation;
       aftermath.heal(OWN_SHAPES - simulation.wrecks.length - (view.dentedPolice ?? 0), eye);
       const own = ownMeshes();

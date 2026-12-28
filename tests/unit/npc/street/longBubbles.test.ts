@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { CanvasTexture, InstancedMesh, SRGBColorSpace } from "three";
 import { describe, expect, it, vi } from "vitest";
+import type { Shape, Spot } from "../../../../src/npc/bubbleLayout";
 import { SMOKE_LINE } from "../../../../src/npc/street/smokeBreak";
 import { STREET_LINES } from "../../../../src/npc/street/lines";
 import {
@@ -160,6 +161,39 @@ describe("the long bubbles (REQ-088)", () => {
     // The picture was drawn once, however long the line showed.
     expect(map.version).toBe(version + 1);
     expect(fills).toHaveLength(2);
+  });
+
+  it("tell the layout how much is drawn, and stand where it wants them (CR-08)", () => {
+    const { long } = bubblesOf();
+    const [loud, quiet] = [
+      { seconds: 2, at: at(1, 2, 3) },
+      { seconds: 2, at: at(4, 5, 6), quiet: true },
+    ];
+    long.say("Mei!", loud);
+    long.say("Und ich zahl sonst Eintritt für die Achterbahn.", quiet);
+    const asked: { key: unknown; at: Spot; shape: Shape }[] = [];
+    const layout = {
+      fitFor: (key: unknown) => (at: Spot, shape: Shape) => {
+        asked.push({ key, at, shape });
+        return { x: 7, y: 8, z: 9, size: 0.5 };
+      },
+    };
+    long.step(0.1, layout);
+    expect(asked.map(({ key }) => key)).toEqual([loud, quiet]);
+    expect(asked.map(({ at }) => at)).toEqual([
+      { x: 1, y: 2 + LONG_LIFT, z: 3, size: 1 },
+      { x: 4, y: expect.closeTo(5 + LONG_LIFT - 0.09, 6) as number, z: 6, size: 0.8 },
+    ]);
+    const [short, wide] = asked.map(({ shape }) => shape) as [Shape, Shape];
+    expect([short.half, wide.half]).toEqual([0.45, 0.45]);
+    // "Mei!" is as wide as its rounded ends need; the other has 18 characters in its longest row.
+    expect(short.wide).toBeCloseTo((64 * 0.9) / 192, 6);
+    expect(wide.wide).toBeCloseTo((204 * 0.9) / 192, 6);
+    // One row and three rows of 47 px, with the room around them and the tail.
+    expect(short.high).toBeCloseTo((87 * 0.9) / 192, 6);
+    expect(wide.high).toBeCloseTo((181 * 0.9) / 192, 6);
+    const matrix = long.mesh.instanceMatrix.array;
+    expect([...matrix.slice(12, 15), matrix[0]]).toEqual([7, 8, 9, 0.5]);
   });
 
   it("are smaller and grey for a quiet line, and stay as near to the head", () => {
