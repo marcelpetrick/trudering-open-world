@@ -21,9 +21,12 @@ export const COURT_FILES = ["sports", "yardTurner", "yardMarkgraf", "yardFeldber
 /** Nobody asks how high the courts are. */
 const NO_HEIGHTS = {} as HeightField;
 
-/** All that is drawn on these grounds, also their sand, is bare. */
+/** All that is drawn on these grounds, also their sand, is bare. One index for all is one question. */
 export const courtsOf = (files: readonly ArrayBuffer[]) =>
-  files.map((file) => createRoadQueries(parseRoads(file).meshes, NO_HEIGHTS).coverAt);
+  createRoadQueries(
+    files.flatMap((file) => parseRoads(file).meshes),
+    NO_HEIGHTS,
+  ).coverAt;
 
 /** The map of the lawns; undefined when this browser cannot read it beside the game. */
 export function readLawns(request: LawnRequest): Promise<Uint8Array | undefined> {
@@ -40,7 +43,7 @@ export function readLawns(request: LawnRequest): Promise<Uint8Array | undefined>
   }).finally(() => worker.terminate());
 }
 
-export interface MeadowWorld extends Omit<MeadowPlaces, "lawns" | "bounds" | "courts"> {
+export interface MeadowWorld extends Omit<MeadowPlaces, "lawns" | "bounds" | "courtAt"> {
   readonly area: { readonly bounds: WorldBounds };
   readonly files: Readonly<Record<string, unknown>>;
   readonly manifestUrl: URL;
@@ -68,8 +71,7 @@ export async function openMeadow(world: MeadowWorld) {
     height: bounds.zMax - bounds.zMin,
   });
   if (!lawns) return undefined;
-  const courts = courtsOf(grounds);
-  const meadow = createMeadow(meadowGround({ ...world, bounds, lawns, courts }), photo, bounds);
+  const meadow = createMeadow(meadowGround({ ...world, bounds, lawns, courtAt: courtsOf(grounds) }), photo, bounds);
   return {
     mesh: meadow.mesh,
     /** Shows the grass for the next picture; see createMeadow. */

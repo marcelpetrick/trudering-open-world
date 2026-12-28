@@ -22,7 +22,7 @@ const places = (of: Partial<MeadowPlaces> = {}): MeadowPlaces => ({
   lawns: lawnsOf(() => true),
   bounds: BOUNDS,
   coverAt: () => undefined,
-  courts: [],
+  courtAt: () => undefined,
   inHouse: () => false,
   ramps: [],
   houses: [],
@@ -65,7 +65,7 @@ describe("REQ-079 the ground of the meadow", () => {
     const { coverAt, heightAt } = meadowGround(
       places({
         coverAt: (x) => (x < 0 ? "carriageway" : x < 1 ? "sidewalk" : x < 2 ? "other" : undefined),
-        courts: [(x) => (x > 5 && x < 6 ? "other" : undefined)],
+        courtAt: (x) => (x > 5 && x < 6 ? "other" : undefined),
         inHouse: (x) => x > 7 && x < 8,
         ramps: [{ x: 10, z: 0, heading: Math.PI / 2, length: 4, height: 1, y: 0 }] as never,
       }),
@@ -80,7 +80,7 @@ describe("REQ-079 the ground of the meadow", () => {
     const over = (of: Partial<MeadowPlaces>) =>
       meadowGround(places({ coverAt: () => "other", ...of })).coverAt(0, 0);
     expect(over({ inHouse: () => true })).toBe("bare");
-    expect(over({ courts: [() => "sidewalk"] })).toBe("bare");
+    expect(over({ courtAt: () => "sidewalk" })).toBe("bare");
     expect(over({})).toBe("verge");
   });
 

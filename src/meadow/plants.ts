@@ -134,6 +134,8 @@ export function plantCell(
   const cell = placeSeed(cx, cz);
   const [shiftX, shiftZ] = [fraction(cell, 1), fraction(cell, 2)];
   const square = coverOfSquare(ground, cx, cz);
+  // It changes too little within a square to ask for each tuft.
+  const land = ground.openAt((cx + 0.5) * CELL, (cz + 0.5) * CELL);
   let [count, low, high] = [0, Infinity, -Infinity];
   if (square.one && square.edges) return { count, low, high };
   for (let n = 0; n < TUFTS; n++) {
@@ -146,7 +148,7 @@ export function plantCell(
     const cover = square.one ? square.cover : coverOf(ground, x, z, square.edges);
     if (cover === "bare" || !(lawn || cover === "verge")) continue;
     const verge = cover === "verge";
-    const open = verge ? 0 : ground.openAt(x, z);
+    const open = verge ? 0 : land;
     const long = open > 0 ? open * smooth(0.42, 0.62, patches(x / 9, z / 9)) : 0;
     const kind = verge ? "grass" : kindOf(x, z, long, seed);
     const grown = (MOWN + (LONG - MOWN) * long) * (1 + UNEVEN * (2 * fraction(seed, 6) - 1));

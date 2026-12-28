@@ -29,9 +29,9 @@ describe("REQ-079 the meadow on the shipped map", () => {
     if (kind <= 1) lawns[cell >> 3] = (lawns[cell >> 3] as number) | (1 << (cell & 7));
   });
   const files = COURT_FILES.map((name) => worldFile(manifest.files[name] as string));
-  const courts = courtsOf(files);
+  const courtAt = courtsOf(files);
   const ground = meadowGround({
-    ...{ lawns, bounds: manifest.bounds as NonNullable<Manifest["bounds"]>, courts },
+    ...{ lawns, bounds: manifest.bounds as NonNullable<Manifest["bounds"]>, courtAt },
     coverAt: roads.coverAt,
     inHouse: insideFootprint,
     ramps: [],
@@ -72,7 +72,7 @@ describe("REQ-079 the meadow on the shipped map", () => {
       return (
         (cover !== undefined && cover !== "other") ||
         insideFootprint(tuft.x, tuft.z) ||
-        courts.some((court) => court(tuft.x, tuft.z) !== undefined)
+        courtAt(tuft.x, tuft.z) !== undefined
       );
     });
     expect(wrong).toEqual([]);

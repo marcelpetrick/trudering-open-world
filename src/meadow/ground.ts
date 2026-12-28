@@ -21,7 +21,7 @@ export interface MeadowPlaces {
   /** The streets, the paths and the verges, as drawn. */
   readonly coverAt: CoverAt;
   /** The sports ground and the school yards: all that is drawn there is a court. */
-  readonly courts: readonly CoverAt[];
+  readonly courtAt: CoverAt;
   readonly inHouse: (x: number, z: number) => boolean;
   readonly ramps: readonly Ramp[];
   readonly houses: readonly (readonly Spot[])[];
@@ -88,14 +88,13 @@ export function openLand(
 }
 
 export function meadowGround(places: MeadowPlaces): MeadowGround {
-  const { coverAt, courts, inHouse, ramps, heightAt } = places;
+  const { coverAt, courtAt, inHouse, ramps, heightAt } = places;
   return {
     lawnAt: lawnShare(places.lawns, places.bounds),
     coverAt(x, z) {
       const cover = coverAt(x, z);
       if (cover !== undefined && cover !== "other") return "bare";
-      if (inHouse(x, z) || rampAt(ramps, x, z)) return "bare";
-      for (const court of courts) if (court(x, z) !== undefined) return "bare";
+      if (courtAt(x, z) || inHouse(x, z) || rampAt(ramps, x, z)) return "bare";
       return cover && "verge";
     },
     heightAt,
