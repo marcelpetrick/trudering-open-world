@@ -11,7 +11,7 @@ import { STEP } from "../game/walker";
 import type { Steps } from "../guard/steps";
 import type { Pose } from "../npc/graph";
 import type { Guest } from "../npc/simulation";
-import { apart, type Spot } from "../police/footpath";
+import { apart, lineIsOpen, type Spot } from "../police/footpath";
 import {
   dodge,
   isHeld,
@@ -492,18 +492,29 @@ export function createCrew(world: CrewWorld) {
     );
     if (isStuck(person, held)) ask(person);
     const near = (body: Box) => isNear(figure, body);
-    if (dodge(figure, sweeps.filter(near), bodies.filter(near))) return;
+    const isOpen = (to: Spot) => isOpenTo(figure, to);
+    if (dodge(figure, sweeps.filter(near), bodies.filter(near), isOpen)) return;
     if (fire && isHot(figure, fire)) {
-      moveTo(figure, stepBack(figure, edgeOf(fire, figure)));
+      const back = stepBack(figure, edgeOf(fire, figure));
+      moveTo(figure, isOpen(back) ? back : { x: figure.x, z: figure.z });
       return;
     }
     if (!walkOn(figure, (to) => !held && mayGo(figure, to))) act(person, view);
   }
 
+  /**
+   * CR-09: nothing pushes them into a fence or so near to it that they could go on behind it. Whoever
+   * is in something solid already may get out of it.
+   */
+  function isOpenTo(from: Spot, to: Spot): boolean {
+    const half = world.free(from.x, from.z, CREW.narrow) ? CREW.narrow : CREW.core;
+    const isFree = (x: number, z: number) => world.free(x, z, half);
+    return !isFree(from.x, from.z) || lineIsOpen(from, to, isFree);
+  }
   /** Something solid or a fire may have come since they found the way. */
   const mayGo = (from: Spot, to: Spot) =>
     !(burning && isHot(to, burning)) &&
-    (world.free(to.x, to.z, CREW.core) || !world.free(from.x, from.z, CREW.narrow));
+    (world.free(to.x, to.z, CREW.core) || !world.free(from.x, from.z, CREW.core));
 
   /** What somebody does who stands. */
   function act(person: Person, { bus, driven, fire, adopt }: CrewView) {

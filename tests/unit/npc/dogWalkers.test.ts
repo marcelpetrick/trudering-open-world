@@ -51,6 +51,8 @@ const owner = (change: Partial<Pedestrian> = {}): Pedestrian => ({
 type Line = readonly [x: number, z: number];
 const fence = (...p: Line[]): FenceBetween =>
   createFenceBetween({ hedges: [], fences: [{ p, h: 1 }] }, () => []);
+const hedge = (...p: Line[]): FenceBetween =>
+  createFenceBetween({ hedges: [{ p, h: 1 }], fences: [] }, () => []);
 
 describe("who has a dog (REQ-087, A-87)", () => {
   const looks = Array.from({ length: 4000 }, (_, i) => i * 7919);
@@ -208,7 +210,7 @@ describe("the rhythm of a walk with a dog (REQ-087)", () => {
 
 describe("the ways that a dog can take (REQ-087)", () => {
   it("closes a path that a fence crosses in the middle or 0.6 m beside it", () => {
-    const closed = (...p: Line[]) => createClosedPaths(walk, fence(...p))(0);
+    const closed = (...p: Line[]) => createClosedPaths(walk, fence(...p))(0, true);
     expect(closed([50, -5], [50, 5])).toBe(true);
     expect(closed([50, 0.5], [50, 5])).toBe(true);
     expect(closed([50, -0.5], [50, -5])).toBe(true);
@@ -221,19 +223,31 @@ describe("the ways that a dog can take (REQ-087)", () => {
     expect(closed([399.9, -0.2], [399.9, 0.2])).toBe(true);
   });
 
+  it("closes it for everybody by a fence, and by a hedge only with a dog (CR-09)", () => {
+    const across = [
+      [50, -5],
+      [50, 5],
+    ] as const;
+    const [fenced, hedged] = [fence, hedge].map((of) => createClosedPaths(walk, of(...across)));
+    expect([fenced?.(0, false), fenced?.(0, true)]).toEqual([true, true]);
+    expect([hedged?.(0, false), hedged?.(0, true), hedged?.(0, false)]).toEqual([
+      ...[false, true, false],
+    ]);
+  });
+
   it("looks at each path once, as the map has it", () => {
     const asked: string[] = [];
     const closed = createClosedPaths(walkGraph().walk, (...[, , , , which]) => {
       asked.push(which);
       return false;
     });
-    expect(closed(0)).toBe(false);
+    expect(closed(0, true)).toBe(false);
     const once = asked.length;
-    expect([closed(0), asked.length]).toEqual([false, once]);
-    expect([closed(4), asked.length > once]).toEqual([false, true]);
+    expect([closed(0, true), asked.length]).toEqual([false, once]);
+    expect([closed(4, true), asked.length > once]).toEqual([false, true]);
     expect(new Set(asked)).toEqual(new Set(["built"]));
     const dot = graphOf([], { xz: [10, 10, 10, 10], e: [0, 1, 0] }).walk;
-    expect(createClosedPaths(dot, fence([0, 1], [2, 1]))(0)).toBe(false);
+    expect(createClosedPaths(dot, fence([0, 1], [2, 1]))(0, true)).toBe(false);
   });
 
   /** From 1 to the corner of a fork: straight on over path 1, or to the side over path 2. */
@@ -241,9 +255,12 @@ describe("the ways that a dog can take (REQ-087)", () => {
     xz: [0, 0, 400, 0, 800, 0, 400, 400],
     e: [0, 1, 0, 1, 2, 0, 1, 3, 0],
   }).walk;
-  const taken = (closed: number[], random: number, dog: Dog = 2) => {
+  const taken = (closed: number[], random: number, dog: Dog = 2, hedged: number[] = []) => {
     const person = owner({ t: 39.99, dog, cycle: 50 });
-    const given = world({ random: () => random, closed: (edge) => closed.includes(edge) });
+    const given = world({
+      random: () => random,
+      closed: (edge, withDog) => closed.includes(edge) || (withDog && hedged.includes(edge)),
+    });
     stepPedestrians(fork, [person], DT, given);
     return [person.edge, person.forward];
   };
@@ -264,8 +281,13 @@ describe("the ways that a dog can take (REQ-087)", () => {
     expect(taken([1, 2], 0.1)).toEqual([0, false]);
   });
 
-  it("closes nothing for somebody without a dog", () => {
-    expect([0.1, 0.9].map((random) => taken([1, 2], random, 0))).toEqual([
+  it("asks for somebody without a dog, too (CR-09)", () => {
+    expect([0.1, 0.9].map((random) => taken([1], random, 0))).toEqual([
+      [2, true],
+      [2, true],
+    ]);
+    expect(taken([1, 2], 0.1, 0)).toEqual([0, false]);
+    expect([0, 2].map((dog) => taken([], 0.1, dog as Dog, [1]))).toEqual([
       [1, true],
       [2, true],
     ]);
@@ -310,10 +332,29 @@ describe("a dog in the way of a car (REQ-087)", () => {
     // The car is a little south of the walker, so the way north is the shorter one.
     expect(jump(0.2)).toBeCloseTo(-2.4, 1);
     expect(jump(0.2, { fenceBetween: north })).toBeCloseTo(2.8, 1);
-    expect(jump(0.2, { fenceBetween: north }, 0)).toBeCloseTo(-2.4, 1);
-    // Between two fences the jump is more important.
-    const lane: FenceBetween = (...[, az, , bz]) => Math.abs(az) < 1.5 !== Math.abs(bz) < 1.5;
-    expect(jump(0.2, { fenceBetween: lane })).toBeCloseTo(-2.4, 1);
+    expect(jump(0.2, { fenceBetween: north }, 0)).toBeCloseTo(2.8, 1);
+    // A hedge stops only a dog, and between two of them the jump is more important.
+    const hedged = hedge([0, -1.5], [400, -1.5]);
+    expect(jump(0.2, { fenceBetween: hedged }, 0)).toBeCloseTo(-2.4, 1);
+    expect(jump(0.2, { fenceBetween: hedged })).toBeCloseTo(2.8, 1);
+    const both = hedge([0, -1.5], [400, -1.5], [400, 1.5], [0, 1.5]);
+    expect(jump(0.2, { fenceBetween: both })).toBeCloseTo(-2.4, 1);
+  });
+
+  it("jumps only out of the way of the car where a fence is nearer than a whole jump (CR-09)", () => {
+    // North it is 1.35 m from the line of the car, and to the south stands a second fence.
+    const near = fence([0, -1.4], [400, -1.4], [400, 2.4], [0, 2.4]);
+    for (const dog of [0, 2] as const)
+      expect(jump(0.2, { fenceBetween: near }, dog)).toBeCloseTo(0.2 - 1.3, 2);
+    // Who is already beside the car stays there.
+    const nearer = fence([0, -1], [400, -1], [400, 2.4], [0, 2.4]);
+    expect(jump(1.35, { fenceBetween: nearer }, 0)).toBeCloseTo(0, 2);
+  });
+
+  it("stays put between two fences: nobody jumps over one (CR-09)", () => {
+    const lane = fence([0, -1], [400, -1], [400, 1], [0, 1]);
+    for (const dog of [0, 2] as const)
+      expect(jump(0.2, { fenceBetween: lane }, dog)).toBeCloseTo(0, 1);
   });
 
   it("asks for the fences that stand now", () => {
@@ -326,24 +367,42 @@ describe("a dog in the way of a car (REQ-087)", () => {
     // A car comes to stand over the walker between two houses, so they could not jump. North is
     // nearer.
     const box = { x: 50, z: 0.1, heading: Math.PI / 2, halfLength: 2, halfWidth: 0.9, speed: 2 };
-    const end = (fenceBetween?: FenceBetween) => {
+    const place = (fenceBetween?: FenceBetween) => {
       const person = owner({ t: 50, side: 0, cycle: 50, heading: Math.PI / 2, fleeing: 0.5 });
       stepPedestrians(walk, [person], DT, world({ boxes: [box], fenceBetween }));
-      return pedestrianPose(walk, person).z;
+      return pedestrianPose(walk, person);
     };
+    const end = (fenceBetween?: FenceBetween) => place(fenceBetween).z;
     const out = 0.9 + PERSON_RADIUS + 0.05;
     expect(end()).toBeCloseTo(0.1 - out, 6);
     expect(end(fence([0, -1], [400, -1]))).toBeCloseTo(0.1 + out, 6);
-    // With a fence on every side the nearest one holds.
-    expect(end(() => true)).toBeCloseTo(0.1 - out, 6);
+    // Between two fences they get out at the end of the car.
+    const sides: Line[] = [
+      [0, -1],
+      [400, -1],
+      [400, 1.2],
+      [0, 1.2],
+    ];
+    expect(place(fence(...sides))).toMatchObject({ x: expect.closeTo(50 + 2 + 0.35, 6) as number });
+    // Shut in on every side the nearest one holds with hedges, and nobody goes through a fence.
+    const ring: Line[] = [
+      [47, -1],
+      [53, -1],
+      [53, 1.2],
+      [47, 1.2],
+      [47, -1],
+    ];
+    const inner = ring.map(([x, z]): Line => [Math.sign(x - 50) * 2.1 + 50, z]);
+    expect(end(hedge(...inner))).toBeCloseTo(0.1 - out, 6);
+    expect(place(fence(...inner))).toMatchObject({ x: 50, z: expect.closeTo(0, 6) as number });
   });
 });
 
 describe("a dog walker and a thing in the way (REQ-087)", () => {
   /** The farthest place to each side on the way past a thing at (20, 0.9), and where they end. */
-  function past(fenceBetween?: FenceBetween, dog: Dog = 2) {
+  function past(fenceBetween?: FenceBetween, dog: Dog = 2, side = 0.9) {
     const person = owner({ t: 14, side: 0.2, dog, cycle: 50 });
-    const box = { x: 20, z: 0.9, heading: 0, halfLength: 0.6, halfWidth: 0.5 };
+    const box = { x: 20, z: side, heading: 0, halfLength: 0.6, halfWidth: 0.5 };
     let [north, south] = [0, 0];
     for (let i = 0; i < 10 / DT; i++) {
       stepPedestrians(walk, [person], DT, world({ boxes: [box], fenceBetween }));
@@ -363,14 +422,17 @@ describe("a dog walker and a thing in the way (REQ-087)", () => {
     expect([fenced.forward, fenced.x > 24]).toEqual([true, true]);
     expect(fenced.north).toBeGreaterThanOrEqual(0);
     expect(fenced.south).toBeGreaterThan(1.7);
-    // Somebody without a dog does not mind the fence.
-    expect(past(beside, 0)).toEqual(past(undefined, 0));
+    // Nor does anybody else go through it; only a hedge is no obstacle without a dog.
+    const alone = past(beside, 0);
+    expect([alone.north >= 0, alone.south > 1.7, alone.forward]).toEqual([true, true, true]);
+    expect(past(hedge([0, 0.1], [400, 0.1]), 0)).toEqual(past(undefined, 0));
   });
 
   it("turns round between two fences", () => {
+    // The thing leaves no room on the path: 0.3 m past it on one side and 1.5 m on the other.
     const lane: FenceBetween = (...args) =>
-      fence([0, 0.1], [400, 0.1])(...args) || fence([0, 1.2], [400, 1.2])(...args);
-    const turned = past(lane);
+      fence([0, -0.25], [400, -0.25])(...args) || fence([0, 1.2], [400, 1.2])(...args);
+    const turned = past(lane, 2, 0.6);
     expect([turned.forward, turned.x < 14]).toEqual([false, true]);
     expect(turned.south).toBeLessThan(1.2);
   });

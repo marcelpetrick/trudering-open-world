@@ -18,6 +18,7 @@ import type { PicnicState } from "../picnic/state";
 import { landingSpot } from "../plane/landing";
 import { clearOfBoxes, peopleBoxes, type Solid } from "../police/space";
 import { RADIUS } from "./walker";
+import type { Footing } from "./walkerPlace";
 
 export type Body = Box & Velocity & Pick<Solid, "round"> & Partial<Pick<CarBox, "height">>;
 
@@ -105,7 +106,7 @@ export const clearOfBodies = ({ x, z }: Spot, radius: number, bodies: readonly B
     return circleOutOfBox(x, z, radius - TOUCH, body) !== undefined;
   });
 
-/** True when the straight way between two places crosses a railing: of all boxes, only it has no width. */
+/** True when the straight way between two places crosses a railing or a fence: only they have no width. */
 export function overRailing(from: Spot, to: Spot, bodies: readonly Box[]): boolean {
   const [dx, dz] = [to.x - from.x, to.z - from.z];
   const way: Box = {
@@ -124,13 +125,17 @@ export function figureFits(bodiesNow: BodiesNow): (x: number, z: number) => bool
   return (x, z) => clearOfBoxes(bodies, { x, z, heading: 0 }, 0, FIGURE);
 }
 
-/** Out of a house (REQ-065): at its door, or on the nearest free place when something is there. */
+/**
+ * Out of a house (REQ-065): at its door, or on the nearest free place when something is there or a
+ * fence is too near, but not behind that fence (CR-09).
+ */
 export function stepOut(
   door: Spot,
   bodiesNow: BodiesNow,
-  canStand: (x: number, z: number) => boolean,
+  { isClear, canReach }: Pick<Footing, "isClear" | "canReach">,
 ): Spot {
   const fits = figureFits(bodiesNow);
-  if (fits(door.x, door.z)) return door;
-  return landingSpot(door, (x, z) => canStand(x, z) && fits(x, z)) ?? door;
+  if (fits(door.x, door.z) && isClear(door.x, door.z)) return door;
+  const isFree = canReach(door);
+  return landingSpot(door, (x, z) => isFree(x, z) && fits(x, z)) ?? door;
 }

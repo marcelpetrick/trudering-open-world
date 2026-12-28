@@ -27,6 +27,16 @@ describe("the setting of the arrest scene (REQ-061)", () => {
     expect(right?.figure.heading).toBeLessThan(0);
   });
 
+  it("is on the side of the vehicle that no fence closes, or nowhere (CR-09)", () => {
+    const vehicle = { car, spec: redHatchback };
+    const all = { walker, vehicle, cars, free: everywhere };
+    expect(arrestSetting({ ...all, reaches: (x) => x < 10 })?.figure.x).toBeLessThan(9);
+    expect(arrestSetting({ ...all, reaches: () => false })).toBeUndefined();
+    // On foot they stand where they are: nothing is between.
+    const foot = arrestSetting({ ...all, vehicle: undefined, reaches: () => false });
+    expect(foot?.figure).toEqual(walker);
+  });
+
   it("lets the figure jump from the top of a tank", () => {
     const setting = arrestSetting({
       ...{ walker, cars, free: everywhere },

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
- * REQ-087: is a fence or a hedge between two places? Fences stop dogs, and people with a dog take no
- * way through one; they do not stop other people (A-7). Pure.
+ * Is a fence or a hedge between two places? A fence stops everybody on foot (CR-09); a hedge stops only
+ * dogs, and people with a dog take no way through one (REQ-087, A-7). Pure.
  * It goes into the NpcOptions.
  */
 import { cellKey } from "../worldPositions";
@@ -9,13 +9,17 @@ import { barrierPieces, type BarrierPiece, type Stretch } from "./barriers";
 import type { Break } from "./breakables";
 import type { StreetLifeData } from "./furniture";
 
-/** "built": as the map has it; "standing": without the openings that were torn since. */
+/**
+ * "built": as the map has it; "standing": without the openings that were torn since. With "fence" the
+ * hedges do not count.
+ */
 export type FenceBetween = (
   ax: number,
   az: number,
   bx: number,
   bz: number,
   which: "built" | "standing",
+  only?: "fence",
 ) => boolean;
 
 /** Edge (m) of a cell of the grid with the pieces. */
@@ -67,7 +71,7 @@ export function createFenceBetween(
   const pieces = barrierPieces(street);
   const cells = new Map<number, number[]>();
   pieces.forEach(({ a, b, halfWidth }, ref) => {
-    // What is too low to stop a car stops no dog either.
+    // What is too low to stop a car stops nobody else either.
     if (halfWidth === undefined) return;
     someCell(...a, ...b, (key) => {
       const cell = cells.get(key);
@@ -86,11 +90,13 @@ export function createFenceBetween(
       if (barrier) torn.set(barrier.ref, barrier.standing);
     }
   }
-  return (ax, az, bx, bz, which) => {
+  return (ax, az, bx, bz, which, only) => {
     readBreaks();
     return someCell(ax, az, bx, bz, (key) =>
       (cells.get(key) ?? []).some((ref) => {
-        const at = crossedAt(pieces[ref] as BarrierPiece, ax, az, bx, bz);
+        const piece = pieces[ref] as BarrierPiece;
+        if (only && piece.kind !== only) return false;
+        const at = crossedAt(piece, ax, az, bx, bz);
         if (at === undefined) return false;
         const left = which === "standing" ? torn.get(ref) : undefined;
         return !left || left.some(([from, to]) => at >= from && at <= to);

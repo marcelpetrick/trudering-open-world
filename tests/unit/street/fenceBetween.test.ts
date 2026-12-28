@@ -39,6 +39,23 @@ describe("a fence between two places (REQ-087)", () => {
     }
   });
 
+  it("leaves out the hedges when only a fence counts (CR-09)", () => {
+    const hedged = between(
+      [line()],
+      [
+        line({
+          p: [
+            [9, -30],
+            [9, 30],
+          ],
+        }),
+      ],
+    );
+    const across = (x: number, only?: "fence") => hedged(x - 1, 0, x + 1, 0, "standing", only);
+    expect([across(0), across(9)]).toEqual([true, true]);
+    expect([across(0, "fence"), across(9, "fence")]).toEqual([true, false]);
+  });
+
   it("finds each piece of a line with a corner", () => {
     const bent = between([
       line({

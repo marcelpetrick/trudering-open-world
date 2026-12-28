@@ -11,6 +11,8 @@ import type { Collider } from "../../../src/game/collision";
 import { createPlay, type Play } from "../../../src/game/play";
 import { playerPlace } from "../../../src/game/playerPlace";
 import { spawnWalker, type WalkerWorld } from "../../../src/game/walker";
+import { createFooting } from "../../../src/game/walkerPlace";
+import type { Breakables } from "../../../src/street/breakables";
 import { createParts } from "../../../src/guard/parts";
 import { IDLE_PICNIC } from "../../../src/picnic/state";
 import { NOTHING } from "./nothing";
@@ -37,6 +39,7 @@ export function flatGame(
   more: {
     readonly blocked?: (x: number, z: number) => boolean;
     readonly bodies?: Partial<BodySources>;
+    readonly fencesNear?: Breakables["fencesNear"];
   } = {},
   start: Partial<Play> = {},
 ) {
@@ -70,12 +73,15 @@ export function flatGame(
     picnic: () => play.picnic,
     ...more.bodies,
   });
+  const contains = () => true;
+  const fencesNear = more.fencesNear ?? (() => []);
+  const footing = createFooting({ collider, contains, fencesNear, railings: () => [] });
   const parts = createParts(() => undefined);
   return {
-    ...{ play, player, bodiesNow, walkerWorld },
+    ...{ play, player, bodiesNow, walkerWorld, footing },
     parts,
     guard: parts,
-    world: { heightAt, collider, area: { contains: () => true } },
+    world: { heightAt, collider, area: { contains } },
     camera: new PerspectiveCamera(),
     figure: new Object3D(),
     audio: {

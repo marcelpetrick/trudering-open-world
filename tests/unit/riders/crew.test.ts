@@ -44,6 +44,7 @@ function rideOn({
   walk?: typeof PATH;
   far?: boolean;
   surfaceAt?: PlaceWorld["surfaceAt"];
+  free?: PlaceWorld["free"];
 } = {}): Ride & { stops: readonly Stop[] } {
   const graph = street(walk);
   const stops = stopsOf(sites, graph);
@@ -147,6 +148,95 @@ describe("who waits (REQ-090)", () => {
     ride.now.traffic = [];
     ride.run(3);
     expect(at()).toMatchObject(home);
+  });
+});
+
+describe("a push beside a fence (CR-09)", () => {
+  /** A fence along the road, `gap` m behind the first who waits; the grid sees its thickness. */
+  function pushed(gap: number, speed: number, push: "body" | "sweep") {
+    const line = { x: -Infinity };
+    const free = (x: number, _z: number, half: number) => Math.abs(x - line.x) >= half + 0.025;
+    const ride = rideOn({ free });
+    const [first] = ride.crew.guests();
+    const home = { x: first?.x as number, z: first?.z as number };
+    line.x = Math.min(...ride.crew.guests().map(({ x }) => x)) - gap;
+    let nearest = Infinity;
+    // It comes from the road and stops 0.2 m before the fence.
+    for (let x = home.x + 4; x > -40; x -= speed / 60) {
+      const front = Math.max(x, line.x + 0.2 + 2);
+      const moves = push === "sweep" && front === x ? speed : 0;
+      const car = thing(front, home.z, { vx: -moves, vz: 0, speed: moves, halfWidth: 2 });
+      if (push === "sweep") ride.now.threats = [car];
+      else ride.now.traffic = [car];
+      ride.step();
+      for (const guest of ride.crew.guests()) nearest = Math.min(nearest, guest.x - line.x);
+    }
+    ride.now.threats = ride.now.traffic = [];
+    ride.run(4, () => {
+      for (const guest of ride.crew.guests()) nearest = Math.min(nearest, guest.x - line.x);
+    });
+    return { nearest, home, ride };
+  }
+
+  it.each([
+    [0.3, 1, "body"],
+    [0.3, 6, "body"],
+    [0.5, 14, "body"],
+    [0.3, 1, "sweep"],
+    [0.5, 6, "sweep"],
+  ] as const)("%f m before it at %i m/s (%s) never leads through it", (gap, speed, push) => {
+    const { nearest, home, ride } = pushed(gap, speed, push);
+    expect(nearest).toBeGreaterThan(0.15);
+    // And they get back to their places on this side.
+    expect(ride.crew.guests().some((guest) => apart(guest, home) < 0.06)).toBe(true);
+  });
+
+  it("so near to it that they fit only just, they still do not get through", () => {
+    expect(pushed(0.12, 1, "body").nearest).toBeGreaterThan(CREW.core);
+  });
+
+  it("who is in something solid already gets out of the way", () => {
+    expect(pushed(0, 1, "body").nearest).toBeLessThan(-0.05);
+  });
+});
+
+it(
+  "CR-09: a thing that comes where somebody walks lets them walk out of it",
+  { timeout: SLOW },
+  () => {
+    const line = { x: -Infinity };
+    const free = (x: number, _z: number, half: number) => Math.abs(x - line.x) >= half + 0.025;
+    const ride = rideOn({ free, seed: seedFor(3, "some") });
+    const [id] = waitingAt(ride, 0);
+    const walker = () => ride.crew.guests().find((guest) => guest.id === id);
+    const home = walker()?.x as number;
+    ride.stand(stopOf(ride, 0));
+    ride.until(() => (walker()?.x as number) > home + 0.5);
+    line.x = walker()?.x as number;
+    ride.until(() => !walker() || (walker()?.x as number) > line.x + 0.3, 10);
+    expect(ride.ids()).toContain(id);
+  },
+);
+
+describe("a fire beside a fence (CR-09)", () => {
+  it.each([
+    ["steps back from it", -Infinity],
+    ["stays before the fence behind them", 0.3],
+  ])("who waits %s", { timeout: SLOW }, (_, gap) => {
+    const line = { x: -Infinity };
+    const free = (x: number, _z: number, half: number) => Math.abs(x - line.x) >= half + 0.025;
+    const ride = rideOn({ free });
+    const [first] = ride.crew.guests();
+    const home = { x: first?.x as number, z: first?.z as number };
+    if (gap > 0) line.x = Math.min(...ride.crew.guests().map(({ x }) => x)) - gap;
+    // 4 m before them, on the road.
+    ride.now.fire = { x: home.x + 4, z: home.z };
+    ride.run(4);
+    const { x } = ride.crew.guests()[0] as Spot;
+    if (gap > 0) {
+      expect(x).toBeGreaterThan(line.x + 0.15);
+      expect(x).toBeLessThanOrEqual(home.x + 1e-9);
+    } else expect(x).toBeLessThan(home.x - 2);
   });
 });
 

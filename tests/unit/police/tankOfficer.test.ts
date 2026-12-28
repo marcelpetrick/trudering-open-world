@@ -11,12 +11,21 @@ import type { PolicePose } from "../../../src/police/drive";
 import { createPoliceScene } from "../../../src/police/scene";
 import { bodyOf } from "../../../src/police/squad";
 import { bringTankOfficer } from "../../../src/police/tankOfficer";
+import type { Breakables } from "../../../src/street/breakables";
 import { asVehicle, fakeVehicle, flatGame, GROUND } from "../game/flatGame";
 
 const BESIDE: PolicePose = { x: 8, z: 0, heading: 0, speed: 0, y: GROUND };
 
 /** A tank at the origin, and a police car that stands 8 m beside it. */
-function setup({ scene = true, bodies }: { scene?: boolean; bodies?: () => Body[] } = {}) {
+function setup({
+  scene = true,
+  bodies,
+  fencesNear,
+}: {
+  scene?: boolean;
+  bodies?: () => Body[];
+  fencesNear?: Breakables["fencesNear"];
+} = {}) {
   const poses: (PolicePose | undefined)[] = [BESIDE];
   const game = flatGame(
     {
@@ -24,6 +33,7 @@ function setup({ scene = true, bodies }: { scene?: boolean; bodies?: () => Body[
         police: () => poses.flatMap((pose) => (pose ? [bodyOf(pose)] : [])),
         ...(bodies && { traffic: bodies }),
       },
+      ...(fencesNear && { fencesNear }),
     },
     {
       mode: { ground: "car", flying: false },
@@ -98,6 +108,50 @@ describe("REQ-095 a tank that stands in a chase", () => {
     // The player is free beside the tank.
     expect(play.mode.ground).toBe("walk");
     expect(play.walker.x).toBeGreaterThan(tank.width / 2);
+  });
+
+  describe("with a fence between the tank and the police car (CR-09)", () => {
+    /** Along z at this x, from -half to half. */
+    const fence = (x: number, half: number) => ({
+      ...{ x, z: 0, heading: 0, halfLength: half, halfWidth: 0, height: 1 },
+    });
+
+    it("they run round its end, and never through it", () => {
+      const { until, shown, police } = setup({ fencesNear: () => [fence(5, 2)] });
+      const beside: number[] = [];
+      let before = 9;
+      until(() => {
+        const at = shown()?.[0];
+        if (at && before > 5 && at.x <= 5) beside.push(Math.abs(at.z));
+        before = at?.x ?? before;
+        return police.patrol?.phase === "caught";
+      });
+      expect(beside).toHaveLength(1);
+      expect(beside[0]).toBeGreaterThan(2.3);
+    });
+
+    it("nobody gets across one without an end: the plain hold stays, as behind a wall", () => {
+      const { until, shown, police, play } = setup({ fencesNear: () => [fence(4, 40)] });
+      const places: number[] = [];
+      const isIn = (phase: ChasePhase) => () => {
+        places.push(...(shown() ?? []).map(({ x }) => x));
+        return police.patrol?.phase === phase;
+      };
+      until(isIn("caught"), 6000);
+      until(isIn("leaving"), 6000);
+      expect(places.filter((x) => x < 4)).toEqual([]);
+      expect(play.mode.ground).toBe("car");
+    });
+
+    it("the player is put out on the side of the tank that the fence leaves free", () => {
+      // Beside the left side of the hull, where the player gets out otherwise.
+      const x = tank.width / 2 + 0.2;
+      const { until, police, play } = setup({ fencesNear: () => [fence(x, 2)] });
+      until(() => police.patrol?.phase === "caught");
+      until(() => police.patrol?.phase !== "caught", 6000);
+      expect(play.mode.ground).toBe("walk");
+      expect(play.walker.x).toBeLessThan(-tank.width / 2);
+    });
   });
 
   it("the officer goes back when the tank drives on, and nobody is caught", () => {

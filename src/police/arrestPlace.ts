@@ -39,6 +39,7 @@ export function arrestSetting({
   vehicle,
   cars,
   free,
+  reaches = () => true,
   outside,
 }: {
   readonly walker: ArrestSetting["figure"];
@@ -47,6 +48,8 @@ export function arrestSetting({
   /** The police cars, the nearest first. */
   readonly cars: ArrestSetting["cars"];
   readonly free: ArrestSetting["free"];
+  /** CR-09: false where a fence stands between the vehicle and a place. */
+  readonly reaches?: (x: number, z: number) => boolean;
   /** An officer who is on foot already. */
   readonly outside?: Outside | undefined;
 }): ArrestSetting | undefined {
@@ -56,7 +59,7 @@ export function arrestSetting({
     return { figure: { x, z, heading }, ...rest };
   }
   const { car, spec } = vehicle;
-  const isFree = (x: number, z: number) => free(x, z, RADIUS - OFFICER_RADIUS);
+  const isFree = (x: number, z: number) => free(x, z, RADIUS - OFFICER_RADIUS) && reaches(x, z);
   const beside = outside?.pulls ? pulledTo(outside, car, spec, isFree) : undefined;
   const spot = beside ?? exitPlacement(car, RADIUS, isFree, spec);
   if (!spot) return undefined;

@@ -28,8 +28,21 @@ export const POGO_RUN_SPEED = 5.6;
 /** The velocity follows the steering with these rates (1/s): weaker in the air. */
 export const AIR_CONTROL = 1.5;
 export const GROUND_CONTROL = 8;
+/** The rounding of a speed (m/s). */
+const PUT = 1e-6;
 /** Rate (1/s) at which the figure turns to the steering direction. */
 const TURN_RATE = 10;
+
+/** The world of the walker, which also asks how high the tip is above the ground there (m) (CR-09). */
+export interface PogoWorld extends WalkerWorld {
+  resolve(
+    prevX: number,
+    prevZ: number,
+    x: number,
+    z: number,
+    above?: number,
+  ): { x: number; z: number };
+}
 
 export interface PogoInput extends MoveInput {
   /** Space or the touch Jump button is held. */
@@ -126,22 +139,29 @@ export function stepPogo(
   state: PogoState,
   input: PogoInput,
   yaw: number,
-  world: WalkerWorld,
+  world: PogoWorld,
 ): PogoState {
   const charge = stepCharge(state.charge, input.jump, STEP);
   const target = pogoVelocity(input, yaw);
   const blend = 1 - Math.exp(-(state.airborne ? AIR_CONTROL : GROUND_CONTROL) * STEP);
   const wantX = state.vx + (target.x - state.vx) * blend;
   const wantZ = state.vz + (target.z - state.vz) * blend;
-  const { x, z } = world.resolve(state.x, state.z, state.x + wantX * STEP, state.z + wantZ * STEP);
+  const rise = state.airborne ? state.vy * STEP - 0.5 * GRAVITY * STEP * STEP : 0;
+  // CR-09: the tip clears a fence that is lower than the whole step.
+  const above = state.y + Math.min(0, rise) - world.heightAt(state.x, state.z);
+  const [toX, toZ] = [state.x + wantX * STEP, state.z + wantZ * STEP];
+  const { x, z } = world.resolve(state.x, state.z, toX, toZ, above);
+  const [vx, vz] = [(x - state.x) / STEP, (z - state.z) / STEP];
+  // Whoever is put beside a fence or a car does not fly on with the speed of that way.
+  const isPut = Math.hypot(vx, vz) > Math.hypot(wantX, wantZ) + PUT;
   const idle = target.x === 0 && target.z === 0;
   const turn = idle ? 0 : turnAngle(state.heading, Math.atan2(target.x, target.z));
   const moved = {
     ...state,
     x,
     z,
-    vx: (x - state.x) / STEP,
-    vz: (z - state.z) / STEP,
+    vx: isPut ? wantX : vx,
+    vz: isPut ? wantZ : vz,
     heading: state.heading + turn * (1 - Math.exp(-TURN_RATE * STEP)),
     charge,
   };
@@ -162,7 +182,7 @@ export function stepPogo(
     };
   }
   const vy = state.vy - GRAVITY * STEP;
-  const y = state.y + state.vy * STEP - 0.5 * GRAVITY * STEP * STEP;
+  const y = state.y + rise;
   if (y > ground) return { ...moved, y, vy };
   // Climbing over a kerb or a rise: the tip rides up on it and flies on.
   if (vy > 0) return { ...moved, y: ground, vy };

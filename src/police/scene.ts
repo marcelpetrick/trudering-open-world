@@ -12,13 +12,13 @@ import { travelOf } from "../cars/collision";
 import type { CarEffects } from "../fx";
 import type { createGuard } from "../guard";
 import { blanketOf, type BodiesNow } from "../game/bodies";
-import type { Collider } from "../game/collision";
 import type { Moment } from "../game/frame";
-import { isStandable, START_MODE, type ModeState } from "../game/mode";
+import { START_MODE, type ModeState } from "../game/mode";
 import type { GameOptions } from "../game/options";
 import { figureOut, type Play } from "../game/play";
 import { onFoot, playerEar, type PlayerPlace } from "../game/playerPlace";
 import { STEP } from "../game/walker";
+import type { Footing } from "../game/walkerPlace";
 import type { PeopleScene } from "../npc/scene";
 import { endPicnic } from "../picnic/state";
 import type { Solids } from "../plane/solids";
@@ -45,6 +45,11 @@ import { wrapAngle } from "./steer";
 const HALF_BODY = 0.35;
 /** The people around look at the scene again after so many steps (REQ-028). */
 const ALARM_STEPS = 120;
+/**
+ * CR-09: officers stay so much farther (m) from a fence than from a wall. So nobody gets out behind a
+ * fence that touches the side of their car: its door is there, but the place before it is not free.
+ */
+const TO_FENCE = 0.05;
 /** Slower than this (m/s) everybody stands, and the scene may begin. */
 const STANDS = 0.2;
 
@@ -60,10 +65,10 @@ export interface PoliceGame {
   readonly world: {
     readonly heightAt: (x: number, z: number) => number;
     readonly area: { readonly contains: (x: number, z: number) => boolean };
-    readonly collider: Collider;
   };
   readonly solids: Pick<Solids, "prepare" | "touch">;
   readonly bodiesNow: BodiesNow;
+  readonly footing: Pick<Footing, "hasRoom" | "canReach">;
   readonly gameOptions: { readonly current: Pick<GameOptions, "policeChases" | "arrestScene"> };
   /** The sound of now: after an error there is a new one. */
   readonly audio: Pick<GameAudio, "siren" | "setMode" | "crash" | "shout">;
@@ -186,8 +191,9 @@ export function createPoliceScene(game: PoliceGame, { squad, model, stage, banne
   }
   add();
 
+  const { hasRoom, canReach } = game.footing;
   const room = arrestRoom(
-    (x, z, radius) => world.area.contains(x, z) && isStandable(world.collider, x, z, radius),
+    (x, z, radius) => hasRoom(x, z, radius, radius + TO_FENCE),
     () => bodiesNow({ without: ["people", "walker", "picnic"] }),
   );
   /** Everybody stands: the scene may begin (REQ-061). */
@@ -248,6 +254,7 @@ export function createPoliceScene(game: PoliceGame, { squad, model, stage, banne
       vehicle: driving ? { car: play.car, spec: play.vehicle.spec } : undefined,
       cars,
       free: room.free,
+      reaches: canReach(play.car),
       outside: outside(police, cars),
     });
     if (!setting) return undefined;

@@ -158,7 +158,7 @@ describe("CR-09 an open gate", () => {
 });
 
 describe("REQ-067 the railing of a bridge", () => {
-  it("stops a walker until a car has torn it open; other fences let walkers pass (A-7)", () => {
+  it("stops a walker until a car has torn it open; the other fences have a list of their own", () => {
     const p = [
       [-20, 0],
       [20, 0],
@@ -181,6 +181,50 @@ describe("REQ-067 the railing of a bridge", () => {
     hit(field, 60);
     expect(free(field)).toBe(true);
     expect([-10, 0, 10].map(passes)).toEqual([false, true, false]);
+  });
+});
+
+describe("CR-09 the fences near a walker", () => {
+  const fence = (z: number, h = 1.1, rail = false) => {
+    const p = [
+      [-20, z],
+      [20, z],
+    ] as const;
+    return { p, h, look: "mesh", rail } as const;
+  };
+  const field = () =>
+    createBreakables({
+      grid: createCarCollisionGrid([], []),
+      street: {
+        ...emptyStreetLife(),
+        fences: [fence(0), fence(3, 2), fence(6, 1.1, true), fence(9, 0.19)],
+        hedges: [fence(1)],
+      },
+      trees: [],
+      groundAt: flat,
+    });
+  const heights = (near: readonly { readonly height: number }[]) =>
+    near.map(({ height }) => height).sort();
+
+  it("are the ones within reach, each once: no railing, no hedge and nothing low", () => {
+    const { fencesNear } = field();
+    const [one] = fencesNear(1, -0.5, 0.6);
+    expect(one).toMatchObject({ x: 0, z: 0, halfLength: 20, halfWidth: 0, height: 1.1 });
+    expect(fencesNear(1, -0.5, 0.5)).toEqual([]);
+    expect(heights(fencesNear(1, 1.5, 1.6))).toEqual([1.1, 2]);
+    expect(heights(fencesNear(1, 6, 4))).toEqual([2]);
+    // Over many cells of the grid, and past the end of the lines.
+    expect(heights(fencesNear(0, 0, 40))).toEqual([1.1, 2]);
+    expect(fencesNear(20.5, 0, 0.6)).toHaveLength(1);
+    expect(fencesNear(20.7, 0, 0.6)).toEqual([]);
+  });
+
+  it("are the rests of a fence that a car has torn", () => {
+    const torn = field();
+    hit(torn, 60);
+    expect(torn.fencesNear(0, 0, 0.5)).toEqual([]);
+    expect(torn.fencesNear(0, 0, 2.5)).toHaveLength(2);
+    expect(torn.fencesNear(10, 0, 0.5)).toHaveLength(1);
   });
 });
 

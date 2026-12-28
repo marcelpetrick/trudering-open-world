@@ -4,7 +4,7 @@
  * a door, and out of the way of everything that drives. Nothing ever touches them. They are no walkers
  * of the crowd, who keep to the paths. Pure.
  */
-import { circleOutOfBox, type Box, type Velocity } from "../cars/collision";
+import { circleExits, circleOutOfBox, type Box, type Velocity } from "../cars/collision";
 import { STEP } from "../game/walker";
 import type { Pose } from "../npc/graph";
 import type { Guest } from "../npc/simulation";
@@ -128,10 +128,26 @@ export const isNear = ({ x, z }: Spot, body: Box): boolean => {
 };
 
 /**
- * Steps back from the first of these sweeps that covers the figure, and out of every body at once.
- * True when they had to move.
+ * One step past an end of a body that presses the figure where they may not go; without a way out they
+ * stay where they are.
  */
-export function dodge(figure: Figure, sweeps: readonly Box[], bodies: readonly Box[]): boolean {
+function slipOut(figure: Figure, bodies: readonly Box[], may: (to: Spot) => boolean): Spot {
+  const way = bodies
+    .flatMap((body) => circleExits(figure.x, figure.z, MOVE.body, body))
+    .find((exit) => may(exit));
+  return way ? stepBack(figure, way) : { x: figure.x, z: figure.z };
+}
+
+/**
+ * Steps back from the first of these sweeps that covers the figure, and out of every body at once, but
+ * not where `may` forbids it (CR-09). True when they had to move.
+ */
+export function dodge(
+  figure: Figure,
+  sweeps: readonly Box[],
+  bodies: readonly Box[],
+  may: (to: Spot) => boolean = () => true,
+): boolean {
   let at: Spot = figure;
   for (const sweep of sweeps) {
     const out = circleOutOfBox(figure.x, figure.z, MOVE.room, sweep);
@@ -145,6 +161,6 @@ export function dodge(figure: Figure, sweeps: readonly Box[], bodies: readonly B
     if (out && apart(out, at) > 1e-6) at = out;
   }
   if (at === figure) return false;
-  moveTo(figure, at);
+  moveTo(figure, may(at) ? at : slipOut(figure, bodies, may));
   return true;
 }

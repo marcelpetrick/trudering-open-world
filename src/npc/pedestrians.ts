@@ -6,7 +6,8 @@
  * jump away from the player's car, look at a crash, greet the walker and scold whoever breaks something
  * (REQ-088). The player's car
  * never touches anyone (REQ-031): people jump clear in time and shout at the driver. Those who
- * walk a dog (REQ-087) also pause and jog, and take no way through a fence (dogWalkers.ts). Who is hit
+ * walk a dog (REQ-087) also pause and jog, and take no way through a hedge (dogWalkers.ts). A fence
+ * stops everybody (CR-09), whatever pushes them. Who is hit
  * by water or paint (REQ-096) stands for a moment (splash.ts). Who hears the player honk (REQ-086)
  * looks at them.
  */
@@ -172,9 +173,9 @@ export interface PedestrianWorld {
   readonly crashes?: readonly { readonly x: number; readonly z: number }[];
   /** The centre of the exposed picnic blanket (REQ-035). */
   readonly picnic?: { readonly x: number; readonly z: number } | undefined;
-  /** REQ-087: true for a path that nobody takes with a dog (dogWalkers.ts). */
-  readonly closed?: ((edge: number) => boolean) | undefined;
-  /** REQ-087: people with a dog jump and walk round things on a side without a fence. */
+  /** CR-09, REQ-087: true for a path that nobody takes, or nobody with a dog (dogWalkers.ts). */
+  readonly closed?: ((edge: number, withDog: boolean) => boolean) | undefined;
+  /** CR-09: nobody goes through a fence. REQ-087: with a dog they look for a side without a hedge. */
   readonly fenceBetween?: FenceBetween | undefined;
   /** REQ-096: how far (m) a place is from the middle of a lane, at most LANE_ROOM (splash.ts). */
   readonly laneRoom?: ((x: number, z: number) => number) | undefined;
@@ -225,6 +226,8 @@ const HOLD_BAND = FLEE_PATH + JUMP_MARGIN + 1;
 const HOLD_SECONDS = 0.5;
 /** Nobody stands closer than this (m) to the player's car body (REQ-031). */
 const CAR_GAP = 0.05;
+/** So far (m) from the line of the car somebody just has room beside it. */
+const BESIDE_CAR = CAR_WIDTH / 2 + PERSON_RADIUS + 2 * CAR_GAP;
 
 // A-59: how people get round what stands in their way. Faster things scare them (FLEE_SPEED).
 /** Nobody comes closer than this (m) to somebody else by their own step. */
@@ -455,19 +458,20 @@ export function writeDogHome(
   dogHome(home, out);
 }
 
-/** REQ-087: true when the person has a dog and a fence stands between two places. */
-function fenced(
-  { dog }: Pedestrian,
-  { fenceBetween }: PedestrianWorld,
-  ...way: readonly [ax: number, az: number, bx: number, bz: number]
-): boolean {
-  return dog > 0 && (fenceBetween?.(...way, "standing") ?? false);
-}
+type Way = readonly [ax: number, az: number, bx: number, bz: number];
+
+/** CR-09: true when a fence stands between two places. */
+const overFence = ({ fenceBetween }: PedestrianWorld, ...way: Way): boolean =>
+  fenceBetween?.(...way, "standing", "fence") ?? false;
+
+/** True when a fence stands between two places, or for somebody with a dog a hedge (REQ-087). */
+const fenced = ({ dog }: Pedestrian, world: PedestrianWorld, ...way: Way): boolean =>
+  dog > 0 ? (world.fenceBetween?.(...way, "standing") ?? false) : overFence(world, ...way);
 
 function nextEdge(walk: WalkGraph, vertex: number, person: Pedestrian, world: PedestrianWorld) {
   const { random, busy } = world;
   const from = person.edge;
-  const shut = (edge: number) => person.dog > 0 && (world.closed?.(edge) ?? false);
+  const shut = (edge: number) => world.closed?.(edge, person.dog > 0) ?? false;
   const options = (walk.links[vertex] ?? []).filter((edge) => edge !== from && !shut(edge));
   if (options.length === 0) return from;
   const crossings = options.filter((edge) => walk.edges[edge]?.crossing);
@@ -672,7 +676,7 @@ function walkRound(
     const beside = placeAt(Math.max(along, block.from), side);
     const past = placeAt(block.to, side);
     if (world.insideFootprint(...beside) || world.insideFootprint(...past)) return false;
-    // With a dog there is no fence on the way out, past the thing and back.
+    // There is no fence on the way out, past the thing and back, and with a dog no hedge.
     const way = [[x, z] as const, beside, past, placeAt(block.to, person.side)];
     return !way.some(
       (to, i) => i > 0 && fenced(person, world, ...(way[i - 1] as typeof to), ...to),
@@ -837,17 +841,28 @@ function scare(walk: WalkGraph, person: Pedestrian, world: PedestrianWorld) {
   const danger = threat(walk, person, world, FLEE_PATH, false);
   if (!danger) return undefined;
   const { x, z, fx, fz, left, wider, by } = danger;
-  // Away from the line; straight ahead, odd ids jump right and even ids left. Where walls
-  // stand on both sides, they stay put: the car pushes them along (keepClear).
+  // Away from the line; straight ahead, odd ids jump right and even ids left. Where walls or
+  // fences stand on both sides, they stay put: the car pushes them along (keepClear).
   const away = left !== 0 ? Math.sign(left) : person.id % 2 === 1 ? -1 : 1;
-  const jump = (to: number) => to * (FLEE_PATH + wider + JUMP_MARGIN) - left;
-  const end = (to: number) => [x + fz * jump(to), z - fx * jump(to)] as const;
-  const open = [away, -away].filter((to) => !world.insideFootprint(...end(to)));
-  const side = open.find((to) => !fenced(person, world, x, z, ...end(to))) ?? open[0];
+  const jumps = [away, -away].map((to) => to * (FLEE_PATH + wider + JUMP_MARGIN) - left);
+  const end = (jump: number) => [x + fz * jump, z - fx * jump] as const;
+  const isShut = (jump: number) => overFence(world, x, z, ...end(jump));
+  const isOpen = (jump: number) => !world.insideFootprint(...end(jump)) && !isShut(jump);
+  const open = jumps.filter(isOpen);
+  // CR-09: before a fence there may be room for a shorter jump, just out of the way of the car.
+  const short = (jump: number) => {
+    const to = Math.sign(jump + left);
+    return to * Math.max(0, BESIDE_CAR + wider - to * left);
+  };
+  const jump =
+    open.find((one) => !fenced(person, world, x, z, ...end(one))) ??
+    open[0] ??
+    jumps.filter(isShut).map(short).find(isOpen) ??
+    0;
   person.fleeing = FLEE_SECONDS;
   person.resting = 0;
-  person.jumpX = side === undefined ? 0 : (fz * jump(side)) / JUMP_SECONDS;
-  person.jumpZ = side === undefined ? 0 : (-fx * jump(side)) / JUMP_SECONDS;
+  person.jumpX = (fz * jump) / JUMP_SECONDS;
+  person.jumpZ = (-fx * jump) / JUMP_SECONDS;
   return by;
 }
 
@@ -868,8 +883,8 @@ function hasSpace(walk: WalkGraph, person: Pedestrian, from: Place, to: Place): 
 
 /**
  * REQ-096: the first way away from the burst, straight or to a side, that leads into no house, not
- * nearer to a lane or to somebody else and, with a dog, through no fence. Without one they stay where
- * they are.
+ * nearer to a lane or to somebody else, through no fence and, with a dog, through no hedge. Without
+ * one they stay where they are.
  */
 function stepAside(walk: WalkGraph, person: Pedestrian, splash: Splash, world: PedestrianWorld) {
   const { x, z } = writePose(walk, person, spot);
@@ -1176,6 +1191,43 @@ function placeSolids({ boxes, cars }: PedestrianWorld): readonly Solid[] {
 const touches = (x: number, z: number, box: Box) =>
   circleOutOfBox(x, z, PERSON_RADIUS + CAR_GAP - 1e-6, box) !== undefined;
 
+/** Person i is on their path again where they were before this step. */
+function goBack(person: Pedestrian, i: number) {
+  person.edge = edgesBefore[i] as number;
+  person.forward = forwardBefore[i] === 1;
+  person.t = tBefore[i] as number;
+  person.phase = phaseBefore[i] as number;
+}
+
+/** The person stands at (x, z), beside their path if need be. */
+function standAt(walk: WalkGraph, person: Pedestrian, x: number, z: number) {
+  const now = writePose(walk, person, spot);
+  person.dodgeX += x - now.x;
+  person.dodgeZ += z - now.z;
+}
+
+/** A push that the dodge has taken back is spent: else it grows to its limit and stops working. */
+function spendPush(person: Pedestrian) {
+  const { pushX, pushZ } = person;
+  const against = -(pushX * person.dodgeX + pushZ * person.dodgeZ);
+  if (against <= 0) return;
+  const spent = Math.min(1, against / (pushX ** 2 + pushZ ** 2));
+  person.pushX -= spent * pushX;
+  person.pushZ -= spent * pushZ;
+  person.dodgeX += spent * pushX;
+  person.dodgeZ += spent * pushZ;
+}
+
+/** CR-09: a step of person i that leads through a fence does not count, whatever has pushed them. */
+function keepBehindFence(walk: WalkGraph, person: Pedestrian, i: number, world: PedestrianWorld) {
+  const [fromX, fromZ] = [xs[i] as number, zs[i] as number];
+  const { x, z } = writePose(walk, person, spot);
+  if (!overFence(world, fromX, fromZ, x, z)) return;
+  goBack(person, i);
+  standAt(walk, person, fromX, fromZ);
+  spendPush(person);
+}
+
 /**
  * Ends the step of person i at a place that is not too far away, outside every house and thing,
  * and not too close to somebody else. Without such a place they stay where they were.
@@ -1231,10 +1283,7 @@ function settle(
     (under.length === 0 && world.insideFootprint(x, z) && !world.insideFootprint(fromX, fromZ)) ||
     (!jumps && !pushed && crowds(i, x, z));
   if (barred) {
-    person.edge = edgesBefore[i] as number;
-    person.forward = forwardBefore[i] === 1;
-    person.t = tBefore[i] as number;
-    person.phase = phaseBefore[i] as number;
+    goBack(person, i);
     [x, z] = [fromX, fromZ];
   } else if (person.edge === edgesBefore[i] && person.forward === (forwardBefore[i] === 1)) {
     // What holds them back on their way takes back the way that they have walked in this step.
@@ -1243,18 +1292,8 @@ function settle(
     const walked = person.t - (tBefore[i] as number);
     person.t -= Math.max(0, Math.min(walked, -back));
   }
-  const now = writePose(walk, person, spot);
-  person.dodgeX += x - now.x;
-  person.dodgeZ += z - now.z;
-  // A push that the dodge has taken back is spent: else it grows to its limit and stops working.
-  const { pushX, pushZ } = person;
-  const against = -(pushX * person.dodgeX + pushZ * person.dodgeZ);
-  if (!barred || against <= 0) return;
-  const spent = Math.min(1, against / (pushX ** 2 + pushZ ** 2));
-  person.pushX -= spent * pushX;
-  person.pushZ -= spent * pushZ;
-  person.dodgeX += spent * pushX;
-  person.dodgeZ += spent * pushZ;
+  standAt(walk, person, x, z);
+  if (barred) spendPush(person);
 }
 
 /** Moves everyone by dt seconds. */
@@ -1308,6 +1347,7 @@ export function stepPedestrians(
     leaveBuilding(walk, person, i, world);
     settle(walk, person, i, dt, world);
     for (const box of fast) keepClear(walk, person, box, world);
+    keepBehindFence(walk, person, i, world);
     const { x, z } = writePose(walk, person, spot);
     xs[i] = x;
     zs[i] = z;
@@ -1319,14 +1359,16 @@ export function stepPedestrians(
 
 /**
  * Moves a person who would touch the player's car to just past its nearest side that is not
- * inside a building; where every side is, past the nearest side (REQ-031: never under it).
+ * inside a building; where every side is, past the nearest side (REQ-031: never under it), but never
+ * past a fence (CR-09).
  */
 function keepClear(walk: WalkGraph, person: Pedestrian, box: Box, world: PedestrianWorld) {
   const pose = pedestrianPose(walk, person);
   const exits = circleExits(pose.x, pose.z, PERSON_RADIUS + CAR_GAP, box);
-  const [nearest] = exits;
+  const near = exits.filter(({ x, z }) => !overFence(world, pose.x, pose.z, x, z));
+  const [nearest] = near;
   if (!nearest) return;
-  const open = exits.filter((spot) => !world.insideFootprint(spot.x, spot.z));
+  const open = near.filter((spot) => !world.insideFootprint(spot.x, spot.z));
   const free = open.find(({ x, z }) => !fenced(person, world, pose.x, pose.z, x, z));
   const exit = free ?? open[0] ?? nearest;
   person.dodgeX += exit.x - pose.x;

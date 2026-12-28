@@ -7,6 +7,7 @@ import { circleOutOfBox } from "../../../src/cars/collision";
 import { PERSON_RADIUS, pedestrianPose } from "../../../src/npc/pedestrians";
 import { createNpcSimulation, type NpcOptions, type NpcView } from "../../../src/npc/simulation";
 import { PEDESTRIAN_RING } from "../../../src/npc/spawn";
+import { createFenceBetween } from "../../../src/street/fenceBetween";
 import { graphOf, lane, town } from "./fixtures";
 
 const graph = town();
@@ -330,18 +331,35 @@ describe("the crowd around the player (REQ-026, A-59)", () => {
       }
     }
     const parks = { ...graph, walk: graphOf([], { xz, e }).walk };
-    const [few, many] = [5, 60].map((target) => {
+    // CR-09: a fence across one side of every park, which changes the way of the people there.
+    const across = [-170, -70, 30, 130].map((x) => ({
+      h: 1,
+      p: [
+        [x + 20, -190],
+        [x + 20, -150],
+      ] as const,
+    }));
+    const fenceBetween = createFenceBetween({ hedges: [], fences: across }, () => []);
+    const [few, many, fenced] = [
+      { target: 5 },
+      { target: 60 },
+      { target: 60, fences: { fenceBetween } },
+    ].map(({ target, fences }) => {
       const npc = createNpcSimulation(parks, {
         seed: 4,
         pedestrianRing: { ...PEDESTRIAN_RING, target },
+        ...fences,
       });
       for (let i = 0; i < 60 * 30; i++) npc.step(DT, view());
       const cars = npc.cars.map(({ id, lane, s, speed, paint }) => [lane, s, speed, paint, id > 0]);
-      return { cars, people: npc.pedestrians.length };
+      const places = npc.pedestrians.map(({ edge, t }) => [edge, t]);
+      return { cars, places, people: npc.pedestrians.length };
     });
     expect([few?.people, many?.people]).toEqual([5, 29]);
     expect(few?.cars).toHaveLength(10);
     expect(few?.cars).toEqual(many?.cars);
+    expect(few?.cars).toEqual(fenced?.cars);
+    expect(fenced?.places).not.toEqual(many?.places);
   });
 
   it.each(

@@ -50,7 +50,7 @@ import {
   type Aside,
   type Hull,
 } from "./trunk";
-import { isOver, travelOf, type Box } from "../cars/collision";
+import { circleOutOfBox, isOver, travelOf, type Box } from "../cars/collision";
 import type { Wreck } from "../cars/pileup";
 import type { Lying } from "../npc/simulation";
 
@@ -112,6 +112,11 @@ interface Felled {
   since: number | undefined;
   /** Its foot, its middle and its top, for the view. */
   ends: readonly PointXZ[];
+}
+
+/** What stands of a fence, for people: a box without a width, and its height above the ground (m). */
+export interface FenceBox extends Box {
+  readonly height: number;
 }
 
 /** One break, for the picture and the sound. */
@@ -260,13 +265,22 @@ export function createBreakables(options: {
   /** What stands of each piece that was hit. */
   const standing = new Map<number, readonly Stretch[]>();
   let spare = spareBoxes(pieces);
-  const stretches = new Map<object, { readonly ref: number; readonly stretch: Stretch }>();
+  const stretches = new Map<
+    object,
+    { readonly ref: number; readonly stretch: Stretch; readonly fence: FenceBox | undefined }
+  >();
   function stand(ref: number, piece: BarrierPiece, stretch: Stretch) {
     if (piece.halfWidth === undefined) return;
     const item = solids.add(stretchRing(piece, stretch, piece.halfWidth), 0, 0, "fence", {
       top: piece.height,
     });
-    if (item) stretches.set(item, { ref, stretch });
+    if (!item) return;
+    const fence = piece.kind === "fence" && !piece.rail;
+    const { height } = piece;
+    stretches.set(item, {
+      ...{ ref, stretch },
+      fence: fence ? { ...stretchBox(piece, stretch), height } : undefined,
+    });
   }
   pieces.forEach((piece, ref) => stand(ref, piece, [0, piece.length]));
   /** What stands of the railings of the bridges. */
@@ -277,6 +291,25 @@ export function createBreakables(options: {
         stretchBox(piece, stretch),
       ),
     );
+  /**
+   * CR-09: what stands of the fences less than `reach` (m) from a place, each stretch once. It asks
+   * only the cells of the grid there, so a walker can call it in every step. The railings of the
+   * bridges are not in it.
+   */
+  function fencesNear(x: number, z: number, reach: number): readonly FenceBox[] {
+    const { cells, cellSize } = solids.grid;
+    const cell = (value: number) => Math.floor(value / cellSize);
+    const found = new Set<FenceBox>();
+    for (let cx = cell(x - reach); cx <= cell(x + reach); cx++) {
+      for (let cz = cell(z - reach); cz <= cell(z + reach); cz++) {
+        for (const item of cells.get(`${cx},${cz}`) ?? []) {
+          const fence = stretches.get(item)?.fence;
+          if (fence && circleOutOfBox(x, z, reach, fence)) found.add(fence);
+        }
+      }
+    }
+    return [...found];
+  }
   const things = new Map<object, ReturnType<typeof collectThings>[number]>();
   for (const thing of collectThings(street)) {
     const { footprint, x, z, height: top } = thing;
@@ -518,6 +551,7 @@ export function createBreakables(options: {
     ],
     /** What stands of the railings of the bridges. */
     railings,
+    fencesNear,
     /** The parked cars that were shoved away or dented, for the picture. */
     shoved: () => parked.shoved,
     roofs: parked.roofs,

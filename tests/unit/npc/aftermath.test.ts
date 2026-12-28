@@ -307,13 +307,43 @@ describe("REQ-068 the driver among the others", () => {
     expect(crowd.everybody()).toEqual(people);
   });
 
-  it("stops at the railing of a bridge when they run from a car", () => {
+  it("asks for the fences only round the hit cars and their drivers (CR-09)", () => {
+    const asked: { x: number; z: number; reach: number }[] = [];
+    const { npc, run, hit, car } = oneCar({
+      fencesNear: (x, z, reach) => {
+        asked.push({ x, z, reach });
+        return [];
+      },
+    });
+    run(1);
+    expect(asked).toEqual([]);
+    hit(20);
+    run(8);
+    const at = npc.wrecks[0]?.body;
+    const [driver] = npc.states().drivers;
+    expect(asked.slice(-2)).toMatchObject([{ x: at?.x }, { x: driver?.x }]);
+    // A car that only stalls on its lane has a driver outside, too.
+    asked.length = 0;
+    const stalled = oneCar({ fencesNear: (x, z, reach) => (asked.push({ x, z, reach }), []) });
+    stalled.npc.bump(stalled.car, { point: [0, 0], vx: 0, vz: 0 }, 9);
+    stalled.run(0.1);
+    expect(asked.at(-1)?.z).toBeCloseTo(carPose(stalled.graph, stalled.car).z, 6);
+    expect(car).toBeDefined();
+  });
+
+  it("stops at the railing of a bridge and at a fence when they run from a car", () => {
     /** The shortest way from the middle of a lane to a railing on the shipped map (m). */
     const BESIDE = 3.76;
     /** How far past the line of the railing they get, to the right. */
-    const farthest = (railed: boolean) => {
+    const farthest = (barrier?: "railing" | "fence") => {
       const rail = { x: 0, z: 0, heading: 0, halfLength: 2000, halfWidth: 0 };
-      const { npc, run, hit } = oneCar(railed ? { railings: () => [rail] } : {});
+      const options: Partial<NpcOptions> = {
+        ...(barrier === "railing" && { railings: () => [rail] }),
+        ...(barrier === "fence" && {
+          fencesNear: (x, z, reach) => (circleOutOfBox(x, z, reach, rail) ? [rail] : []),
+        }),
+      };
+      const { npc, run, hit } = oneCar(options);
       hit(20);
       const body = npc.wrecks[0]?.body;
       if (!body) throw new Error("no wreck");
@@ -329,8 +359,9 @@ describe("REQ-068 the driver among the others", () => {
       }
       return far;
     };
-    expect(farthest(false)).toBeGreaterThan(0.1);
-    expect(farthest(true)).toBeCloseTo(-DRIVER_RADIUS, 9);
+    expect(farthest()).toBeGreaterThan(0.1);
+    expect(farthest("railing")).toBeCloseTo(-DRIVER_RADIUS, 9);
+    expect(farthest("fence")).toBeCloseTo(-DRIVER_RADIUS, 9);
   });
 });
 

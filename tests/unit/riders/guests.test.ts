@@ -117,6 +117,24 @@ describe("what comes at them (REQ-090)", () => {
     expect(dodge(guest, [], [car()])).toBe(false);
   });
 
+  it("lets nothing push them where they may not go: they slip out at an end of the body (CR-09)", () => {
+    const wall = 1.2;
+    const may = ({ x }: { readonly x: number }) => x < wall;
+    const guest = at(0.9, 1.5);
+    expect(dodge(guest, [], [car()], may)).toBe(true);
+    // The front of the car is 0.8 m away, and they go there as fast as they step back.
+    expect([guest.x, guest.z]).toEqual([
+      expect.closeTo(0.9, 9),
+      expect.closeTo(1.5 + MOVE.dodge * STEP, 9),
+    ]);
+    for (let i = 0; i < 60; i++) dodge(guest, [], [car()], may);
+    expect(guest.z).toBeCloseTo(2 + MOVE.body, 9);
+    // Shut in on all sides they stay where they are.
+    const shut = at(0.9, 0);
+    expect(dodge(shut, [], [car()], () => false)).toBe(true);
+    expect([shut.x, shut.z, shut.pace]).toEqual([0.9, 0, 0]);
+  });
+
   it("lets them stand and walk just beside a body, whichever way it is turned", () => {
     for (let i = 0; i < 100; i++) {
       const body = car({ x: 730 + i / 7, z: -228, heading: i });

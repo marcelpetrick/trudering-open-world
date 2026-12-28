@@ -44,6 +44,7 @@ The [table in the README](../README.md#controls) has the exact rules. Press **O*
 
 ## On foot
 
+- **Fences.** They stop you. Go through a gate or through the gap that a car has torn, or jump over with the pogo stick.
 - **Pogo stick.** Press **J** and bounce along. Hold **Space** for an 8 m leap, and the cats bound after you. Land on a hedge and you crush 2 m of it; whoever sees it complains.
 - **Picnic.** Press **P** to lay out tea and biscuits for yourself and the cats, even in the middle of the street.
 - **Houses.** Walk up to a front door and press **E**. The rooms are made at that moment, always the same for the same house: homes with stairs, flats, schools, shops, churches and sheds. Sometimes somebody is at home and has something to say.

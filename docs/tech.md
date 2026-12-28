@@ -192,7 +192,7 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 
 Three questions have lists of their own. `roofs` tells on which cars a vehicle can come down, with their IDs. The traffic gets its obstacles by kind, because it treats each kind in its own way. The drivers of hit cars get theirs inside the traffic simulation.
 
-**Where the walker goes.** `placeWalker` in `main.ts` puts the player on their feet at a place. The walker, their last step and the drawn figure move together ([walkerPlace.ts](../src/game/walkerPlace.ts)). `createWalkerWorld` there reads the own vehicle in each step, so nobody has to tell the walker that it has moved ([test](../tests/unit/game/walkerPlace.test.ts)). A car can push the player, but never into a house (REQ-080): when the push ends in a wall, or in a corner that has no way out, they stand at the nearest free place that has one. The straight way there crosses no house. Only when there is no such place does it cross one. It never crosses a railing, so nobody falls from a bridge. The same frees a player who is already in a house. The search runs only while something touches the player, and only once while the player and the cars near them stand still. Out of a house `stepOut` finds a place that is in no car and in no person.
+**Where the walker goes.** `placeWalker` in `main.ts` puts the player on their feet at a place. The walker, their last step and the drawn figure move together ([walkerPlace.ts](../src/game/walkerPlace.ts)). `createWalkerWorld` there reads the own vehicle in each step, so nobody has to tell the walker that it has moved ([test](../tests/unit/game/walkerPlace.test.ts)). A car can push the player, but never into a house (REQ-080): when the push ends in a wall, or in a corner that has no way out, they stand at the nearest free place that has one. The straight way there crosses no house. Only when there is no such place does it cross one. It never crosses a railing or a fence, so nobody falls from a bridge or lands behind a fence. The same frees a player who is already in a house. The search runs only while something touches the player, and only once while the player and the cars near them stand still. Out of a house `stepOut` finds a place that is in no car, in no person and in no fence.
 
 The list below is the plan of phase 1. It shows ideas for the larger map, such as the streamer.
 
@@ -597,6 +597,26 @@ What moves is solid too, but it is not in this grid. A traffic car is [thrown](#
 
 The [browser test](../tests/e2e/scenes/breakables.spec.ts) drives through a fence, a hedge and a tree on the real map, shoves a parked car, and drives into a house at 200 km/h.
 
+##### Fences stop people on foot (REQ-018)
+
+A whole fence stops everybody on foot (owner, 2026-12-28). Open gates and torn openings let them through. Hedges and lines that are too low for a car stop no walker. The choices and the numbers of the shipped map are in [A-7](requirements.md#assumptions-to-confirm).
+
+| Who | What asks | Rule |
+|---|---|---|
+| The player | `fencesNear` in [breakables.ts](../src/street/breakables.ts), used by [walkerPlace.ts](../src/game/walkerPlace.ts) | A stretch of a fence is a box without a width, like the railing of a bridge. The walker stops 0.3 m before it and slides along it. |
+| The pogo stick | the same, with the height of the tip above the ground | A fence that is lower than the tip does not count. |
+| Wherever the player is put | `createFooting` in [walkerPlace.ts](../src/game/walkerPlace.ts) | Out of a vehicle, a house or an arrest, and beside a new vehicle: a free place with no fence and no railing on the straight way there. The parachute and the airplane take only a place that touches none. |
+| People in the street | [fenceBetween.ts](../src/street/fenceBetween.ts) and `createClosedPaths` in [dogWalkers.ts](../src/npc/dogWalkers.ts) | Nobody takes a closed path. At the end of each step a way through a fence does not count, whatever pushed them. |
+| Drivers who get out | `fencesNear` in [simulation.ts](../src/npc/simulation.ts) | Fences near hit cars and drivers count as railings. |
+| Guests of the bus | [crew.ts](../src/riders/crew.ts) | A push ends before the fence. |
+| Officers on foot | [scene.ts](../src/police/scene.ts) | Their way goes round the fence. |
+
+- **Only what is near.** The map has 404 pieces, so nobody goes through a list of all. `fencesNear` reads the squares of the car grid around the place. What a car has torn is no longer in them.
+- **The traffic is the same.** The people draw their numbers apart from the cars. With the same seed the cars are the same as before while nobody is in their way ([test](../tests/unit/npc/crowdSimulation.test.ts)). Cars still stop for people, who now take other ways.
+- **Scenes of the tests.** In a scene with fixed steps the crowd gets no fences, so the reference pictures stay. The fences stop the player there, too.
+
+**Check it.** Run `npx vitest run tests/unit/game/fences.real.test.ts tests/unit/game/walkerFences.test.ts tests/unit/npc/fences.test.ts tests/unit/pogo/fences.test.ts`. All tests pass. The first one searches the shipped map from the start in squares of 0.5 m: every shop, school, errand stop and door is reached.
+
 ##### Fences and hedges that look real (REQ-059)
 
 Every piece of a fence or hedge is still one box in the one mesh of the street furniture. A small shader (GLSL, the language of WebGL, as for the walls and the ground) draws the pattern on it. So nothing is downloaded, and it costs no draw call and no triangle more ([numbers](perf.md#fences-hedges-and-shoved-cars-req-059)).
@@ -605,6 +625,7 @@ Every piece of a fence or hedge is still one box in the one mesh of the street f
 - **What the shader draws.** Boards, pickets and wires with real gaps, posts and rails; wood with grain; hedges with two layers of leaves, an uneven top and darker gaps between the leaves. It counts in metres along the piece and up from the ground, from the vertex attribute `barrier`. Far away the pattern fades into its mean cover, so that it does not flicker. The gaps use the multisampling of the canvas (`alphaToCoverage`), so the material stays opaque and needs no sorting.
 - **Torn ends.** An end that was torn shows broken boards and pickets with fresh wood, rods of uneven length, or a ragged edge of leaves with the dark inside of the hedge. An end of the mapped line stays clean. [barrierMesh.ts](../src/street/barrierMesh.ts) writes a torn piece with the same function as a whole one.
 - **Open gates (REQ-018).** A line can have openings, each with its middle along the line, its width and the side of its open leaves. [barriers.ts](../src/street/barriers.ts) leaves them out of the drawn pieces and of the car grid, so a vehicle drives through. A gate up to 2.5 m wide has one leaf, a wider one two; they stand open at 90°. A rest shorter than 0.5 m beside a gate goes too. The rules that find the gates are in [gates.py](../pipeline/gates.py) and [yards.py](../pipeline/yards.py). The shipped world has 30 openings in 23 fences and 4 in 3 hedges.
+- **People on foot.** A fence stops them, too: [how](#fences-stop-people-on-foot-req-018).
 - **Limit.** A piece follows the ground only between its two ends, and its foot goes 0.3 m into the ground. In the measurement of an older world with 1,448 pieces, that hid the rest at all but 9, which float by up to 0.52 m over a dip. Over a rise a piece can sink: two fences near (240, -700) and (248, -698) vanish in the middle. Splitting each piece that leaves the ground line by more than 0.25 m would add at least 2.1 % more boxes, so it is not done.
 
 ##### Trees with wounds in the bark (REQ-076)
@@ -1320,7 +1341,7 @@ Each traffic car and each person runs a small state machine on top of the lane d
 
 | State | When | What the person does |
 |---|---|---|
-| flee | The player's car is within the warning range (at least 8 m, see below), faster than 1 m/s, moving towards the person, and the person is within 2 m of the line the car drives along. | The person jumps 2.6 m from that line in 0.4 s, away from the car's side, and shouts (see below). If a building stands there, they jump to the other side. If buildings stand on both sides, they stay put. Straight ahead, the person's ID picks the side. They stand there for 1.2 s in total, and longer while the car still comes within 3.6 m of them, until its back has passed them and 0.5 s more. Then they walk on and drift back to the path. |
+| flee | The player's car is within the warning range (at least 8 m, see below), faster than 1 m/s, moving towards the person, and the person is within 2 m of the line the car drives along. | The person jumps 2.6 m from that line in 0.4 s, away from the car's side, and shouts (see below). If a building or a fence stands there, they jump to the other side. If something stands on both sides, they make a shorter jump before a fence, just out of the way of the car, or stay put. Straight ahead, the person's ID picks the side. They stand there for 1.2 s in total, and longer while the car still comes within 3.6 m of them, until its back has passed them and 0.5 s more. Then they walk on and drift back to the path. |
 | look | A crash of the player's car into a traffic car happened within 25 m. | The person stops and faces the crash for 3 s. |
 | greet | The walker is within 2 m. | The person stops, faces the walker and raises the right arm in one wave (1.6 s). The next greeting comes only after the walker has been more than 4 m away. |
 | wait | At the start of a crossing while a car comes (REQ-026). | |
@@ -1333,7 +1354,7 @@ The wave uses the existing instanced figure. The walk attribute of a person (`in
 
 - **Warning range.** `fleeRange(speed)` is the larger of 8 m and `speed × (0.4 s + 0.2 s) + 2.05 m + 0.3 m`. The 0.4 s is the jump, the 0.2 s is a lead for the frame step, 2.05 m is half the car length and 0.3 m is the person's radius. So the jump ends before the car's front arrives. At 50 km/h the range is 10.7 m; at 200 km/h it is 35.7 m.
 - **Clearance.** The jump lands 2.6 m from the car's line. The car body reaches 0.9 m from the line, so 1.4 m stay free.
-- **Safety net.** After every step, a person whose body would touch the player's car while it is faster than 1 m/s is moved to just past its nearest side that is not inside a building, with a 5 cm gap. Where every side is inside a building, the nearest side wins. In a narrow alley this pushes the person along in front of the car. Slower things only push people in small steps (see "What stands in the way" below). People never fall, are never hurt and never cause car damage: the car does not collide with people at all.
+- **Safety net.** After every step, a person whose body would touch the player's car while it is faster than 1 m/s is moved to just past its nearest side that is not inside a building, with a 5 cm gap. Where every side is inside a building, the nearest side wins, but never one behind a fence. In a narrow alley this pushes the person along in front of the car. Slower things only push people in small steps (see "What stands in the way" below). People never fall, are never hurt and never cause car damage: the car does not collide with people at all.
 - **Shout.** Each jump starts a shout. The line comes from a list of 24 short German and Bavarian lines (for example "Hey!", "Pass doch auf!", "Obacht!"), or of 6 Polish ones: one person in six speaks Polish and keeps to it. A line has at most 16 graphemes. No line comes twice in a row. The same seed gives the same lines. The bubble shows for 2 s.
 - **Bubbles.** All lines are drawn once into a canvas atlas, one row per line. One instanced quad mesh shows every bubble 2.3 m above the feet, turned to the camera in the vertex shader. It is hidden while nobody shouts, so it costs one draw call and 2 triangles per bubble only then. Bubbles further than 90 m from the camera are not drawn. Only the bubbles that are shown are uploaded. [bubbleLayout.ts](../src/npc/bubbleLayout.ts) keeps them, and the long ones, inside the picture and off each other. It works on the screen with the matrices of the camera. One that has moved up comes down only when there is 5 % more room, and it moves in about 0.1 s, so nothing flutters ([test](../tests/unit/npc/bubbleLayout.test.ts)).
 - **Sound.** The simulation calls `onShout` with the place of the jump, and with the place of a driver who complains ([REQ-068](#b31-thrown-traffic-cars-req-039)). `main.ts` passes it to `audio.shout(level)` at the honk's distance level (`honkGain`). `gateShouts` in [startRules.ts](../src/npc/street/startRules.ts) lets at most one shout sound in 0.35 s and two in 1.5 s; the bubbles show in any case. The sound is a short sawtooth voice (190 to 310 Hz, rising then falling over 0.38 s) through two band-pass formants at 800 Hz and 1200 Hz, like a shouted "a".
@@ -1414,7 +1435,7 @@ The rules and the look of the dogs. They come with the [life of the street](#rea
 | [dogModel.ts](../src/npc/street/dogModel.ts) | The three breeds and the leash in one mesh: German shepherd, poodle and Chihuahua. |
 
 - **The dog follows the trail of its walker** ([D-046](decisions.md#decisions)). It keeps 0.45 m to the left and 0.35 m behind. The leash is 1.4 m long and goes round the walker.
-- **No fence between the two.** A walker with a dog takes no path that a fence crosses. A dog that a fence cuts off is off the leash until it is back. After 10 s it returns when nobody looks.
+- **No fence between the two.** A walker with a dog takes no path that a hedge crosses; [a fence closes a path for everybody](#fences-stop-people-on-foot-req-018). A dog that a fence cuts off is off the leash until it is back. After 10 s it returns when nobody looks.
 - **People stay the same.** A dog pushes nobody, stops no car and draws no random number.
 
 **Check it.** Run `npx vitest run tests/unit/npc tests/unit/street/fenceBetween.test.ts`. All tests pass.
@@ -1729,7 +1750,9 @@ the walker:
 4. **W A S D** steer relative to the camera, at 2.5 m/s, or 5.6 m/s with **Shift**. The speed
    follows the keys at a rate of 8/s on the spring and only 1.5/s in the air.
 5. Walls, tree trunks, the parked car and traffic cars stop the stick, also in the air. It
-   uses the walker's collision, so it never jumps over them or into a building.
+   uses the walker's collision, so it never jumps over them or into a building. A fence stops
+   it only while the tip is not higher above the ground than the fence
+   ([rules](#fences-stop-people-on-foot-req-018)).
 6. A landing on a hedge crushes 2 m of it ([hedges.ts](../src/pogo/hedges.ts), REQ-088). The hedge
    breaks by the rules of the vehicles ([Only houses hold](#only-houses-hold-req-059)), and a
    person who sees it complains. Everything else holds.
@@ -1745,7 +1768,8 @@ would cover only 5.7 m. With Shift the stick moves at 5.6 m/s, so a full jump co
 - **F** gets off only when it gets into the car. Out of reach of the car, the player stays on
   the stick.
 - **V** starts the toy airplane. The stick comes along: after the landing the player is still on it.
-- Getting off in the air puts the walker on the ground below the stick.
+- Getting off in the air puts the walker on the ground below the stick, or beside a fence that
+  stands there.
 
 **The stick and the rider.** [model.ts](../src/pogo/model.ts) builds a rubber tip, a steel
 spring and the upper part: the pole, two foot pegs and the handle with red grips. On landing,
@@ -2025,7 +2049,7 @@ The [sports builder](../pipeline/sports.py) makes the Bezirkssportanlage at Feld
 
 1. Run `python -m pytest tests/pipeline/test_sports.py tests/pipeline/test_third_circle.py`. All tests pass.
 2. Run `npx vitest run tests/unit/sport`. All tests pass.
-3. Run `npx playwright test --project=scenes tests/e2e/scenes/school.spec.ts tests/e2e/scenes/gates.spec.ts`. The walker and the car get in through the gates of the artificial turf and of the Turnerschule, and the fence beside them stops the slow car.
+3. Run `npx playwright test --project=scenes tests/e2e/scenes/school.spec.ts tests/e2e/scenes/gates.spec.ts`. The walker and the car get in through the gates of the artificial turf and of the Turnerschule, and the fence beside them stops both.
 4. Open the game with `?view=-2060,60,-250,-2160,8,-380`. The three green pitches, the red track and the masts show.
 
 ### B34b. Bridges and pits below the streets (REQ-067, REQ-069)
@@ -2054,8 +2078,8 @@ above the base (523 m), along the middle of the street, from 4 m before the brid
 - The survey has the deck as a building (code `53001_1800`). It is left out, so nothing covers or blocks
   the street.
 - A mesh railing of 1.1 m stands on both sides (`"rail": true` in `streetlife.json`). A car breaks it
-  from 15 km/h, like every fence. It also stops a walker
-  ([breakables.ts](../src/street/breakables.ts)); all other fences let a walker pass (A-7).
+  from 15 km/h, like every fence. It also stops people
+  on foot, as [every fence does](#fences-stop-people-on-foot-req-018).
 - A bridge for walkers alone is still not drawn.
 
 **A pit.** The survey flight recorded road works at Truderinger Straße and Bajuwarenstraße (-2156, -1238),
@@ -2354,6 +2378,7 @@ Police cars cannot stop a tank, so an officer gets out and pulls the player out 
 | `run` | They run to the hull at 3 m/s. | They are there while the tank stands: `pull`. This is the catch, in one step only. |
 | `back` | The tank drove on, or no way leads there any more: they run back at 5 m/s. | They are in the car, or the tank has stood for 2 s again and there is a way. |
 
+- **Fences.** The officer runs round a fence, never through it, and keeps 5 cm more from it than from a wall ([rules](#fences-stop-people-on-foot-req-018)).
 - **Standing.** Only the place counts: a tank that stays within 0.5 m of where it stopped stands. The gas pedal, the tracks and a turn on the spot do not matter.
 - **A tank that turns.** While it turns faster than 0.3 rad/s, the officer stays 4.8 m away from its middle.
 - **Never inside a vehicle.** The officer looks 1.2 s ahead and steps aside from every vehicle that moves, at 5 m/s. When there is no room on both sides, a vehicle pushes them ahead of it.

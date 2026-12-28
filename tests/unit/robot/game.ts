@@ -39,7 +39,6 @@ import {
   distanceToCar,
   DRIVERLESS,
   exitPlacement,
-  isStandable,
   planeStart,
 } from "../../../src/game/mode";
 import { onFoot, playerPlace } from "../../../src/game/playerPlace";
@@ -54,7 +53,7 @@ import {
   stepWalker,
   type MoveInput,
 } from "../../../src/game/walker";
-import { createWalkerWorld, standWalker } from "../../../src/game/walkerPlace";
+import { createFooting, createWalkerWorld, standWalker } from "../../../src/game/walkerPlace";
 import { readWorldArea } from "../../../src/game/worldArea";
 import { createDoorIndex, readDoors } from "../../../src/inside/doors";
 import { readFacts } from "../../../src/inside/facts";
@@ -102,6 +101,7 @@ import { shadowCells } from "../../../src/shadows";
 import { parseStreetLife } from "../../../src/street";
 import { createBreakables } from "../../../src/street/breakables";
 import { createBreakScene } from "../../../src/street/breakScene";
+import { createFenceBetween } from "../../../src/street/fenceBetween";
 import { withParkedCars } from "../../../src/street/parkedCars";
 import { createPieces } from "../../../src/street/pieces";
 import { collectPosts, createPostField, type Post, type PointXZ } from "../../../src/street/posts";
@@ -234,6 +234,8 @@ export function createGame(map: GameMap, seed: number) {
     },
     wall: wreckGrid(() => breakables.grid, breaking.breaks, groundAt),
     railings: breakables.railings,
+    fencesNear: breakables.fencesNear,
+    fenceBetween: createFenceBetween(street, () => breakables.breaks),
     knock: ({ point, normal, speed, travel }) => knock(point, normal, speed, travel),
     onWreck: nothing,
     canvas: speechCanvas(),
@@ -257,8 +259,11 @@ export function createGame(map: GameMap, seed: number) {
     people: () => peopleNow(graph.walk, people.simulation.pedestrians),
   });
 
-  const canStand = (x: number, z: number) =>
-    area.contains(x, z) && isStandable(collider, x, z, RADIUS);
+  const footing = createFooting({
+    ...{ collider, contains: area.contains },
+    ...{ fencesNear: breakables.fencesNear, railings: breakables.railings },
+  });
+  const { canStand, canReach } = footing;
   const trafficCars = () => people.simulation.carBoxes();
   const everybody = () => people.simulation.everybody();
   const ownVehicle = () => ({ car, spec });
@@ -274,7 +279,7 @@ export function createGame(map: GameMap, seed: number) {
   });
   const walkerWorld = createWalkerWorld({
     ...{ collider, contains: area.contains, heightAt: groundAt },
-    ...{ vehicle: ownVehicle, bodiesNow },
+    ...{ vehicle: ownVehicle, bodiesNow, fencesNear: breakables.fencesNear },
   });
   let walker = spawnWalker(homeX, homeZ, homeHeading, walkerWorld);
   const walkerFrame = blendWalker(walker, walker, 0);
@@ -346,7 +351,7 @@ export function createGame(map: GameMap, seed: number) {
       if (ground !== "car") return;
       if (custody.busy) custody.breakOff();
       const free = (x: number, z: number) =>
-        canStand(x, z) && distanceToCar({ x, z }, car, spec) > RADIUS;
+        canReach(car)(x, z) && distanceToCar({ x, z }, car, spec) > RADIUS;
       const spot = ejectSpot(car, free, spec) ?? { x: homeX, z: homeZ };
       stand(spot.x, spot.z, car.heading);
       ground = "walk";
@@ -421,7 +426,7 @@ export function createGame(map: GameMap, seed: number) {
 
   // The police.
   const room = arrestRoom(
-    (x, z, radius) => area.contains(x, z) && isStandable(collider, x, z, radius),
+    (x, z, radius) => footing.hasRoom(x, z, radius, radius + 0.05),
     standingAndDriving,
   );
   function arrestPlace() {
@@ -433,6 +438,7 @@ export function createGame(map: GameMap, seed: number) {
       vehicle: driving ? { car, spec } : undefined,
       cars: patrol.nearestTo(driving ? car : walker),
       free: room.free,
+      reaches: canReach(car),
     });
     if (!setting) return undefined;
     const { x, z } = setting.figure;
@@ -483,7 +489,10 @@ export function createGame(map: GameMap, seed: number) {
 
   // The keys.
   function leavePogo() {
-    if (pogo) walker = spawnWalker(pogo.x, pogo.z, pogo.heading, walkerWorld);
+    if (pogo) {
+      const { x, z } = walkerWorld.resolve(pogo.x, pogo.z, pogo.x, pogo.z);
+      walker = spawnWalker(x, z, pogo.heading, walkerWorld);
+    }
     pogo = undefined;
   }
   let fits = figureFits(bodiesNow);
@@ -506,7 +515,7 @@ export function createGame(map: GameMap, seed: number) {
         seen.rides++;
         return;
       }
-      const spot = car.flight ? undefined : exitPlacement(car, RADIUS, canStand, spec);
+      const spot = car.flight ? undefined : exitPlacement(car, RADIUS, canReach(car), spec);
       if (!spot) return;
       ground = "walk";
       stand(spot.x, spot.z, car.heading);
@@ -562,7 +571,7 @@ export function createGame(map: GameMap, seed: number) {
         if (!house.atDoor()) return;
         house.dispose();
         house = undefined;
-        const spot = stepOut(walker, bodiesNow, canStand);
+        const spot = stepOut(walker, bodiesNow, footing);
         stand(spot.x, spot.z, heading + Math.PI);
         return;
       }
@@ -581,7 +590,8 @@ export function createGame(map: GameMap, seed: number) {
     const next = vehicleSpec(id);
     if (next === spec || custody.busy) return;
     caller.cancel();
-    const aside = ground === "walk" ? stepAside(walker, car, next, RADIUS, canStand) : walker;
+    const aside =
+      ground === "walk" ? stepAside(walker, car, next, RADIUS, canReach(walker)) : walker;
     const problem = swapProblem(car, next, {
       wrecked: session.wreck !== undefined,
       blocked: (one) =>

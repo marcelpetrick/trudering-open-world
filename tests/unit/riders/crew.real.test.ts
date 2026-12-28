@@ -2,13 +2,14 @@
 // REQ-090, CR-13 on the shipped map: one bus serves all stops one after the other. At each one the
 // riders get off and walk to the paths, and those who wait get on.
 import { expect, it } from "vitest";
+import { createClosedPaths } from "../../../src/npc/dogWalkers";
 import { apart } from "../../../src/police/footpath";
 import { PLACES } from "../../../src/riders/places";
 import { SERVICE } from "../../../src/riders/service";
 import { loadRealStops } from "./realStops";
 import { createRide } from "./ride";
 
-const { world, stops, start } = loadRealStops();
+const { world, stops, start, fenceBetween } = loadRealStops();
 
 it("people ride from stop to stop on the whole map", { timeout: 240_000 }, () => {
   const ride = createRide({ ...world, stops, seed: 1 }, start);
@@ -73,6 +74,9 @@ it("people ride from stop to stop on the whole map", { timeout: 240_000 }, () =>
     const z = (zs[a] as number) * (1 - share) + (zs[b] as number) * share;
     expect(apart(at, { x, z })).toBeLessThan(PLACES.walk);
   }
+  // CR-09: none of these paths is closed by a fence: the crowd would not take them in there.
+  const closed = createClosedPaths(world.graph.walk, fenceBetween);
+  expect(ride.joined.filter(({ edge }) => closed(edge, false))).toEqual([]);
   // Seven stops have no way back to the paths, and at some nobody waits for an empty bus.
   expect(visited.shut).toBeGreaterThan(0);
   expect(visited.shut).toBeLessThanOrEqual(7);

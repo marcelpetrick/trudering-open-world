@@ -40,7 +40,7 @@ export const HOME_BACK = 0.35;
 /** The dog as an obstacle for cars (m). */
 export const DOG_RADIUS = 0.25;
 /**
- * A path is closed for dogs when a fence crosses its middle or a line so far (m) beside it. Ties
+ * A path is closed when a fence crosses its middle or a line so far (m) beside it. Ties
  * across the path, each TIE m, find a fence that runs along between two of these lines.
  */
 const LINES = [0, 0.3, -0.3, 0.6, -0.6];
@@ -115,12 +115,13 @@ export function gaitOf(
 }
 
 /**
- * Tells which paths are closed for people with a dog. A path is looked at when the first of them comes
- * to it, and the answer is kept: a fence that breaks later changes no way.
+ * Tells which paths are closed: by a fence for everybody (CR-09), by a hedge for people with a dog. A
+ * path is looked at when the first of them comes to it, and the answer is kept: a fence that breaks
+ * later changes no way.
  */
 export function createClosedPaths(walk: WalkGraph, fenceBetween: FenceBetween) {
-  const known = new Map<number, boolean>();
-  function look(edge: number): boolean {
+  const known = { dog: new Map<number, boolean>(), alone: new Map<number, boolean>() };
+  function look(edge: number, only: "fence" | undefined): boolean {
     const { a, b, length } = walk.edges[edge] as WalkGraph["edges"][number];
     const [ax, az] = [walk.xs[a] as number, walk.zs[a] as number];
     const [toX, toZ] = [(walk.xs[b] as number) - ax, (walk.zs[b] as number) - az];
@@ -132,6 +133,7 @@ export function createClosedPaths(walk: WalkGraph, fenceBetween: FenceBetween) {
         ax + ux * to - uz * other,
         az + uz * to + ux * other,
         "built",
+        only,
       );
     if (LINES.some((side) => crossed(0, side, length, side))) return true;
     for (let at = 0; at < length; at += TIE) {
@@ -139,9 +141,10 @@ export function createClosedPaths(walk: WalkGraph, fenceBetween: FenceBetween) {
     }
     return false;
   }
-  return (edge: number): boolean => {
-    const answer = known.get(edge) ?? look(edge);
-    known.set(edge, answer);
+  return (edge: number, withDog: boolean): boolean => {
+    const answers = withDog ? known.dog : known.alone;
+    const answer = answers.get(edge) ?? look(edge, withDog ? undefined : "fence");
+    answers.set(edge, answer);
     return answer;
   };
 }

@@ -7,6 +7,7 @@ import type { PlaceWorld } from "../../../src/riders/places";
 import { createStops } from "../../../src/riders/stops";
 import { parseRoads } from "../../../src/roads/format";
 import { createRoadQueries } from "../../../src/roads/height";
+import { createFenceBetween } from "../../../src/street/fenceBetween";
 import type { Manifest } from "../../../src/world";
 import { loadRealWorld } from "../police/realWorld";
 import { worldFile, worldJson, worldTerrain } from "../worldFile";
@@ -26,5 +27,6 @@ export function loadRealStops() {
   };
   const stops = createStops(street.busStops, createRoads(graph), graph.lanes);
   const [x, , z] = carSpawn as [number, number, number];
-  return { world, stops, sites: street.busStops, start: { x, z } };
+  const fenceBetween = createFenceBetween(street, () => []);
+  return { world, stops, sites: street.busStops, start: { x, z }, fenceBetween };
 }

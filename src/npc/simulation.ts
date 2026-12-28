@@ -149,7 +149,12 @@ export interface NpcOptions {
   readonly maxWrecks?: number;
   /** REQ-068: the railings of bridges now, which stop the drivers on foot (A-66). */
   readonly railings?: () => readonly Box[];
-  /** REQ-087: the fences and hedges, for people with a dog. Without it nobody has one. */
+  /** CR-09: what stands of the fences near a place now, which stop them, too (breakables.ts). */
+  readonly fencesNear?: ((x: number, z: number, reach: number) => readonly Box[]) | undefined;
+  /**
+   * The fences and hedges. No path leads people through a fence, and nothing pushes them through one
+   * (CR-09). Without it nobody has a dog (REQ-087).
+   */
   readonly fenceBetween?: FenceBetween | undefined;
   /** REQ-039: a throw, hit, landing, wall hit or scrape of a thrown car. */
   readonly onWreck?: (event: WreckEvent) => void;
@@ -237,6 +242,9 @@ export interface NpcStates {
     readonly shout: string | null;
   }[];
 }
+
+/** So far (m) a driver may get in the next step, or from their car: over its end and beside it. */
+const DRIVER_FENCES = 6;
 
 /** Something that lies around (REQ-059). Off the street only people have it in their way. */
 export interface Lying extends Box {
@@ -524,7 +532,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     taken: readonly Box[],
   ) {
     const slot = pickCrowdSlot(slots, view.x, view.z, crowdRng.next);
-    if (!slot) return;
+    if (!slot || closed?.(slot.ref, false)) return;
     const forward = crowdRng.next() < 0.5;
     const length = graph.walk.edges[slot.ref]?.length ?? 0;
     const along = Math.min(length, slot.at + crowdRng.range(0, SLOT_SPACING));
@@ -567,7 +575,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     const living = people.flatMap(({ dog }) => (dog > 0 ? [dog] : []));
     if (living.length >= dogPlaces(personRing.target)) return;
     const dog = dogOf(person.look, alone, living);
-    if (dog === 0 || closed(person.edge)) return;
+    if (dog === 0 || closed(person.edge, true)) return;
     person.dog = dog;
     person.cycle = cycleOf(person.look);
   }
@@ -804,8 +812,16 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
   }
 
   /** REQ-068: the drivers of the hit cars, and the hit cars that join the traffic again. */
-  function stepAftermath(dt: number, around: Around) {
-    const joined = aftermath.step(dt, pileup.wrecks, around, standingCars());
+  function stepAftermath(dt: number, around: Omit<Around, "railings">) {
+    const halted = standingCars();
+    const places = [
+      ...pileup.wrecks.map(({ body }) => body),
+      ...halted.map(({ box }) => box),
+      ...aftermath.drivers,
+    ];
+    const near = places.flatMap(({ x, z }) => options.fencesNear?.(x, z, DRIVER_FENCES) ?? []);
+    const railings = places.length > 0 ? [...(options.railings?.() ?? []), ...new Set(near)] : [];
+    const joined = aftermath.step(dt, pileup.wrecks, { ...around, railings }, halted);
     for (const { wreck, ...start } of joined) {
       const { id, variant, paint, body } = wreck;
       // Its own numbers, so that a crash does not change the other cars.
@@ -957,7 +973,6 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
           ...lying.map((box) => ({ ...box, speed: 0, vx: box.sliding?.vx, vz: box.sliding?.vz })),
         ],
         people: walkers,
-        railings: pileup.wrecks.length + standing.size > 0 ? options.railings?.() : undefined,
         player: view,
       });
       const wrecks = lowWrecks();
@@ -1094,10 +1109,11 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     /**
      * REQ-090: a guest who has reached a path goes on as one of the crowd, on the same spot, with
      * their number, clothes and marks. `t` is the way (m) along the edge from its first end. False
-     * while the crowd is too large for one more: they ask again.
+     * while the crowd is too large for one more: they ask again. Nobody goes on along a closed path or
+     * on the other side of a fence (CR-09).
      */
     adopt(guest: Guest, edge: number, t: number, forward: boolean): boolean {
-      if (people.length >= wanted.people + MORE_ADOPTED) return false;
+      if (people.length >= wanted.people + MORE_ADOPTED || closed?.(edge, false)) return false;
       const { id, look, heading, phase } = guest;
       const { length } = graph.walk.edges[edge] as WalkEdge;
       const pace = ADOPTED.pace + (look % 6) / 10;
@@ -1106,6 +1122,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
       Object.assign(person, { heading, phase, splash: marks.guest.get(id) });
       // The way to their side of the path is a push, which fades out.
       const { x, z } = writePose(graph.walk, person, spot);
+      if (fenceBetween?.(x, z, guest.x, guest.z, "standing", "fence")) return false;
       person.pushX = guest.x - x;
       person.pushZ = guest.z - z;
       people.push(person);

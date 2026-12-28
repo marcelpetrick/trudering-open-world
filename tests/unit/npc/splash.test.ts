@@ -15,6 +15,7 @@ import {
   type PedestrianWorld,
 } from "../../../src/npc/pedestrians";
 import { handAt } from "../../../src/npc/look";
+import type { FenceBetween } from "../../../src/street/fenceBetween";
 import { POLISH_SHOUTS, SHOUTS, SHOUT_LINES, SHOUT_SECONDS } from "../../../src/npc/shout";
 import { isPolish } from "../../../src/npc/street/startRules";
 import {
@@ -265,16 +266,21 @@ describe("a walker who is hit (REQ-096)", () => {
     expect([x - 50, z]).toEqual([expect.closeTo(0.5, 2), expect.closeTo(0, 2)]);
   });
 
-  it("with a dog does not step through a fence, and neither does the dog get onto a lane", () => {
+  it("with a dog does not step through a hedge, and neither does the dog get onto a lane", () => {
     const after = (dog: 0 | 1, change: Partial<PedestrianWorld>) => {
       const someone = person({ dog });
       hit(someone, "water", 0, 1);
       run(someone, 1, world(change));
       return Math.round(pedestrianPose(walk, someone).z * 100) / 100 + 0;
     };
-    const fenceBetween = (_ax: number, az: number, _bx: number, bz: number) =>
-      az > -0.2 !== bz > -0.2;
-    expect([after(0, { fenceBetween }), after(1, { fenceBetween })]).toEqual([-0.5, 0]);
+    const hedge: FenceBetween = (...[, az, , bz, , only]) =>
+      only !== "fence" && az > -0.2 !== bz > -0.2;
+    const fence: FenceBetween = (...[, az, , bz]) => az > -0.2 !== bz > -0.2;
+    expect([after(0, { fenceBetween: hedge }), after(1, { fenceBetween: hedge })]).toEqual([
+      ...[-0.5, 0],
+    ]);
+    // A fence stops everybody (CR-09).
+    expect([after(0, { fenceBetween: fence }), after(1, { fenceBetween: fence })]).toEqual([0, 0]);
     // The dog is 0.45 m to the left of its walker, north of them.
     const home = { x: 0, z: 0 };
     writeDogHome(walk, person({ dog: 1 }), home);

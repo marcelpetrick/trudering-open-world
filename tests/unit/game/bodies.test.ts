@@ -104,7 +104,10 @@ describe("a round thing beside bodies", () => {
 
 describe("out of a house (REQ-065)", () => {
   const door = { x: 0, z: 0 };
-  const anywhere = () => true;
+  const footing = (canStand: (x: number, z: number) => boolean, isClear = () => true) => ({
+    ...{ isClear, canReach: () => canStand },
+  });
+  const anywhere = footing(() => true);
 
   it("the player stands at the door when it is free", () => {
     expect(stepOut(door, createBodies(NOTHING), anywhere)).toBe(door);
@@ -119,13 +122,27 @@ describe("out of a house (REQ-065)", () => {
 
   it("beside a person, on a place where one can stand", () => {
     const people = () => [{ x: 0.2, z: 0 }];
-    const spot = stepOut(door, createBodies({ ...NOTHING, people }), (x) => x < -0.5);
+    const east = (x: number) => x < -0.5;
+    const spot = stepOut(door, createBodies({ ...NOTHING, people }), footing(east));
     expect(spot.x).toBeLessThan(-0.5);
     expect(Math.hypot(spot.x, spot.z)).toBeCloseTo(1, 9);
   });
 
   it("at the door when there is no free place near it", () => {
     const people = () => [door];
-    expect(stepOut(door, createBodies({ ...NOTHING, people }), () => false)).toBe(door);
+    expect(
+      stepOut(
+        door,
+        createBodies({ ...NOTHING, people }),
+        footing(() => false),
+      ),
+    ).toBe(door);
+  });
+
+  it("not in a fence that is too near to the door, and on the side of the door (CR-09)", () => {
+    const from = vi.fn(() => (x: number) => x < -0.5);
+    const spot = stepOut(door, createBodies(NOTHING), { isClear: () => false, canReach: from });
+    expect(spot.x).toBeLessThan(-0.5);
+    expect(from).toHaveBeenCalledWith(door);
   });
 });

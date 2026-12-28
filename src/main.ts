@@ -83,7 +83,6 @@ import {
   canEnterCar,
   currentMode,
   exitPlacement,
-  isStandable,
   keysOf,
   modeWords,
   pressFly,
@@ -101,7 +100,7 @@ import {
   spawnWalker,
   stepWalker,
 } from "./game/walker";
-import { createWalkerWorld, standWalker } from "./game/walkerPlace";
+import { createFooting, createWalkerWorld, standWalker } from "./game/walkerPlace";
 import { createDoorIndex, readDoors } from "./inside/doors";
 import { errandWaits, useKey } from "./inside/doorKey";
 import { createPorch, errandPlace } from "./inside/porch";
@@ -678,7 +677,8 @@ async function start() {
       // player's car can break gives way to them too (REQ-068).
       wall: wreckGrid(() => breakables.grid, breaking.breaks, world.heightAt),
       railings: breakables.railings,
-      // REQ-087: with the fences some people walk a dog; the scenes stay as they are.
+      // REQ-087, CR-09: the fences stop people, and some walk a dog; the scenes stay as they are.
+      fencesNear: manual ? undefined : breakables.fencesNear,
       fenceBetween: manual ? undefined : createFenceBetween(streetObjects, () => breakables.breaks),
       // REQ-041: they knock posts over by the same rules as the player's car.
       knock: ({ point, normal, speed, travel }) => postScene.knock(point, normal, speed, travel),
@@ -796,11 +796,14 @@ async function start() {
     walker: () => play.walker,
     picnic: () => play.picnic,
   });
-  const canStand = (x: number, z: number) =>
-    world.area.contains(x, z) && isStandable(world.collider, x, z, RADIUS);
+  const { collider } = world;
+  const { contains } = world.area;
+  const { fencesNear, railings } = breakables;
+  /** Where the player can be put on foot: never into a fence or behind one (CR-09). */
+  const footing = createFooting({ collider, contains, fencesNear, railings });
+  const { canStand, canReach } = footing;
   const walkerWorld = createWalkerWorld({
-    collider: world.collider,
-    contains: world.area.contains,
+    ...{ collider, contains, fencesNear },
     heightAt: world.heightAt,
     vehicle: ownVehicle,
     bodiesNow,
@@ -809,7 +812,7 @@ async function start() {
   const [spawnX, , spawnZ, heading] = world.spawn;
   // A stored tank is so long, and a bicycle so short, that the player starts beside it.
   const [place, { spec: first }] = [{ x: spawnX, z: spawnZ }, garage.first];
-  const start = stepAside(place, carSpawn, first, RADIUS, canStand, ENTER_DISTANCE);
+  const start = stepAside(place, carSpawn, first, RADIUS, canReach(carSpawn), ENTER_DISTANCE);
   const newcomer = spawnWalker(start?.x ?? spawnX, start?.z ?? spawnZ, heading, walkerWorld);
   // The parts above read it from their first step on, which comes later.
   const play = createPlay({
@@ -877,7 +880,19 @@ async function start() {
   const solids = createSolids({ ...world.solids, groundAt: world.heightAt });
   // What the parts of the game with files of their own share.
   const host = {
-    ...{ guard, play, npcs, world, solids, bodiesNow, gameOptions, camera, effects, sight },
+    ...{
+      guard,
+      play,
+      npcs,
+      world,
+      solids,
+      bodiesNow,
+      footing,
+      gameOptions,
+      camera,
+      effects,
+      sight,
+    },
     get audio() {
       return audio;
     },
@@ -926,7 +941,8 @@ async function start() {
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   const driving = createDriving(host, {
     ...{ page: window, police, posts: postScene, breakables, breaking, streetLife, otherShapes },
-    ...{ panelDebris, scrape, stunts, effectsPart, jumpNotice, notes, canStand, home },
+    ...{ panelDebris, scrape, stunts, effectsPart, jumpNotice, notes, home },
+    canStand: (x, z) => canReach(play.car)(x, z),
     ...{ policeModel, carSpawn, keys, touch, profile, setFov, placeCamera, readSoftGround },
     call,
     calm: () => calm.matches,
@@ -954,7 +970,8 @@ async function start() {
     camera.lookAt(lookAt);
   }
   const changeVehicle = createVehicleChange(host, {
-    ...{ garage, police, breakables, breaking, canStand },
+    ...{ garage, police, breakables, breaking },
+    canStand: (x, z) => canReach(play.walker)(x, z),
     cancelCall: () => {
       call.cancel();
     },
@@ -1019,7 +1036,7 @@ async function start() {
   const porchView = porch && createPorchView(document.body, notes.door);
   /** Out of the door to the place in front of it, or beside a car or a person that stands there. */
   function leaveHouse({ heading }: { readonly heading: number }) {
-    placeWalker(stepOut(play.walker, bodiesNow, canStand), heading + Math.PI);
+    placeWalker(stepOut(play.walker, bodiesNow, footing), heading + Math.PI);
     play.orbit = { ...play.orbit, yaw: heading + Math.PI, pitch: 0.35 };
     showControls();
   }
@@ -1146,11 +1163,12 @@ async function start() {
   function pressErrand() {
     if (!police.busy) errandPart.run(() => missions?.press(), undefined);
   }
-  /** Off the pogo stick: the walker stands where the stick is (REQ-047). */
+  /** Off the pogo stick: the walker stands where the stick is, or beside a fence below it (REQ-047). */
   function dismount() {
     air.stand();
     if (!play.pogo) return;
-    placeWalker(play.pogo, play.pogo.heading);
+    const { x, z, heading } = play.pogo;
+    placeWalker(walkerWorld.resolve(x, z, x, z), heading);
     leavePogo();
     showControls();
   }
@@ -1258,7 +1276,7 @@ async function start() {
     }
     const spot = play.car.flight
       ? undefined
-      : exitPlacement(play.car, RADIUS, canStand, play.vehicle.spec);
+      : exitPlacement(play.car, RADIUS, canReach(play.car), play.vehicle.spec);
     const next = pressUse(play.mode, false, spot !== undefined);
     if (spot && next !== play.mode) {
       placeWalker(spot, play.car.heading);

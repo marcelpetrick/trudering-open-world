@@ -24,7 +24,7 @@ The survey looked at the photo by eye. Every place, size and count of the game o
 ## Rules for all three schools
 
 - **Gates.** A gate of the map opens the fence. Its width comes from the map; without one it is 3 m. The leaves stand open. A gate that the map calls locked stays closed. In the whole world 23 fences have 30 openings, and 3 hedges have 4.
-- **Fences.** The look comes from the map where it names the type, else from a rule. A fence without a height in the map is 1 m high. A whole fence stops a car below 15 km/h. People on foot pass it ([A-7](requirements.md#assumptions-to-confirm)).
+- **Fences.** The look comes from the map where it names the type, else from a rule. A fence without a height in the map is 1 m high. A whole fence stops a car below 15 km/h, and everybody on foot ([A-7](requirements.md#assumptions-to-confirm)).
 - **Nets.** The photo shows seven nets. It does not show their height; 4 m is a guess ([A-89](requirements.md#assumptions-to-confirm)).
 - **Loading.** Each yard has its own small file. The game loads it within 750 m and draws it within 600 m.
 

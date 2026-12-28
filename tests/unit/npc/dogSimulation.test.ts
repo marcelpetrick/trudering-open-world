@@ -69,10 +69,11 @@ describe("dogs in the crowd (REQ-087)", () => {
     expect(new Set(names)).toEqual(new Set([undefined, "shepherd", "poodle", "chihuahua"]));
   });
 
-  it("starts no dog on a path that a fence closes", () => {
+  it("starts no dog on a path that a hedge closes", () => {
     const asked: string[] = [];
     const npc = crowd(150, {
-      fenceBetween: (...[, , , , which]) => {
+      fenceBetween: (...[, , , , which, only]) => {
+        if (only === "fence") return false;
         asked.push(which);
         return true;
       },
@@ -93,13 +94,14 @@ describe("dogs in the crowd (REQ-087)", () => {
     expect(most).toBe(dogPlaces(10));
   });
 
-  it("passes the closed paths and the fences on to the people", () => {
-    // A path of 100 m each way from a corner; a fence closes the one to the east.
+  it("passes the closed paths and the hedges on to the people with a dog", () => {
+    // A path of 80 m each way from a corner; a hedge closes the one to the east.
     const paths = graphOf([], {
       xz: [-800, 0, 0, 0, 800, 0, 0, 800],
       e: [0, 1, 0, 1, 2, 0, 1, 3, 0],
     });
-    const closed: FenceBetween = (ax, _az, bx) => Math.min(ax, bx) < 40 && Math.max(ax, bx) > 40;
+    const closed: FenceBetween = (ax, _az, bx, _bz, _which, only) =>
+      only !== "fence" && Math.min(ax, bx) < 40 && Math.max(ax, bx) > 40;
     const npc = createNpcSimulation(paths, {
       seed: 4,
       pedestrianRing: { min: 0, max: 180, despawn: 400, target: 60 },
