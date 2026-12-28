@@ -98,20 +98,22 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 | Light (step 28) | 0.30.36 | on `main` |
 | Calm display (step 34) | 0.30.37 | on `main` |
 
-**v0.33.0 is the latest release** ([2026-12-28](timeline.md)). It has most of the [change requests](#change-requests-of-2026-12-26). The state of its parts:
+**v0.34.0 is the latest release** ([2026-12-28](timeline.md)). It adds the boost, the horns, people who ride in the school bus, a crowd that follows the time of the computer, and cheaper streets. With it all 23 [change requests](#change-requests-of-2026-12-26) are in the game. v0.33.0, earlier on the same day, brought most of them:
 
-| Part of v0.33.0 | Requirement | State |
+| Part of v0.33.0 and v0.34.0 | Requirement | State |
 |---|---|---|
 | Four languages, subtitles for spoken lines | REQ-084 | in the game |
-| School bus and bicycle with the grey cat | REQ-090, REQ-093 | in the game; guests of the bus follow |
+| School bus and bicycle with the grey cat | REQ-090, REQ-093 | in the game; guests of the bus since v0.34.0 |
 | Balloons with water and paint, paint from the tank | REQ-096, REQ-097 | in the game |
 | Speed checks, up to ten police cars, an officer at the tank | REQ-094, REQ-061, REQ-095 | in the game |
 | Dogs, near misses, drivers who complain, fawns and a wolf | REQ-087, REQ-088, REQ-092 | in the game |
-| Twice the people and cars on high quality | REQ-091 | in the game; the numbers follow the computer in v0.34.0 |
+| Twice the people and cars on high quality | REQ-091 | in the game; the numbers follow the computer since v0.34.0 |
 | Tap S to call the car, repair in 3 s, a parachute to steer, a crowd at the ramps, the blue car with stripes | REQ-071, REQ-036, REQ-067, REQ-083 | in the game |
-| Boost and horns | REQ-085, REQ-086 | built after the release, for v0.34.0 |
+| Boost and horns | REQ-085, REQ-086 | in the game since v0.34.0 |
 
-**What comes next, v0.34.0:** the boost, the horns, guests in the bus, a crowd that follows the time of the computer, and cheaper streets. After it: shade below people and cars, the measurements at the end, and a review of all 23 change requests.
+**Open, low:** a guest of the bus who is pushed to within 0.15 m of a fence can walk out on its other side ([review](reviews/2026-12-28.md#the-last-changes-before-v0340)).
+
+**What comes next:** shade below more people and cars, the measurements at the end, and a review of all 23 change requests against their text.
 
 State before that, on 2026-12-26 at about 14:00 UTC. **v0.30.0** is the current release: bark damage, cars that fold under the tank, a start without long stops, and far streets without dots (REQ-073, REQ-076, REQ-082; steps 17, 41, 45 and the first half of 44). **v0.31.0** follows with the light, `main.ts` in parts, less to draw, decals on the car and the tank, and a faster pipeline (steps 25, 28, 36, 46, 47 and the rest of 44). Each release with its picture is in the [timeline](timeline.md); the next steps are in the [plan for v0.27.0 to v0.33.0](#plan-for-v0270-to-v0330-owner-wishes-of-2026-12-24).
 
@@ -333,7 +335,7 @@ The owner gave 23 change requests ([the text](change-requests-2026-12-26.md)). E
 | 3 | Life in the streets, ten police cars, the riders of the bus, balloons, shots of paint and the bicycle | v0.34.0 |
 | 4 | More people and cars by the measured time, and the review of the whole | v0.34.0 |
 
-State on 2026-12-28, version 0.32.44. *Built* means: committed with its tests. *Not in the game yet* means: the game does not use the built parts. *In work* means: a work branch for it exists. All else is *open*.
+State on 2026-12-28, version 0.34.0. *Built* means: committed with its tests. *Not in the game yet* means: the game does not use the built parts. *In work* means: a work branch for it exists. All else is *open*.
 
 | Request | Requirements | Waves | State | Built | In work | Open | Release |
 |---|---|---|---|---|---|---|---|
@@ -361,7 +363,7 @@ State on 2026-12-28, version 0.32.44. *Built* means: committed with its tests. *
 | CR-22 · Higher ramps and applause for each new ramp jump | REQ-067 | 1, 2 | in the game: the ramps in v0.32.0, the crowd since 0.32.30 | T5, T6, T7 | – | – | v0.33.0 |
 | CR-23 · Kids’ bicycle with a cat on the rear rack | REQ-093, REQ-058, REQ-068 | 1, 3 | in the game since 0.32.48; the rider and the cat since 0.32.51 | R2, AU3, R4 | – | R7, R8 | v0.34.0 |
 
-All of wave 1 is built. v0.32.0 did not have all of it; since then came B1, B3 to B8 (texts, actions, notes and gauges, languages, subtitles, the tap of S) and the cuts C5, C6 and C9 to C12. Of wave 2 the boost (T3), the horns (S3) and the bus as a vehicle (R5) are open. These parts are built, and the game does not use them yet: PO1 (ten police cars), PO3 (the officer at the tank), R1 (stops), T2 (boost), R3 (bus), R4 and the riding rules of R2 (bicycle), and the sounds S1 (horns) and AU3 (bus, bell). Of AU2 (two sirens) the game uses only the first siren. A7 and A8 (balloons) are in the game, but only the tests can throw one: the keys and buttons are not joined to them yet.
+This paragraph is the state of version 0.32.44: all of wave 1 is built. v0.32.0 did not have all of it; since then came B1, B3 to B8 (texts, actions, notes and gauges, languages, subtitles, the tap of S) and the cuts C5, C6 and C9 to C12. Of wave 2 the boost (T3), the horns (S3) and the bus as a vehicle (R5) are open. These parts are built, and the game does not use them yet: PO1 (ten police cars), PO3 (the officer at the tank), R1 (stops), T2 (boost), R3 (bus), R4 and the riding rules of R2 (bicycle), and the sounds S1 (horns) and AU3 (bus, bell). Of AU2 (two sirens) the game uses only the first siren. A7 and A8 (balloons) are in the game, but only the tests can throw one: the keys and buttons are not joined to them yet.
 
 The letters: B and C the ground, T driving, P people, PO police, R bus and bicycle, SC schools, S horns and maps, A airplane and balloons, AU sounds, W animals, G numbers of people and cars, LC more places for the contact shade, SP people hit by water and paint.
 

@@ -1187,7 +1187,32 @@ On 2026-12-28 both builds ran side by side on a very busy machine (load about 80
 | menus | 12.8 | 18.0 |
 | tank | 14.3 | 17.8 |
 
-The processor has more to do in every scene, most of it in the groups people and traffic. On the idle machine the processor took 5.0 ms with 400 people and 20 cars, and the graphics card 10.5 ms, so there the card sets the pictures per second. That measurement is from before the dogs, the wild animals and the speed checks; it was not repeated for the release. Making the streets cheaper is the next step.
+The processor has more to do in every scene, most of it in the groups people and traffic. On the idle machine the processor took 5.0 ms with 400 people and 20 cars, and the graphics card 10.5 ms, so there the card sets the pictures per second. That measurement is from before the dogs, the wild animals and the speed checks; it was not repeated for the release. Making the streets cheaper came next, in v0.34.0.
+
+### Cheaper streets in v0.34.0
+
+Dogs, people and cars look only at what is near them now, each path is measured once, and places for new cars are searched once in a check. The behaviour is the same: old and new code gave the same places of all cars, people and dogs in each of 3,600 steps, in 13 runs. The work for traffic and people in ms per picture, without drawing, on 2026-12-28 (the lowest of 6 rounds in turn):
+
+| Scene | v0.32.0 | v0.33.0 | v0.34.0 |
+|---|---|---|---|
+| start | 0.40 | 1.09 | 0.79 |
+| junction | 0.42 | 1.31 | 0.92 |
+| drive50 | 0.44 | 1.18 | 0.81 |
+| crash | 0.47 | 1.26 | 0.87 |
+| forest | 0.06 | 0.13 | 0.08 |
+
+### v0.34.0 against v0.33.0
+
+On 2026-12-28 both builds ran in turn on the idle laptop (Intel i9-12900H, Iris Xe graphics, 1280 × 720, high quality), two runs each. Mean of the runs, in ms per picture:
+
+| Scene | Processor, median: v0.33.0 → v0.34.0 | Traffic and people | Graphics card |
+|---|---|---|---|
+| start | 5.21 → 5.21 | 2.06 → 1.78 | 10.97 → 10.59 |
+| drive50 | 5.00 → 4.60 | 2.09 → 1.62 | 10.41 → 10.38 |
+| junction | 5.19 → 4.77 | 2.10 → 1.54 | 10.46 → 10.71 |
+| crash | 5.03 → 5.04 | 1.79 → 1.40 | 10.23 → 9.98 |
+
+Both hold 60 pictures per second in all four scenes: the median interval is 16.67 ms, and 95 % are below 16.9 ms. Each run of the crash has one long picture in both versions: 74 and 89 ms in v0.33.0, 73 and 68 ms in v0.34.0.
 
 ### Results on 2026-12-21
 

@@ -14,6 +14,16 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.34.0",
+    changes: [
+      "Drive the school bus from stop to stop: people get on, ride along and get off again.",
+      "Hold Shift in any vehicle for a boost of up to 5 s. A gauge beside the dial shows it.",
+      "Press B: each vehicle has its own horn, the bicycle rings a bell, and people turn round.",
+      "The streets fill as far as your computer has time for: up to 600 people and 30 cars.",
+      "Traffic, people and dogs need about a quarter less computing time.",
+    ],
+  },
+  {
     version: "0.33.0",
     released: "2026-12-28T01:49:36Z",
     changes: [
