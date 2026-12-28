@@ -1,5 +1,22 @@
 # Clips of the game
 
+## Funny rides, v0.33.0
+
+[trudering-funny-rides-v0.33.0-4x5.mp4](trudering-funny-rides-v0.33.0-4x5.mp4) shows the bicycle, the school bus, the airplane and the people of the street, for LinkedIn, made on 2026-12-28 with build 0.32.56, shortly before v0.33.0. Five shots with hard cuts:
+
+| Time | Shot | Text in the picture |
+|---|---|---|
+| 0.0 to 2.0 s | The bicycle rolls down Friedenspromenade with the cat on the rear rack. | Your suburb. Your rules. |
+| 2.0 to 3.9 s | The school bus drives past a pharmacy and a bakery in Truderinger Straße. | Drive the school bus. |
+| 3.9 to 5.9 s | The airplane drops balloons of paint on the roofs. | Paint the roofs … |
+| 5.9 to 7.7 s | A balloon bursts beside people and their dogs on the pavement. | … and the neighbours. |
+| 7.7 to 11.0 s | The bicycle passes a person who runs with a dog, and that person jokes. The name and the address of the game stand over the last 1.5 seconds. | Subtitles of the game: "Come on, Waldi, we'll take the woods." (from another person, out of view), then "Only the vet makes him run like that." |
+
+- **Format:** 1080 × 1350 (4:5), 11 seconds, 30 frames per second, H.264 with sound (AAC), 12 MB.
+- **First picture for a post:** [trudering-funny-rides-v0.33.0-4x5-poster.png](trudering-funny-rides-v0.33.0-4x5-poster.png).
+- **Credits:** the credit of the map data is in every frame. Keep it when you crop the clip. All sounds come from the game itself. None of them needs a credit, see [assets.md](../assets.md). There is no music and no siren.
+- **How it was made:** by a script outside this repository, so `npm run clip` does not make it again. The script turned the clock of the game by hand and drew each frame on its own. The parts of the display that a player sees (map, speed, keys) are hidden. The captions are not part of the game.
+
 ## The police chase, v0.30.36
 
 [trudering-police-chase-v0.30.36-4x5.mp4](trudering-police-chase-v0.30.36-4x5.mp4) shows the police, the buggy and the damage to trees, for LinkedIn, made on 2026-12-27. The buggy flees through Reiherweg from a police car and rams a tree. Then the officers get out and arrest the player, and the picture fades. All parts of the display are in view, and the address of the game stands below the picture.
