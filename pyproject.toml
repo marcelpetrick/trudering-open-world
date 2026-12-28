@@ -47,6 +47,7 @@ extend-exclude = [
   "src/npc/street/lines.ts",
   "src/text/spoken/*.ts",
   "src/text/{de,hr,zh}*.ts",
+  "tests/unit/text/{languages,spoken}.test.ts",
 ]
 
 [tool.typos.default]
@@ -80,8 +81,8 @@ ein = "ein"
 # dran, ist: German words in the lines that the owner gave for the people (REQ-088).
 dran = "dran"
 ist = "ist"
-# als: German for than, in a line whose Croatian a test checks (REQ-084).
-als = "als"
+# formant: a peak of the voice, in the tool that makes the line of the smoking driver (REQ-088).
+formant = "formant"
 # offen: German for open, in a hint of the bus (REQ-090).
 offen = "offen"
 # charakter: "character" in German and Polish, in a line of a smoking driver (REQ-088).
