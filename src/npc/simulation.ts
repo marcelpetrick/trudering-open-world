@@ -349,6 +349,9 @@ function mayReact({ stage, fleeing, pace }: Driver) {
   return pace > 0 ? "later" : "now";
 }
 
+/** Without other word nobody has to stay. */
+const nobodyStays: ProtectTest = () => false;
+
 /** The place of the person at hand. */
 const spot: Pose = { x: 0, z: 0, heading: 0 };
 
@@ -368,7 +371,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
   /** REQ-091: the numbers of the start, and those that hold now. */
   const start: CrowdLevel = { people: personRing.target, cars: carRing.target };
   let wanted: CrowdLevel & { readonly grows: boolean; readonly stays: ProtectTest } = {
-    ...{ ...start, grows: true, stays: () => false },
+    ...{ ...start, grows: true, stays: nobodyStays },
   };
   /** True from a fall of the numbers until the crowd and the traffic have reached them. */
   let shrinks = false;
@@ -589,8 +592,11 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     const jumped = Math.hypot(view.x - checked.x, view.z - checked.z) > personRing.min;
     checked = { x: view.x, z: view.z };
     const ring = slotsInRing(walkGrid, view.x, view.z, personRing);
-    const full = crowdSize(ring, mostNow("people"));
-    const few = Math.max(crowdSize(ring, start.people), people.length + NEWCOMERS.people);
+    const full = crowdSize(ring, mostNow("people"), start.people);
+    const few = Math.max(
+      crowdSize(ring, start.people, start.people),
+      people.length + NEWCOMERS.people,
+    );
     const target = jumped ? full : Math.min(full, few);
     if (people.length >= target) return;
     const taken = takenPlaces(view);
@@ -607,7 +613,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
   function shrink(view: NpcView) {
     const ring = slotsInRing(walkGrid, view.x, view.z, personRing);
     const tooMany = {
-      people: people.length - crowdSize(ring, wanted.people),
+      people: people.length - crowdSize(ring, wanted.people, start.people),
       cars: cars.length - wanted.cars,
     };
     shrinks = tooMany.people > 0 || tooMany.cars > 0;
@@ -1067,7 +1073,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
      * without that only as many as at the start. After a fall those leave whom nobody sees or needs;
      * `stays` names more who must not.
      */
-    want({ people, cars }: CrowdLevel, grows: boolean, stays: ProtectTest = () => false) {
+    want({ people, cars }: CrowdLevel, grows: boolean, stays: ProtectTest = nobodyStays) {
       const [more, fewer] = [people + cars, wanted.people + wanted.cars];
       if (more !== fewer) shrinks = more < fewer;
       wanted = { people, cars, grows, stays };

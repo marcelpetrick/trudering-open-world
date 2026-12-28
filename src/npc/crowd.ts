@@ -31,7 +31,7 @@ export const PEDESTRIAN_TARGET: Readonly<Record<QualitySetting, number>> = {
 export const SLOT_SPACING = 8;
 /** People per share: about one person for every 20 m of path in a side street. */
 export const PEOPLE_PER_SHARE = 0.4;
-/** Up to this limit the streets are as busy as that; a larger crowd is denser everywhere. */
+/** A start with up to so many people is as busy as that; a larger crowd is denser everywhere. */
 const PLAIN_CROWD = 200;
 /** Streets from this limit (m/s) are main streets, up to MAIN_REACH m from their lanes. */
 const MAIN_SPEED = 50 / 3.6;
@@ -183,11 +183,15 @@ export function edgeShares(graph: RoadGraph, slots: readonly CrowdSlot[]): Float
   return shares.map((share, ref) => (share > 0 ? share / (edges[ref] as WalkEdge).length : 1));
 }
 
-/** How many people the slots of the ring hold, at most `most`. */
-export function crowdSize(slots: readonly CrowdSlot[], most: number): number {
+/**
+ * How many people the slots of the ring hold, at most `most`. The game began with at most `start`; a
+ * higher level brings more people to a quiet street, too, in the same share (REQ-091).
+ */
+export function crowdSize(slots: readonly CrowdSlot[], most: number, start: number): number {
   let shares = 0;
   for (const { share } of slots) shares += share;
-  return Math.min(most, Math.ceil(shares * PEOPLE_PER_SHARE * Math.max(1, most / PLAIN_CROWD)));
+  const density = Math.max(1, most / Math.min(PLAIN_CROWD, start));
+  return Math.min(most, Math.ceil(shares * PEOPLE_PER_SHARE * density));
 }
 
 /** REQ-091: a person, a group or a car that nobody needs where it is. */

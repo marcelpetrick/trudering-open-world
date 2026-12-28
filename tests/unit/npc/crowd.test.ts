@@ -17,6 +17,7 @@ import {
   crowdRing,
   trafficRing,
 } from "../../../src/npc/crowd";
+import { LEVELS } from "../../../src/npc/levels";
 import { CAR_RING, MOST_CARS, PEDESTRIAN_RING } from "../../../src/npc/spawn";
 import { graphOf, lane } from "./fixtures";
 
@@ -120,15 +121,40 @@ describe("crowd slots", () => {
   it("hold people in proportion to their shares, at most the limit", () => {
     const slots = (count: number) =>
       Array.from({ length: count }, (_, ref) => ({ x: 0, z: 0, ref, at: 0, share: 2 }));
-    expect(crowdSize([], 100)).toBe(0);
-    expect(crowdSize(slots(1), 100)).toBe(1);
-    expect(crowdSize(slots(100), 100)).toBe(Math.ceil(200 * PEOPLE_PER_SHARE));
-    expect(crowdSize(slots(100), 7)).toBe(7);
+    expect(crowdSize([], 100, 100)).toBe(0);
+    expect(crowdSize(slots(1), 100, 100)).toBe(1);
+    expect(crowdSize(slots(100), 100, 100)).toBe(Math.ceil(200 * PEOPLE_PER_SHARE));
+    expect(crowdSize(slots(100), 7, 7)).toBe(7);
     // A larger crowd is denser in every street, not only in the busy ones (REQ-091).
-    expect(crowdSize(slots(100), 200)).toBe(80);
-    expect(crowdSize(slots(100), 400)).toBe(160);
-    expect(crowdSize(slots(100), 600)).toBe(240);
+    expect(crowdSize(slots(100), 200, 200)).toBe(80);
+    expect(crowdSize(slots(100), 400, 400)).toBe(160);
+    expect(crowdSize(slots(100), 600, 600)).toBe(240);
+    // Fewer than at the start leave the streets as busy as in a small crowd.
+    expect(crowdSize(slots(100), 90, 100)).toBe(80);
   });
+
+  it.each([
+    // The first number is the one of the start, as before the levels.
+    { quality: "low", room: 80, people: [80, 120, 160] },
+    { quality: "low", room: 116, people: [100, 150, 200] },
+    { quality: "high", room: 80, people: [160, 200, 240] },
+    { quality: "high", room: 116, people: [232, 290, 348] },
+    { quality: "high", room: 300, people: [400, 500, 600] },
+  ] as const)(
+    "REQ-091 bring more people with each level on $quality quality to a street with room for $room",
+    ({ quality, room, people }) => {
+      // Two and a half shares are one person.
+      const slots = Array.from({ length: room }, (_, ref) => ({
+        x: 0,
+        z: 0,
+        ref,
+        at: 0,
+        share: 2.5,
+      }));
+      const most = LEVELS[quality].map((level) => level.people);
+      expect(most.map((one) => crowdSize(slots, one, PEDESTRIAN_TARGET[quality]))).toEqual(people);
+    },
+  );
 
   it("are picked by share, and the nearer of two picks wins", () => {
     const slots = [

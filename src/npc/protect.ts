@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * Who must stay when the crowd gets smaller (REQ-026): people and cars that take part in something.
- * Each part of the game adds a test of its own. Nothing asks yet: a crowd that follows the measured
- * time will. The normal rule goes on for all: far away and out of view, they go.
+ * Each part of the game adds a test of its own. The simulation asks before somebody leaves
+ * because the computer is short of time (REQ-091). The normal rule goes on for all: far away and out of
+ * view, they go.
  */
 
 /** True for the ID of a person or a car that must stay; both share one row of IDs. */

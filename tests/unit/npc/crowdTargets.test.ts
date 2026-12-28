@@ -2,6 +2,7 @@
 // REQ-091: the most people and cars change while the simulation runs. Newcomers come a few at a time
 // and out of view; only those leave who are far away, out of view and busy with nothing.
 import { describe, expect, it } from "vitest";
+import { LEVELS, type CrowdLevel } from "../../../src/npc/levels";
 import { pedestrianPose, type Pedestrian } from "../../../src/npc/pedestrians";
 import { createNpcSimulation, type NpcOptions, type NpcView } from "../../../src/npc/simulation";
 import { CAR_RING, PEDESTRIAN_RING } from "../../../src/npc/spawn";
@@ -132,6 +133,40 @@ describe("REQ-091 more people and cars", LONG, () => {
       return JSON.stringify([npc.pedestrians.map(({ id, t }) => [id, t]), npc.cars]);
     };
     expect(places(true)).toBe(places(false));
+  });
+});
+
+describe("REQ-091 the levels of low quality on a quiet street", LONG, () => {
+  const [first, second, third] = LEVELS.low as readonly [CrowdLevel, CrowdLevel, CrowdLevel];
+
+  it.each([
+    // At the edge of the town.
+    { x: 642, room: 82, people: [82, 122, 163] },
+    { x: 578, room: 117, people: [100, 150, 200] },
+  ])("each brings more people to a street with room for $room, and takes them away", (street) => {
+    const { npc, run, size } = crowd({
+      pedestrianRing: { ...PEDESTRIAN_RING, target: first.people },
+      carRing: { ...CAR_RING, target: first.cars },
+    });
+    const here = view({ x: street.x });
+    /** The most people in 30 s with this level, and how many are there at the end. */
+    const after = (level: CrowdLevel, grows: boolean) => {
+      npc.want(level, grows);
+      let most = 0;
+      for (let i = 0; i < 120; i++) {
+        run(1, here);
+        most = Math.max(most, size()[0]);
+      }
+      return { most, last: size()[0] };
+    };
+    const [few, more, full] = street.people as [number, number, number];
+    expect(after(first, true).most).toBe(few);
+    expect(after(second, true).most).toBe(more);
+    expect(after(third, true).most).toBe(full);
+    // One level down is not back to the start.
+    const { last } = after(second, false);
+    expect(last).toBeLessThanOrEqual(more);
+    expect(last).toBeGreaterThan(few);
   });
 });
 

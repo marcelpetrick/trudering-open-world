@@ -34,7 +34,11 @@ export interface Reading {
   readonly card: number | undefined;
   /** The share of the pictures that came late or not at all. */
   readonly late: number;
+  /** The median time between two pictures (ms), whoever is the reason for it. */
+  readonly median: number;
 }
+/** What a test makes up. Without a median the pictures keep the budget. */
+export type MadeUpReading = Omit<Reading, "median"> & Partial<Pick<Reading, "median">>;
 
 export interface LevelChange {
   /** Seconds on the clock of the governor. */
@@ -62,5 +66,5 @@ export interface CrowdState {
    * Only in a browser that a test drives: from now on each window shows these times, and the steps of
    * the game are its clock.
    */
-  readonly pretend?: ((reading: Reading) => void) | undefined;
+  readonly pretend?: ((reading: MadeUpReading) => void) | undefined;
 }

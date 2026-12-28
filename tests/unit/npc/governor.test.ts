@@ -12,16 +12,17 @@ import {
   type Computer,
 } from "../../../src/npc/governor";
 import { LEVELS, type CrowdState, type Reading } from "../../../src/npc/levels";
+import type { QualitySetting } from "../../../src/look/quality";
 import type { People } from "../../../src/npc/scene";
 
-const SPARE: Reading = { busy: 5, card: 10, late: 0 };
-const FULL: Reading = { busy: 10, card: 10, late: 0 };
-const LOAD: Reading = { busy: 14, card: 10, late: 0.1 };
+const SPARE: Reading = { busy: 5, card: 10, late: 0, median: 16.7 };
+const FULL: Reading = { busy: 10, card: 10, late: 0, median: 16.7 };
+const LOAD: Reading = { busy: 14, card: 10, late: 0.1, median: 16.7 };
 const WINDOW = 2;
 
 /** A governor, and a clock that moves one window at a time. */
-function rule(levels = 3) {
-  const governor = createGovernor(levels);
+function rule(quality: QualitySetting = "high") {
+  const governor = createGovernor(3, quality);
   let at = 0;
   const windows = (count: number, reading: Reading | undefined, chase = false) => {
     for (let i = 0; i < count; i++) governor.window(reading, (at += WINDOW), chase);
@@ -47,15 +48,55 @@ describe("REQ-091 the rule", () => {
   });
 
   it.each<[string, Reading, boolean]>([
-    ["just in the budget", { busy: 9, card: 12, late: 0.01 }, true],
-    ["without a time of the card", { busy: 9, card: undefined, late: 0 }, true],
-    ["with a busy processor", { busy: 9.1, card: 10, late: 0 }, false],
-    ["with a busy card", { busy: 5, card: 12.1, late: 0 }, false],
-    ["with late pictures", { busy: 5, card: 10, late: 0.011 }, false],
+    ["just in the budget", { busy: 9, card: 12, late: 0.01, median: 16.7 }, true],
+    ["without a time of the card", { busy: 9, card: undefined, late: 0, median: 16.7 }, true],
+    ["with a busy processor", { busy: 9.1, card: 10, late: 0, median: 16.7 }, false],
+    ["with a busy card", { busy: 5, card: 12.1, late: 0, median: 16.7 }, false],
+    ["with late pictures", { busy: 5, card: 10, late: 0.011, median: 16.7 }, false],
   ])("%s: may the crowd grow?", (_, reading, grows) => {
     const { governor, windows } = rule();
     expect(windows(5, reading)).toBe(grows ? 1 : 0);
     expect(governor.grows).toBe(grows);
+  });
+
+  /** The clock of the display: an idle computer with a card that nobody knows. */
+  const clock = (median: number): Reading => ({ busy: 5, card: undefined, late: 0, median });
+
+  it.each<[string, QualitySetting, number, boolean]>([
+    ["120 pictures per second", "high", 8.3, true],
+    ["59.9 pictures per second", "high", 16.69, true],
+    // Some browsers tell the time in whole ms: 16, 17, 17.
+    ["60 pictures per second, in whole ms", "high", 17, true],
+    ["the end of the tolerance", "high", 17.53, true],
+    ["just too slow", "high", 17.54, false],
+    ["a display of 50 Hz", "high", 20, false],
+    ["30 pictures per second", "high", 33.4, false],
+    ["30 pictures per second", "low", 33.4, true],
+    ["30 pictures per second, in whole ms", "low", 34, true],
+    ["the end of the tolerance", "low", 35.06, true],
+    ["just too slow", "low", 35.08, false],
+    ["20 pictures per second", "low", 50, false],
+  ])("%s on %s quality (%d ms): may the crowd grow?", (_, quality, median, grows) => {
+    const { governor, windows } = rule(quality);
+    expect(windows(5, clock(median))).toBe(grows ? 1 : 0);
+    expect(governor.grows).toBe(grows);
+  });
+
+  it.each<[string, QualitySetting, Partial<Reading>, boolean]>([
+    ["an idle computer", "high", { median: 50 }, false],
+    ["an idle computer whose card nobody knows", "high", { median: 50, card: undefined }, false],
+    ["work at the limit", "high", { median: 50, busy: 8, card: 11 }, false],
+    ["a busy processor", "high", { median: 50, busy: 8.1 }, true],
+    ["a busy card", "high", { median: 50, card: 11.1 }, true],
+    ["a busy card, just too slow", "high", { median: 17.54, card: 11.1 }, true],
+    ["a busy card in the budget", "high", { median: 17.53, card: 12.1 }, false],
+    ["a busy card in the budget", "low", { median: 33.4, card: 12.1 }, false],
+    ["a busy card", "low", { median: 50, card: 11.1 }, true],
+  ])("a slow clock with %s on %s quality: load? %#", (_, quality, reading, load) => {
+    const { governor, windows } = rule(quality);
+    windows(5, SPARE);
+    expect(windows(50, { ...SPARE, card: 5, ...reading })).toBe(load ? 0 : 1);
+    expect(governor.changes).toHaveLength(load ? 2 : 1);
   });
 
   it("lets nobody new in at the budget and begins to count again", () => {
@@ -88,13 +129,21 @@ describe("REQ-091 the rule", () => {
   });
 
   it.each<[string, Reading, boolean]>([
-    ["the processor alone", { busy: 13.1, card: 5, late: 0 }, true],
-    ["the processor at the limit", { busy: 13, card: 5, late: 0.05 }, false],
-    ["late pictures and a busy processor", { busy: 8.1, card: 5, late: 0.051 }, true],
-    ["late pictures and a busy card", { busy: 5, card: 11.1, late: 0.051 }, true],
-    ["late pictures, and nobody knows the card", { busy: 5, card: undefined, late: 0.051 }, true],
+    ["the processor alone", { busy: 13.1, card: 5, late: 0, median: 16.7 }, true],
+    ["the processor at the limit", { busy: 13, card: 5, late: 0.05, median: 16.7 }, false],
+    ["late pictures and a busy processor", { busy: 8.1, card: 5, late: 0.051, median: 16.7 }, true],
+    ["late pictures and a busy card", { busy: 5, card: 11.1, late: 0.051, median: 16.7 }, true],
+    [
+      "late pictures, and nobody knows the card",
+      { busy: 5, card: undefined, late: 0.051, median: 16.7 },
+      true,
+    ],
     // Another program or heat: fewer people would not help.
-    ["late pictures with little work of the game", { busy: 8, card: 11, late: 1 }, false],
+    [
+      "late pictures with little work of the game",
+      { busy: 8, card: 11, late: 1, median: 16.7 },
+      false,
+    ],
   ])("load is %s: %#", (_, reading, load) => {
     const { windows } = rule();
     windows(5, SPARE);
@@ -125,7 +174,7 @@ describe("REQ-091 the rule", () => {
   ])("does not swing in an hour with $base ms and $cost ms for each level", (load) => {
     const { governor, windows } = rule();
     for (let i = 0; i < 1800; i++)
-      windows(1, { busy: load.base + load.cost * governor.level, card: 5, late: 0 });
+      windows(1, { busy: load.base + load.cost * governor.level, card: 5, late: 0, median: 16.7 });
     expect(governor.changes.map(({ to }) => to)).toEqual(load.steps);
   });
 
@@ -230,7 +279,17 @@ describe("REQ-091 the times", () => {
 
   it("reads nothing out of a time without a picture", () => {
     const meter = createMeter(empty());
-    expect(meter.read(2, 5)).toEqual({ busy: 0, card: 5, late: 0 });
+    expect(meter.read(2, 5)).toEqual({ busy: 0, card: 5, late: 0, median: 0 });
+  });
+
+  it("tells the time between two pictures that half of them keep", () => {
+    const load = empty();
+    const meter = createMeter(load);
+    play(load, 61, 16.7, 5);
+    play(load, 59, 400, 5);
+    expect(meter.read(2, 5).median).toBe(16.7);
+    play(load, 120, 33.4, 5);
+    expect(meter.read(2, 5).median).toBe(33.4);
   });
 });
 
@@ -245,7 +304,11 @@ describe("REQ-091 the clock of the card", () => {
       getExtension: vi.fn(() => timer),
       isContextLost: () => state.lost,
       createQuery: vi.fn(() => ({ id: state.next++ })),
-      ...{ beginQuery: vi.fn<(kind: number) => void>(), endQuery: vi.fn(), deleteQuery: vi.fn() },
+      ...{
+        beginQuery: vi.fn<(kind: number) => void>(),
+        endQuery: vi.fn(),
+        deleteQuery: vi.fn<(query: object) => void>(),
+      },
       getParameter: () => state.disjoint,
       getQueryParameter: (query: object, what: number) =>
         what === 2 ? done.has(query) : (done.get(query) as number),
@@ -304,6 +367,67 @@ describe("REQ-091 the clock of the card", () => {
     expect(clock.take()).toBeUndefined();
   });
 
+  /** The numbers of the deleted questions, in their order. */
+  const deleted = ({ gl }: ReturnType<typeof card>) =>
+    gl.deleteQuery.mock.calls.map(([query]) => (query as { id: number }).id);
+
+  it("counts every question of a window, and deletes each one once", () => {
+    const all = card();
+    for (let i = 0; i < 15; i++) {
+      all.pictures(8);
+      all.finish(i, i + 1);
+    }
+    expect(deleted(all)).toEqual([...Array(14).keys()]);
+    expect(all.clock.take()).toBeCloseTo(8, 9);
+    expect(deleted(all)).toEqual([...Array(15).keys()]);
+    // The same context: no question was dropped.
+    expect(all.gl.getExtension).toHaveBeenCalledTimes(1);
+    all.clock.forget();
+    expect(deleted(all)).toHaveLength(15);
+  });
+
+  it("deletes the questions that it drops", () => {
+    const all = card();
+    all.pictures(8 * 4);
+    expect(deleted(all)).toEqual([]);
+    all.pictures(1);
+    expect(deleted(all)).toEqual([0, 1, 2, 3]);
+    all.clock.forget();
+    expect(deleted(all)).toEqual([0, 1, 2, 3, 4]);
+  });
+
+  it("drops the whole window when the card changed its clock in it", () => {
+    const all = card();
+    all.pictures(8);
+    all.finish(0, 8);
+    all.pictures(1);
+    all.state.disjoint = true;
+    expect(all.clock.take()).toBeUndefined();
+    expect(deleted(all)).toEqual([0, 1]);
+    all.state.disjoint = false;
+    expect(all.clock.take()).toBeUndefined();
+  });
+
+  it("forgets the times that it has collected, too", () => {
+    const all = card();
+    all.pictures(8);
+    all.finish(0, 50);
+    all.pictures(1);
+    all.clock.forget();
+    expect(all.clock.take()).toBeUndefined();
+    expect(deleted(all)).toEqual([0, 1]);
+  });
+
+  it("ends and deletes the question of a picture that broke off", () => {
+    const all = card();
+    all.clock.begin();
+    all.clock.forget();
+    expect(all.gl.endQuery).toHaveBeenCalledTimes(1);
+    expect(deleted(all)).toEqual([0]);
+    all.clock.end();
+    expect(all.gl.endQuery).toHaveBeenCalledTimes(1);
+  });
+
   it("asks nothing of a lost card", () => {
     const { gl, state, pictures } = card();
     state.lost = true;
@@ -343,14 +467,14 @@ describe("REQ-091 the clock of the card", () => {
 describe("REQ-091 the governor in the game", () => {
   type Step = Parameters<Game["frame"]["give"]>[2];
   /** A game with a made-up clock: each picture takes 1/60 s and `work` ms. */
-  function game(driven = false, browser = false, nobody = false) {
+  function game(driven = false, browser = false, nobody = false, quality: QualitySetting = "high") {
     const load = { busy: 0, drawn: 0, refused: 0, intervals: [] as number[] };
     const now = { indoors: false, view: "walk" as Game["frame"]["now"]["view"], ticks: 0 };
     const clock = { ms: 1000 };
     const at = { x: 0, z: 0 };
     const police = { phase: "idle" as string | undefined };
     const computer = {
-      quality: "high" as const,
+      quality,
       // A card that needs 9 ms for each picture and knows it at once.
       gl: {
         ...{ QUERY_RESULT: 1, QUERY_RESULT_AVAILABLE: 2 },
@@ -449,6 +573,38 @@ describe("REQ-091 the governor in the game", () => {
     // Whoever takes part in something stays.
     const stays = g.first.want.mock.lastCall?.[2] as (id: number) => boolean;
     expect([stays(7), stays(8)]).toEqual([true, false]);
+  });
+
+  it.each<[QualitySetting, number, number]>([
+    ["high", 1000 / 30, 0],
+    ["high", 50, 0],
+    ["low", 1000 / 30, 2],
+    ["low", 50, 0],
+  ])("on %s quality with a steady %d ms the level is %d after a minute", (quality, ms, level) => {
+    const g = game(false, false, false, quality);
+    for (let i = 0; i < 60_000 / ms; i++) g.picture(6, ms);
+    expect(g.crowd).toMatchObject({ level, reading: { late: 0 } });
+    expect(g.crowd.reading?.median).toBeCloseTo(ms, 6);
+  });
+
+  it.each([
+    { work: 6, level: 1, reason: "spare" },
+    { work: 12, level: 0, reason: "load" },
+  ])("a clock that gets slow with $work ms of work leaves level $level", ({ work, ...left }) => {
+    const g = game();
+    g.seconds(FIRST, 5);
+    expect(g.crowd.level).toBe(1);
+    for (let i = 0; i < 20 * 60; i++) g.picture(work, 50);
+    expect(g.crowd).toMatchObject({ ...left, grows: false, reading: { late: 0 } });
+    expect(g.crowd.reading?.median).toBeCloseTo(50, 6);
+  });
+
+  it("keeps the rule of the quality after an error", () => {
+    const g = game(false, false, false, "low");
+    g.parts.breakNext("crowd governor");
+    for (let i = 0; i < 30 * 30; i++) g.picture(6, 1000 / 30);
+    expect(g.errors).toHaveLength(1);
+    expect(g.crowd.level).toBe(2);
   });
 
   it("lowers it under lasting load", () => {
@@ -584,6 +740,18 @@ describe("REQ-091 the governor in the game", () => {
     expect(g.crowd.reading?.card).toBeCloseTo(9, 0);
   });
 
+  it("leaves no question on the card when it stops", () => {
+    const g = game();
+    const gl = g.computer.gl as unknown as Record<string, ReturnType<typeof vi.fn>>;
+    g.seconds(6, 5);
+    g.computer.begin();
+    g.computer.end();
+    expect(gl.deleteQuery).not.toHaveBeenCalled();
+    g.parts.breakNext("crowd governor");
+    g.picture(5);
+    expect(gl.deleteQuery).toHaveBeenCalledExactlyOnceWith(gl.createQuery?.mock.results[0]?.value);
+  });
+
   it("asks the browser for the time and whether a test drives it", () => {
     vi.stubGlobal("navigator", { webdriver: true });
     const now = vi.spyOn(performance, "now").mockReturnValue(1000);
@@ -614,5 +782,15 @@ describe("REQ-091 the governor in the game", () => {
     g.crowd.pretend?.({ busy: 20, card: undefined, late: 0.5 });
     for (let i = 0; i < 8.2 * 60; i++) g.picture(1, 1000);
     expect(g.crowd).toMatchObject({ level: 0, reason: "load" });
+  });
+
+  it("takes a made-up time without a clock for one in the budget, and else its own", () => {
+    const g = game(true);
+    g.crowd.pretend?.({ busy: 4, card: undefined, late: 0 });
+    g.seconds(8, 5);
+    expect(g.crowd).toMatchObject({ grows: true, reading: { median: 16.7 } });
+    g.crowd.pretend?.({ busy: 4, card: undefined, late: 0, median: 33.4 });
+    g.seconds(4, 5);
+    expect(g.crowd).toMatchObject({ grows: false, reading: { median: 33.4 } });
   });
 });

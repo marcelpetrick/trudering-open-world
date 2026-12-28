@@ -4,15 +4,22 @@
  * after the other, and shrink under lasting load. It loads after the first picture. Without it, and on
  * a computer without spare time, the numbers of the start stay.
  *
- * A display waits for its own clock and the graphics card works beside the processor. So the time
- * between two pictures only says whether they are late; how much room is left say the work of the
- * processor and that of the card.
+ * The time between two pictures says whether they keep the budget of A-91. It does not say why: a
+ * display waits for its own clock, and the graphics card works beside the processor. So the work of the
+ * processor and that of the card say how much room is left, and whether a slow picture is our own fault.
  */
 import type { Game } from "../game/features";
 import type { Load } from "../game/frame";
 import { STEP } from "../game/walker";
 import type { QualitySetting } from "../look/quality";
-import { LEVELS, type CrowdLevel, type CrowdState, type LevelChange, type Reading } from "./levels";
+import {
+  LEVELS,
+  type CrowdLevel,
+  type CrowdState,
+  type LevelChange,
+  type MadeUpReading,
+  type Reading,
+} from "./levels";
 import type { People } from "./scene";
 import { PEDESTRIAN_RING } from "./spawn";
 
@@ -23,8 +30,12 @@ import { PEDESTRIAN_RING } from "./spawn";
  */
 const SPARE = { busy: 9, card: 12, late: 0.01 };
 const LOAD = { busy: 13, late: 0.05 };
-/** Late pictures with less work than this come from another program or from heat. */
+/** Slow and late pictures with less work than this come from the display, another program or heat. */
 const OWN = { busy: 8, card: 11 };
+/** A-91: the median time between two pictures (ms). */
+const BUDGET: Readonly<Record<QualitySetting, number>> = { high: 16.7, low: 33.4 };
+/** For clocks like 59 pictures per second, and for browsers that tell the time in whole ms: 17. */
+const TOLERANCE = 1.05;
 /** So long (s) is a window, and so many of them in a row change the level. */
 const WINDOW = 2;
 const RISE = 5;
@@ -37,12 +48,18 @@ const CLOSED = 2;
 const hasRoom = ({ busy, card = 0, late }: Reading) =>
   busy <= SPARE.busy && card <= SPARE.card && late <= SPARE.late;
 
-function isLoad({ busy, card = Infinity, late }: Reading): boolean {
-  return busy > LOAD.busy || (late > LOAD.late && (busy > OWN.busy || card > OWN.card));
+/**
+ * A card whose time nobody knows may be the reason for late pictures. A steady slow clock is more likely
+ * that of the display, because a card that is behind makes the game refuse pictures, and those are late.
+ */
+function isLoad({ busy, card, late }: Reading, isSlow: boolean): boolean {
+  const ownWork = (unknown: number) => busy > OWN.busy || (card ?? unknown) > OWN.card;
+  return busy > LOAD.busy || (late > LOAD.late && ownWork(Infinity)) || (isSlow && ownWork(0));
 }
 
 /** The rule: which of `levels` levels holds, and whether anybody new may come. */
-export function createGovernor(levels: number) {
+export function createGovernor(levels: number, quality: QualitySetting) {
+  const slowest = BUDGET[quality] * TOLERANCE;
   const changes: LevelChange[] = [];
   /** How often each level was too much. */
   const falls = Array<number>(levels).fill(0);
@@ -63,9 +80,10 @@ export function createGovernor(levels: number) {
         spare = load = 0;
         return;
       }
-      const room = hasRoom(reading) && !chase;
+      const isSlow = reading.median > slowest;
+      const room = hasRoom(reading) && !isSlow && !chase;
       spare = room ? spare + 1 : 0;
-      load = isLoad(reading) ? load + 1 : 0;
+      load = isLoad(reading, isSlow) ? load + 1 : 0;
       grows = room && at >= rested;
       if (load >= FALL && level > 0) {
         falls[level] = (falls[level] as number) + 1;
@@ -112,6 +130,7 @@ export function createMeter(load: Load) {
         busy,
         card: card === undefined ? undefined : card * Math.max(1, drawn / moments),
         late: late + refused / Math.max(1, drawn + refused),
+        median: sorted[Math.floor(sorted.length / 2)] ?? 0,
       };
     },
   };
@@ -133,44 +152,66 @@ export function createCardClock(gl: WebGL2RenderingContext) {
   let waiting: WebGLQuery[] = [];
   let open: WebGLQuery | null = null;
   let pictures = 0;
+  /** The times since the last `take` (ms), and how many they are. */
+  let [sum, count] = [0, 0];
+
+  function drop() {
+    for (const query of waiting) gl.deleteQuery(query);
+    waiting = [];
+  }
+  /** Adds the times of the pictures that are done. */
+  function collect() {
+    const left: WebGLQuery[] = [];
+    for (const query of waiting) {
+      if (!gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) {
+        left.push(query);
+        continue;
+      }
+      sum += Number(gl.getQueryParameter(query, gl.QUERY_RESULT)) / 1e6;
+      count += 1;
+      gl.deleteQuery(query);
+    }
+    waiting = left;
+  }
+  function end() {
+    if (!timer || !open) return;
+    gl.endQuery(timer.TIME_ELAPSED_EXT);
+    waiting.push(open);
+    open = null;
+  }
+  /** Drops the pictures so far, also one that broke off before its end. */
+  function forget() {
+    end();
+    drop();
+    sum = count = 0;
+  }
   return {
     /** Before the first command of a picture and after the last one. */
     begin() {
       if (!timer || gl.isContextLost() || pictures++ % EVERY !== 0) return;
+      collect();
       if (waiting.length >= MOST_WAITING) {
-        waiting = [];
+        drop();
         timer = find();
         if (!timer) return;
       }
       open = gl.createQuery();
       gl.beginQuery(timer.TIME_ELAPSED_EXT, open);
     },
-    end() {
-      if (!timer || !open) return;
-      gl.endQuery(timer.TIME_ELAPSED_EXT);
-      waiting.push(open);
-      open = null;
-    },
-    /** Drops the pictures so far. */
-    forget() {
-      for (const query of waiting) gl.deleteQuery(query);
-      waiting = [];
-    },
+    end,
+    forget,
     /** The mean of the pictures that are done since the last call (ms); undefined without any. */
     take(): number | undefined {
       if (!timer) return undefined;
       // After a change of its clock the card cannot tell the time.
-      const disjoint = gl.getParameter(timer.GPU_DISJOINT_EXT) as boolean;
-      const done = waiting.filter(
-        (query) => gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE) as boolean,
-      );
-      waiting = waiting.filter((query) => !done.includes(query));
-      let sum = 0;
-      for (const query of done) {
-        sum += Number(gl.getQueryParameter(query, gl.QUERY_RESULT)) / 1e6;
-        gl.deleteQuery(query);
+      if (gl.getParameter(timer.GPU_DISJOINT_EXT)) {
+        forget();
+        return undefined;
       }
-      return disjoint || done.length === 0 ? undefined : sum / done.length;
+      collect();
+      const mean = count === 0 ? undefined : sum / count;
+      sum = count = 0;
+      return mean;
     },
   };
 }
@@ -205,14 +246,14 @@ export function openGovernor(
   const levels = LEVELS[computer.quality];
   const meter = createMeter(frame.load);
   let people: People | undefined;
-  let governor = createGovernor(levels.length);
+  let governor = createGovernor(levels.length, computer.quality);
   let reading: Reading | undefined;
   let pretended: Reading | undefined;
   let close: () => void = nothing;
   const part = game.guard.part("crowd governor", {
     off() {
       close();
-      governor = createGovernor(levels.length);
+      governor = createGovernor(levels.length, computer.quality);
       reading = undefined;
       ask();
     },
@@ -277,6 +318,7 @@ export function openGovernor(
     close = () => {
       close = nothing;
       computer.begin = computer.end = nothing;
+      clock.forget();
       empty();
     };
   }
@@ -309,8 +351,8 @@ export function openGovernor(
         return governor.changes;
       },
       ...(page.driven && {
-        pretend(times: Reading) {
-          pretended = times;
+        pretend(times: MadeUpReading) {
+          pretended = { median: BUDGET[computer.quality], ...times };
         },
       }),
     },
