@@ -8,7 +8,7 @@ const { list, num } = words("de");
 const errand =
   "zweimal innerhalb von 3 s drücken bricht den laufenden Auftrag ab; ist der Auftrag erledigt, schließt es das Ergebnis";
 const vehicles =
-  "das rote Auto, den Buggy, den Panzer, den Schulbus oder das Kinderrad und die Farbe wählen (solange es steht)";
+  "das rote Auto, den Buggy, den Panzer, den Schulbus oder das Kinderrad und die Farbe wählen (solange das Fahrzeug steht)";
 const options =
   "Sprache, Textgröße, Schäden am Auto, Verfolgungsjagden, Festnahme-Szene, drehende Karte, Tacho und technische Angaben";
 const everywhere = (text: string) => ({ walk: text, car: text, fly: text });
@@ -46,7 +46,7 @@ export const deMenus: MenuTexts = {
       },
       call: {
         keys: "S (kurz)",
-        walk: "dein Auto rufen: es fährt zu dir; S halten: rückwärts gehen",
+        walk: "dein Auto rufen: Es fährt zu dir; S halten: rückwärts gehen",
       },
       turn: {
         keys: "A D ← →",
@@ -339,7 +339,7 @@ export const deMenus: MenuTexts = {
     start: {
       when: "Beginn der Jagd",
       rule: ({ hits, seconds }) =>
-        `${num(hits)} Treffer an Autos, Schildern, Laternen oder Ampeln innerhalb von ${num(seconds)} s, oder ein Strafzettel für zu hohes Tempo`,
+        `${num(hits)} Treffer an Autos, Schildern, Laternen oder Ampeln innerhalb von ${num(seconds)} s oder ein Strafzettel für zu hohes Tempo`,
     },
     cars: {
       when: "Polizeiautos",
@@ -367,7 +367,7 @@ export const deMenus: MenuTexts = {
     escape: {
       when: "Du entkommst",
       rule: ({ metres, seconds, minutes }) =>
-        `${num(seconds)} s lang mehr als ${num(metres)} m von allen entfernt, oder ${num(minutes)} Minuten nach dem Beginn oder deinem letzten Treffer an einem Polizeiauto`,
+        `${num(seconds)} s lang mehr als ${num(metres)} m von allen entfernt oder ${num(minutes)} Minuten nach dem Beginn oder deinem letzten Treffer an einem Polizeiauto`,
     },
   },
 };

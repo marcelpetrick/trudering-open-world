@@ -8,6 +8,7 @@ import { en, english } from "../../../src/text/en";
 import { enMenus } from "../../../src/text/enMenus";
 import { spoken as hr } from "../../../src/text/hr";
 import type { Spoken } from "../../../src/text/language";
+import { spoken as zhSubtitles } from "../../../src/text/spoken/zh";
 import { spoken as zh } from "../../../src/text/zh";
 import { RELEASES } from "../../../src/ui/releases";
 
@@ -208,14 +209,102 @@ it("writes a part of one with the comma or the point of the language, and a list
   expect(ALL.map(({ start }) => start.jump.longest(jump))).toEqual([
     "Longest jump: 12.3 m in 1.5 s",
     "Najduži skok: 12,3 m za 1,5 s",
-    "最远一跳：12.3 m，1.5 s",
+    "最远一跳：12.3 m，1.5 秒",
     "Weitester Sprung: 12,3 m in 1,5 s",
   ]);
   const cars = { first: 1, later: [25, 50], more: 2, most: 10 };
   expect(ALL.map(({ menus }) => menus?.police.cars.rule(cars))).toEqual([
     "1 at once, more after 25 and 50 s; 2 more for each police car you ram, at most 10",
     "1 odmah, ostali nakon 25 i 50 s; još 2 za svaki policijski auto u koji se zabiješ, najviše 10",
-    "马上来 1 辆，25和50 秒后各增加一辆；每撞一辆警车再来 2 辆，最多 10 辆",
+    "马上来 1 辆，25 和 50 秒后各增加 1 辆；每撞一辆警车再来 2 辆，最多 10 辆",
     "1 sofort, weitere nach 25 und 50 s; dazu 2 weitere für jedes Polizeiauto, das du rammst, höchstens 10",
   ]);
+});
+
+describe("the Chinese texts keep one way of writing (REQ-084)", () => {
+  const values = (key: string, text: Text) =>
+    // A task is a whole sentence; the other words stand for a name in Latin letters.
+    shown(key, text, (index) => index + 12)
+      .said.replaceAll("<task>", "去买面包。")
+      .replaceAll(/<(\w+)>/g, "$1");
+  const display = [...texts(zh)].map(([key, text]) => [key, values(key, text)] as const);
+  const spoken = Object.entries(zhSubtitles);
+  const news = RELEASES.flatMap(({ version, texts }) =>
+    (texts?.zh ?? []).map((text) => [version, text] as const),
+  );
+  const all = [...display, ...spoken, ...news];
+  const against = (rule: RegExp, texts: readonly (readonly [string, string])[]) =>
+    texts.filter(([, text]) => rule.test(text));
+
+  it("puts a space between Chinese signs and Latin letters or numbers, but not in a date", () => {
+    const missing = /\p{Script=Han}[a-z0-9]|[a-z0-9%]\p{Script=Han}/iu;
+    expect(against(missing, all).map(([key]) => key)).toEqual(["menus.news.time"]);
+  });
+
+  it("writes marks at their full width, without a space beside them", () => {
+    expect(against(/\p{Script=Han} ?[,.!?:;()"']|[,.!?:;()"']\p{Script=Han}/u, all)).toEqual([]);
+    expect(against(/ [，。！？：；（）、“”]|[，。！？：；（）、“”] /u, all)).toEqual([]);
+    expect(against(/[「」『』]/u, all)).toEqual([]);
+  });
+
+  it("waits with one sign on the display, and pauses with two in speech", () => {
+    expect(against(/……/u, display)).toEqual([]);
+    expect(against(/(?<!…)…(?!…)/u, spoken)).toEqual([]);
+  });
+
+  it("has simplified signs only", () => {
+    // GB 2312 has the simplified signs, and none that is only traditional.
+    const gb2312 = new Set<string>();
+    const decoder = new TextDecoder("gb2312");
+    for (let row = 0xb0; row <= 0xf7; row++)
+      for (let cell = 0xa1; cell <= 0xfe; cell++)
+        gb2312.add(decoder.decode(new Uint8Array([row, cell])));
+    expect([gb2312.has("车"), gb2312.has("車")]).toEqual([true, false]);
+    const others = all.flatMap(([, text]) =>
+      (text.match(/\p{Script=Han}/gu) ?? []).filter((sign) => !gb2312.has(sign)),
+    );
+    expect(others).toEqual([]);
+  });
+
+  it("has one word for a fence, for a second and for the player", () => {
+    expect(against(/围栏/u, all)).toEqual([]);
+    expect(against(/\d s(?![a-z])/u, all)).toEqual([]);
+    expect(against(/您/u, [...display, ...news])).toEqual([]);
+  });
+});
+
+it("says in Chinese what the English text means", () => {
+  const { start, menus } = zh;
+  // X changes what is in the balloons; it does not load them again.
+  expect(start.line.load.words).toBe("切换气球");
+  // To step on the gas, not to fill up the tank.
+  expect(menus?.help.rows.move.car).toBe("踩油门、刹车和倒车");
+  // The number of frames is not small, its letters are.
+  expect(menus?.options.details({ version: "1.2.3" })).toContain("帧数以小字显示");
+  // The slow time is one piece (src/police/chase.ts).
+  expect(menus?.police.caught.rule({ metres: 7, kmh: 5, seconds: 1.5 })).toBe(
+    "警察在你 7 m 以内，而且你的速度连续 1.5 秒低于 5 km/h；或者你在警察附近下车",
+  );
+  // 分 is a point and a minute, so it does not stand behind the time.
+  expect(start.mission.news.done({ time: "1:23", points: 5 })).toBe(
+    "任务完成，用时 1:23，得 5 分。",
+  );
+  // The button is meant, not the walking.
+  expect(menus?.help.gestures.fly.effect).toContain("“步行”用来离开飞机");
+  // The lights at the back of a car, not a traffic light; and in a hurry, not a fire.
+  expect(zhSubtitles["Die roten Lichter heißen: bremsen!"]).toBe("尾灯亮红光的意思是：刹车！");
+  expect(zhSubtitles["Gdzie się pali?!"]).toBe("赶着去救火吗？！");
+});
+
+it("writes German sentences by its rules", () => {
+  const { start, menus } = de;
+  expect(start.line.load.words).toBe("Ladung");
+  expect(menus?.help.rows.call.walk).toContain("rufen: Es fährt zu dir;");
+  // No comma before "oder" between two parts of one sentence.
+  expect(menus?.police.start.rule({ hits: 4, seconds: 30 })).toBe(
+    "4 Treffer an Autos, Schildern, Laternen oder Ampeln innerhalb von 30 s oder ein Strafzettel für zu hohes Tempo",
+  );
+  expect(menus?.police.escape.rule({ metres: 200, seconds: 10, minutes: 3 })).toBe(
+    "10 s lang mehr als 200 m von allen entfernt oder 3 Minuten nach dem Beginn oder deinem letzten Treffer an einem Polizeiauto",
+  );
 });

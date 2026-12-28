@@ -90,7 +90,7 @@ const start: Texts = {
     honk: { key: "B", words: "Hupe" },
     fire: { key: "T", words: "Schuss" },
     drop: { key: "T", words: "Abwurf" },
-    load: { key: "X", words: "Laden" },
+    load: { key: "X", words: "Ladung" },
   },
   health: {
     name: "Zustand des Autos",

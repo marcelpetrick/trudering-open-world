@@ -4,10 +4,12 @@ import type { MenuTexts } from "./language";
 import { words } from "./words";
 
 const { list, num } = words("zh");
+/** "25 和 50": the browser writes it without the spaces beside the numbers. */
+const spaced = (numbers: readonly string[]) => list(numbers).replace("和", " 和 ");
 
-const errand = "3 秒内按两次停止正在进行的任务；任务完成后，按它关闭结果";
+const errand = "3 秒内按两次停止正在进行的任务；任务完成后，按一下关闭结果";
 const vehicles = "选择红色汽车、沙滩车、坦克、校车或儿童自行车，以及它的颜色（停车时）";
-const options = "语言、文字大小、车辆损坏、警察追捕、逮捕场面、旋转的地图、速度表和技术信息";
+const options = "语言、文字大小、车辆损坏、警察追捕、逮捕场面、地图转动、速度表和技术信息";
 const everywhere = (text: string) => ({ walk: text, car: text, fly: text });
 
 export const zhMenus: MenuTexts = {
@@ -31,12 +33,12 @@ export const zhMenus: MenuTexts = {
     settings: "设置",
     settingHeads: ["设置", "作用"],
     decals:
-      "车辆菜单（G）和喷漆店（C，在修车厂旁）还可以给车贴上图案：赛车条纹、爱心或号码。每辆车保留自己的图案。",
+      "车辆菜单（G）和喷漆菜单（C，在修车厂旁）还可以给车贴上图案：赛车条纹、爱心或号码。每辆车保留自己的图案。",
     rows: {
       move: {
         keys: "W S ↑ ↓",
         walk: "向前走和向后走",
-        car: "加油、刹车和倒车",
+        car: "踩油门、刹车和倒车",
         fly: "向前飞和向后飞",
       },
       call: { keys: "S（短按）", walk: "叫车：车会开到你身边；按住 S 向后走" },
@@ -44,7 +46,7 @@ export const zhMenus: MenuTexts = {
       run: {
         keys: "Shift",
         walk: "跑步；在弹跳杆上：跳得更快",
-        car: "按住加速：加速度为五倍，最多 5 秒",
+        car: "按住加速：加速度为平时的五倍，最多 5 秒",
         fly: "飞得更快",
       },
       look: {
@@ -75,11 +77,11 @@ export const zhMenus: MenuTexts = {
       },
       vehicles: { keys: "G", ...everywhere(vehicles) },
       pogo: { keys: "J", walk: "骑上弹跳杆或下来" },
-      picnic: { keys: "P", walk: "摆好或收起野餐（会先从弹跳杆上下来）" },
+      picnic: { keys: "P", walk: "摆好或收拾野餐（会先从弹跳杆上下来）" },
       errand: {
         keys: "E",
-        walk: `接受提供的任务；${errand}；面对房门时：进去或出去；在那里 E 只管门，要接任务请离开门口；在运动场：给乌鸦扔花生，除非有任务可接或刚完成；要停止正在进行的任务，请先离开场地`,
-        car: `接受提供的任务；${errand}`,
+        walk: `接受新任务；${errand}；面对房门时：进去或出去；在那里 E 只管门，要接任务请离开门口；在运动场：给乌鸦扔花生，除非有任务可接或刚完成；要停止正在进行的任务，请先离开场地`,
+        car: `接受新任务；${errand}`,
         fly: errand,
       },
       paint: { keys: "C", car: "在修车厂旁给车喷漆", fly: "下降（按住）" },
@@ -87,7 +89,7 @@ export const zhMenus: MenuTexts = {
         keys: "V",
         walk: "驾驶玩具飞机起飞",
         car: "驾驶玩具飞机起飞",
-        fly: "离开飞机：在地面上站到旁边，在空中用降落伞",
+        fly: "离开飞机：在地面上会站在飞机旁，在空中会打开降落伞",
       },
       sound: { keys: "U", ...everywhere("关闭或打开声音") },
       map: { keys: "M", ...everywhere("显示或隐藏带路线的大地图；点击它可以设定目标") },
@@ -97,7 +99,7 @@ export const zhMenus: MenuTexts = {
         ...everywhere("显示或隐藏“关于”：游戏的作者、项目链接和程序库"),
       },
       options: { keys: "O", ...everywhere(`显示或隐藏选项：${options}`) },
-      news: { keys: "L", ...everywhere("显示或隐藏新内容：每个版本及其日期和时间") },
+      news: { keys: "L", ...everywhere("显示或隐藏“新内容”：每个版本及其日期和时间") },
       minimap: { keys: "N", ...everywhere("显示或隐藏你周围街道的地图") },
     },
     gestures: {
@@ -117,10 +119,13 @@ export const zhMenus: MenuTexts = {
         effect:
           "油门、刹车、加速（按住）、手刹、下车、喇叭（骑自行车时是车铃）、修理（按住）、喷漆（在修车厂旁）",
       },
-      fly: { gesture: "飞行按钮", effect: "▲ 和 ▼ 上升和下降，喇叭会响，步行会离开飞机" },
+      fly: {
+        gesture: "飞行按钮",
+        effect: "▲ 和 ▼ 用来上升和下降，“喇叭”用来按喇叭，“步行”用来离开飞机",
+      },
       errand: {
         gesture: "“任务”按钮",
-        effect: "接受提供的任务；3 秒内点两次“停止”会停止正在进行的任务",
+        effect: "接受新任务；3 秒内点两次“停止”会停止正在进行的任务",
       },
       door: {
         gesture: "“门”按钮",
@@ -146,8 +151,8 @@ export const zhMenus: MenuTexts = {
       },
     },
     quality: {
-      low: "平面的天空和较简单的光线，适合较慢的设备；浏览器会记住",
-      high: "立体的天空、天空光和地面细节；浏览器会记住；没有选择时，电脑用 high，手机用 low",
+      low: "平面的天空和较简单的光线，适合较慢的设备；浏览器会记住这个选择",
+      high: "立体的天空、天空光和地面细节；浏览器会记住这个选择；没有选择时，电脑用 high，手机用 low",
     },
     next: {
       repair: "修车：3 秒内从 0 到 100%",
@@ -162,7 +167,7 @@ export const zhMenus: MenuTexts = {
     project: "项目：",
     version: "版本：",
     licence: "许可：",
-    corrections: "有用词不对吗？请在项目页面告诉我们。",
+    corrections: "发现用词有误？请在项目页面告诉我们。",
     libraries: "程序库",
     tools: "制作工具",
   },
@@ -200,7 +205,7 @@ export const zhMenus: MenuTexts = {
     textSize: "文字大小",
     size: {
       tooLarge: ({ choice, shown }) =>
-        `这个窗口放不下 ${num(choice)}%。现在显示 ${num(shown)}%，这是这里能放下的最大值。`,
+        `这个窗口放不下 ${num(choice)}% 的文字。现在显示 ${num(shown)}%，这是这里能放下的最大值。`,
       automatic: ({ shown }) => `自动模式为这个窗口选择了 ${num(shown)}%。`,
       automaticLimited: ({ shown, largest }) =>
         `自动模式为这个窗口选择了 ${num(shown)}%。这里最大能放下 ${num(largest)}%。`,
@@ -210,7 +215,7 @@ export const zhMenus: MenuTexts = {
     },
     fpsBox: "显示技术信息",
     details: ({ version }) =>
-      `在右上角显示每秒帧数和最近 10 秒的曲线，并显示游戏的标题。窄的或矮的窗口只显示小的帧数。矮的窗口和触屏不显示标题。当前版本是 ${version}。`,
+      `在右上角显示每秒帧数和最近 10 秒的曲线，并显示游戏的标题。窗口较窄或较矮时，帧数以小字显示。窗口较矮或使用触屏时，不显示标题。当前版本是 ${version}。`,
     choices: { auto: "自动", off: "关闭", small: "小", large: "大" },
     percent: ({ percent }) => `${num(percent)}%`,
     language: "语言",
@@ -249,7 +254,7 @@ export const zhMenus: MenuTexts = {
       buggy: "在街上较慢，但在草地、陡坡和路沿上很灵活。",
       tank: "又慢又重；可以原地转向，除了房屋什么都能碾过。",
       bus: "又长又慢，有 12 个座位；转弯时要绕大一点。",
-      bicycle: "小巧安静，带车铃；树篱和围栏都撞不开。",
+      bicycle: "小巧安静，带车铃；树篱和栅栏都撞不开。",
     },
     problems: {
       wreck: "请等残骸烧完，再重新选择。",
@@ -264,8 +269,8 @@ export const zhMenus: MenuTexts = {
       bicycle: "这里放不下儿童自行车。请到空旷的地方再选择。",
     },
     loading: {
-      bus: "校车马上就到……",
-      bicycle: "自行车马上就到……",
+      bus: "校车马上就到…",
+      bicycle: "自行车马上就到…",
     },
     notLoaded: {
       bus: "校车未能载入。请检查网络，然后重新选择。",
@@ -284,16 +289,16 @@ export const zhMenus: MenuTexts = {
     cars: {
       when: "警车",
       rule: ({ first, later, more, most }) =>
-        `马上来 ${num(first)} 辆，${list(later.map((after) => num(after)))} 秒后各增加一辆；每撞一辆警车再来 ${num(more)} 辆，最多 ${num(most)} 辆`,
+        `马上来 ${num(first)} 辆，${spaced(later.map((after) => num(after)))} 秒后各增加 1 辆；每撞一辆警车再来 ${num(more)} 辆，最多 ${num(most)} 辆`,
     },
     caught: {
       when: "被抓住",
       rule: ({ metres, kmh, seconds }) =>
-        `警察在 ${num(metres)} m 以内，而你有 ${num(seconds)} 秒慢于 ${num(kmh)} km/h；或者你在警察附近下车`,
+        `警察在你 ${num(metres)} m 以内，而且你的速度连续 ${num(seconds)} 秒低于 ${num(kmh)} km/h；或者你在警察附近下车`,
     },
     tank: {
       when: "在坦克里",
-      rule: "停着不动，就会有一名警察跑过来把你拉出去",
+      rule: "停着不动，就会有一名警察跑过来把你拉出来",
     },
     airplane: {
       when: "在飞机上",
