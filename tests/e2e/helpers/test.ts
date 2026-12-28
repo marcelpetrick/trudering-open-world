@@ -13,15 +13,7 @@ export * from "@playwright/test";
 
 const PART = /^An error in the part "([^"]+)"/;
 
-const limit = base.setTimeout.bind(base);
-base.setTimeout = (ms: number) => limit(ms * 6);
 export const test = base.extend<{ allowed: string[]; missing: string[]; noErrors: undefined }>({
-  page: async ({ page }, use) => {
-    const wait = page.waitForFunction.bind(page) as (...all: unknown[]) => unknown;
-    page.waitForFunction = ((f: unknown, a: unknown, o: { timeout?: number } = {}) =>
-      wait(f, a, { ...o, timeout: (o.timeout ?? 30_000) * 6 })) as typeof page.waitForFunction;
-    await use(page);
-  },
   // eslint-disable-next-line no-empty-pattern -- Playwright reads the fixtures from the pattern
   allowed: async ({}, use) => {
     await use([]);
