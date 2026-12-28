@@ -3438,7 +3438,7 @@ Check: `npx vitest run tests/unit/riders`.
 | [open.ts](../src/meadow/open.ts) | Loads all of it after the first picture. |
 | [detail.ts](../src/trees/detail.ts) | The furrows of the bark and the light through the leaves. |
 
-**Where grass grows.** On the lawns of the map and on the drawn verges. Nothing grows on a street, a path, a ramp, a court or the sand of a school yard, nor in a house. A tuft keeps 19 cm away from them, so no blade leans over the edge. A pitch of the sports ground is a drawn surface, so it stays smooth.
+**Where grass grows.** On the lawns of the map and on the drawn verges. Nothing grows on a street, a path, a ramp, a court or the sand of a school yard, nor in a house. The foot of a tuft keeps 19 cm away from them. The tips of long grass can lean up to 35 cm over the edge. A pitch of the sports ground is a drawn surface, so it stays smooth.
 
 **How high.** Up to 15 m from a house or a goal the grass is mown: 7 cm. From 35 m on it grows in patches up to 30 cm. A lawn has daisies and dandelions; long grass also has poppies, cornflowers and oxeye daisies. All of it follows from the place alone, so a square looks the same each time.
 

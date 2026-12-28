@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-079: the grass around the camera, in one draw call.
-import { PerspectiveCamera, Scene, ShaderChunk, ShaderLib, Texture, type Mesh } from "three";
+import {
+  PerspectiveCamera,
+  Scene,
+  ShaderChunk,
+  ShaderLib,
+  Texture,
+  type DataTexture,
+  type Mesh,
+} from "three";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createMeadow, MOST_TRIANGLES, PLANTED, SIDE } from "../../../src/meadow/meadow";
 import {
@@ -234,13 +242,39 @@ describe("REQ-079 the meadow", () => {
   });
 
   it("leaves the scene and frees what it has", () => {
-    const { meadow } = meadowOn();
+    const { meadow, shader } = meadowOn();
     const scene = new Scene().add(meadow.mesh);
     const freed = vi.fn();
     meadow.mesh.geometry.addEventListener("dispose", freed);
     meadow.mesh.material.addEventListener("dispose", freed);
+    const { uniforms } = shader();
+    (uniforms.meadowTufts?.value as Texture).addEventListener("dispose", freed);
     meadow.dispose();
     expect(scene.children).toEqual([]);
-    expect(freed).toHaveBeenCalledTimes(2);
+    expect(freed).toHaveBeenCalledTimes(3);
+  });
+
+  it("REQ-080 sends every square to a new graphics card, not only the ones planted since", () => {
+    const { meadow, shader } = meadowOn();
+    const tufts = shader().uniforms.meadowTufts?.value as DataTexture;
+    meadow.update(eye(), [], ALL);
+    const all = tufts.updateRanges.length;
+    expect(all).toBeGreaterThan(100);
+    // The old card has them; then one more is planted before the first picture of the new card.
+    tufts.clearUpdateRanges();
+    const { version } = tufts;
+    meadow.renew();
+    expect(tufts.updateRanges).toHaveLength(all);
+    expect(tufts.version).toBeGreaterThan(version);
+    meadow.renew();
+    expect(tufts.updateRanges).toHaveLength(all);
+  });
+
+  it("does not catch up a long pause in one picture", () => {
+    const { meadow, shader } = meadowOn();
+    const tufts = shader().uniforms.meadowTufts?.value as DataTexture;
+    setWind(110);
+    meadow.update(eye());
+    expect(tufts.updateRanges.length).toBeLessThanOrEqual(0.1 * PLANTED);
   });
 });

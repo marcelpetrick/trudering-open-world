@@ -97,7 +97,7 @@ const CUFF_HEIGHT = 0.86;
 /** The forearm goes on above the elbow, so that a folded arm has no gap there. */
 const OVERLAP = 0.05;
 /** The mouth of a figure. */
-export const MOUTH: Vec3 = [0, 1.53, 0.1];
+export const MOUTH: Vec3 = [0, 1.53, 0.08];
 
 /**
  * REQ-088: the right hand in the frame of its person (x to their left, z ahead), for an arm that is

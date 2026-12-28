@@ -18,6 +18,8 @@ export const MOST_TRIANGLES = 20_000;
 const MOST_CHUNKS = Math.floor(MOST_TRIANGLES / CHUNK_TRIANGLES);
 /** So many squares are planted in a second, whatever the rate of the pictures; one takes 0.05 ms. */
 export const PLANTED = 180;
+/** A pause longer than this (s), as while the shader is made, is not caught up in one picture. */
+const LONGEST = 0.1;
 /** The numbers of a row, and of a group of tufts. */
 const ROW = TUFTS * TUFT_NUMBERS;
 const CHUNK_NUMBERS = CHUNK * TUFT_NUMBERS;
@@ -82,7 +84,11 @@ export function createMeadow(ground: MeadowGround, photo: Texture, bounds: World
     Object.assign(squares[slot] as Square, { cx, cz, ...planted });
     if (planted.count === 0) return;
     tufts.needsUpdate = true;
-    // While no grass is in view nothing takes the ranges away, so each row has one at most.
+    send(slot);
+  }
+
+  /** While no grass is in view nothing takes the ranges away, so each row has one at most. */
+  function send(slot: number) {
     if (!tufts.updateRanges.some(({ start }) => start === slot * ROW))
       tufts.addUpdateRange(slot * ROW, ROW);
   }
@@ -147,7 +153,7 @@ export function createMeadow(ground: MeadowGround, photo: Texture, bounds: World
      */
     update(camera: Camera, who: readonly (Press | undefined)[] = [], most?: number) {
       const { x, y, z } = camera.position;
-      const seconds = Math.max(0, windClock.value - before);
+      const seconds = Math.min(LONGEST, Math.max(0, windClock.value - before));
       before = windClock.value;
       mesh.visible = false;
       // From the plane there is nothing to see.
@@ -162,6 +168,13 @@ export function createMeadow(ground: MeadowGround, photo: Texture, bounds: World
         line.set(atX - dx, atZ - dz, atX + dx, atZ + dz);
         pressed.setComponent(slot, radius);
       });
+    },
+    /** REQ-080: a new graphics card gets every row again, not only the ones planted since. */
+    renew() {
+      squares.forEach(({ count }, slot) => {
+        if (count > 0) send(slot);
+      });
+      tufts.needsUpdate = true;
     },
     dispose: () => {
       mesh.removeFromParent();

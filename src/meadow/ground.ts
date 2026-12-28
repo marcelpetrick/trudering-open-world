@@ -5,7 +5,7 @@
  */
 import type { WorldBounds } from "../game/worldArea";
 import type { RoadSurface } from "../roads/height";
-import { rampAt, type Ramp } from "../street/ramps";
+import { APRON, RAMP_WIDTH, type Ramp } from "../street/ramps";
 import type { MeadowGround } from "./plants";
 
 interface Spot {
@@ -87,6 +87,15 @@ export function openLand(
   };
 }
 
+/** Whether a ramp stands here, or the brown earth before and beside it. */
+function isRamp({ x, z, heading, length, apron }: Ramp, px: number, pz: number): boolean {
+  const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+  const along = (px - x) * sin + (pz - z) * cos;
+  const side = Math.abs((px - x) * cos - (pz - z) * sin) - RAMP_WIDTH / 2;
+  const [before, beside] = apron ? [APRON.length, APRON.fade] : [0, 0];
+  return along >= -before && along <= length && side <= beside;
+}
+
 export function meadowGround(places: MeadowPlaces): MeadowGround {
   const { coverAt, courtAt, inHouse, ramps, heightAt } = places;
   return {
@@ -94,7 +103,7 @@ export function meadowGround(places: MeadowPlaces): MeadowGround {
     coverAt(x, z) {
       const cover = coverAt(x, z);
       if (cover !== undefined && cover !== "other") return "bare";
-      if (courtAt(x, z) || inHouse(x, z) || rampAt(ramps, x, z)) return "bare";
+      if (courtAt(x, z) || inHouse(x, z) || ramps.some((ramp) => isRamp(ramp, x, z))) return "bare";
       return cover && "verge";
     },
     heightAt,

@@ -76,6 +76,15 @@ describe("REQ-079 the ground of the meadow", () => {
     expect(heightAt(3, 0)).toBe(3);
   });
 
+  it("is bare on the earth before and beside a ramp", () => {
+    const ramp = { x: 10, z: 0, heading: Math.PI / 2, length: 4, height: 1 };
+    const { coverAt } = meadowGround(places({ ramps: [{ ...ramp, apron: [0, 0] }] as never }));
+    expect([-3, -1, 9, 13, 15].map((x) => coverAt(x, 0))).toEqual([
+      ...[undefined, "bare", "bare", "bare", undefined],
+    ]);
+    expect([3.7, 3.9].map((z) => coverAt(9, z))).toEqual(["bare", undefined]);
+  });
+
   it("is bare where a house or a court covers a verge", () => {
     const over = (of: Partial<MeadowPlaces>) =>
       meadowGround(places({ coverAt: () => "other", ...of })).coverAt(0, 0);

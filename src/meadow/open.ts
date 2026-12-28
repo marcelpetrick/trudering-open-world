@@ -6,6 +6,7 @@
  */
 import type { Camera, Texture } from "three";
 import type { HeightField } from "../game/terrainHeight";
+import { WORKER_TIME_LIMIT } from "../fx/softGround";
 import type { WorldBounds } from "../game/worldArea";
 import type { FetchFile } from "../guard/worldFetch";
 import { parseRoads } from "../roads/format";
@@ -33,14 +34,19 @@ export function readLawns(request: LawnRequest): Promise<Uint8Array | undefined>
   if (typeof Worker === "undefined" || typeof OffscreenCanvas === "undefined")
     return Promise.resolve(undefined);
   const worker = new Worker(new URL("./lawnWorker.ts", import.meta.url), { type: "module" });
+  let limit: ReturnType<typeof setTimeout> | undefined;
   return new Promise<Uint8Array | undefined>((resolve) => {
+    limit = setTimeout(resolve, WORKER_TIME_LIMIT, undefined);
     worker.onmessage = ({ data }: MessageEvent<Uint8Array | undefined>) => resolve(data);
     worker.onerror = (event) => {
       event.preventDefault();
       resolve(undefined);
     };
     worker.postMessage(request);
-  }).finally(() => worker.terminate());
+  }).finally(() => {
+    clearTimeout(limit);
+    worker.terminate();
+  });
 }
 
 export interface MeadowWorld extends Omit<MeadowPlaces, "lawns" | "bounds" | "courtAt"> {
@@ -71,13 +77,18 @@ export async function openMeadow(world: MeadowWorld) {
     height: bounds.zMax - bounds.zMin,
   });
   if (!lawns) return undefined;
-  const meadow = createMeadow(meadowGround({ ...world, bounds, lawns, courtAt: courtsOf(grounds) }), photo, bounds);
+  const meadow = createMeadow(
+    meadowGround({ ...world, bounds, lawns, courtAt: courtsOf(grounds) }),
+    photo,
+    bounds,
+  );
   return {
     mesh: meadow.mesh,
     /** Shows the grass for the next picture; see createMeadow. */
     show: (camera: Camera, who: Who, most?: number) => {
       meadow.update(camera, pressesOf(who), most);
     },
+    renew: meadow.renew,
     dispose: meadow.dispose,
   };
 }

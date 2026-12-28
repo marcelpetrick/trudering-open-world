@@ -586,6 +586,9 @@ async function start() {
     await compile(made.mesh);
     scene.add(made.mesh);
     meadow = made;
+    remakes.push(() => {
+      made.renew();
+    });
   }
   const meadowReady = () => (meadowAsked ??= plantMeadow());
   function showMeadow(most?: number) {
