@@ -379,6 +379,68 @@ describe("REQ-059 a stretch of a fence", () => {
     expect(field.strike(obstacle, contact, { ...car, speed: 1, mass, width })).toBeUndefined();
   });
 
+  describe("CR-14 a fence beside a hedge", () => {
+    const line = (...p: [number, number][]) => ({ p, h: 1.2 });
+    const HEDGE = line([-20, 0], [20, 0]);
+    const garden = (fence: ReturnType<typeof line>, hedge = HEDGE) =>
+      createBreakables({
+        grid: createCarCollisionGrid([]),
+        street: { ...emptyStreetLife(), hedges: [hedge], fences: [fence] },
+        trees: [],
+        groundAt: flat,
+      });
+    /** Drives north through everything at x, as the game does; what broke and where the car stops. */
+    function cross(field: ReturnType<typeof garden>, kmh = 10, x = 0, heavy = mass) {
+      const kinds: BreakKind[] = [];
+      let speed = kmh / 3.6;
+      let z = -6;
+      for (;;) {
+        const from = { x, z, heading: 0, speed, steerAngle: 0 };
+        const { contact, obstacle, car } = collideCar(field.grid, from, { ...from, z: 6 });
+        if (!contact) return { kinds, passes: true };
+        const done = field.strike(obstacle, contact, { ...car, speed, mass: heavy, width });
+        if (!done) return { kinds, passes: false };
+        kinds.push(done.kind);
+        speed *= done.keep;
+        z = car.z;
+      }
+    }
+
+    it.each([
+      ["behind", 1.49, ["hedge", "fence"]],
+      ["before", -1.49, ["fence", "hedge"]],
+    ] as const)("%s the hedge gives way with it from 6 km/h", (_side, z, kinds) => {
+      const fence = line([-20, z], [20, z]);
+      expect(cross(garden(fence))).toEqual({ kinds, passes: true });
+      expect(cross(garden(fence), 6)).toEqual({ kinds, passes: true });
+      expect(cross(garden(fence), 5.9)).toEqual({ kinds: [], passes: false });
+      // The rider of a bicycle breaks no hedge, and no fence beside one.
+      expect(cross(garden(fence), 14, 0, 90)).toEqual({ kinds: [], passes: false });
+    });
+
+    it.each([
+      ["farther than 1.5 m from the hedge", line([-20, 1.6], [20, 1.6]), 0],
+      ["across the hedge", line([-1.2, 1.2], [1.2, 3.6]), 0],
+      ["past the end of the hedge", line([-20, 1], [40, 1]), 30],
+    ] as const)("keeps its rule %s", (_where, fence, x) => {
+      expect(cross(garden(fence), 14, x).passes).toBe(false);
+      expect(cross(garden(fence), 26, x).passes).toBe(true);
+    });
+
+    it("keeps its rule beside a hedge that is too low to stop a car", () => {
+      const field = garden(line([-20, 1], [20, 1]), { ...HEDGE, h: 0.1 });
+      expect(cross(field, 14)).toEqual({ kinds: [], passes: false });
+    });
+
+    it("costs health only once, whichever comes first", () => {
+      for (const z of [1, -1]) {
+        const field = garden(line([-20, z], [20, z]));
+        cross(field, 50);
+        expect(field.breaks.map(({ impact }) => impact > 0)).toEqual([true, false]);
+      }
+    });
+  });
+
   it("costs health at each mapped line, but once at the corner of one line", () => {
     const line = (...p: [number, number][]) => ({ p, h: 1 });
     const impacts = (street: Partial<StreetLifeData>) => {
@@ -439,7 +501,7 @@ describe("REQ-059 a stretch of a fence", () => {
   });
 
   /** 1,001 lines of 10 m; a cut in the middle of each takes one of the 1,000 spare boxes. */
-  const manyLines = (kind: "fences" | "hedges") => {
+  const manyLines = (kind: "fences" | "hedges", more: Partial<StreetLifeData> = {}) => {
     const lines = Array.from({ length: 1001 }, (_, i) => ({
       p: [
         [i * 12, 0],
@@ -449,14 +511,14 @@ describe("REQ-059 a stretch of a fence", () => {
     }));
     const field = createBreakables({
       grid: createCarCollisionGrid([]),
-      street: { ...emptyStreetLife(), [kind]: lines },
+      street: { ...emptyStreetLife(), [kind]: lines, ...more },
       trees: [],
       groundAt: flat,
     });
     // Cuts straight at the obstacle that covers x; a full drive at each hedge would take seconds.
     const cut = (x: number) => {
       const near = field.grid.cells.get(`${Math.floor(x / field.grid.cellSize)},0`) ?? [];
-      const item = near.find(({ bounds }) => bounds.minX < x && x < bounds.maxX);
+      const item = near.find(({ bounds: b }) => b.minX < x && x < b.maxX && b.minZ < 0);
       if (!item) throw new Error("Nothing stands there");
       const contact = { kind: "fence", point: [x, -0.4], normal: [0, -1] } as const;
       const car = { x, z: -2.5, heading: 0, speed: 14, mass, width };
@@ -475,6 +537,17 @@ describe("REQ-059 a stretch of a fence", () => {
     expect(cut(1000 * 12 + 6)).toBeUndefined();
     expect(cut(3)?.barrier?.standing).toHaveLength(1);
     expect(cut(1000 * 12 + 6)?.barrier?.standing).toHaveLength(2);
+  });
+
+  it("a fence along a hedge gives way also without a spare box (CR-14)", () => {
+    const p = [
+      [12_000, 1],
+      [12_010, 1],
+    ] as const;
+    const { cuts } = manyLines("fences", { hedges: [{ p, h: 1 }] });
+    expect(cuts).not.toContain(undefined);
+    expect(cuts[999]?.barrier?.standing).toHaveLength(2);
+    expect(cuts[1000]?.barrier?.standing).toHaveLength(1);
   });
 
   it("a hedge gives way also without a spare box: then its shorter rest falls too", () => {

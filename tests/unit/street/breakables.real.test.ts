@@ -3,6 +3,7 @@
 // player's car, a thrown traffic car, the police car and the walker. No house breaks at 200 km/h.
 import { beforeAll, describe, expect, it } from "vitest";
 import { collideCar } from "../../../src/car/collision";
+import type { Breaks } from "../../../src/car/breakThrough";
 import type { CarInput } from "../../../src/car/physics";
 import { newCarSession, stepCarSession, type CarSession } from "../../../src/car/session";
 import { redHatchback, tank } from "../../../src/car/spec";
@@ -121,6 +122,33 @@ describe("REQ-059 the shipped map", () => {
       });
       expect(opened).toBe(true);
     }
+  });
+
+  it.each([
+    ["the hedge", -52.6, -102.285, 1.74879],
+    ["the fence", 217.93, -914.18, 2.45991],
+  ] as const)("lets a car through a hedge with a fence, %s first, at 10 km/h (CR-14)", (...at) => {
+    // At the Turnerschule the fence is inside the hedge; at the other place it stands 1 m before it.
+    const [first, x, z, heading] = at;
+    const { breakables } = world;
+    const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+    const spawn = { x: x - 4 * sin, z: z - 4 * cos, heading };
+    const start = newCarSession(spawn);
+    let now: CarSession = { ...start, car: { ...start.car, speed: 10 / 3.6 } };
+    const input = { throttle: 0, steer: 0, brake: false, handbrake: false };
+    const kinds: string[] = [];
+    const breaks: Breaks = (obstacle, contact, car, earlier, { mass, width }) => {
+      const done = breakables.strike(obstacle, contact, { ...car, mass, width }, earlier);
+      if (done) kinds.push(done.kind);
+      return done;
+    };
+    for (let tick = 0; tick < 240; tick++)
+      now = stepCarSession(now, input, breakables.grid, { spawn, breaks }).session;
+    expect(`the ${kinds[0]}`).toBe(first);
+    // At a corner the hedge has more than one piece.
+    expect(new Set(kinds)).toEqual(new Set(["fence", "hedge"]));
+    const past = (now.car.x - x) * sin + (now.car.z - z) * cos;
+    expect(past).toBeGreaterThan(redHatchback.length / 2);
   });
 
   /**

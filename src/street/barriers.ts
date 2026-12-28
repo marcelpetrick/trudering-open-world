@@ -56,6 +56,13 @@ function seedOf([x, z]: PointXZ = [0, 0]): number {
   return ((hash ^ (hash >>> 15)) >>> 0) / 2 ** 32;
 }
 
+/**
+ * A fence so near (m) to a hedge and at most so far off its direction (cosine) is a pair with it: 1.5 m
+ * from line to line, and half the thickness of the fence, because the car meets its face.
+ */
+const PAIR_GAP = 1.53;
+const PAIR_ALONG = Math.cos(Math.PI / 6);
+
 type Segment = readonly [a: PointXZ, b: PointXZ];
 
 const distance = (a: PointXZ, b: PointXZ) => Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -214,6 +221,20 @@ export function openingAt(
   const centre = Math.min(touched + reach, Math.max(touched - reach, middle));
   const start = Math.min(to - size, Math.max(from, centre - size / 2));
   return [start, start + size];
+}
+
+/** True for a hedge that stops a car and runs along a fence close to a place on that fence (CR-14). */
+export function runsAlong(hedge: BarrierPiece, fence: BarrierPiece, [x, z]: PointXZ): boolean {
+  if (hedge.kind !== "hedge" || hedge.halfWidth === undefined) return false;
+  const [ux, uz] = [
+    (hedge.b[0] - hedge.a[0]) / hedge.length,
+    (hedge.b[1] - hedge.a[1]) / hedge.length,
+  ];
+  const along = Math.min(hedge.length, Math.max(0, (x - hedge.a[0]) * ux + (z - hedge.a[1]) * uz));
+  const away = Math.hypot(x - hedge.a[0] - along * ux, z - hedge.a[1] - along * uz);
+  if (away > PAIR_GAP) return false;
+  const [dx, dz] = [fence.b[0] - fence.a[0], fence.b[1] - fence.a[1]];
+  return Math.abs(dx * ux + dz * uz) >= PAIR_ALONG * fence.length;
 }
 
 /** What stands of a stretch after an opening; short rests go too. */

@@ -19,6 +19,7 @@ import {
   cutStretch,
   openingAt,
   pointOn,
+  runsAlong,
   spareBoxes,
   stretchBox,
   stretchRing,
@@ -148,7 +149,10 @@ const SLIDE_SHARE = 0.3;
 /** The branches hold the trunk of a lying tree this far off the ground (rad), and its foot (m). */
 const PROPPED = (5 * Math.PI) / 180;
 const TRUNK_SHARE = 0.025;
-/** Along one mapped line only the first stretch costs health, until the car was clear of it so long (s). */
+/**
+ * Along one mapped line, or a fence and its hedge, only the first stretch costs health, until the car
+ * was clear of it so long (s).
+ */
 const CLEAR_SECONDS = 1;
 /**
  * A hedge that was torn gives way to a car at any speed for so long (s) and costs it nothing more.
@@ -369,7 +373,18 @@ export function createBreakables(options: {
     return fallen;
   }
 
-  function tear(item: GridItem, contact: CrashContact, car: Hitter) {
+  /**
+   * CR-14: the hedges that run along a fence where a car hits it. The fence gives way as they do, so
+   * that the car gets through both. Lighter vehicles than a car break no hedge, so they get none.
+   */
+  function hedgesAlong(ref: number, { point }: CrashContact, { mass }: Hitter) {
+    const fence = pieces[ref] as BarrierPiece;
+    if (fence.kind !== "fence" || mass < LEAST_CAR_MASS) return [];
+    return pieces.filter((piece) => runsAlong(piece, fence, point));
+  }
+
+  /** `yields`: it gives way also when no spare box is left. */
+  function tear(item: GridItem, contact: CrashContact, car: Hitter, yields: boolean) {
     const { ref, stretch } = stretches.get(item) as { ref: number; stretch: Stretch };
     const piece = pieces[ref] as BarrierPiece;
     const opening = openingAt(piece, stretch, contact.point, car, car.width);
@@ -377,10 +392,11 @@ export function createBreakables(options: {
     const before = standing.get(ref) ?? [stretch];
     const others = before.filter(([from]) => from !== stretch[0]);
     // The first stretch keeps the box of the piece; each other one needs a spare box. Without one
-    // left it could not be drawn: a fence holds then, and of a hedge the shorter rest falls too.
+    // left it could not be drawn: a fence holds then. Of a hedge, and of a fence along one, the
+    // shorter rest falls too.
     const boxes = () => Math.max(1, others.length + rests.length) - before.length;
     if (boxes() > spare) {
-      if (piece.kind !== "hedge") return undefined;
+      if (!yields) return undefined;
       rests = rests.sort((a, b) => b[1] - b[0] - (a[1] - a[0])).slice(0, 1);
     }
     spare -= boxes();
@@ -569,22 +585,27 @@ export function createBreakables(options: {
       const speed = contact.impactSpeed;
       const kmh = (speed / earlier) * 3.6;
       const travel = travelOf(car);
-      const mapped = line && (pieces[line.ref] as BarrierPiece).line;
-      const since = mapped === undefined ? Infinity : clock - (torn.get(mapped) ?? -Infinity);
-      const open = kind === "hedge" && car.mass >= LEAST_CAR_MASS && since < HEDGE_SECONDS;
+      const along = line ? hedgesAlong(line.ref, contact, car) : [];
+      const yields = kind === "hedge" || along.length > 0;
+      const mapped = line
+        ? [pieces[line.ref] as BarrierPiece, ...along].map((one) => one.line)
+        : [];
+      const since = clock - Math.max(...mapped.map((one) => torn.get(one) ?? -Infinity));
+      const open = yields && car.mass >= LEAST_CAR_MASS && since < HEDGE_SECONDS;
       const keep = open ? 1 : speedKept(kind, car.mass);
       const hit = { kind, point: contact.point, speed, travel, keep };
       const felled = tree && wound(tree.index, hit, contact.normal, kmh, car);
-      if (tree ? !felled : !open && !breaksAt(kind, kmh, car.mass)) return undefined;
+      const rule = yields ? "hedge" : kind;
+      if (tree ? !felled : !open && !breaksAt(rule, kmh, car.mass)) return undefined;
       let impact = softened(kind, speed, car.mass);
       let done: Break;
       if (row !== undefined) {
         done = { ...hit, impact, parked: row, ...parked.shove(item, row, contact, car) };
       } else if (line) {
-        const barrier = tear(item, contact, car);
+        const barrier = tear(item, contact, car, yields);
         if (!barrier) return undefined;
         if (open || since < CLEAR_SECONDS) impact = 0;
-        torn.set(mapped as number, clock);
+        for (const one of mapped) torn.set(one, clock);
         done = { ...hit, impact, barrier };
       } else {
         const what = thing ?? {
