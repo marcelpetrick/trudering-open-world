@@ -94,9 +94,16 @@ test("REQ-091 more people and cars come while there is time, and leave again und
     expect(Math.min(...left)).toBeGreaterThan(110);
   });
 
-  await test.step("after the fall nobody new comes, although there is time again", async () => {
+  await test.step("after the fall nobody new comes for 60 s, although there is time again", async () => {
     await work(page, 4);
-    await expect.poll(async () => (await now(page)).reading?.busy).toBe(4);
-    expect(await now(page)).toMatchObject({ level: 0, grows: false });
+    // A quick computer plays the 60 s before the test can look, so the times of the changes count.
+    await expect.poll(async () => (await now(page)).level).toBeGreaterThan(0);
+    const changes = await page.evaluate(() =>
+      (window.__game?.crowd?.changes ?? []).map(({ at, reason }) => ({ at, reason })),
+    );
+    const fall = changes.findLastIndex(({ reason }) => reason === "load");
+    const [last, next] = changes.slice(fall, fall + 2);
+    expect(next?.reason).toBe("spare");
+    expect((next?.at ?? 0) - (last?.at ?? 0)).toBeGreaterThanOrEqual(60);
   });
 });
