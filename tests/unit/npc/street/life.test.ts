@@ -266,6 +266,11 @@ describe("REQ-088 the driver who smokes", () => {
     ]);
     const [at] = scene.world.click.mock.calls[0] as unknown as [{ x: number; z: number }];
     expect(Math.hypot(at.x - pose.x, at.z - pose.z)).toBeLessThan(25);
+    // Right before the camera of a scene the smoker is not drawn, nor the cigarette (REQ-061).
+    scene.step({}, DT, 200);
+    expect(scene.life.states.smoke).toBe(false);
+    scene.step();
+    expect(scene.life.states.smoke).toBe(true);
     // The dent has no line of its own then, and it is one crash.
     expect(scene.heard().map(({ manner }) => manner)).toEqual(["yell", "smoke"]);
     expect(scene.life.states.incidents).toHaveLength(1);
@@ -370,7 +375,7 @@ describe("REQ-087 the dogs", () => {
   });
 
   /** How many dogs the mesh shows when somebody with one is this far ahead of the camera. */
-  function drawnAt(far: number, target: number) {
+  function drawnAt(far: number, target: number, clear = 0) {
     const scene = street({ pedestrianRing: { min: 5, max: 90, despawn: 900, target } });
     for (const one of scene.simulation.pedestrians) one.dog = 0;
     const walker = somebody(scene);
@@ -380,7 +385,7 @@ describe("REQ-087 the dogs", () => {
     scene.go({ x: 6, z: z - 30 });
     scene.step();
     scene.go({ x: 6, z: z - 12 + far });
-    scene.step();
+    scene.step({}, undefined, clear);
     const mesh = scene.life.meshes.at(-1) as InstancedMesh;
     return [mesh.name, mesh.count];
   }
@@ -388,6 +393,11 @@ describe("REQ-087 the dogs", () => {
     expect(drawnAt(70, 100)).toEqual(["Dogs", 1]);
     expect(drawnAt(100, 100)).toEqual(["Dogs", 0]);
     expect(drawnAt(100, 200)).toEqual(["Dogs", 1]);
+  });
+
+  it("go out of the picture with their people right before the camera of a scene (REQ-061)", () => {
+    expect(drawnAt(70, 100, 60)).toEqual(["Dogs", 1]);
+    expect(drawnAt(70, 100, 90)).toEqual(["Dogs", 0]);
   });
 
   it("are not there without the fences", () => {

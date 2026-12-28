@@ -313,6 +313,19 @@ describe("the mesh of the dogs (REQ-087)", () => {
     expect(dogs.mesh.count).toBe(1);
   });
 
+  it("does not draw the dog of somebody who is hidden before the camera of a scene (REQ-061)", () => {
+    const dogs = createDogMesh(2);
+    const near = dogAt({ x: 1.6 });
+    const { holder } = near;
+    const before = { x: holder.x + 1.4, z: holder.z };
+    dogs.update([near], flat, before, undefined, 80, 1.5);
+    expect(dogs.mesh.count).toBe(0);
+    dogs.update([near], flat, before, undefined, 80, 1.3);
+    expect(dogs.mesh.count).toBe(1);
+    dogs.update([near], flat, before, undefined, 80);
+    expect(dogs.mesh.count).toBe(1);
+  });
+
   it("asks for the ground only under dogs that are near enough (REQ-073)", () => {
     const dogs = createDogMesh(3);
     const asked: number[] = [];

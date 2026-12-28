@@ -21,8 +21,8 @@ export interface ViewSetting {
   readonly camera: Place;
   /** The vehicles around, and how high they are. */
   readonly vehicles: readonly (Box & { readonly height: number })[];
-  /** True inside a wall, a roof, the ground or a tree. */
-  readonly solid: (x: number, y: number, z: number) => boolean;
+  /** True within `room` metres (0.3 without a number) of a wall, a roof, the ground or a tree. */
+  readonly solid: (x: number, y: number, z: number, room?: number) => boolean;
 }
 
 export const VIEW = {
@@ -36,6 +36,10 @@ export const VIEW = {
   shift: 1.6,
   /** It keeps this far from the vehicles (m), so that none fills the picture, if a side allows it. */
   beside: 1.3,
+  /** And this far from leaves and walls (m), for the same reason. */
+  leaves: 1,
+  /** Nobody of the street is drawn this near to it (m). */
+  clear: 1.5,
   /** It stands this much higher than it looks, as a share of the distance. */
   rise: 0.27,
   /** Height above the feet when no side is free. */
@@ -88,8 +92,15 @@ export function pickView({ figure, police, camera, vehicles, solid }: ViewSettin
     .sort((a, b) => a.cost - b.cost);
   const besideCars = ({ x, z }: Place) =>
     vehicles.some((box) => circleOutOfBox(x, z, VIEW.beside, box) !== undefined);
-  // First a side that shows the feet too, away from the vehicles, else one over the roof of a car.
-  for (const whole of [true, false]) {
+  const wanted = [
+    // First a side that shows the feet too, away from the vehicles and from leaves,
+    (eye: Point, distance: number) =>
+      !solid(eye.x, eye.y, eye.z, VIEW.leaves) && !besideCars(eye) && isFree(eye, distance, feet),
+    // then one with leaves beside the picture, else one over the roof of a car.
+    (eye: Point, distance: number) => !besideCars(eye) && isFree(eye, distance, feet),
+    () => true,
+  ];
+  for (const suits of wanted) {
     for (const distance of VIEW.distances) {
       for (const { angle } of sides) {
         const eye = {
@@ -98,7 +109,7 @@ export function pickView({ figure, police, camera, vehicles, solid }: ViewSettin
           z: figure.z + distance * Math.cos(angle),
         };
         if (!isFree(eye, distance, target)) continue;
-        if (!whole || (!besideCars(eye) && isFree(eye, distance, feet))) return { eye, target };
+        if (suits(eye, distance)) return { eye, target };
       }
     }
   }

@@ -77,6 +77,22 @@ describe("the view of the arrest scene (REQ-061)", () => {
     expect(over.x).toBeGreaterThan(12);
   });
 
+  it("keeps away from leaves, if another side is free", () => {
+    // A crown beside the best side: the line of sight passes it, but its leaves fill the picture.
+    const best = pickView(base).eye;
+    const crown = { x: best.x + 1.2, y: best.y, z: best.z };
+    const solid = (x: number, y: number, z: number, room = 0.3) =>
+      Math.hypot(x - crown.x, y - crown.y, z - crown.z) < room + 0.5;
+    const { eye } = pickView({ ...base, solid });
+    expect(solid(best.x, best.y, best.z)).toBe(false);
+    expect(VIEW.leaves).toBe(1);
+    expect(solid(eye.x, eye.y, eye.z, 1)).toBe(false);
+    expect(flat(eye)).toBeCloseTo(VIEW.distances[0], 9);
+    // With leaves on every side the old rules hold.
+    const { eye: tight } = pickView({ ...base, solid: (_x, _y, _z, room = 0.3) => room > 0.5 });
+    expect(tight).toEqual(best);
+  });
+
   it("looks from above when no side is free", () => {
     const { eye } = pickView({ ...base, solid: () => true });
     expect(eye.y).toBe(5 + VIEW.above);

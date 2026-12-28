@@ -97,8 +97,8 @@ export function street(
     ...change,
   });
   layer.attach(life);
-  const step = (view: Partial<NpcView> = {}, seconds = DT) => {
-    layer.update(seconds, { ...at, ...view }, eyeAt(at));
+  const step = (view: Partial<NpcView> = {}, seconds = DT, clear = 0) => {
+    layer.update(seconds, { ...at, ...view }, eyeAt(at), clear);
   };
   const run = (seconds: number, view?: Partial<NpcView>) => {
     for (let t = 0; t < seconds - 1e-9; t += DT) step(view);

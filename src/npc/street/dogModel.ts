@@ -474,21 +474,27 @@ export function createDogMesh(most: number) {
 
   return {
     mesh,
-    /** Draws the dogs that the eye sees, up to `distance` m away; without a `frustum` on all sides. */
+    /**
+     * Draws the dogs that the eye sees, up to `distance` m away; without a `frustum` on all sides.
+     * Who walks within `clear` m of the eye is not drawn (REQ-061), so their dog is not either: its
+     * leash would hang in the air.
+     */
     update(
       dogs: readonly DogView[],
       heightAt: (x: number, z: number) => number,
       eye: { readonly x: number; readonly z: number },
       frustum?: SphereTest,
       distance = DOG_DISTANCE,
+      clear = 0,
     ) {
       const items: { dog: DogView; x: number; y: number; z: number }[] = [];
       let places = most;
       for (const dog of dogs) {
-        const { x, z, shown } = dog;
+        const { x, z, shown, holder } = dog;
         if (!shown) continue;
         if (places-- === 0) break;
         if (Math.hypot(x - eye.x, z - eye.z) > distance) continue;
+        if (Math.hypot(holder.x - eye.x, holder.z - eye.z) < clear) continue;
         items.push({ dog, x, y: heightAt(x, z), z });
       }
       mesh.count = packInstances(

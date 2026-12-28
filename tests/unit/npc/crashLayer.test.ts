@@ -88,6 +88,25 @@ describe("REQ-068 a crash in the layer", () => {
     expect(walk.getY(0)).toBeGreaterThan(0.4);
   });
 
+  it("does not draw who stands right before the camera of a scene, nor their bubble (REQ-061)", () => {
+    const { layer, run, hit } = street();
+    hit(20);
+    run(8);
+    const [driver] = layer.simulation.states().drivers;
+    if (!driver) throw new Error("no driver");
+    const eye = new PerspectiveCamera(60, 1, 0.1, 100);
+    eye.position.set(driver.x + 1.4, 2.5, driver.z);
+    eye.lookAt(driver.x, 1, driver.z);
+    eye.updateMatrixWorld();
+    const drawn = (clear?: number) => {
+      layer.update(0, { x: driver.x, z: driver.z }, eye, clear);
+      return [layer.stats.drawnPedestrians, layer.stats.drawnBubbles];
+    };
+    expect(drawn()).toEqual([1, 1]);
+    expect(drawn(1.5)).toEqual([0, 0]);
+    expect(drawn(1.3)).toEqual([1, 1]);
+  });
+
   it("raises the arm of a driver who waves without a bubble, and folds that of a smoker (REQ-088)", () => {
     const { layer, run, hit, named, step } = street();
     // Somebody else speaks the lines.

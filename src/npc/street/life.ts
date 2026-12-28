@@ -196,7 +196,7 @@ export function createLife(layer: People, world: LifeWorld, options: LifeOptions
       return { id: person.id, x, z, heading, state: pedestrianState(world.walk, person) };
     });
 
-  function stepDogs({ seconds, view, eye, frustum, canSee }: LayerStep) {
+  function stepDogs({ seconds, view, eye, frustum, canSee, clear }: LayerStep) {
     if (!dogs) return;
     const { pack, picture } = dogs;
     pack.step(seconds, simulation.pedestrians, {
@@ -212,7 +212,7 @@ export function createLife(layer: People, world: LifeWorld, options: LifeOptions
       canSee,
     });
     const distance = layer.most <= SMALL_CROWD ? NEAR_DOGS : DOG_DISTANCE;
-    picture.update(pack.all, world.heightAt, eye, frustum, distance);
+    picture.update(pack.all, world.heightAt, eye, frustum, distance, clear);
   }
 
   const { guard } = options;
@@ -231,6 +231,9 @@ export function createLife(layer: People, world: LifeWorld, options: LifeOptions
       voices.step(now.seconds, world.quiet());
       bubbles.step(now.seconds, now.layout);
       smoke.step(now.seconds);
+      // Whoever smokes right before the camera of a scene is not drawn (REQ-061).
+      const { x, z } = smoke.mesh.position;
+      if (Math.hypot(x - now.eye.x, z - now.eye.z) < now.clear) smoke.mesh.visible = false;
       stepDogs(now);
     },
     harm({ kind, x, z, by }: Parameters<LayerLife["harm"]>[0]) {

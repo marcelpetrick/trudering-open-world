@@ -25,6 +25,8 @@ const PATCH = 64;
 /** House cells this near are sorted at once; one more per call is sorted ahead of the plane. */
 const NEAR = 30;
 const AHEAD = 90;
+/** So high over the ground (m) no slope beside it is as high, so wall() asks for one height, not six. */
+const HIGH = 2;
 /** No drawn plant is wider than this share of its height, measured from its foot. */
 const PLANT_REACH = 0.8;
 /** The ground is felt at this share of the radius to each side: the tangent point at 45°. */
@@ -116,6 +118,9 @@ export function createSolids({ houses: geometries, plants, groundAt }: SolidSour
     const position = geometry.getAttribute("position").array;
     return { x: center.x, z: center.z, reach: radius, position };
   });
+
+  /** The house cells within NEAR metres of the last prepare(): all that wall() has to ask. */
+  const nearby: House[] = [];
 
   const patchKey = (px: number, pz: number) => (px + 32_768) * 65_536 + pz + 32_768;
   const seeds = new Map<number, PlantRecord[]>();
@@ -253,8 +258,8 @@ export function createSolids({ houses: geometries, plants, groundAt }: SolidSour
     deepest(radius - distance, dx / distance, dy / distance, dz / distance);
   }
 
-  function touchHouses(x: number, y: number, z: number, radius: number) {
-    for (const house of houses) {
+  function touchHouses(x: number, y: number, z: number, radius: number, among = houses) {
+    for (const house of among) {
       const { squares } = house;
       if (!squares) continue;
       const { minX, minZ, cols, rows, start, items } = squares;
@@ -366,6 +371,12 @@ export function createSolids({ houses: geometries, plants, groundAt }: SolidSour
     /** Call before touch() whenever the ball has moved: sorts the house cells near (x, z). */
     prepare(x: number, z: number) {
       sortAround(x, z, NEAR);
+      nearby.length = 0;
+      for (const house of houses) {
+        const dx = x - house.x;
+        const dz = z - house.z;
+        if (Math.sqrt(dx * dx + dz * dz) - house.reach < NEAR) nearby.push(house);
+      }
     },
     /**
      * Call once per frame while no plane flies: sorts one house cell and grows one patch of plants
@@ -392,6 +403,16 @@ export function createSolids({ houses: geometries, plants, groundAt }: SolidSour
       touchGround(x, y, z, radius);
       touchHouses(x, y, z, radius);
       touchPlants(x, y, z, radius);
+      return contact.depth;
+    },
+    /**
+     * The same for the ground and the houses alone: a camera on the road passes the leaves. It knows
+     * the houses within NEAR metres of the last prepare(), as it is asked up to 50 times per picture.
+     */
+    wall(x: number, y: number, z: number, radius: number): number {
+      contact.depth = 0;
+      if (y < groundAt(x, z) + HIGH) touchGround(x, y, z, radius);
+      touchHouses(x, y, z, radius, nearby);
       return contact.depth;
     },
     /** Top of the highest house triangle in the squares within range of (x, z). */

@@ -136,6 +136,8 @@ export interface LayerStep {
   readonly canSee: (x: number, z: number) => boolean;
   /** The places of all speech bubbles in this picture. */
   readonly layout: Pick<BubbleLayout, "fitFor">;
+  /** Nobody within so many metres of the eye is drawn (REQ-061). */
+  readonly clear: number;
 }
 
 /** REQ-088: the part of the street life that loads late (src/npc/street). */
@@ -473,7 +475,7 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
     marked = marks;
   }
 
-  function draw(camera: Camera, seconds: number) {
+  function draw(camera: Camera, seconds: number, clear: number) {
     const eye = camera.position;
     const boxes = simulation.carBoxes();
     motion.step(seconds, simulation.cars, boxes);
@@ -534,7 +536,9 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
       wear(item, person.splash);
       personItems.push(item);
     }
-    const marks = personItems.some(({ splash }) => splash !== undefined);
+    // REQ-061: whoever stands right before the camera of a scene would fill the picture.
+    const seen = personItems.filter(({ x, z }) => Math.hypot(x - eye.x, z - eye.z) >= clear);
+    const marks = seen.some(({ splash }) => splash !== undefined);
     const writePerson = (item: PersonItem, slot: number) => {
       writeTransform(personMatrices, slot, item.x, item.y, item.z, item.heading);
       const near = Math.hypot(item.x - eye.x, item.z - eye.z) < ANIMATE_DISTANCE;
@@ -546,11 +550,11 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
       if (marks) writeBlotch(slot, item);
     };
     people.count = packInstances(
-      personItems,
+      seen,
       ...([eye, frustum, DRAW_DISTANCE, 1.2, writePerson, PERSON_PLACES] as const),
     );
     if (bubbles) {
-      const shouting = personItems.filter(({ row }) => row >= 0);
+      const shouting = seen.filter(({ row }) => row >= 0);
       const write = (item: PersonItem, slot: number) =>
         bubbles.write(slot, item.x, item.y, item.z, item.row, layout.fitFor(item.key));
       const most = PERSON_PLACES;
@@ -622,8 +626,11 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
       wrecks.dispose();
       for (const child of object3d.children as unknown as Drawn[]) freeMesh(child);
     },
-    /** Steps the simulation by `seconds` around the player and draws what the camera sees. */
-    update(seconds: number, view: NpcView, camera: Camera) {
+    /**
+     * Steps the simulation by `seconds` around the player and draws what the camera sees, without
+     * the people within `clear` metres of it.
+     */
+    update(seconds: number, view: NpcView, camera: Camera, clear = 0) {
       const start = performance.now();
       time += seconds;
       for (const [id, at] of contacts) if (time - at > REARM_SECONDS) contacts.delete(id);
@@ -640,7 +647,7 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
       stepMs = performance.now() - start;
       // The long lines come first, so the shouts make way for them.
       layout.begin(camera, seconds);
-      life?.step({ seconds, view, eye, frustum, canSee, layout });
+      life?.step({ seconds, view, eye, frustum, canSee, clear, layout });
       const { aftermath } = simulation;
       aftermath.heal(OWN_SHAPES - simulation.wrecks.length - (view.dentedPolice ?? 0), eye);
       const own = ownMeshes();
@@ -659,7 +666,7 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
         own.map(({ id, body }) => ({ body, steam: aftermath.damageOf(id)?.steam ?? 0 })),
       );
       options.profile?.begin("npcDraw");
-      draw(camera, seconds);
+      draw(camera, seconds, clear);
       options.profile?.end("npcDraw");
     },
     /**

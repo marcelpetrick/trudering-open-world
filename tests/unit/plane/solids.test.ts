@@ -43,6 +43,40 @@ describe("REQ-057 the solids are sorted ahead of the take-off", () => {
   });
 });
 
+describe("REQ-061 the walls for a camera that turns round a vehicle", () => {
+  it("are the houses and the ground, and no leaves", () => {
+    const tree = { x: 20, z: 4, height: 9, kind: 1, variant: 1 } as const;
+    const solids = solidsOf({ houses: row().slice(0, 1), plants: [tree] });
+    solids.prepare(0, 0);
+    expect(solids.touch(20, 1, 4, 0.35)).toBeGreaterThan(0);
+    expect(solids.wall(20, 1, 4, 0.35)).toBe(0);
+    expect(solids.wall(-0.2, 5, 4, 0.35)).toBeCloseTo(0.15, 6);
+    expect(solids.wall(-3, 0.1, 4, 0.35)).toBeCloseTo(0.25, 6);
+  });
+
+  it("ask for one height of the ground while the camera is high over it (REQ-061)", () => {
+    const groundAt = vi.fn((x: number) => x);
+    const solids = solidsOf({ groundAt });
+    expect(solids.wall(1, 3.1, 0, 0.35)).toBe(0);
+    expect(groundAt).toHaveBeenCalledOnce();
+    // On a slope of 45° the ground is nearer beside it than below.
+    expect(solids.wall(1, 1.4, 0, 0.35)).toBeGreaterThan(0);
+    expect(solids.wall(1, 1.6, 0, 0.35)).toBe(0);
+  });
+
+  it("are the houses round the last place that was prepared", () => {
+    const solids = solidsOf({ houses: row() });
+    const walls = () => [solids.wall(-0.2, 5, 4, 0.35), solids.wall(199.8, 5, 4, 0.35)];
+    expect(walls()).toEqual([0, 0]);
+    solids.prepare(0, 0);
+    expect(walls()).toEqual([expect.closeTo(0.15, 6), 0]);
+    solids.prepare(200, 0);
+    expect(walls()).toEqual([0, expect.closeTo(0.15, 6)]);
+    solids.prepare(0, 0);
+    expect(walls()).toEqual([expect.closeTo(0.15, 6), 0]);
+  });
+});
+
 describe("REQ-057 the tip of a tree", () => {
   it("pushes a plane out along the trunk, wherever it comes down on it", () => {
     const tree = { x: 0, z: 0, height: 9, kind: 1, variant: 1 } as const;

@@ -121,6 +121,8 @@ export function createPoliceScene(game: PoliceGame, { squad, model, stage, banne
   /** The view of the running scene, and the player's figure in it as drawn. */
   let view: View | undefined;
   let arrested: Player3D | undefined;
+  /** The camera of the scene takes this picture. */
+  let films = false;
   let checks: StreetChecks | undefined;
   let officer: TankOfficer | undefined;
   /** The officer at the tank was in the last picture. */
@@ -138,7 +140,7 @@ export function createPoliceScene(game: PoliceGame, { squad, model, stage, banne
       patrol = custody = undefined;
       drawn = [];
       arrested = view = undefined;
-      walking = false;
+      films = walking = false;
       pulled = 0;
       arrest.stop();
       checks?.clear();
@@ -212,7 +214,7 @@ export function createPoliceScene(game: PoliceGame, { squad, model, stage, banne
           ...{ halfLength: length / 2, halfWidth: width / 2 },
         },
       ],
-      solid: (px, py, pz) => game.solids.touch(px, py, pz, 0.3) > 0,
+      solid: (px, py, pz, room = 0.3) => game.solids.touch(px, py, pz, room) > 0,
     });
   }
 
@@ -522,8 +524,13 @@ export function createPoliceScene(game: PoliceGame, { squad, model, stage, banne
           return { x, z, heading, speed: 0, halfLength: HALF_BODY, halfWidth: HALF_BODY };
         });
     },
+    /** The camera of the scene takes this picture: nobody may stand right before it. */
+    get films(): boolean {
+      return films;
+    },
     /** The camera of the running scene. */
     watch: () => {
+      films = view !== undefined;
       if (!view) return;
       game.watch(view);
       // The frame in which the scene ends still shows it; the next one has the normal view.

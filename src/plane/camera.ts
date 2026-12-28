@@ -97,8 +97,9 @@ function wayTo(yaw: number, pitch: number) {
   way.z = -Math.cos(yaw) * Math.cos(pitch);
 }
 
-/** How far the eye gets out from the target along `way`, at most `most`. */
-function freeWay(target: PlaneCamera["target"], most: number, solids: Pick<Solids, "touch">) {
+type Spot = Readonly<PlaneCamera["eye"]>;
+/** How far the eye gets out from the target along the unit vector `way`, at most `most`. */
+export function freeWay(target: Spot, way: Spot, most: number, solids: Pick<Solids, "touch">) {
   let free = 0;
   while (free < most) {
     const next = Math.min(most, free + PROBE);
@@ -119,7 +120,7 @@ function evade({ look, follow, target, detour }: PlaneCamera, solids: Pick<Solid
   const room = (index: number) => {
     const [yaw, pitch] = DETOURS[index] as (typeof DETOURS)[number];
     wayTo(follow + look.yaw + yaw, Math.min(STEEPEST, look.pitch + pitch));
-    return freeWay(target, ROOM, solids);
+    return freeWay(target, way, ROOM, solids);
   };
   if (room(0) >= ROOM) return 0;
   if (detour.index > 0 && room(detour.index) >= ROOM) return detour.index;
@@ -155,7 +156,7 @@ export function updatePlaneCamera(
   target.z = pose.z;
   const aim = () => {
     wayTo(camera.follow + look.yaw + detour.yaw, Math.min(STEEPEST, look.pitch + detour.pitch));
-    return freeWay(target, look.distance, solids);
+    return freeWay(target, way, look.distance, solids);
   };
   let free = aim();
   // Most frames have room behind the plane and end here, at no extra cost.

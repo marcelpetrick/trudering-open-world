@@ -607,10 +607,23 @@ describe("REQ-061 the arrest scene in the game", () => {
     expect(watched).toHaveBeenCalledOnce();
     const [view] = watched.mock.calls[0] as [{ eye: { y: number }; target: { y: number } }];
     expect(view.target.y).toBeCloseTo(GROUND + VIEW.target, 9);
+    expect(police.films).toBe(true);
     until(() => !police.busy);
     police.watch();
+    // Nobody shows up before the camera in the last picture of the scene.
+    expect(police.films).toBe(true);
     police.watch();
     expect(watched).toHaveBeenCalledTimes(2);
+    expect(police.films).toBe(false);
+  });
+
+  it("has no camera any more after an error of the police (REQ-080)", () => {
+    const { police } = caught();
+    police.watch();
+    police.part.run(() => {
+      throw new Error("broken");
+    }, undefined);
+    expect(police.films).toBe(false);
   });
 
   it("looks from above when no side is free", () => {
