@@ -39,7 +39,7 @@ export function findGap(parts: readonly Part[], count: number, room: number): nu
 }
 
 /** The looks that read the offset across the road, or the metres along the pitch. */
-const ACROSS: ReadonlySet<RoadLook> = new Set(["asphalt", "mown"]);
+const ACROSS: ReadonlySet<RoadLook> = new Set(["asphalt", "mown", "gutter"]);
 
 const sum = (parts: readonly Part[]) => parts.reduce((total, { count }) => total + count, 0);
 

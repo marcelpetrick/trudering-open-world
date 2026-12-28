@@ -190,7 +190,10 @@ it("packs the authored material, street door and shutters consistently across th
   prepareFacadeGeometry(mesh, {
     "7": ["brick", "#12ab34", "roof_tiles", 2, 1, false, [2, 1.5, 1, 2.1]],
   });
-  expect([...mesh.geometry.getAttribute("lookDoor").array]).toEqual(Array(16).fill(0));
+  // No door: its width, height and lift are 0. The first value is the place of a downpipe.
+  expect([...mesh.geometry.getAttribute("lookDoor").array].filter((_, i) => i % 4)).toEqual(
+    Array(12).fill(0),
+  );
 });
 
 it.each([
@@ -327,5 +330,99 @@ describe("REQ-033 a door on a slope (A-60)", () => {
 
   it("draws no door where the wall ends in the ground", () => {
     expect(fitted(() => 5.8)).toEqual({ door: [0, 0, 0, 0], steps: [] });
+  });
+});
+
+describe("REQ-079 the downpipe of a wall", () => {
+  /** The four values of the door of a wall with these corners (u and height). */
+  function pipe(
+    corners: readonly (readonly [number, number])[],
+    { building = 7, garage = false, storeys = 2, number = 2, styled = true, door = false } = {},
+  ) {
+    const mesh = new Mesh(new BufferGeometry());
+    const { geometry } = mesh;
+    const put = (name: string, values: number[], size: number) =>
+      geometry.setAttribute(name, new Float32BufferAttribute(values, size));
+    put(
+      "position",
+      corners.flatMap(([u, y]) => [u, y, 0]),
+      3,
+    );
+    put("uv", corners.flat(), 2);
+    put(
+      "_building",
+      corners.map(() => building),
+      1,
+    );
+    put(
+      "_wall",
+      corners.map(() => number),
+      1,
+    );
+    geometry.setIndex(corners.slice(2).flatMap((_, k) => [0, k + 1, k + 2]));
+    const row: HouseStyles[string] = [
+      ...(["plaster", "#eeeeee", "roof_tiles", storeys, 0, garage] as const),
+      door ? [number, 3, 1, 2.1] : null,
+    ];
+    prepareFacadeGeometry(mesh, styled ? { [building]: row } : {});
+    return [...geometry.getAttribute("lookDoor").array.slice(0, 4)].map(
+      (value) => +value.toFixed(3),
+    );
+  }
+  const box = (width: number, height = 6): [number, number][] => [
+    ...([
+      [0, 0],
+      [width, 0],
+      [width, height],
+      [0, height],
+    ] as [number, number][]),
+  ];
+
+  it("runs beside one end of a wall below a level eave; the number of the house picks the end", () => {
+    const ends = new Set(
+      Array.from({ length: 12 }, (_, building) => pipe(box(8), { building })[0]),
+    );
+    expect(ends).toEqual(new Set([0.16, 7.84]));
+    expect(pipe(box(8)).slice(1)).toEqual([0, 0, 0]);
+    // A low part between two ends of one height is still a level eave.
+    expect(
+      pipe([
+        [0, 0],
+        [8, 0],
+        [8, 6],
+        [4, 5.9],
+        [0, 6],
+      ])[0],
+    ).toBeGreaterThan(0);
+  });
+
+  it("is missing below a gable or a slope, where no gutter ends", () => {
+    expect(
+      pipe([
+        [0, 0],
+        [8, 0],
+        [8, 6],
+        [4, 9],
+        [0, 6],
+      ])[0],
+    ).toBe(0);
+    expect(
+      pipe([
+        [0, 0],
+        [8, 0],
+        [8, 6],
+        [0, 4],
+      ])[0],
+    ).toBe(0);
+  });
+
+  it("is missing on short and low walls, garages, sheds, parapets and walls with a door", () => {
+    expect(pipe(box(3.9))[0]).toBe(0);
+    expect(pipe(box(8, 2.3))[0]).toBe(0);
+    expect(pipe(box(8), { garage: true })[0]).toBe(0);
+    expect(pipe(box(8), { storeys: 0 })[0]).toBe(0);
+    expect(pipe(box(8), { number: -1 })[0]).toBe(0);
+    expect(pipe(box(8), { styled: false })[0]).toBe(0);
+    expect(pipe(box(8), { door: true })).toEqual([3, 1, 2.1, 0]);
   });
 });

@@ -25,8 +25,10 @@ describe("the room for the streets of the shipped map", () => {
       const away = Math.hypot(Math.max(left - x, x - right, 0), Math.max(top - z, z - bottom, 0));
       if (away > reach) continue;
       const own = meshes.filter((mesh) => mesh.material === material);
-      const kerbs = material === "concrete" ? edges : [];
-      for (const { positions, index } of createRoads({ meshes: own, edges: kerbs }, ground)) {
+      const worn = material === "gutter";
+      const kerbs = worn || material === "concrete" ? edges : [];
+      const batches = createRoads({ meshes: own, edges: kerbs }, ground, worn);
+      for (const { positions, index } of batches.filter((batch) => batch.material === material)) {
         sum.vertices += positions.length / 3;
         sum.values += index.length;
       }
@@ -41,6 +43,7 @@ describe("the room for the streets of the shipped map", () => {
     ["paving", -308, -308],
     ["grass", -2308, -908],
     ["paint", -2276, 92],
+    ["gutter", -1656, -448],
   ] as const)("holds the %s of its densest place, with a tenth to spare", (material, x, z) => {
     const [spawnX, , spawnZ] = manifest.spawn.player;
     const start = work(material, spawnX, spawnZ, ROAD_FADE.end);

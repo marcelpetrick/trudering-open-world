@@ -516,6 +516,38 @@ To measure on the card, build both versions and run this for each in turn, at le
 npm run bench:scenes -- --gpu --dist /path/to/build --scenes start,drive50,forest,planeLow,planeHigh --out /path/to/result.json
 ```
 
+## Streets and houses (REQ-079)
+
+[REQ-079](requirements.md#requirements) · How it works: the [worn street](tech.md#b24-road-surfaces-and-ground-contact-req-017-req-032) and the [glass and downpipes](tech.md#b30-house-facades-and-roofs-req-033-and-req-034)
+
+The dust, leaves, drain covers and repairs are one strip beside the kerbs, 60 cm wide: one more draw call, and 460 to 1,230 triangles in the views below. Everything else is worked out in the shaders that draw the asphalt and the walls already. There is no new texture and no new download. Counted on 2026-12-28 on high at 1280 × 720, before → after:
+
+| View | Draw calls | Triangles |
+|---|---:|---:|
+| on foot at the start | 153 → 154 | 557,662 → 558,174 |
+| on foot in the street | 146 → 147 | 484,883 → 485,484 |
+| driving | 137 → 138 | 463,368 → 464,097 |
+| junction of the main road | 80 → 81 | 427,919 → 429,143 |
+| house front | 87 → 88 | 576,966 → 577,687 |
+| balconies | 149 → 150 | 559,994 → 560,457 |
+
+Processor time of the browser's graphics process for one picture, SwiftShader, 1280 × 720, high, old and new build in turns on a very busy machine. Each run gives the median change of its pairs:
+
+| View | Runs (pairs) | Median before → after, last run | Change in each run |
+|---|---:|---:|---:|
+| street | 5, 12, 12 | 40.2 → 39.8 s | +3.1 %, +7.3 %, −1.5 % |
+| kerb close by | 5, 12 | 44.1 → 42.4 s | +2.9 %, −2.3 % |
+| house front | 5 | 43.5 → 43.1 s | +3.3 % |
+| balconies | 5 | 49.6 → 51.5 s | +1.7 % |
+| row of houses | 5 | 43.3 → 43.2 s | −3.2 % |
+| low flight | 5 | 40.5 → 44.1 s | +3.7 % |
+
+The runs of one view differ by up to 9 points, so this only rules out a large loss. The second run of the street had the unit tests beside it. An earlier run of the same walls, on a calmer machine, gave −0.4 to +0.2 % for the three views of the houses. **The time on a graphics card is not measured yet.** Measure it before the release, both builds in turns, at least four times each: `npm run bench:scenes -- --gpu --scenes start,drive50,junction,planeLow --dist <build>`.
+
+The JavaScript of the start grows by 1.7 kB compressed, and the road worker by 0.7 kB. Low quality builds no strip and has none of the new shader code: two pictures on low are the same pixel for pixel, with the same draw calls and triangles.
+
+The slots of a drain cover become one dark grey before they are thinner than two pixels. With the camera moved by 1 cm, the mean change of the pixels around a cover 9 m away falls from 3.7 to 2.3 levels; the same place without a cover has 1.9. That was measured with a slightly lighter grey.
+
 ## Fences, hedges and shoved cars (REQ-059)
 
 On 2026-12-23 fences and hedges got boards, pickets, wires and leaves from a shader. Fixed views on high, before and after, in Chromium with SwiftShader:

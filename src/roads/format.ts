@@ -4,8 +4,12 @@ import { readDeltas } from "../deltas";
 /** Surfaces of the sports ground (REQ-069): artificial turf, lawn, running track, court, sand. */
 export type SportsMaterial = "turf" | "lawn" | "track" | "court" | "sand";
 
-/** Surfaces of the road file (REQ-017) and of the sports ground, in the order of the pipeline. */
-export type RoadMaterial = "asphalt" | "paving" | "concrete" | "paint" | "grass" | SportsMaterial;
+/**
+ * Surfaces of the road file (REQ-017) and of the sports ground, in the order of the pipeline. The
+ * gutter is not in a file: the client lays it along the kerbs (kerbside in mesh.ts, REQ-079).
+ */
+export type RoadMaterial =
+  "asphalt" | "paving" | "concrete" | "paint" | "grass" | SportsMaterial | "gutter";
 
 /** Triangles of one material in one tile, before they are draped on the terrain. */
 export interface RoadMesh {

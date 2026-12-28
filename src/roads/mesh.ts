@@ -4,9 +4,9 @@
 import type { HeightField } from "../game/terrainHeight";
 import { sortByCell } from "../look/cells";
 import type { RoadBatch, RoadTile, RoadViewReply } from "./batches";
-import { drapeEdges, drapeMesh, type Draped } from "./drape";
+import { drapeEdges, drapeMesh, terrainTriangleHeight, type Draped } from "./drape";
 import type { EdgeRun, RoadData, RoadMaterial } from "./format";
-import { ROAD_FADE, ROAD_MATERIALS } from "./materials";
+import { GULLY_SPACING, ROAD_FADE, ROAD_MATERIALS } from "./materials";
 
 /** Unit normals per vertex, each the sum over its triangles weighted by their area. */
 function vertexNormals(positions: Float32Array, index: Uint16Array | Uint32Array): Float32Array {
@@ -84,15 +84,123 @@ class Joined {
   }
 }
 
+/** Width of the dirty strip beside a kerb, in metres. */
+export const GUTTER_WIDTH = 0.6;
+/**
+ * The strip lies this high above the terrain, in metres: 2 cm above the asphalt. With a step of 2 m
+ * it stays above it in 99 of 100 places, and it needs a fifth of the triangles of an exact one.
+ */
+const GUTTER_LIFT = 0.05;
+const GUTTER_STEP = 2;
+/** One straight piece of kerb in this many metres has a repair in the lane beside it. */
+const REPAIR_SPACING = 45;
+/** The shortest straight piece of kerb with room for a repair, in metres. */
+const REPAIR_ROOM = 4;
+
+/** A stable number from 0 to 1 for a place in the world and a use. */
+function chance(x: number, z: number, use: number): number {
+  const seed =
+    Math.imul(Math.round(10 * x), 73_856_093) ^ Math.imul(Math.round(10 * z), 19_349_663);
+  const mixed = Math.imul(seed ^ (seed >>> 15) ^ Math.imul(use, 0x9e3779b9), 0x85ebca6b);
+  return ((mixed ^ (mixed >>> 13)) >>> 0) / 2 ** 32;
+}
+
+/** The straight parts of a line, each with its start, its direction and its length. */
+function straightParts(points: Float32Array) {
+  const parts: { x: number; z: number; dx: number; dz: number; length: number }[] = [];
+  for (let k = 0; k + 3 < points.length; k += 2) {
+    const [x = 0, z = 0, nextX = 0, nextZ = 0] = points.subarray(k, k + 4);
+    const length = Math.hypot(nextX - x, nextZ - z);
+    if (length > 0)
+      parts.push({ x, z, dx: (nextX - x) / length, dz: (nextZ - z) / length, length });
+  }
+  return parts;
+}
+
+/**
+ * REQ-079: the strip beside each kerb of a street, with the dirt, leaves and drain covers, and
+ * repairs in the lane that lie square to the kerb. The shader reads "across" (gutter in
+ * materials.ts):
+ * - in the strip the metres along the kerb, moved so that each drain cover has its middle at 14 m,
+ *   42 m and so on, and the metres away from the kerb (below 50);
+ * - in a repair the metres from its middle, along and away, each plus 1000 times half its size.
+ */
+export function kerbside(
+  edges: readonly EdgeRun[],
+  ground: HeightField,
+): Required<Omit<Draped, "along">> {
+  const positions: number[] = [];
+  const across: number[] = [];
+  const indices: number[] = [];
+  const corner = (x: number, z: number, along: number, away: number) => {
+    positions.push(x, terrainTriangleHeight(ground, x, z) + GUTTER_LIFT, z);
+    across.push(along, away);
+  };
+  /** Joins the last four corners: near the kerb, away from it, and both again farther along. */
+  const join = () => {
+    const first = positions.length / 3 - 4;
+    indices.push(first, first + 1, first + 2, first + 2, first + 1, first + 3);
+  };
+  for (const { points, bottom } of edges) {
+    if (bottom < 0) continue;
+    const parts = straightParts(points);
+    const total = parts.reduce((sum, { length }) => sum + length, 0);
+    let along = (Math.floor(total / GULLY_SPACING + 0.5) * GULLY_SPACING - total) / 2;
+    const rung = (x: number, z: number, outX: number, outZ: number) => {
+      corner(x, z, along, 0);
+      corner(x + outX * GUTTER_WIDTH, z + outZ * GUTTER_WIDTH, along, GUTTER_WIDTH);
+    };
+    parts.forEach(({ x, z, dx, dz, length }, k) => {
+      // The street lies on the side (-dz, dx). In a bend the strip keeps its width.
+      const next = parts[k + 1] ?? { dx, dz };
+      const turn = dx * next.dx + dz * next.dz;
+      const [endX, endZ] =
+        turn < -0.5 ? [-dz, dx] : [-(dz + next.dz) / (1 + turn), (dx + next.dx) / (1 + turn)];
+      if (k === 0) rung(x, z, -dz, dx);
+      const steps = Math.ceil(length / GUTTER_STEP);
+      for (let step = 1; step <= steps; step++) {
+        const s = (length * step) / steps;
+        along += length / steps;
+        rung(x + dx * s, z + dz * s, step < steps ? -dz : endX, step < steps ? dx : endZ);
+        join();
+      }
+    });
+    for (const { x, z, dx, dz, length } of parts) {
+      if (length < REPAIR_ROOM || chance(x, z, 0) * REPAIR_SPACING > length) continue;
+      // Half its size, in steps of 10 cm, then its middle along the kerb and away from it.
+      const sizeA = 6 + Math.floor(12 * chance(x, z, 1));
+      const sizeB = 3 + Math.floor(6 * chance(x, z, 2));
+      const [halfA, halfB] = [sizeA / 10, sizeB / 10];
+      const a = halfA + (length - 2 * halfA) * chance(x, z, 3);
+      const b = 0.45 + halfB + 0.25 * chance(x, z, 4);
+      const steps = Math.ceil(2 * halfA);
+      for (let step = 0; step <= steps; step++) {
+        const u = halfA * ((2 * step) / steps - 1);
+        for (const v of [-halfB, halfB]) {
+          const [s, out] = [a + u, b + v];
+          corner(x + dx * s - dz * out, z + dz * s + dx * out, 100 * sizeA + u, 100 * sizeB + v);
+        }
+        if (step) join();
+      }
+    }
+  }
+  return {
+    positions: new Float32Array(positions),
+    indices: new Uint32Array(indices),
+    across: new Float32Array(across),
+  };
+}
+
 /**
  * Road surfaces draped on the ground, one batch per material: the kerb faces
  * and skirts join the concrete. The UVs are world metres divided by the texture repeat, so
  * the textures line up across tiles. Asphalt keeps the offset across the road per vertex in
- * the attribute "across" for the tyre tracks of its material.
+ * the attribute "across" for the tyre tracks of its material. With `worn` the gutters come too.
  */
 export function createRoads(
   data: Pick<RoadData, "meshes" | "edges">,
   ground: HeightField,
+  worn = false,
 ): RoadBatch[] {
   const joined = new Map<RoadMaterial, Joined>();
   const part = (material: RoadMaterial) => {
@@ -122,6 +230,9 @@ export function createRoads(
       (p[3 * v + 1] as number) / repeat,
     ]);
   }
+  const strips = kerbside(worn ? data.edges : [], ground);
+  // Its shader has no picture, so it needs no texture coordinates.
+  if (strips.indices.length) part("gutter").add(strips, () => [0, 0]);
   return [...joined]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([material, pieces]) => pieces.batch(material));
@@ -184,8 +295,11 @@ export function roadTiles({ tileSize, meshes, edges }: RoadData): Map<string, So
   return tiles;
 }
 
-/** Use detailed geometry near the viewer and the world orthophoto in the distance. */
-export function createRoadView(data: RoadData, ground: HeightField) {
+/**
+ * Use detailed geometry near the viewer and the world orthophoto in the distance. `worn` is for
+ * high quality: it adds the gutters.
+ */
+export function createRoadView(data: RoadData, ground: HeightField, worn = false) {
   const tiles = roadTiles(data);
   const sent = new Set<string>();
   let previousX = Infinity;
@@ -219,7 +333,7 @@ export function createRoadView(data: RoadData, ground: HeightField) {
       for (const { key } of drop) sent.delete(key);
       const add = next.map(({ key, tile }): RoadTile => {
         sent.add(key);
-        return { key, batches: createRoads(tile, ground) };
+        return { key, batches: createRoads(tile, ground, worn) };
       });
       return { add, drop: drop.map(({ key }) => key) };
     },

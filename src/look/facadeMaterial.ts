@@ -71,6 +71,26 @@ float lookBox(vec2 p, vec2 halfSize, vec2 aa) {
   return rect.x * rect.y;
 }`;
 
+/**
+ * REQ-079: glass mirrors the sky, on high only. The light of the sky is far too weak for that, so
+ * the mirror of a pane gets more of it. Low down it shows the dark line of the houses and trees
+ * across the street, higher up the sky with some clouds. All of it follows the light of the sky.
+ */
+const MIRROR = (glass: string, seed: string) => `
+        #ifdef USE_ENVMAP
+        if (${glass} > 0.01) {
+          vec3 mirrored = transformDirectionByInverseViewMatrix(reflect(-geometryViewDir, normal), viewMatrix);
+          float around = atan(mirrored.z, mirrored.x);
+          float roofs = 0.05 + 0.16 * lookNoise(vec2(around * 7.0 + ${seed}, 3.0));
+          float open = smoothstep(roofs - 0.015, roofs + 0.015, mirrored.y);
+          vec2 cloudy = mirrored.xz / max(mirrored.y + 0.12, 0.12);
+          float cloud = smoothstep(0.45, 0.8, lookNoise(cloudy * 1.7) * 0.65 + lookNoise(cloudy * 4.3) * 0.35);
+          vec3 view = mix(vec3(0.55, 0.57, 0.54), mix(vec3(3.2), vec3(5.4, 4.9, 4.5), cloud), open);
+          radiance *= mix(vec3(1.0), view, ${glass});
+        }
+        #endif
+        #include <lights_fragment_end>`;
+
 /** Gives a material the images and the renderer that copies them to the graphics card. */
 function useSurfaces(
   material: MeshStandardMaterial,
@@ -135,6 +155,23 @@ const WALL_FINISH = `
         wall *= 0.93 + 0.11 * stains;
         float splash = exp(-max(facadeV - 0.35, 0.0) / 0.28) * (0.35 + 0.65 * lookNoise(uv * vec2(2.6, 5.0)));
         wall *= mix(vec3(1.0), vec3(0.72, 0.70, 0.62), splash * 0.6);`;
+
+/**
+ * REQ-079: the downpipe beside the end of a wall, on high only. It stands 7 cm in front of the wall
+ * with a clip every 2 m, and its shade lies beside it. lookDoor.x holds its place (facadeGeometry.ts).
+ */
+const DOWNPIPE = `
+        float piped = step(0.05, vLookDoor.x) * (1.0 - hasDoor) * step(0.12, facadeV);
+        vec2 pipeCell = vec2(uv.x - vLookDoor.x, facadeV) - slide * 0.07;
+        float clip = step(abs(mod(pipeCell.y, 2.0) - 1.0), 0.02);
+        float pipeShade = 1.0 - smoothstep(0.03, 0.13, abs(uv.x - vLookDoor.x + 0.03));
+        surface *= 1.0 - 0.3 * piped * pipeShade;
+        float pipeHalf = 0.05 + 0.012 * clip;
+        float pipe = piped * (1.0 - smoothstep(pipeHalf - metreAA.x, pipeHalf + metreAA.x, abs(pipeCell.x)));
+        float pipePick = lookPick(seed, 11.0);
+        vec3 pipeColour = pipePick < 0.6 ? vec3(0.30, 0.31, 0.32)
+          : pipePick < 0.85 ? vec3(0.155, 0.080, 0.045) : vec3(0.62, 0.61, 0.58);
+        surface = mix(surface, pipeColour * (1.0 - 0.25 * clip), pipe);`;
 
 /**
  * Colours and metre-scale detail for the merged wall mesh. Windows, frames, curtains, shutters
@@ -318,6 +355,8 @@ export function createFacadeMaterial(surfaces: HouseSurfaces) {
         surface = mix(surface, lookPick(seed, 9.0) < 0.6 ? vec3(0.10, 0.105, 0.11) : vec3(0.70, 0.70, 0.67), bars);
         glass *= (1.0 - bars) * (1.0 - sill);
 
+        ${surfaces.relief ? DOWNPIPE : "float pipe = 0.0;"}
+
         // Doors: a casing, a leaf 10 cm behind the wall, and sectional doors on garages.
         float doorPick = lookPick(seed, 10.0);
         vec3 casingColour = finish < 0.5 ? mix(wall, vec3(0.80, 0.79, 0.75), 0.75) : vec3(0.52, 0.49, 0.43);
@@ -358,7 +397,10 @@ export function createFacadeMaterial(surfaces: HouseSurfaces) {
         float covered = max(max(max(opening, sill), max(shutters, bars)), max(casing, stepFace));
         glass = max(glass, doorGlass);
         wallRough = mix(wallRough, 0.55, covered);
+        covered = max(covered, pipe);
+        glass *= 1.0 - pipe;
         slope *= (1.0 - covered) * detail;
+        ${surfaces.relief ? "slope.x += pipe * clamp(pipeCell.x / 0.05, -0.9, 0.9);" : ""}
         slope.y += shutters * louvred * slatFade * (0.5 - louvre) * 0.9;
         slope.y += rolled * opening * inside * slatFade * (0.5 - slat) * 0.8;
         // Every pane hangs a little differently, so neighbours mirror another part of the sky.
@@ -381,6 +423,10 @@ export function createFacadeMaterial(surfaces: HouseSurfaces) {
         // Double glazing mirrors more than plaster: two panes with two faces each.
         material.specularColor = mix(material.specularColor, vec3(0.13), glass);
         material.specularColorBlended = mix(material.specularColorBlended, vec3(0.13), glass);`,
+      )
+      .replace(
+        "#include <lights_fragment_end>",
+        surfaces.relief ? MIRROR("glass", "seed") : "#include <lights_fragment_end>",
       );
   });
   return material;
@@ -513,6 +559,10 @@ export function createRoofMaterial(surfaces: HouseSurfaces) {
         `#include <lights_physical_fragment>
         material.specularColor = mix(material.specularColor, vec3(0.13), roofGlass);
         material.specularColorBlended = mix(material.specularColorBlended, vec3(0.13), roofGlass);`,
+      )
+      .replace(
+        "#include <lights_fragment_end>",
+        surfaces.relief ? MIRROR("roofGlass", "0.0") : "#include <lights_fragment_end>",
       );
   });
   return material;

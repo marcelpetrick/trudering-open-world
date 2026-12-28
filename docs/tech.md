@@ -1498,6 +1498,15 @@ are credited in the Sources dialog. The asphalt uses [Clean Asphalt from Poly Ha
 and patches, with darker tyre tracks that fade across new repairs. It is project code under
 [GPL-3.0-or-later](../LICENSE).
 
+**The worn street of high quality (REQ-079).** `kerbside` in [mesh.ts](../src/roads/mesh.ts) lays a strip 60 cm wide beside each kerb of a street, in the road worker and without a new world file. The strip is a surface of its own, `gutter`, between the asphalt and the paint. So it costs one draw call and no picture. The stored offset across the road could not place it: only 37 % of the kerbs are within 20 cm of the edge that this offset gives.
+
+- **Drain covers:** one for each 28 m of kerb, evenly along it and away from its ends, 5,503 in the world.
+- **Repairs:** one for each 45 m or so, 1.2 to 3.4 m long, square to the kerb, 2,267 in the world. They cover 1 % of the asphalt.
+- **Dust and fallen leaves:** most of them in the corner below the kerb. Leaves go before they are smaller than a pixel.
+- **Asphalt:** a seam of bitumen between the two lanes. It goes before it is thinner than a pixel, and so do the slots of the drain covers.
+
+The strip follows the ground every 2 m and lies 2 cm above the asphalt. It writes no depth, so the markings over it stay whole. Low quality has neither the strip nor the new shader. To change the numbers, edit `GULLY_SPACING` in [materials.ts](../src/roads/materials.ts) and `REPAIR_SPACING` in [mesh.ts](../src/roads/mesh.ts).
+
 [Turnerstraße and Reiherweg](img/streets-turnerstrasse.png) show the start junction.
 [Wasserburger Landstraße and Turnerstraße](img/streets-wasserburger-landstrasse.png)
 show the main road junction. [Kästlenstraße and Scheibenwiesenweg](img/streets-residential.png)
@@ -1843,6 +1852,8 @@ The [appearance builder](../pipeline/appearance.py) reads OSM wall material and 
 The [local rules](../src/look/houseRules.ts) change this table when the game loads it ([A-55](requirements.md#assumptions-to-confirm)): most untagged brick becomes plaster, untagged plaster gets a colour of the area, and loud mapped colours become pale. Bright purple is already gone from the table: `natural_tone` in the appearance builder takes most of the colour out of such a wall (2 houses).
 
 The [facade shader](../src/look/facadeMaterial.ts) draws frames, sashes, glass, curtains, sills, wing and roller shutters, railings and doors in wall coordinates. A window lies 13 cm and a curtain 32 cm behind the wall: the shader moves them with the view direction, so no triangles are added. Each building has a seed from 0 to 255 that picks its frame, shutter and door colours. All values per building are whole numbers and the shader rounds them, because interpolation can change 2.0 to 1.9999999.
+
+**Glass and downpipes on high (REQ-079).** Windows, glass doors and roof windows mirror the light of the sky, with some clouds and the dark line of the roofs across the street (`MIRROR` in the [facade shader](../src/look/facadeMaterial.ts)). The mirror takes its light from the sky of the scene, so it changes with the [light](../src/look/light.ts). A wall of at least 4 m below a level eave has a downpipe 16 cm from one end (`downpipe` in [facadeGeometry.ts](../src/look/facadeGeometry.ts)). Walls with a door, gables, garages and sheds have none. The place of the pipe is in the first value of `lookDoor`, which a wall without a door does not need. Low quality has neither of the two.
 
 The [house textures](../src/look/surfaces.ts) give brightness and relief; the colour comes from the data. One array texture holds the colours of the six wall finishes and one their relief, at 512 × 512 pixels per layer. So the wall and plinth materials need 6 texture units and the roof material 7, of the 16 that a phone has. The download starts with the first frame. A finish shows its drawn courses, boards or tiles until its image is there, and keeps them when the file is missing. Low quality loads no normal maps. The arrays and the roof images take about 28 MB of graphics memory on high and 14 MB on low.
 

@@ -4,8 +4,11 @@ import { plainBatching } from "../look/plainBatching";
 import type { RoadMaterial } from "./format";
 
 /** How the shader varies a surface so that it does not look flat and tiled. */
-export type RoadLook = "asphalt" | "paving" | "kerb" | "paint" | "grass" | "mown" | "rubber";
+export type RoadLook =
+  "asphalt" | "paving" | "kerb" | "paint" | "grass" | "mown" | "rubber" | "gutter";
 export const ROAD_FADE = { start: 85, end: 115 };
+/** Metres between two drain covers beside one kerb (REQ-079). */
+export const GULLY_SPACING = 28;
 
 export interface RoadMaterialSpec {
   /** Colour (sRGB hex); with a texture it tints the texture. */
@@ -60,6 +63,15 @@ export const ROAD_MATERIALS: Record<RoadMaterial, RoadMaterialSpec> = {
     look: "kerb",
   },
   paint: { color: 0xeeeeea, roughness: 0.6, repeat: 1, offset: -2, desaturate: 0, look: "paint" },
+  // Dirt, leaves, drain covers and repairs beside the kerb (REQ-079), between asphalt and paint.
+  gutter: {
+    color: 0xffffff,
+    roughness: 0.95,
+    repeat: 1,
+    offset: -1.5,
+    desaturate: 0,
+    look: "gutter",
+  },
   // Grass verge (Grünstreifen) between the kerb and a separate sidewalk.
   grass: { color: 0x5f7d3c, roughness: 1, repeat: 1, offset: -1, desaturate: 0, look: "grass" },
   // The sports ground (REQ-069), in the colours of the aerial photo.
@@ -101,6 +113,37 @@ float roadRepair(vec2 p) {
   return mask * step(0.6, roadHash(cell + 39.4));
 }
 `;
+
+/**
+ * REQ-079: the asphalt of high quality. A seam of bitumen runs where the two lanes meet. The repairs
+ * are pieces of the gutter, which lie square to the kerb.
+ */
+const WORN_ASPHALT = /* glsl */ `
+    float wide = roadNoise(vRoadWorld.xz / 9.0);
+    float widest = roadNoise(vRoadWorld.xz / 31.0);
+    diffuseColor.rgb *= 0.8 + 0.37 * (0.6 * wide + 0.4 * widest);
+    float halfWidth = vRoadAcross.y;
+    if (halfWidth > 0.0) {
+      float wear = smoothstep(0.35, 0.8, roadNoise(vRoadWorld.xz / 1.5));
+      vec2 pixel = fwidth(vRoadWorld.xz);
+      float metre = max(max(pixel.x, pixel.y), 0.0005);
+      float side = abs(vRoadAcross.x);
+      float seam = (1.0 - smoothstep(0.006, 0.012 + metre, side)) * step(2.2, halfWidth);
+      // Farther away the line is thinner than a pixel, so it goes before it can flicker.
+      seam *= 1.0 - smoothstep(0.03, 0.12, metre);
+      diffuseColor.rgb *= (1.0 + 0.14 * wear) * (1.0 - 0.3 * seam);
+      roughnessFactor += 0.05 * wear - 0.18 * seam;
+      if (halfWidth > 0.5) {
+        vec2 offset = (vec2(side - halfWidth * 0.5) + vec2(0.85, -0.85)) / 0.3;
+        vec2 bands = exp(-offset * offset);
+        float track = (bands.x + bands.y) * (0.7 + 0.3 * wide);
+        diffuseColor.rgb *= 1.0 - 0.19 * track;
+        roughnessFactor -= 0.12 * track;
+      }
+    } else {
+      diffuseColor.rgb *= 1.1;
+    }
+  `;
 
 /** Fragment code per look: it changes diffuseColor and roughnessFactor. */
 const LOOKS: Record<RoadLook, string> = {
@@ -161,6 +204,58 @@ const LOOKS: Record<RoadLook, string> = {
     diffuseColor.rgb *= 0.88 + 0.16 * roadNoise(vRoadWorld.xz * 8.0);
     diffuseColor.rgb *= 0.92 + 0.14 * roadNoise(vRoadWorld.xz / 5.0);
   `,
+  // kerbside in mesh.ts says what vRoadAcross holds in the strip and in a repair.
+  gutter: /* glsl */ `
+    vec2 pixel = fwidth(vRoadWorld.xz);
+    float metre = max(max(pixel.x, pixel.y), 0.0005);
+    float dust = roadNoise(vRoadWorld.xz * 1.3);
+    if (vRoadAcross.y > 50.0) {
+      // A repair: newer, darker asphalt with a line of bitumen around it.
+      vec2 size = floor((vRoadAcross + 50.0) / 100.0);
+      vec2 rim = size * 0.1 - abs(vRoadAcross - 100.0 * size);
+      float edge = min(rim.x, rim.y);
+      float joint = 1.0 - smoothstep(0.03, 0.04 + metre, edge);
+      diffuseColor.rgb = mix(vec3(0.040, 0.040, 0.042), vec3(0.012), joint);
+      diffuseColor.a = mix(0.42 + 0.14 * dust, 0.75, joint) * smoothstep(0.0, metre, edge);
+      roughnessFactor -= 0.2 * joint;
+    } else {
+      float away = vRoadAcross.y;
+      float grit = roadNoise(vRoadWorld.xz * 7.0);
+      // Dust and sand, most of it in the corner below the kerb.
+      float dirt = (1.0 - smoothstep(0.03, 0.22 + 0.42 * dust, away)) * (0.55 + 0.45 * grit);
+      diffuseColor.rgb = mix(vec3(0.175, 0.150, 0.112), vec3(0.030, 0.026, 0.021), exp(-away / 0.035));
+      diffuseColor.a = 0.75 * dirt;
+      // Some fallen leaves lie together, one in a square of 9 cm.
+      vec2 place = vRoadWorld.xz / 0.09;
+      vec2 square = floor(place);
+      float pick = roadHash(square + 5.3);
+      float turn = pick * 91.0;
+      vec2 lie = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * (place - square - 0.5 - 0.3 * (vec2(fract(pick * 31.0), fract(pick * 73.0)) - 0.5));
+      float blur = metre / 0.09;
+      float leaf = 1.0 - smoothstep(0.34 - blur, 0.34 + blur, abs(lie.x) + 1.9 * abs(lie.y) + 1.6 * lie.x * lie.x);
+      leaf *= step(pick, 0.4 * smoothstep(0.52, 0.85, dust) * (1.0 - smoothstep(0.1, 0.5, away)));
+      leaf *= 1.0 - smoothstep(0.35, 1.0, blur);
+      float tint = fract(pick * 57.0);
+      vec3 dry = mix(vec3(0.20, 0.105, 0.030), vec3(0.34, 0.24, 0.055), tint);
+      diffuseColor.rgb = mix(diffuseColor.rgb, dry, leaf);
+      diffuseColor.a = max(diffuseColor.a, 0.95 * leaf);
+      // A drain cover of cast iron, 50 cm by 30 cm, with slots across the gutter.
+      vec2 plate = vec2(mod(vRoadAcross.x, ${GULLY_SPACING.toFixed(1)}) - ${(GULLY_SPACING / 2).toFixed(1)}, away - 0.19);
+      vec2 inside = vec2(0.25, 0.15) - abs(plate);
+      float gully = smoothstep(-metre, metre, min(inside.x, inside.y));
+      float slot = smoothstep(0.012 - metre, 0.012 + metre, 0.028 - abs(fract(plate.x / 0.0714) - 0.5) * 0.0714);
+      // Slots thinner than two pixels would flicker: they become one dark grey.
+      slot = mix(slot, 0.7, smoothstep(0.02, 0.036, metre));
+      slot *= smoothstep(-metre, metre, min(inside.x, inside.y) - 0.035);
+      slot *= smoothstep(0.012 - metre, 0.012 + metre, abs(plate.y));
+      vec3 iron = mix(vec3(0.085, 0.080, 0.074) * (0.8 + 0.4 * grit), vec3(0.004), slot);
+      diffuseColor.rgb = mix(diffuseColor.rgb, iron, gully);
+      diffuseColor.a = max(diffuseColor.a, gully);
+      roughnessFactor = mix(roughnessFactor, 0.6, gully * (1.0 - slot));
+    }
+    // Most of the strip is clean: it needs no light and no shadow.
+    if (diffuseColor.a < 0.01) discard;
+  `,
 };
 
 interface ShaderSource {
@@ -177,10 +272,17 @@ function inject(source: string, anchor: string, code: string): string {
 
 /**
  * Adds the look of the spec to the standard shader: world position and the offset across the
- * road go to the fragment shader, which removes part of the texture colour and varies it.
+ * road go to the fragment shader, which removes part of the texture colour and varies it. `worn` is
+ * for high quality (REQ-079).
  */
-export function patchShader(shader: ShaderSource, spec: RoadMaterialSpec, fade: boolean): void {
+export function patchShader(
+  shader: ShaderSource,
+  spec: RoadMaterialSpec,
+  fade: boolean,
+  worn = false,
+): void {
   plainBatching(shader);
+  const tarred = worn && spec.look === "asphalt";
   shader.uniforms.roadRepeat = { value: [spec.repeat, spec.repeatZ ?? spec.repeat] };
   shader.uniforms.roadDesaturate = { value: spec.desaturate };
   shader.vertexShader = inject(
@@ -198,12 +300,12 @@ uniform float roadDesaturate;
 varying vec2 vRoadAcross;
 varying vec3 vRoadWorld;
 ${NOISE}
-${spec.look === "asphalt" ? ASPHALT_REPAIRS : ""}`;
+${spec.look === "asphalt" && !tarred ? ASPHALT_REPAIRS : ""}`;
   const look = `#include <roughnessmap_fragment>
 {
   float grey = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(grey), roadDesaturate);
-${LOOKS[spec.look]}
+${tarred ? WORN_ASPHALT : LOOKS[spec.look]}
 }`;
   shader.fragmentShader = inject(
     inject(shader.fragmentShader, "#include <common>", head),
@@ -226,6 +328,7 @@ ${LOOKS[spec.look]}
 export function createRoadMaterials(
   textures: Partial<Record<RoadMaterial, Texture>>,
   fade = false,
+  worn = false,
 ): Record<RoadMaterial, MeshStandardMaterial> {
   const make = (name: RoadMaterial) => {
     const spec = ROAD_MATERIALS[name];
@@ -241,14 +344,16 @@ export function createRoadMaterials(
       map,
       // Blended, not dropped pixel by pixel: that broke the far streets up into dots.
       transparent: fade,
+      // The paint lies over the gutter, at the same height: it is tested against the asphalt.
+      depthWrite: spec.look !== "gutter",
       roughness: spec.roughness,
       polygonOffset: true,
       polygonOffsetFactor: spec.offset,
       polygonOffsetUnits: 4 * spec.offset,
     });
     material.name = `roads ${name}`;
-    material.onBeforeCompile = (shader) => patchShader(shader, spec, fade);
-    material.customProgramCacheKey = () => `roads-${spec.look}-${fade}`;
+    material.onBeforeCompile = (shader) => patchShader(shader, spec, fade, worn);
+    material.customProgramCacheKey = () => `roads-${spec.look}-${fade}${worn ? "-worn" : ""}`;
     return material;
   };
   return Object.fromEntries(

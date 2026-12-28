@@ -14,15 +14,24 @@ import {
 import { describe, expect, it, vi } from "vitest";
 import { parseTerrain } from "../../../src/game/terrainHeight";
 import { createRoadMount, type RoadBatch, type RoadViewReply } from "../../../src/roads/batches";
+import { terrainTriangleHeight } from "../../../src/roads/drape";
 import { parseRoads } from "../../../src/roads/format";
 import {
+  GULLY_SPACING,
   ROAD_FADE,
   ROAD_MATERIALS,
   createRoadMaterials,
   patchShader,
   uploadRoadTextures,
 } from "../../../src/roads/materials";
-import { ROAD_KEEP, ROAD_PREFETCH, createRoads, createRoadView } from "../../../src/roads/mesh";
+import {
+  GUTTER_WIDTH,
+  ROAD_KEEP,
+  ROAD_PREFETCH,
+  createRoads,
+  createRoadView,
+  kerbside,
+} from "../../../src/roads/mesh";
 import { findGap } from "../../../src/roads/surface";
 import { bumpyField, fixtureBuffer } from "./fixture";
 
@@ -97,6 +106,46 @@ describe("createRoadMaterials", () => {
     const vertexShader = "#include <batching_pars_vertex>\n#include <batching_vertex>";
     const broken = { vertexShader, fragmentShader: "", uniforms: {} };
     expect(() => patchShader(broken, ROAD_MATERIALS.asphalt, false)).toThrow("Shader anchor");
+  });
+});
+
+describe("REQ-079 the worn street of high quality", () => {
+  const patched = (name: keyof typeof ROAD_MATERIALS, detail: boolean) => {
+    const shader = { ...ShaderLib.standard, uniforms: {} };
+    patchShader(shader, ROAD_MATERIALS[name], true, detail);
+    return shader.fragmentShader;
+  };
+
+  it("has a seam in the middle, and its repairs lie along the kerb", () => {
+    const [plain, worn] = [patched("asphalt", false), patched("asphalt", true)];
+    expect(plain).toContain("roadRepair");
+    expect(plain).not.toContain("float seam =");
+    expect(worn).not.toContain("roadRepair");
+    expect(worn).toContain("float seam =");
+    // The other surfaces are the same in both.
+    expect(patched("paving", true)).toBe(patched("paving", false));
+  });
+
+  it("compiles a shader of its own, and low quality keeps the one it had", () => {
+    const [plain, worn] = [createRoadMaterials({}, true), createRoadMaterials({}, true, true)];
+    expect(plain.asphalt.customProgramCacheKey()).toBe("roads-asphalt-true");
+    expect(worn.asphalt.customProgramCacheKey()).toBe("roads-asphalt-true-worn");
+    const shader = { ...ShaderLib.standard, uniforms: {} };
+    worn.asphalt.onBeforeCompile(shader as never, undefined as never);
+    expect(shader.fragmentShader).toBe(patched("asphalt", true));
+  });
+
+  it("lays the gutter over the asphalt and below the paint", () => {
+    const { gutter, asphalt, paint } = createRoadMaterials({}, true, true);
+    expect(gutter.polygonOffsetFactor).toBeLessThan(asphalt.polygonOffsetFactor);
+    expect(gutter.polygonOffsetFactor).toBeGreaterThan(paint.polygonOffsetFactor);
+    // The lines at the edge of a street lie at the same height: the strip must not hide them.
+    expect([gutter.depthWrite, asphalt.depthWrite, paint.depthWrite]).toEqual([false, true, true]);
+    const shader = patched("gutter", true);
+    for (const part of ["float gully =", "float leaf =", "float joint ="])
+      expect(shader).toContain(part);
+    // Slots thinner than two pixels would flicker while the camera moves: they become one dark grey.
+    expect(shader).toContain("slot = mix(slot, 0.7, smoothstep(0.02, 0.036, metre));");
   });
 });
 
@@ -234,6 +283,149 @@ describe("createRoads", () => {
     ]);
     const firstX = (corner: number) => grass.positions[3 * (grass.index[corner] ?? NaN)] ?? NaN;
     expect([0, 3, 6].map((corner) => Math.floor(firstX(corner) / 32))).toEqual([0, 0, 2]);
+  });
+
+  describe("REQ-079 the gutter beside the kerbs", () => {
+    const flat = parseTerrain(
+      { width: 2, height: 2, xMin: -500, zMin: -500, step: 1000, heightUnit: 1 },
+      new ArrayBuffer(8),
+    );
+    /** A kerb at the street (its foot is 3 cm above the ground), or at a lawn. */
+    const kerb = (points: number[], bottom = 0.03) => ({
+      points: new Float32Array(points),
+      tops: new Float32Array(points.length / 2).fill(0.15),
+      bottom,
+    });
+    type Kerbside = ReturnType<typeof kerbside>;
+    const corners = ({ positions, across }: Kerbside) =>
+      Array.from({ length: positions.length / 3 }, (_, i) =>
+        [positions[3 * i], positions[3 * i + 2], across[2 * i], across[2 * i + 1]].map(
+          (value = NaN) => +value.toFixed(3),
+        ),
+      );
+    const laid = (edges: Parameters<typeof kerbside>[0]) => kerbside(edges, flat);
+    const strip = (mesh: Kerbside) => corners(mesh).filter(([, , , b = 0]) => b < 50);
+    const patches = (mesh: Kerbside) => corners(mesh).filter(([, , , b = 0]) => b >= 50);
+
+    it("lies on the side of the street, with metres along and away from the kerb", () => {
+      // The street lies towards (-dz, dx): south of a kerb that runs east.
+      const mesh = laid([kerb([0, 0, 2, 0])]);
+      // Too short for a drain cover: the nearest one would lie 14 m from the middle.
+      expect(strip(mesh)).toEqual([
+        [0, 0, -1, 0],
+        [0, GUTTER_WIDTH, -1, GUTTER_WIDTH],
+        [2, 0, 1, 0],
+        [2, GUTTER_WIDTH, 1, GUTTER_WIDTH],
+      ]);
+      expect([...mesh.indices]).toEqual([0, 1, 2, 2, 1, 3]);
+      // 2 cm above the asphalt, which lies 3 cm above the ground.
+      expect([1, 4, 7, 10].map((at) => mesh.positions[at])).toEqual(
+        Array(4).fill(Math.fround(0.05)),
+      );
+    });
+
+    it("follows a bend with one width and drops repeated points", () => {
+      const mesh = laid([kerb([0, 0, 2, 0, 2, 0, 2, 2])]);
+      expect(strip(mesh).map(([x, z]) => [x, z])).toEqual([
+        ...[
+          [0, 0],
+          [0, 0.6],
+          [2, 0],
+          [1.4, 0.6],
+          [2, 2],
+          [1.4, 2],
+        ],
+      ]);
+      // A turn on the spot has no direction across: the strip keeps that of the line before.
+      const back = laid([kerb([0, 0, 2, 0, 0, 0])]);
+      expect(strip(back)[3]).toEqual([2, 0.6, 0, 0.6]);
+    });
+
+    it("has the drain covers evenly along a kerb, away from its ends", () => {
+      /** The places of the covers: where the metres along are 14 m from the last multiple of 28. */
+      const covers = (length: number) => {
+        const [first] = strip(laid([kerb([0, 0, length, 0])]));
+        const start = first?.[2] ?? NaN;
+        const found = [];
+        for (let k = -3; k < 9; k++) {
+          const at = (k + 0.5) * GULLY_SPACING - start;
+          if (at > 0 && at < length) found.push(+at.toFixed(2));
+        }
+        return found;
+      };
+      expect(GULLY_SPACING).toBe(28);
+      expect(covers(13)).toEqual([]);
+      expect(covers(20)).toEqual([10]);
+      expect(covers(50)).toEqual([11, 39]);
+      expect(covers(84)).toEqual([14, 42, 70]);
+    });
+
+    it("follows the ground at least every 2 m", () => {
+      const slope = bumpyField();
+      const mesh = kerbside([kerb([-9, 1, -4, 1])], slope);
+      expect(strip(mesh).map(([x]) => x)).toEqual([-9, -9, -7.333, -7.333, -5.667, -5.667, -4, -4]);
+      for (let i = 0; i < mesh.positions.length; i += 3) {
+        const [x = 0, y = 0, z = 0] = mesh.positions.slice(i, i + 3);
+        expect(y).toBeCloseTo(terrainTriangleHeight(slope, x, z) + 0.05, 4);
+      }
+    });
+
+    it("is only at the street, and a kerb of one point has none", () => {
+      expect(laid([kerb([0, 0, 40, 0], -0.2), kerb([1, 1])]).indices).toHaveLength(0);
+    });
+
+    it("has some repairs in the lane, square to the kerb and never on it", () => {
+      const lines = Array.from({ length: 200 }, (_, i) => kerb([0, 7 * i, 30, 7 * i]));
+      const mesh = laid(lines);
+      const rest = patches(mesh);
+      let count = 0;
+      while (rest.length) {
+        count += 1;
+        // The shader reads the half sizes in steps of 10 cm out of the hundreds.
+        const [, , a = NaN, b = NaN] = rest[0] ?? [];
+        const [halfA, halfB] = [a, b].map((value) => Math.floor((value + 50) / 100) / 10) as [
+          number,
+          number,
+        ];
+        // No part of it is longer than 1 m, so it follows the ground.
+        const own = rest.splice(0, 2 * (Math.ceil(2 * halfA) + 1));
+        const [x, z] = [0, 1].map((axis) => own.map((corner) => corner[axis] ?? NaN)) as [
+          number[],
+          number[],
+        ];
+        const [west, east, north, south] = [
+          ...[Math.min(...x), Math.max(...x)],
+          ...[Math.min(...z), Math.max(...z)],
+        ] as [number, number, number, number];
+        const line = 7 * Math.round(north / 7 - 0.1);
+        expect(west).toBeGreaterThanOrEqual(0);
+        expect(east).toBeLessThanOrEqual(30);
+        expect(north - line).toBeGreaterThan(0.3);
+        expect(south - line).toBeLessThan(2.4);
+        expect(halfA).toBeCloseTo((east - west) / 2, 2);
+        expect(halfB).toBeCloseTo((south - north) / 2, 2);
+      }
+      // About one for each 45 m of kerb.
+      expect(count).toBeGreaterThan(100);
+      expect(count).toBeLessThan(165);
+      // The same places in each game.
+      expect(laid(lines).positions).toEqual(mesh.positions);
+    });
+
+    it("has no repair beside a kerb that is too short for one", () => {
+      const lines = Array.from({ length: 300 }, (_, i) => kerb([0, 7 * i, 3.9, 7 * i]));
+      expect(patches(laid(lines))).toEqual([]);
+    });
+
+    it("comes with the tiles of high quality only", () => {
+      const roads = { tileSize: 100, meshes: [], edges: [kerb([1, 5, 9, 5])], stats: {} };
+      const surfaces = (worn?: boolean) =>
+        createRoadView(roads, flat, worn)
+          .update(5, 5)
+          ?.add.flatMap(({ batches }) => names(batches));
+      expect(surfaces()).toEqual(["concrete"]);
+      expect(surfaces(true)).toEqual(["concrete", "gutter"]);
+    });
   });
 
   describe("the tiles around the camera (REQ-073)", () => {

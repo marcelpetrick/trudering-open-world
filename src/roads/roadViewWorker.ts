@@ -9,7 +9,7 @@ self.onmessage = ({ data }: MessageEvent<RoadViewRequest>) => {
     const roads = parseRoads(data.bytes);
     if (data.whole)
       send({ add: [{ key: "whole", batches: createRoads(roads, data.field) }], drop: [] });
-    else view = createRoadView(roads, data.field);
+    else view = createRoadView(roads, data.field, data.worn);
     return;
   }
   if (!view) throw new Error("Road view was not initialized.");

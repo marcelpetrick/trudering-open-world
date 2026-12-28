@@ -19,8 +19,12 @@ export interface RoadBatch {
 }
 
 export type RoadViewRequest =
-  /** The roads, for all places that follow. With `whole` the reply has all of the file as one tile. */
-  { bytes: ArrayBuffer; field: HeightField; whole?: true } | { x: number; z: number };
+  /**
+   * The roads, for all places that follow. With `whole` the reply has all of the file as one tile.
+   * With `worn` the streets have gutters (REQ-079).
+   */
+  | { bytes: ArrayBuffer; field: HeightField; whole?: true; worn?: boolean }
+  | { x: number; z: number };
 /** The batches of one tile of the road file. */
 export interface RoadTile {
   key: string;
@@ -31,7 +35,7 @@ export interface RoadTile {
 export type RoadViewReply = { add: RoadTile[]; drop: string[] } | null;
 
 /**
- * Puts the tiles of the worker into the group: one mesh per material, so at most five draw calls. A
+ * Puts the tiles of the worker into the group: one mesh per material, so at most six draw calls. A
  * tile that stays keeps its place on the graphics card, so a step of the camera uploads only the
  * tiles that are new (REQ-073). `options` are for a surface that is no street.
  */

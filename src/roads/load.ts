@@ -6,6 +6,7 @@ import type { HeightField } from "../game/terrainHeight";
 import { optional } from "../guard/files";
 import { messageOf } from "../guard/parts";
 import type { FetchFile } from "../guard/worldFetch";
+import { lookQuality } from "../look/settings";
 import { createRoadMount, type RoadViewReply, type RoadViewRequest } from "./batches";
 import { parseRoads, type RoadMaterial } from "./format";
 import { startRoadWorker } from "./layGround";
@@ -51,10 +52,12 @@ export async function loadRoads(
   const { heightAt, surfaceAt, coverAt } = createRoadQueries(data.meshes, field);
   const group = new Group();
   group.name = "roads";
-  const roadMaterials = createRoadMaterials(textures, true);
+  // installLook has chosen the quality before the world loads.
+  const worn = lookQuality() === "high";
+  const roadMaterials = createRoadMaterials(textures, true, worn);
   const mount = createRoadMount(group, roadMaterials);
   const worker = startRoadWorker();
-  let initial: RoadViewRequest | undefined = { bytes, field };
+  let initial: RoadViewRequest | undefined = { bytes, field, worn };
   let previousCell = "";
   let pending: Promise<void> | undefined;
   let failed = false;

@@ -52,6 +52,30 @@ const STEP_DEPTH = 0.43;
 /** The ground up to this height above the base (m) is hidden by the step below a house door. */
 const HIDDEN_STEP = 0.3;
 
+/** A downpipe runs this far from the end of its wall (REQ-079), in metres. */
+const PIPE_ASIDE = 0.16;
+/** The shortest and the lowest wall with a downpipe, in metres. */
+const PIPE_WALL = { width: 4, height: 2.4 };
+/** The ends and the ridge of a level eave differ by less than this, in metres. */
+const LEVEL = 0.15;
+
+/**
+ * REQ-079: the place of the downpipe along a wall, or 0 without one. A gutter ends only above a wall
+ * with a level eave: below a gable and a slope there is none.
+ */
+function downpipe(corners: readonly (readonly [u: number, y: number])[], seed: number): number {
+  const along = corners.map(([u]) => u);
+  const [start, end] = [Math.min(...along), Math.max(...along)];
+  const topAt = (at: number) =>
+    Math.max(...corners.filter(([u]) => Math.abs(u - at) < 0.01).map(([, y]) => y));
+  const heights = corners.map(([, y]) => y);
+  const top = Math.max(...heights);
+  const tall = top - Math.min(...heights) >= PIPE_WALL.height;
+  if (!tall || end - start < PIPE_WALL.width) return 0;
+  if (top - Math.min(topAt(start), topAt(end)) > LEVEL) return 0;
+  return seed % 2 ? end - start - PIPE_ASIDE : PIPE_ASIDE;
+}
+
 /** The step below a door at `origin`, 40 cm high; its front and sides go down to `foot`. */
 function doorstep(steps: number[], origin: Vector3, tangent: Vector3, width: number, foot: number) {
   const offset = tangent.clone().multiplyScalar(width / 2 + STEP_ASIDE);
@@ -180,6 +204,7 @@ export function prepareFacadeGeometry(
   // Finish, shutters, balcony and seed: whole numbers, so the shader can round them safely.
   const finish = new Uint8BufferAttribute(new Uint8Array(points.length * 4), 4);
   // Middle along the wall, width, height (negative for a garage) and lift above the usual place.
+  // A wall without a door has the place of its downpipe and three times 0.
   const opening = new Float32BufferAttribute(new Float32Array(points.length * 4), 4);
   const color = new Color();
   for (const { indices, tangent } of walls.values()) {
@@ -248,6 +273,14 @@ export function prepareFacadeGeometry(
         doorstep(steps, point, tangent, door[2], foot);
       }
     }
+    const piped = style && !door && !style[5] && style[3] > 0;
+    const pipe =
+      piped && wallIds?.getX(first) !== -1
+        ? downpipe(
+            indices.map((vertex) => [projectU(vertex), (points[vertex] as Vector3).y]),
+            seed,
+          )
+        : 0;
     if (style) color.setStyle(style[1]);
     else color.setHex(ids ? facadeColor(building, 0) : facadeColor(min.x, min.z));
     for (const vertex of indices) {
@@ -273,6 +306,7 @@ export function prepareFacadeGeometry(
       );
       if (door && lift !== undefined)
         opening.setXYZW(vertex, doorU - start, door[2], style?.[5] ? -door[3] : door[3], lift);
+      else opening.setX(vertex, pipe);
     }
   }
   geometry.setAttribute("lookFacadeLayout", layout);
