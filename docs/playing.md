@@ -85,7 +85,11 @@ Press **O**. On a phone, tap **⚙**, then **Game options**. The browser remembe
 
 Steer with the virtual stick, drag to look and pinch to zoom. Hold the phone either way; landscape shows more of the street. The **⚙** button has the sensitivity, the sound and the vibration.
 
+![Touch controls, phone sideways with the small map open: the buttons Errand, Picnic, Pogo, Fly and Car](img/touch-landscape.png)
+
 ## More in the game
 
 - **H** shows the help, **I** who made the game, and **L** what each release brought and when.
 - **Sources** lists every data set, sound and code credit.
+
+![The help on H: what the game is, buttons for the other menus, and a table of all keys for walking, driving and flying](img/help.png)

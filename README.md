@@ -15,7 +15,7 @@
 [![Engine: three.js](https://img.shields.io/badge/engine-three.js-049EF4?logo=threedotjs&logoColor=white)](docs/decisions.md)
 [![Data: OSM + LDBV](https://img.shields.io/badge/data-OpenStreetMap%20%2B%20LDBV-7EBC6F?logo=openstreetmap&logoColor=white)](docs/research.md)
 
-![The red hatchback drives over a wooden ramp, flies and lands on the grass](docs/img/readme-jump.gif)
+![A police chase on Turnerstraße: the red hatchback in front, a police car with a blue light close behind it](docs/img/readme-chase.gif)
 
 > **Munich-Trudering as a free open-world game in your browser.** 17,493 real houses and 31,102 real trees from open geodata.
 > Walk with two cats, or take a car, a tank, a school bus, a bicycle or an airplane. Desktop and phone, no install, no account.
@@ -26,7 +26,7 @@
 
 - 🚗 **Drive five vehicles.** Press **G**: a car with six gears and 200 km/h (the blue one has white stripes), a buggy, a tank, a school bus, and a bicycle with a cat on its rack.
 - 💥 **Crash, and repair in 3 seconds.** Doors fly off, trees fall, hedges and fences break. Only houses hold. Hold **R** and all is whole again.
-- 🚓 **Run from the police.** Pass a [speed check](docs/playing.md#police) too fast, or hit four things, and they come. Ram them and up to ten cars chase you. An officer even pulls you out of a tank.
+- 🚓 **Run from the police.** Pass a [speed check](docs/playing.md#police) too fast, or hit four cars, signs or lamps, and they come. Ram them and up to ten cars chase you. An officer even pulls you out of a tank.
 - 🎨 **Paint the town.** Drop balloons with water or paint from the airplane, or fire paint from the tank: press **T**.
 - 🛩️ **Fly.** Press **V** for a toy airplane with up to 200 km/h, and glide down with a parachute that you steer.
 - 🛹 **Jump and drift.** Ten wooden ramps with a cheering crowd, a handbrake, and tracks on asphalt and grass.
@@ -41,13 +41,15 @@
 
 | | | |
 |---|---|---|
-| ![The player rides a turquoise bicycle with a basket, a grey cat sits on the rack behind them](docs/img/readme-bicycle.gif) | ![A speed check on Zaunkönigweg: an officer and a camera on a tripod beside the road, the red hatchback with the notes “Police: Please stop!” and “Ticket: 52 km/h, 30 allowed”, and a police car behind it](docs/img/readme-blitzer.png) | ![The yellow school bus on Turnerstraße, with empty blue seats, people on both sidewalks and a man with a shepherd dog](docs/img/readme-bus.png) |
-| The cat rides along | A speed check with its ticket | The school bus |
-| ![A spotted fawn on brown leaves at the edge of the wood, and a second one behind it](docs/img/readme-fawn.png) | ![The yellow toy airplane banking over the trees and roofs around Turnerstraße, with its dial up to 220 km/h](docs/img/readme-plane.png) | ![In the living room of a house: a green armchair and a sofa, a plant, a table with a book, pictures on the yellow wall and a shelf full of books](docs/img/readme-rooms.png) |
-| Fawns at the wood | Over the roofs | At home on Reiherweg |
+| ![The player rides a turquoise bicycle with a basket, a grey cat sits on the rack behind them](docs/img/readme-bicycle.gif) | ![A green tank with hearts fires balloons at a house; red, yellow and green paint stays on its front, and blue on the roof beside it](docs/img/readme-paint.gif) | ![The red hatchback drives over a wooden ramp, flies and lands on the grass](docs/img/readme-jump.gif) |
+| The cat rides along | Paint from the tank | A jump over a ramp |
+| ![A speed check on Zaunkönigweg: an officer and a camera on a tripod beside the road, the red hatchback with the notes “Police: Please stop!” and “Ticket: 52 km/h, 30 allowed”, and a police car behind it](docs/img/readme-blitzer.png) | ![The yellow school bus on Turnerstraße, with empty blue seats, people on both sidewalks and a man with a shepherd dog](docs/img/readme-bus.png) | ![A spotted fawn on brown leaves at the edge of the wood, and a second one behind it](docs/img/readme-fawn.png) |
+| A speed check with its ticket | The school bus | Fawns at the wood |
+| ![A man walks past a yellow house with green shutters, a chihuahua with a red collar on the leash beside him](docs/img/readme-dog.png) | ![The yellow toy airplane banks over the roofs of Trudering at 77 km/h, a light blue water balloon hangs below it](docs/img/readme-plane.png) | ![In the living room of a house: a green armchair and a sofa, a plant, a table with a book, pictures on the yellow wall and a shelf full of books](docs/img/readme-rooms.png) |
+| Out with the dog | Over the roofs | At home on Reiherweg |
 | ![Feeding the crows on the sports ground: some fly down, others peck at the peanuts in front of the player and the two cats](docs/img/readme-crows.png) | ![The green tank with hearts climbs over a cream taxi: the rear half of the taxi is pressed flat, and its driver walks away and says "Mir geht's gut!"](docs/img/readme-squash.png) | ![The start on Turnerstraße: the player with two cats behind the red hatchback, and the small map in the corner](docs/img/minimap.png) |
 | Peanuts for the crows | "Mir geht's gut!" | The start, with the small map |
-| ![The menu Vehicles on G: red car, buggy, tank, school bus and bicycle with their top speeds, and the colours, blue with white stripes](docs/img/readme-vehicles.png) | ![The options on O: a button for each language, English, Hrvatski, Chinese and Deutsch, the text size and the choices of the game](docs/img/options.png) | ![The big map on M: streets with their names, houses, marks with a shape for shops, the school, traffic lights and bus stops, and the green route to a goal](docs/img/big-map.png) |
+| ![The menu Vehicles: red car, buggy, tank, school bus and bicycle with their top speeds, and the colours, blue with white stripes](docs/img/readme-vehicles.png) | ![The options on O: a button for each language, English, Hrvatski, Chinese and Deutsch, the text size and the choices of the game](docs/img/options.png) | ![The big map on M: streets with their names, houses, marks with a shape for shops, the school, traffic lights and bus stops, and the green route to a goal](docs/img/big-map.png) |
 | Five vehicles, ten colours | Four languages | The big map with the route |
 
 More: [clips](docs/media/README.md) and [a picture of every release](docs/timeline.md).
