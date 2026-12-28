@@ -7,6 +7,7 @@
  */
 import { travelOf } from "../cars/collision";
 import type { Game } from "../game/features";
+import type { ButtonText } from "../game/actionTable";
 import type { Moment } from "../game/frame";
 import { createLater } from "../guard/later";
 import { messageOf } from "../guard/parts";
@@ -20,6 +21,8 @@ export interface ThrowAction {
   allowed(): boolean;
   /** One press; a key that stays down is no new one. */
   press(): void;
+  /** What stands on the touch button; undefined for the text of the table. */
+  text?(): ButtonText | undefined;
 }
 
 /** So long the note names the balloon that was chosen (ms). */
@@ -116,6 +119,7 @@ export function installThrows(game: Game) {
         const now = load === "water" ? "nowWater" : "nowPaint";
         game.notes.show("load", () => say().load[now], NOTE_MS);
       },
+      text: () => (load === "paint" ? { name: "load.paint", label: "load.nowPaint" } : undefined),
     },
     fire: {
       allowed: aims,
@@ -140,7 +144,7 @@ export function installThrows(game: Game) {
   for (const id of ["drop", "load", "fire"] as const) game.actions.give(id, actions[id]);
 
   game.gauges.add("reload", () => {
-    if (!part.on || !inTank()) return undefined;
+    if (!aims()) return undefined;
     const { share } = shots;
     return { share, state: share < 1 ? "busy" : "ready" };
   });

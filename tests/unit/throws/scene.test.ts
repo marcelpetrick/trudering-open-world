@@ -150,6 +150,11 @@ describe("the choice", () => {
       ["load", say().load.nowPaint, 1500],
       ["load", say().load.nowWater, 1500],
     ]);
+    // The touch button names the load of now; water is the text of the table (REQ-015).
+    const text = () => view().actions.load.text?.();
+    expect(text()).toBeUndefined();
+    press("load");
+    expect(text()).toEqual({ name: "load.paint", label: "load.nowPaint" });
   });
 
   it("decides what falls and what hangs below the airplane until the next one is there", async () => {
@@ -279,7 +284,7 @@ describe("the tank", () => {
     press("fire");
     play.session = session;
     now.held = true;
-    expect(fire.allowed()).toBe(false);
+    expect([fire.allowed(), gauge()]).toEqual([false, undefined]);
     press("fire");
     now.held = false;
     play.vehicle = vehicleOf(redHatchback);
