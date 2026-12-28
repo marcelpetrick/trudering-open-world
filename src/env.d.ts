@@ -218,7 +218,14 @@ interface Window {
           readonly load: import("./throws/flight").Load;
           readonly reload: number;
           readonly actions: Readonly<
-            Record<"drop" | "load" | "fire", import("./throws/scene").ThrowAction>
+            Record<
+              "drop" | "load" | "fire",
+              {
+                allowed(): boolean;
+                press(): void;
+                text?(): { readonly name: string; readonly label: string } | undefined;
+              }
+            >
           >;
         }
       | undefined;
