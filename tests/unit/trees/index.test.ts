@@ -17,6 +17,8 @@ import type { Material, Mesh } from "three";
 import { describe, expect, it } from "vitest";
 import { STATIC_SHADOW_LAYER } from "../../../src/shadows";
 import { createTreeMeshes, update } from "../../../src/trees";
+import { treeDetail } from "../../../src/trees/detail";
+import type { ShaderDetail } from "../../../src/trees/material";
 import type { BakeRenderer } from "../../../src/trees/impostor";
 import { createTreeInstances } from "../../../src/trees/instances";
 import type { TreeRecord } from "../../../src/trees/instances";
@@ -327,5 +329,28 @@ describe("tree meshes", () => {
     expect(surface.fragmentShader).not.toContain("normal *= faceDirection;");
     expect(surface.fragmentShader).toContain("directionalLights[ 0 ].direction");
     expect(surface.vertexShader).toContain("vTreeLeaf = treeLeaf;");
+  });
+
+  it("REQ-079 gives the bark relief and the leaves a glow on high quality only", () => {
+    const shaderOf = (detail?: ShaderDetail) => {
+      const { meshes } = createTreeMeshes(records.slice(0, 1), () => 0, { ...loaded(), detail });
+      const { vertexShader, fragmentShader } = ShaderLib.standard;
+      const shader = { vertexShader, fragmentShader, uniforms: {} };
+      ((meshes[0] as Mesh).material as Material).onBeforeCompile(shader as never, {} as never);
+      return shader;
+    };
+    const [low, high] = [shaderOf(), shaderOf(treeDetail)];
+    // Low quality keeps the shader it had.
+    for (const source of [low.vertexShader, low.fragmentShader]) {
+      expect(source).not.toContain("vTreeBark");
+      expect(source).not.toContain("geometryViewDir, directionalLights");
+    }
+    expect(high.vertexShader).toContain("vTreeBark = vec3(");
+    expect(high.fragmentShader).toContain("varying vec3 vTreeBark;");
+    // Only bark runs the noise, and the light of three.js stays in place.
+    expect(high.fragmentShader).toContain("if ( vTreeLeaf < 0.25 ) {");
+    expect(high.fragmentShader).toContain("geometryViewDir, directionalLights[ 0 ].direction");
+    for (const step of ["lights_fragment_begin", "lights_fragment_end", "normal_fragment_maps"])
+      expect(high.fragmentShader).toContain(`#include <${step}>`);
   });
 });

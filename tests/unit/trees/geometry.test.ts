@@ -122,6 +122,21 @@ describe("tree geometry", () => {
     expect(mean(inner)).toBeLessThan(mean(outer) * 0.8);
   });
 
+  it.each([
+    ["beech", 0, 0.35],
+    ["spruce", 4, 0.75],
+    ["pine", 6, 0.5],
+  ])("REQ-079 gives the crown of the %s depth, and its cards tones", (_, variant, darkest) => {
+    const geometry = createTreeGeometry(variant, 0);
+    const colour = geometry.getAttribute("color");
+    const leaf = geometry.getAttribute("treeLeaf");
+    const cards: number[] = [];
+    for (let i = 0; i < colour.count; i += 1)
+      if (leaf.getX(i) === 1 && leaf.getX(i - 1) !== 1) cards.push(colour.getY(i));
+    // The darkest card is so dark beside the lightest one.
+    expect(Math.min(...cards)).toBeLessThan(darkest * Math.max(...cards));
+  });
+
   it("shapes the needle trees apart: thuja is a narrow column, blue spruce a wide low cone", () => {
     /** Crown half width at a share of the height. */
     const widthAt = (name: string, low: number, high: number) => {

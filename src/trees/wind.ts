@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import type { Material } from "three";
 
-const time = { value: 0 };
+/** The clock of the wind (s), as a uniform for all that moves in it. */
+export const windClock = { value: 0 };
 
 /** Set the wind clock for all tree batches, in seconds. */
 export function update(seconds: number): void {
-  time.value = seconds;
+  windClock.value = seconds;
 }
 
 /**
@@ -14,7 +15,7 @@ export function update(seconds: number): void {
  * shaders, so shadows move with the leaves.
  */
 export const swayTreeVertices: Material["onBeforeCompile"] = (shader) => {
-  shader.uniforms.treeTime = time;
+  shader.uniforms.treeTime = windClock;
   shader.vertexShader = shader.vertexShader
     .replace(
       "#include <common>",

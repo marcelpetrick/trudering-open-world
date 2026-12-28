@@ -77,7 +77,7 @@ export async function loadWorld(
       readTrees(() => buffer("trees"), loadTreeClasses(manifest, manifestUrl, fetchFile), warn),
       readCollision(() => buffer("collision")),
       roadPromise,
-      loadTreeTextures(warn),
+      loadTreeTextures(warn, quality),
       loadLookAssets(manifest, manifestUrl, fetchFile, quality, warn),
     ]);
   arrived();

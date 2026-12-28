@@ -112,6 +112,7 @@ import { installGrade } from "./look/grade";
 import { installLook } from "./look/install";
 import { caughtUp, shadersReady, unlessLost, uploadSteps } from "./look/rehearsal";
 import { parseView } from "./look/view";
+import type { Meadow } from "./meadow/open";
 import { installMissions, type MissionGame } from "./missions/install";
 import { loadShops } from "./missions/load";
 import { CAR_COLOURS } from "./missions/paint";
@@ -569,6 +570,33 @@ async function start() {
     hedges: barrierPieces({ hedges: streetObjects.hedges, fences: [] }),
   });
   if (contact) scene.add(contact.mesh);
+  // REQ-079: the blades of grass and the flowers near the player. Low quality has only the ground.
+  let meadow: Meadow | undefined;
+  let meadowAsked: Promise<void> | undefined;
+  const meadowPart = guard.part("meadow", { off: () => meadow?.dispose() });
+  async function plantMeadow() {
+    if (manual || look.quality !== "high" || !world.roads) return;
+    const made = await (
+      await import("./meadow/open")
+    ).openMeadow({
+      ...{ ...world, ramps, coverAt: world.roads.coverAt, inHouse: world.collider.insideFootprint },
+      ...{ houses: world.outlines, goals: streetObjects.goals, photo: world.look?.pictures[0] },
+    });
+    if (!made) return;
+    await compile(made.mesh);
+    scene.add(made.mesh);
+    meadow = made;
+  }
+  const meadowReady = () => (meadowAsked ??= plantMeadow());
+  function showMeadow(most?: number) {
+    const { car, picnic, vehicle } = play;
+    const who = {
+      figure: character.group.visible ? character.group.position : undefined,
+      blanket: picnic.phase === "idle" ? undefined : picnic.site,
+      ...{ car, spec: vehicle.spec },
+    };
+    meadowPart.run(() => meadow?.show(camera, who, most), undefined);
+  }
   const breaking = createBreakScene({
     breakables,
     pieces,
@@ -1930,7 +1958,12 @@ async function start() {
           if (shake) camera.position.add(shake);
         },
       },
-      trees: { run: () => world.updateTreeLod(camera.position, camera) },
+      trees: {
+        run() {
+          world.updateTreeLod(camera.position, camera);
+          showMeadow();
+        },
+      },
       streetView: { run: () => streetLife?.updateView(camera, otherShapes()) },
       roads: { run: () => void world.streets.update(camera.position.x, camera.position.z) },
       pose: { run: ({ view }) => poseFigure(view) },
@@ -1989,6 +2022,8 @@ async function start() {
       await world.streets.settled();
       world.look?.update(camera.position.x, camera.position.z);
       await world.look?.settled();
+      await meadowReady();
+      showMeadow(Infinity);
     },
   };
   /** The layers of the profiling runs. */
@@ -2003,6 +2038,7 @@ async function start() {
     vehicle: [garage.group],
     movers: [character.group, cats.group, stick.group],
     effects: [effects.group],
+    meadow: meadow ? [meadow.mesh] : [],
   });
   const profiling =
     profile &&
@@ -2039,6 +2075,7 @@ async function start() {
   if (!manual) late.add("vehicles", () => garage.ahead());
   if (!manual) late.add("the voice of the driver", () => smokeLine.load());
   late.add("torn bark", () => world.loadTreeWounds().catch(barkMissing));
+  late.add("meadow", meadowReady);
   // Beside the dial, so it goes with the dial when that one fails.
   frame.give("picture", "gauges", {
     guard: dialPart,
@@ -2047,6 +2084,9 @@ async function start() {
   view.add({
     get loading() {
       return late.left;
+    },
+    get grass() {
+      return meadow?.mesh.visible ? meadow.mesh.geometry.instanceCount : 0;
     },
   });
   installFeatures({
@@ -2136,6 +2176,8 @@ async function start() {
     world.roads?.warmUp((texture) => pictures.push(texture));
     const upload = (texture: Texture) => renderer.initTexture(texture);
     await inTurns(uploadSteps(scene, pictures, upload), () => caughtUp(gl));
+    // The measured scenes have the grass from their first picture on; a player gets it a little later.
+    if (profile) await meadowReady();
     renderer.info.reset();
   }
 

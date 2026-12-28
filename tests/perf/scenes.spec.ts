@@ -58,7 +58,7 @@ async function withPage<T>(
 
 /** A page of its own that no other can read gets a clock of 5 µs instead of 100 µs. */
 async function isolate(page: Page) {
-  await page.route(/\/(\?[^/]*)?$|roadViewWorker/, async (route) => {
+  await page.route(/\/(\?[^/]*)?$|(roadView|lawn)Worker/, async (route) => {
     const response = await route.fetch();
     const headers = {
       ...response.headers(),

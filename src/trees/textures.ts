@@ -1,8 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { Texture, TextureLoader } from "three";
+import { optional } from "../guard/files";
+import type { QualitySetting } from "../look/quality";
+import type { ShaderDetail } from "./material";
 import type { Foliage } from "./variants";
 
-export type TreeTextures = Record<Foliage, Texture>;
+export interface TreeTextures extends Record<Foliage, Texture> {
+  /** The bark and the leaves of high quality (detail.ts). */
+  readonly detail?: ShaderDetail | undefined;
+}
 
 /** Loads one atlas and reports a missing or unreadable image. */
 export async function loadAtlas(
@@ -19,11 +25,23 @@ export async function loadAtlas(
   }
 }
 
-/** Loads both atlases before the first scene draw and static shadow pass. */
-export async function loadTreeTextures(warn: (text: string) => void): Promise<TreeTextures> {
+/** Loads both atlases, and the detail on high, before the first scene draw and static shadow pass. */
+export async function loadTreeTextures(
+  warn: (text: string) => void,
+  quality: QualitySetting,
+): Promise<TreeTextures> {
   const loader = new TextureLoader();
   const load = (name: Foliage) =>
     loadAtlas(loader, name, new URL(`textures/trees/${name}.webp`, document.baseURI).href, warn);
-  const [broadleaf, conifer] = await Promise.all([load("broadleaf"), load("conifer")]);
-  return { broadleaf, conifer };
+  const [broadleaf, conifer, detail] = await Promise.all([
+    load("broadleaf"),
+    load("conifer"),
+    optional(
+      "The relief of the bark",
+      async () => (quality === "high" ? (await import("./detail")).treeDetail : undefined),
+      undefined,
+      warn,
+    ),
+  ]);
+  return { broadleaf, conifer, detail };
 }

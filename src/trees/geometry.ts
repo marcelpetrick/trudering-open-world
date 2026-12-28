@@ -11,7 +11,7 @@
  * as one soft volume instead of many flat cards.
  */
 import { BufferGeometry, Float32BufferAttribute, Vector3 } from "three";
-import { createRandom } from "./random";
+import { createRandom, fraction } from "./random";
 import { treeVariants } from "./variants";
 import type { ConeVariant, CrownVariant, PineVariant } from "./variants";
 
@@ -44,6 +44,12 @@ function across(direction: Vector3): Vector3 {
 function scaled([r, g, b]: Colour, factor: number): Colour {
   return [r * factor, g * factor, b * factor];
 }
+
+/** REQ-079: some cards are lighter and some darker, so a crown has parts and is not one surface. */
+const toned = (shade: Shade, card: number): Shade => {
+  const tone = 0.84 + 0.32 * fraction(card, 9);
+  return (point) => scaled(shade(point), tone);
+};
 
 class Builder {
   private readonly positions: number[] = [];
@@ -261,7 +267,7 @@ function crownTree(variant: CrownVariant, lod: TreeLod): BufferGeometry {
     const inner = local(point);
     const depth = Math.min(Math.max((inner.length() - 0.45) / 0.6, 0), 1);
     const sky = 0.82 + 0.18 * Math.min(Math.max(inner.y * 0.5 + 0.5, 0), 1);
-    return scaled(variant.leaf, (0.5 + 0.5 * depth) * sky);
+    return scaled(variant.leaf, (0.4 + 0.62 * depth) * sky);
   };
   const cell = lod === 2 ? CLUMP_CELL : variant.leafCell;
   const size = detail.size * radius;
@@ -280,7 +286,7 @@ function crownTree(variant: CrownVariant, lod: TreeLod): BufferGeometry {
       .applyAxisAngle(axis, random() * Math.PI * 2)
       .multiplyScalar(size * 0.5);
     const base = point.clone().addScaledVector(axis, -size * 0.4);
-    builder.card(base, axis.multiplyScalar(size), side, cell, false, shade, facing);
+    builder.card(base, axis.multiplyScalar(size), side, cell, false, toned(shade, index), facing);
   }
   return builder.build();
 }
@@ -315,7 +321,7 @@ function coneTree(variant: ConeVariant, lod: TreeLod): BufferGeometry {
     variant.radius * Math.pow(Math.max((1 - y) / (1 - variant.crownBase), 0), variant.taper);
   const shade: Shade = (point) => {
     const open = Math.min(Math.hypot(point.x, point.z) / Math.max(reach(point.y), 0.04), 1);
-    return scaled(variant.leaf, 0.42 + 0.58 * open);
+    return scaled(variant.leaf, 0.36 + 0.66 * open);
   };
   for (let whorl = 0; whorl < whorls; whorl++) {
     const y = variant.crownBase + ((0.95 - variant.crownBase) * (whorl + 0.6 * random())) / whorls;
@@ -339,7 +345,7 @@ function coneTree(variant: ConeVariant, lod: TreeLod): BufferGeometry {
           side,
           cell,
           true,
-          shade,
+          toned(shade, whorl * detail.branches + branch),
           coneFacing,
         );
       }
@@ -417,7 +423,7 @@ function pineTree(variant: PineVariant, lod: TreeLod): BufferGeometry {
       .normalize();
   const shade: Shade = (point) => {
     const depth = Math.min(point.clone().sub(middle).divide(shape).length(), 1);
-    return scaled(variant.leaf, 0.5 + 0.5 * depth);
+    return scaled(variant.leaf, 0.42 + 0.6 * depth);
   };
   // Needle sprays grow with distance, so a far pine keeps a full crown with few cards.
   const size = [0.15, 0.2, 0.28][lod] as number;
@@ -431,7 +437,8 @@ function pineTree(variant: PineVariant, lod: TreeLod): BufferGeometry {
         .applyAxisAngle(direction, random() * Math.PI)
         .multiplyScalar(size * 0.5);
       const cell = lod === 2 ? CLUMP_CELL : card % 2;
-      builder.card(clump, direction.multiplyScalar(size), side, cell, true, shade, facing);
+      const tone = toned(shade, index * detail.cards + card);
+      builder.card(clump, direction.multiplyScalar(size), side, cell, true, tone, facing);
     }
   }
   return builder.build();

@@ -6,8 +6,11 @@ import {
   MeshStandardMaterial,
   ShaderChunk,
 } from "three";
-import type { Material, Texture } from "three";
+import type { Material, Texture, WebGLProgramParametersWithUniforms } from "three";
 import { swayTreeVertices } from "./wind";
+
+/** Adds to a shader that is already set up for the wind and the leaves. */
+export type ShaderDetail = (shader: WebGLProgramParametersWithUniforms) => void;
 
 /**
  * Bark and leaves in one material per atlas: wind, no normal flip on the back of a card
@@ -35,8 +38,11 @@ const patchFoliage: Material["onBeforeCompile"] = (shader, renderer) => {
     );
 };
 
-/** The material of a leaf atlas: alpha-tested cards with alpha to coverage (MSAA is on). */
-export function createFoliageMaterial(map: Texture): MeshStandardMaterial {
+/**
+ * The material of a leaf atlas: alpha-tested cards with alpha to coverage (MSAA is on). `detail` is
+ * the part of the shader for high quality (detail.ts).
+ */
+export function createFoliageMaterial(map: Texture, detail?: ShaderDetail): MeshStandardMaterial {
   const material = new MeshStandardMaterial({
     map,
     vertexColors: true,
@@ -46,7 +52,12 @@ export function createFoliageMaterial(map: Texture): MeshStandardMaterial {
     roughness: 0.85,
     metalness: 0,
   });
-  material.onBeforeCompile = patchFoliage;
+  material.onBeforeCompile = detail
+    ? (shader, renderer) => {
+        patchFoliage(shader, renderer);
+        detail(shader);
+      }
+    : patchFoliage;
   return material;
 }
 

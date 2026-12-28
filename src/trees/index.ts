@@ -68,8 +68,8 @@ export function createTreeMeshes(
     };
   for (const texture of [textures.broadleaf, textures.conifer]) texture.colorSpace = SRGBColorSpace;
   const foliage = {
-    broadleaf: createFoliageMaterial(textures.broadleaf),
-    conifer: createFoliageMaterial(textures.conifer),
+    broadleaf: createFoliageMaterial(textures.broadleaf, textures.detail),
+    conifer: createFoliageMaterial(textures.conifer, textures.detail),
   };
   const depth = {
     broadleaf: createFoliageDepthMaterial(textures.broadleaf),

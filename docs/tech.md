@@ -3422,3 +3422,40 @@ Check: `npx vitest run tests/unit/riders`.
 - **The credit** at the foot is in [index.html](../index.html). The parts in German and in English have their own `lang`. Only the note in brackets, `page.changed`, follows the language; in German it is hidden.
 
 **Check it.** Run `npx vitest run tests/unit/text tests/unit/ui`, then `npm run build` and `npx playwright test tests/e2e/languages.spec.ts`. All tests pass.
+
+### B62. Grass, flowers, bark and crowns (REQ-079)
+
+**Purpose.** A lawn near the player has blades of grass and flowers, a trunk has furrows, and a crown has depth ([REQ-079](requirements.md#requirements)). Only high quality has the blades, the furrows and the light through the leaves.
+
+| File | Job |
+|---|---|
+| [lawnBits.ts](../src/meadow/lawnBits.ts), [lawnWorker.ts](../src/meadow/lawnWorker.ts) | Read the map of the lawns in a worker: one bit for each square metre, from the land classes and the green of the aerial photo. |
+| [ground.ts](../src/meadow/ground.ts) | Says what covers a place, and how far the next house or goal is. |
+| [plants.ts](../src/meadow/plants.ts) | Plants a square of 2 m: which tufts and flowers stand where, how high, and up to which distance each one shows. |
+| [meadow.ts](../src/meadow/meadow.ts) | Keeps the squares around the camera, and lists what the camera sees, the nearest first. |
+| [blades.ts](../src/meadow/blades.ts) | The mesh and its shader. |
+| [press.ts](../src/meadow/press.ts) | What presses the grass down: the feet, the blanket of the picnic and the vehicle. |
+| [open.ts](../src/meadow/open.ts) | Loads all of it after the first picture. |
+| [detail.ts](../src/trees/detail.ts) | The furrows of the bark and the light through the leaves. |
+
+**Where grass grows.** On the lawns of the map and on the drawn verges. Nothing grows on a street, a path, a ramp, a court or the sand of a school yard, nor in a house. A tuft keeps 19 cm away from them, so no blade leans over the edge. A pitch of the sports ground is a drawn surface, so it stays smooth.
+
+**How high.** Up to 15 m from a house or a goal the grass is mown: 7 cm. From 35 m on it grows in patches up to 30 cm. A lawn has daisies and dandelions; long grass also has poppies, cornflowers and oxeye daisies. All of it follows from the place alone, so a square looks the same each time.
+
+**One draw call.** An instance is a tuft of eight blades, and a blade is one triangle. A flower has one blade, a stem and six triangles for its head. Triangles need no see-through picture, so few pixels are drawn twice. Where the tufts stand is in a texture with a row for each square. A picture plants at most 3 new squares at 60 pictures per second. It sends only their rows and the list of the groups in view. There are never more than 20,000 triangles. Without grass in view there is no draw call.
+
+**Nothing pops.** Each tuft has a distance of its own, from 7 to 22 m, where it ends, and it shrinks to nothing before. A new square grows out of the ground within 0.8 s.
+
+**Wind and weight.** The blades move with the clock of [wind.ts](../src/trees/wind.ts), as the trees do. They bend away from the feet and from the whole length of the vehicle.
+
+**Bark.** The shader draws furrows on the bark, close by also thin cracks, and bends the normal with them. Beech and birch are smoother. The relief fades where a ridge gets as small as a pixel. Only the pixels of bark pay for it.
+
+**Crowns.** The inside of a crown is darker, and each card has a tone of its own ([geometry.ts](../src/trees/geometry.ts)). This is in the colours of the corners, so it costs nothing, low quality has it too, and the flat pictures of the far trees show it. On high the leaves between the eye and the sun glow; the glow ends before the far trees begin.
+
+**For the night** ([REQ-075](requirements.md#requirements)): both shaders keep the light, shadow and fog parts of three.js in place.
+
+**Check it.**
+
+1. Run `npx vitest run tests/unit/meadow tests/unit/trees`. All tests pass. One of them plants the shipped map and finds no tuft on a street, in a house or on a court.
+2. Run `npm run build`, then `npx playwright test tests/e2e/meadow.spec.ts --workers 1`. Both tests pass.
+3. Open the game with `?quality=high` and walk onto a lawn. Read `window.__game.grass` for the number of tufts; it is 0 on low quality.

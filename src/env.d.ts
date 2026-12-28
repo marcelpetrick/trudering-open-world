@@ -272,6 +272,8 @@ interface Window {
     readonly shaderPrograms: number;
     /** REQ-045: how much is still to come after the first picture; 0 when all parts are there. */
     readonly loading?: number;
+    /** REQ-079: the tufts of grass and the flowers given to the graphics card for the last picture. */
+    readonly grass?: number;
     /** Redraws of the cached shadow map of buildings and trees so far. */
     readonly staticShadowUpdates: number;
     /** Car pose and walker visibility in the last drawn mover shadow map. */
