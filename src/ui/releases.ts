@@ -19,6 +19,7 @@ export interface Release {
 export const RELEASES: readonly Release[] = [
   {
     version: "0.37.0",
+    released: "2026-12-28T19:53:33Z",
     changes: [
       "Fences stop you on foot. Take the gate or a torn gap, or bounce over by pogo stick.",
       "People, dog walkers and police officers no longer walk through fences.",

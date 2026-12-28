@@ -4,6 +4,12 @@ The game's progress as screenshots. Each entry gives the version, the UTC timest
 
 Live: <https://marcelpetrick.github.io/trudering-open-world/>
 
+## v0.37.0 – 2026-12-28 19:53 UTC
+
+Whole fences stop everybody on foot: the player, passers-by, people with dogs and police officers. Gates, torn gaps and the pogo stick lead through. A called car stops where it can drive away, a subtitle says where somebody is whom you do not see, and the soft shade of the bus lies flat on a ramp. Next: day and night, and a prettier world.
+
+![v0.37.0: the player stands at the wooden fence beside Turnerstraße and cannot go through; the two cats wait on the pavement beside the red car](img/timeline/v0.37.0.png)
+
 ## v0.36.0 – 2026-12-28 18:14 UTC
 
 The first answers of the owner to the open questions. The bicycle has the boost, too: with Shift it rides at up to 35 km/h. The driver who smokes after a crash says "erstmal eene rochn" with the voice of an older man, made by a speech program. The Croatian, Chinese, Polish and German texts were checked twice, with more than 100 corrections. Next: fences that stop people on foot, then day and night.
