@@ -118,3 +118,27 @@ test("REQ-092 a player finds fawns in the wood, walks near them and sees them fl
     expect(after.calls).toBe(calls - 1);
   });
 });
+
+test("REQ-092 CR-21.3 no animals come while the computer has no time, and then the fawns first", async ({
+  page,
+}) => {
+  /** From now on the computer needs this long for a picture (ms), as in governor.spec.ts. */
+  const work = async (busy: number) => {
+    await page.evaluate((busy) => {
+      window.__game?.crowd?.pretend?.({ busy, card: 5, late: 0 });
+    }, busy);
+    await expect.poll(() => page.evaluate(() => window.__game?.crowd?.reading?.busy)).toBe(busy);
+  };
+  await drawsOnDemand(page);
+  await playFast(page, 3);
+  await open(page, "?npc=1&crowd=auto&teleport&quality=low&volume=0");
+  await allLoaded(page);
+  await work(20);
+  await place(page, GLADE.x, GLADE.z, 0);
+  await goesOn(page, 20);
+  expect(await now(page)).toMatchObject({ animals: [], drawn: 0 });
+  await work(4);
+  await expect.poll(async () => (await now(page)).drawn).toBeGreaterThan(1);
+  const { animals } = await now(page);
+  expect(new Set(animals.map(({ kind }) => kind))).toEqual(new Set(["fawn"]));
+});

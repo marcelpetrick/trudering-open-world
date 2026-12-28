@@ -64,8 +64,10 @@ test("REQ-091 more people and cars come while there is time, and leave again und
     await expect.poll(async () => (await now(page)).reading?.busy).toBe(10);
     expect(await now(page)).toMatchObject({
       ...{ level: 0, most: { people: 100, cars: 10 }, grows: false, reason: "start" },
-      ...{ cars: 10, steps: [] },
+      steps: [],
     });
+    // A car that drives out of the ring is gone for a moment, until the next one comes out of view.
+    await expect.poll(async () => (await now(page)).cars).toBe(10);
     expect((await now(page)).pedestrians).toBeLessThanOrEqual(100);
   });
 

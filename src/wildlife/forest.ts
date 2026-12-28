@@ -67,6 +67,8 @@ export async function openWildlife(game: Game, page: WildlifePage): Promise<void
       if (loud.vehicle) herd.alarm(game.play.car);
       if (loud.player) herd.alarm(player);
       const dangers = herd.animals.length > 0 ? game.dangers() : [];
+      // REQ-091: nobody new comes while the computer has no time. Without its numbers no limit holds.
+      herd.limit(game.computer.mood?.() ?? "rise");
       for (let left = steps; left > 0; left--) {
         if (left === 1) between.keep(herd.animals);
         herd.step(STEP, player, dangers, canSee);

@@ -199,6 +199,49 @@ describe("REQ-091 the rule", () => {
     expect(windows(3, LOAD, true)).toBe(0);
   });
 
+  it("tells the animals how much time there is, also on the first level", () => {
+    const { governor, windows } = rule();
+    expect(governor.mood).toBe("hold");
+    windows(1, SPARE);
+    expect(governor.mood).toBe("rise");
+    windows(1, FULL);
+    expect(governor.mood).toBe("hold");
+    windows(1, LOAD);
+    expect(governor.mood).toBe("pause");
+    windows(1, LOAD);
+    expect(governor.mood).toBe("pause");
+    // The third window in a row, and as long as it lasts.
+    windows(1, LOAD);
+    expect(governor.mood).toBe("fall");
+    windows(5, LOAD);
+    expect([governor.level, governor.mood]).toEqual([0, "fall"]);
+    // A time that says nothing changes nothing, and the count begins again after it.
+    windows(1, undefined);
+    expect(governor.mood).toBe("fall");
+    windows(2, LOAD);
+    expect(governor.mood).toBe("pause");
+    // The minute of rest after a fall is for the crowd: it does not say that time is short.
+    windows(1, SPARE);
+    expect(governor.mood).toBe("rise");
+  });
+
+  it("goes on with the fall of the animals after the level has fallen", () => {
+    const { governor, windows } = rule();
+    windows(5, SPARE);
+    expect(windows(3, LOAD)).toBe(0);
+    expect(governor.mood).toBe("fall");
+    windows(1, LOAD);
+    expect(governor.mood).toBe("fall");
+    windows(1, SPARE);
+    expect([governor.grows, governor.mood]).toEqual([false, "rise"]);
+  });
+
+  it("a chase is no lack of time for the animals", () => {
+    const { governor, windows } = rule();
+    windows(1, SPARE, true);
+    expect([governor.grows, governor.mood]).toEqual([false, "rise"]);
+  });
+
   it("does not count a time without a reading, and begins again after it", () => {
     const { windows } = rule();
     windows(4, SPARE);
@@ -489,6 +532,7 @@ describe("REQ-091 the governor in the game", () => {
       rests: () => computer.menu,
       begin: (): void => undefined,
       end: (): void => undefined,
+      mood: undefined as Computer["mood"],
     };
     let slot: Step | undefined;
     const seen: { crowd?: CrowdState } = {};
@@ -605,6 +649,20 @@ describe("REQ-091 the governor in the game", () => {
     for (let i = 0; i < 30 * 30; i++) g.picture(6, 1000 / 30);
     expect(g.errors).toHaveLength(1);
     expect(g.crowd.level).toBe(2);
+  });
+
+  it("tells its mood to other parts, and nothing once it is off", () => {
+    const g = game();
+    g.seconds(FIRST, 5);
+    expect(g.computer.mood?.()).toBe("rise");
+    g.seconds(3, 15);
+    expect(g.computer.mood?.()).toBe("pause");
+    for (let i = 0; i < 3; i++) {
+      g.parts.breakNext("crowd governor");
+      g.picture(5);
+    }
+    expect(g.slot).toBeUndefined();
+    expect(g.computer.mood).toBeUndefined();
   });
 
   it("lowers it under lasting load", () => {

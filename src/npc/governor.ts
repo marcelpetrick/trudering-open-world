@@ -12,6 +12,7 @@ import type { Game } from "../game/features";
 import type { Load } from "../game/frame";
 import { STEP } from "../game/walker";
 import type { QualitySetting } from "../look/quality";
+import type { Mood } from "../wildlife/herd";
 import {
   LEVELS,
   type CrowdLevel,
@@ -67,6 +68,9 @@ export function createGovernor(levels: number, quality: QualitySetting) {
   let top = levels - 1;
   let grows = true;
   let rested = -Infinity;
+  /** REQ-092: what the animals go by, and how many windows of load came in a row. */
+  let mood: Mood = "hold";
+  let short = 0;
 
   function change(to: number, at: number, reason: LevelChange["reason"]) {
     changes.push({ at, from: level, to, reason });
@@ -77,13 +81,18 @@ export function createGovernor(levels: number, quality: QualitySetting) {
     /** A window has ended at `at` (s). Without a reading it says nothing. */
     window(reading: Reading | undefined, at: number, chase: boolean) {
       if (!reading) {
-        spare = load = 0;
+        spare = load = short = 0;
         return;
       }
       const isSlow = reading.median > slowest;
-      const room = hasRoom(reading) && !isSlow && !chase;
+      const hasTime = hasRoom(reading) && !isSlow;
+      const room = hasTime && !chase;
+      const isShort = isLoad(reading, isSlow);
       spare = room ? spare + 1 : 0;
-      load = isLoad(reading, isSlow) ? load + 1 : 0;
+      load = isShort ? load + 1 : 0;
+      // The level starts its count again after each change, the animals do not.
+      short = isShort ? short + 1 : 0;
+      mood = isShort ? (short >= FALL ? "fall" : "pause") : hasTime ? "rise" : "hold";
       grows = room && at >= rested;
       if (load >= FALL && level > 0) {
         falls[level] = (falls[level] as number) + 1;
@@ -98,6 +107,13 @@ export function createGovernor(levels: number, quality: QualitySetting) {
     /** People and cars above the numbers of the start may come. */
     get grows() {
       return grows;
+    },
+    /**
+     * How much time there is for animals. Neither a chase nor the rest after a fall is a lack of time,
+     * and on the first level, where the crowd cannot get smaller, load counts too.
+     */
+    get mood() {
+      return mood;
     },
     get reason(): CrowdState["reason"] {
       return changes.at(-1)?.reason ?? "start";
@@ -225,6 +241,8 @@ export interface Computer {
   /** Called before and after the drawing of each picture; the governor puts its clock here. */
   begin: () => void;
   end: () => void;
+  /** REQ-092: the governor tells how much time is left; without it nobody knows. */
+  mood?: (() => Mood) | undefined;
 }
 
 export type GovernorGame = Pick<
@@ -314,10 +332,12 @@ export function openGovernor(
     computer.end = () => {
       clock.end();
     };
+    computer.mood = () => governor.mood;
     const empty = frame.give("step", "governor", { guard: part, run });
     close = () => {
       close = nothing;
       computer.begin = computer.end = nothing;
+      computer.mood = undefined;
       clock.forget();
       empty();
     };

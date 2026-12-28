@@ -165,6 +165,13 @@ describe("REQ-092 who is awake", () => {
     expect(count(world)).toEqual([24, 2]);
   });
 
+  it("still wakes up to 12 fawns, but no wolf, on a computer that never has time", () => {
+    const world = herdOf(crowd);
+    world.herd.limit("fall");
+    world.live(12, [], undefined, HERE);
+    expect(count(world)).toEqual([12, 0]);
+  });
+
   it("keeps 12 fawns and 1 wolf when the time stays short, and takes nobody in view or near", () => {
     const world = herdOf(crowd, { options: { wake: 160 } });
     const from = { x: 0, z: 15 };

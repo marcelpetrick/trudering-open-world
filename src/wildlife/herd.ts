@@ -190,10 +190,9 @@ export function createHerd(world: HerdWorld, { seed, wake = 160, leap = LEAP }: 
         if (count(kind) > most[kind] && far(group) > KEEP && hidden) group.beasts = [];
       }
     }
-    if (mood === "pause" || mood === "fall") {
-      wolvesFrom = time + FAWNS_FIRST;
-      return;
-    }
+    if (mood === "pause" || mood === "fall") wolvesFrom = time + FAWNS_FIRST;
+    // A computer that never has time still shows some fawns.
+    if (mood === "pause") return;
     const asleep = groups
       .map((group) => ({ group, distance: apart(group.home, player) }))
       .filter(({ group, distance }) => group.beasts.length === 0 && distance < wake)

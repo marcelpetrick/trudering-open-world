@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Danger } from "../../../src/game/dangers";
 import type { Game } from "../../../src/game/features";
 import type { Moment, Work } from "../../../src/game/frame";
+import type { Computer } from "../../../src/npc/governor";
 import { createParts } from "../../../src/guard/parts";
 import { makeHomes } from "../../../src/wildlife/homes";
 import { openWildlife, type WildlifePage } from "../../../src/wildlife/forest";
@@ -41,6 +42,7 @@ async function open({ search = "", driven = true, calm = false, bytes = WOOD }: 
     mesh: undefined as InstancedMesh | undefined,
     view: {} as { readonly wildlife?: Shown | undefined },
   };
+  const computer: Pick<Computer, "mood"> = {};
   const rustle = vi.fn<(level: number) => void>();
   const leave = vi.fn();
   const dangers = vi.fn(() => state.dangers);
@@ -49,7 +51,7 @@ async function open({ search = "", driven = true, calm = false, bytes = WOOD }: 
   const log = vi.fn();
   const parts = createParts(log);
   const game = {
-    play: { car: state.car },
+    ...{ play: { car: state.car }, computer },
     ...{ player: () => state.player, ear: () => ({ ...state.player, y: 0 }), dangers },
     ...{ groundAt: () => state.ground, canSee: () => false, collider: trunksAt() },
     audio: {
@@ -95,7 +97,7 @@ async function open({ search = "", driven = true, calm = false, bytes = WOOD }: 
     return { x, y, z };
   };
   return {
-    ...{ state, stats, rustle, leave, dangers, fetchFile, log, parts },
+    ...{ state, stats, rustle, leave, dangers, fetchFile, log, parts, computer },
     picture,
     seconds,
     shown,
@@ -153,6 +155,31 @@ describe("REQ-092 the animals in the game", () => {
     };
     expect(await reach("?quality=high")).toBeGreaterThan(115);
     expect(await reach("?quality=low")).toBeLessThan(115);
+  });
+
+  it("lets no new ones come while the computer has no time, and those who are there stay", async () => {
+    const { state, computer, picture, seconds, shown } = await open();
+    computer.mood = () => "pause";
+    seconds(2);
+    expect(shown()).toEqual({ animals: [], drawn: 0 });
+    computer.mood = () => "hold";
+    seconds(0.3);
+    const awake = (shown() as Shown).animals.length;
+    expect(awake).toBeGreaterThan(2);
+    // The first ten seconds belong to the fawns.
+    expect(new Set((shown() as Shown).animals.map(({ kind }) => kind))).toEqual(new Set(["fawn"]));
+    computer.mood = () => "pause";
+    seconds(1);
+    expect((shown() as Shown).animals).toHaveLength(awake);
+    // Without the part that watches the time there is no limit.
+    state.player = { x: 3000, z: 0 };
+    seconds(0.3);
+    expect((shown() as Shown).animals).toHaveLength(0);
+    computer.mood = undefined;
+    state.player = { ...(homes(1)[0] as Spot) };
+    seconds(0.3);
+    picture();
+    expect((shown() as Shown).animals.length).toBeGreaterThan(2);
   });
 
   it("draws them between two steps, and moves them only with a step", async () => {
