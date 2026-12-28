@@ -4,6 +4,9 @@ import type { Release } from "./releases";
 
 const MAX_BULLETS = 5;
 const MAX_CHARACTERS = 90;
+/** REQ-084: from this version on, a release has its bullets in these languages too. */
+const FIRST_IN_ALL = "0.33.0";
+const OTHERS = { hr: "Croatian (hr)", zh: "Chinese (zh)", de: "German (de)" } as const;
 const VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const UTC_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 
@@ -25,13 +28,28 @@ const isOlder = (a: string, b: string) => byNumber.compare(a, b) < 0;
 
 const graphemes = new Intl.Segmenter("en", { granularity: "grapheme" });
 
-function entryProblems({ version, released, changes }: Release): string[] {
-  const problems: string[] = [];
+/** What is missing in the other languages. */
+function languageProblems({ version, changes, texts }: Release): string[] {
+  if (!VERSION.test(version) || isOlder(version, FIRST_IN_ALL)) return [];
+  return Object.entries(OTHERS).flatMap(([language, name]) => {
+    const own = texts?.[language as keyof typeof OTHERS] ?? [];
+    if (own.length === 0) return [`v${version} has no bullets in ${name}`];
+    if (own.length !== changes.length)
+      return [`v${version} has ${own.length} bullets in ${name}, but ${changes.length} in English`];
+    return own
+      .filter((change) => changes.includes(change))
+      .map((change) => `v${version} has an English bullet in ${name}: ${change}`);
+  });
+}
+
+function entryProblems(release: Release): string[] {
+  const { version, released, changes, texts } = release;
+  const problems = languageProblems(release);
   if (!VERSION.test(version)) problems.push(`v${version} is not a version`);
   if (changes.length < 1 || changes.length > MAX_BULLETS) {
     problems.push(`v${version} has ${changes.length} bullets, not 1 to ${MAX_BULLETS}`);
   }
-  for (const change of changes) {
+  for (const change of [changes, ...Object.values(texts ?? {})].flat()) {
     const length = [...graphemes.segment(change.trim())].length;
     if (length < 1 || length > MAX_CHARACTERS) {
       problems.push(
@@ -69,6 +87,12 @@ export function releaseProblems(releases: readonly Release[], version: string): 
     }
   });
   return problems;
+}
+
+/** A wrong release entry throws, which stops the build: also one without all languages (REQ-084). */
+export function requireEntries(releases: readonly Release[]): void {
+  const problems = releases.flatMap(entryProblems);
+  if (problems.length > 0) throw new Error(problems.join("\n"));
 }
 
 /**

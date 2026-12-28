@@ -219,6 +219,7 @@ export const deMenus: MenuTexts = {
   news: {
     title: "Neuigkeiten",
     unreleased: "noch nicht veröffentlicht",
+    older: "Ältere Versionen sind nur auf Englisch beschrieben.",
     time: ({ day, month, year, clock, zone }) => `${day}. ${month} ${year}, ${clock} ${zone}`,
   },
   sources: { title: "Quellen und Lizenzen" },

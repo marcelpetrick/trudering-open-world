@@ -88,17 +88,25 @@ describe("a dialog in another language (REQ-084)", () => {
     expect(others).toEqual([]);
   });
 
-  it("What's new, with the dates of the language; the changes stay English", () => {
+  it("What's new, with the dates of the language; the changes of older releases stay English", () => {
     const releases = [
+      {
+        ...{ version: "0.33.0", changes: ["A bus"] },
+        texts: { hr: ["⟦Autobus⟧"], zh: ["⟦校车⟧"], de: ["⟦Ein Bus⟧"] },
+      },
       { version: "0.2.0", changes: ["A paint shop"] },
       { version: "0.1.0", released: "2026-12-22T14:49:32Z", changes: ["Police chases"] },
     ];
     const { dialog, others } = inMarked(
       (container) => renderChangelog(container, { releases, timeZone: "Europe/Berlin" }),
-      ["v0.1.0", "v0.2.0", "A paint shop", "Police chases"],
+      ["v0.1.0", "v0.2.0", "v0.33.0", "A paint shop", "Police chases"],
     );
     expect(others).toEqual([]);
-    expect(all(dialog, "ul").map(({ attributes }) => attributes.get("lang"))).toEqual(["en", "en"]);
+    expect(all(dialog, "ul").map(({ attributes }) => attributes.get("lang"))).toEqual([
+      undefined,
+      "en",
+      "en",
+    ]);
     // "Dez." is what the browser writes in German.
     expect(textOf(all(dialog, "time")[0] as TestElement)).toBe("⟦22 Dez. 2026, 15:49 MEZ⟧");
   });

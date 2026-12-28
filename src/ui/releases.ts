@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Every published release and what is new in it for the player (REQ-055), newest first.
-// Add the entry with the release commit, without a time: the release build supplies it. After
-// the release, write the time of the GitHub release here (docs/workflow.md, "Release and deploy").
+// Add the entry with the release commit, in all four languages and without a time: the release build
+// supplies it. After the release, write the time of the GitHub release here (docs/workflow.md,
+// "Release and deploy"). This file loads with the dialogs, not at the start (dialogs.ts).
 // v0.6.0, v0.7.0, v0.9.0 and v0.26.0 were never published; the next release brought what is in them.
+import type { Language } from "../text/words";
 
 export interface Release {
   readonly version: string;
@@ -10,6 +12,8 @@ export interface Release {
   readonly released?: string;
   /** 1 to 5 bullets of at most 90 characters on what a player can see or do. */
   readonly changes: readonly string[];
+  /** REQ-084: the same bullets in the other languages; every release from v0.33.0 on has them. */
+  readonly texts?: Readonly<Record<Exclude<Language, "en">, readonly string[]>>;
 }
 
 export const RELEASES: readonly Release[] = [
@@ -23,6 +27,29 @@ export const RELEASES: readonly Release[] = [
       "The streets fill as far as your computer has time for: up to 600 people and 30 cars.",
       "Traffic, people and dogs need about a quarter less computing time.",
     ],
+    texts: {
+      hr: [
+        "Vozi školski autobus od stanice do stanice: ljudi ulaze, voze se s tobom i izlaze.",
+        "Drži Shift u autu, buggyju, tenku ili autobusu za 5 s turba. Traka pokazuje ostatak.",
+        "Pritisni B: svako vozilo ima svoju trubu, bicikl zvoni, a ljudi se okreću.",
+        "Ulice se pune koliko tvoje računalo može: do 600 ljudi i 30 auta.",
+        "Promet, ljudi i psi troše oko četvrtinu manje računalnog vremena.",
+      ],
+      zh: [
+        "驾驶校车一站一站地开：乘客会上车、坐一段路，再下车。",
+        "开汽车、沙滩车、坦克或校车时按住 Shift，可加速 5 秒。能量条显示还剩多少。",
+        "按 B：每种车辆都有自己的喇叭声，自行车会响车铃，路人会回头看。",
+        "街道会按电脑的能力热闹起来：最多 600 个行人和 30 辆汽车。",
+        "车流、行人和狗占用的计算时间减少了大约四分之一。",
+      ],
+      de: [
+        "Fahr den Schulbus von Halt zu Halt: Leute steigen ein, fahren mit und steigen aus.",
+        "Halte Shift im Auto, Buggy, Panzer oder Bus für 5 s Turbo. Ein Balken zeigt den Rest.",
+        "Drück B: Jedes Fahrzeug hat seine eigene Hupe, das Rad klingelt, und Leute sehen her.",
+        "Die Straßen füllen sich, soweit dein Computer es schafft: bis zu 600 Leute und 30 Autos.",
+        "Verkehr, Leute und Hunde brauchen etwa ein Viertel weniger Rechenzeit.",
+      ],
+    },
   },
   {
     version: "0.33.0",
@@ -34,6 +61,29 @@ export const RELEASES: readonly Release[] = [
       "Twice the people and cars, dogs on a leash, jokes with subtitles, and fawns in the woods.",
       "English, Hrvatski, 中文 or Deutsch. Tap S to call the car, hold R for 3 s to repair it.",
     ],
+    texts: {
+      hr: [
+        "Vozi školski autobus ili bicikl s mačkom na prtljažniku. Odaberi tipkom G.",
+        "Bacaj balone s vodom i bojom iz aviona i pucaj bojom iz tenka: pritisni T.",
+        "Kontrole brzine uz cestu, do deset policijskih auta i policajac koji otvara tvoj tenk.",
+        "Dvostruko više ljudi i auta, psi na uzici, šale s titlovima i lanad u šumi.",
+        "Engleski, hrvatski, kineski, njemački. Kratko pritisni S za auto, drži R 3 s za popravak.",
+      ],
+      zh: [
+        "驾驶校车，或者骑后架上坐着一只猫的自行车。按 G 选择。",
+        "从飞机上投下水气球和颜料气球，或用坦克发射颜料弹：按 T。",
+        "街边有测速，最多十辆警车追你，还有会打开你坦克的警察。",
+        "行人和汽车增加一倍，有牵着绳的狗、带字幕的玩笑，树林里还有小鹿。",
+        "有英语、克罗地亚语、中文和德语。短按 S 叫车，按住 R 3 秒把车修好。",
+      ],
+      de: [
+        "Fahr einen Schulbus oder ein Fahrrad mit einer Katze auf dem Gepäckträger. Wähle mit G.",
+        "Wirf Wasser- und Farbballons aus dem Flugzeug und schieß im Panzer mit Farbe: Drück T.",
+        "Blitzer an der Straße, bis zu zehn Polizeiautos und ein Polizist, der den Panzer öffnet.",
+        "Doppelt so viele Leute und Autos, angeleinte Hunde, Witze mit Untertiteln, Kitze im Wald.",
+        "Englisch, Kroatisch, Chinesisch, Deutsch. Tipp S fürs Auto, halte R 3 s zum Reparieren.",
+      ],
+    },
   },
   {
     version: "0.32.0",

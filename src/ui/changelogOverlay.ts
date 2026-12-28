@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The What's new overlay (REQ-055, A-52): every release with its date, time and bullets.
+// The What's new overlay (REQ-055, A-52): every release with its date, time and bullets, in the
+// language of now (REQ-084). Releases before v0.33.0 have English bullets only, and one line says so.
 // L or the What's new button in the help opens it.
-import { numbers } from "../text/language";
+import { language, numbers } from "../text/language";
 import { sayMenu } from "../text/sayMenu";
 import { mountDialog } from "./dialog";
 import type { Release } from "./releases";
@@ -48,9 +49,12 @@ export function releaseTimeText(iso: string, timeZone?: string): string {
 
 /** Mounts a closed What's new dialog in its container. Open it with showModal(). */
 export function renderChangelog(container: HTMLElement, model: ChangelogModel): HTMLDialogElement {
-  return mountDialog(container, "help changelog", (make) => ({
-    title: sayMenu().news.title,
-    content: model.releases.flatMap(({ version, released, changes }) => {
+  return mountDialog(container, "help changelog", (make) => {
+    const now = language();
+    const ownOf = ({ changes, texts }: Release) => (now === "en" ? changes : texts?.[now]);
+    const firstEnglish = model.releases.find((release) => !ownOf(release));
+    const content = model.releases.flatMap((release) => {
+      const { version, released, changes } = release;
       let when = make("span", sayMenu().news.unreleased);
       if (released !== undefined) {
         when = make("time", releaseTimeText(released, model.timeZone));
@@ -60,10 +64,12 @@ export function renderChangelog(container: HTMLElement, model: ChangelogModel): 
       // The space keeps version and date apart for screen readers.
       heading.append(make("span", `v${version} `), when);
       const list = make("ul");
-      // The changes are English in every language.
-      list.setAttribute("lang", "en");
-      list.append(...changes.map((change) => make("li", change)));
-      return [heading, list];
-    }),
-  }));
+      const own = ownOf(release);
+      if (!own) list.setAttribute("lang", "en");
+      list.append(...(own ?? changes).map((change) => make("li", change)));
+      const note = release === firstEnglish ? [make("p", sayMenu().news.older)] : [];
+      return [...note, heading, list];
+    });
+    return { title: sayMenu().news.title, content };
+  });
 }

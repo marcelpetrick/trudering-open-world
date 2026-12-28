@@ -152,7 +152,7 @@ const start: Texts = {
     notInside: "Nicht im Haus: Geh erst hinaus",
   },
   boost: { name: "Turbo", active: "Turbo!", empty: "Leer", charge: "Turbo-Ladung" },
-  reload: { name: "Nachladen", busy: "Lädt nach …", ready: "Bereit" },
+  reload: { name: "Nachladen", busy: "Lädt nach", ready: "Bereit" },
   honk: "Hupe",
   bell: "Klingel",
   fire: "Schuss",

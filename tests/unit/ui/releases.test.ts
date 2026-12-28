@@ -3,7 +3,7 @@
 // release build stops the build.
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildReleaseTime, releaseProblems } from "../../../src/ui/releaseCheck";
+import { buildReleaseTime, releaseProblems, requireEntries } from "../../../src/ui/releaseCheck";
 import { RELEASES, type Release } from "../../../src/ui/releases";
 
 const VERSION = readFileSync(new URL("../../../VERSION", import.meta.url), "utf8").trim();
@@ -114,6 +114,52 @@ describe("releaseProblems (REQ-055)", () => {
   });
 });
 
+describe("the languages of a release (REQ-055, REQ-084)", () => {
+  const texts = {
+    hr: ["Dvije mačke te slijede."],
+    zh: ["两只猫跟着你。"],
+    de: ["Zwei Katzen folgen dir."],
+  };
+  const NEWEST: Release = { ...NEXT, version: "0.33.0", texts };
+  const missing = (language: string) => `v0.33.0 has no bullets in ${language}`;
+
+  it("asks for Croatian, Chinese and German from v0.33.0 on, and not before", () => {
+    expect(releaseProblems([NEWEST, LAST], "0.33.0")).toEqual([]);
+    expect(releaseProblems([{ ...NEXT, version: "0.32.0" }, LAST], "0.32.0")).toEqual([]);
+    expect(releaseProblems([{ ...NEXT, version: "0.33.0" }, LAST], "0.33.0")).toEqual([
+      missing("Croatian (hr)"),
+      missing("Chinese (zh)"),
+      missing("German (de)"),
+    ]);
+  });
+
+  it("asks for as many bullets as in English, each short and in its own language", () => {
+    const problems = (hr: readonly string[]) =>
+      releaseProblems([{ ...NEWEST, texts: { ...texts, hr } }, LAST], "0.33.0");
+    expect(problems([])).toEqual([missing("Croatian (hr)")]);
+    expect(problems(["Jedna.", "Dvije."])).toEqual([
+      "v0.33.0 has 2 bullets in Croatian (hr), but 1 in English",
+    ]);
+    expect(problems(["č".repeat(90)])).toEqual([]);
+    expect(problems(["č".repeat(91)])).toEqual([
+      "v0.33.0 has a bullet with 91 characters, not 1 to 90",
+    ]);
+    expect(problems([...NEXT.changes])).toEqual([
+      "v0.33.0 has an English bullet in Croatian (hr): Two cats follow you.",
+    ]);
+  });
+
+  it("stops the build when a language is missing, or a bullet is too long or too many", () => {
+    expect(() => requireEntries([NEWEST, LAST])).not.toThrow();
+    const build = (de: readonly string[], changes = NEWEST.changes) => {
+      requireEntries([{ ...NEWEST, changes, texts: { ...texts, de } }, LAST]);
+    };
+    expect(() => build([])).toThrow(missing("German (de)"));
+    expect(() => build(["ä".repeat(91)])).toThrow("a bullet with 91 characters, not 1 to 90");
+    expect(() => build(texts.de, Array<string>(6).fill("Cats."))).toThrow("6 bullets, not 1 to 5");
+  });
+});
+
 describe("buildReleaseTime (REQ-055)", () => {
   it("is null without the variable and passes a UTC time on", () => {
     expect(buildReleaseTime(undefined, GOOD)).toBeNull();
@@ -168,5 +214,14 @@ describe("vite.config.ts (REQ-055)", () => {
   it("stops the build for a wrong time", async () => {
     await expect(injected("yesterday")).rejects.toThrow("RELEASE_TIME must be a UTC time");
     await expect(injected("")).rejects.toThrow("RELEASE_TIME must be a UTC time");
+  });
+
+  it("stops the build for a release without all languages (REQ-084)", async () => {
+    vi.doMock("../../../src/ui/releases", () => ({ RELEASES: [{ ...NEXT, version: "0.40.0" }] }));
+    try {
+      await expect(injected(undefined)).rejects.toThrow("v0.40.0 has no bullets in Croatian (hr)");
+    } finally {
+      vi.doUnmock("../../../src/ui/releases");
+    }
   });
 });

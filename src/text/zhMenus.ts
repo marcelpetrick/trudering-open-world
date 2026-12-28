@@ -163,6 +163,7 @@ export const zhMenus: MenuTexts = {
   news: {
     title: "新内容",
     unreleased: "尚未发布",
+    older: "更早的版本只有英文说明。",
     time: ({ day, month, year, clock, zone }) => `${year}年${month}月${day}日 ${clock} ${zone}`,
   },
   sources: { title: "来源和许可" },

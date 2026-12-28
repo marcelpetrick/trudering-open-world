@@ -4,7 +4,7 @@ import { defineConfig, parseSync } from "vite";
 import { slimShaders } from "./src/look/slimShaders.ts";
 import { buildTools, runtimeLibraries } from "./src/ui/libraries.ts";
 import { LICENCE_FILE, NOTICES_FILE, noticesText } from "./src/ui/notices.ts";
-import { buildReleaseTime } from "./src/ui/releaseCheck.ts";
+import { buildReleaseTime, requireEntries } from "./src/ui/releaseCheck.ts";
 import { RELEASES } from "./src/ui/releases.ts";
 
 const version = readFileSync(new URL("./VERSION", import.meta.url), "utf8").trim();
@@ -18,6 +18,8 @@ const libraries = runtimeLibraries(pkg, lock);
 const tools = buildTools(pkg, lock);
 // The release workflow sets RELEASE_TIME for What's new (REQ-055); a wrong value stops the build.
 const releaseTime = buildReleaseTime(process.env["RELEASE_TIME"], RELEASES);
+// So does a wrong release entry, for example one without all four languages (REQ-084).
+requireEntries(RELEASES);
 
 // The build ships the licence of the game and those of the libraries in it (REQ-009).
 const three = libraries.find(({ name }) => name === "three")?.version;

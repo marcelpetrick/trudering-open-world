@@ -211,6 +211,8 @@ export const enMenus = {
   news: {
     title: "What's new",
     unreleased: "not released yet",
+    /** Above the first release without bullets in the language; never shows in English. */
+    older: "Older releases are described in English only.",
     /** The parts come as the browser writes them in this language; the clock is "15:49". */
     time: (at: { day: string; month: string; year: string; clock: string; zone: string }) =>
       `${at.day} ${at.month} ${at.year}, ${at.clock} ${at.zone}`,

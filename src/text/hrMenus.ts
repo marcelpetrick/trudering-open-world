@@ -196,6 +196,7 @@ export const hrMenus: MenuTexts = {
   news: {
     title: "Novosti",
     unreleased: "još nije objavljeno",
+    older: "Starije verzije opisane su samo na engleskom.",
     time: ({ day, month, year, clock, zone }) => `${day}. ${month} ${year}., ${clock} ${zone}`,
   },
   sources: { title: "Izvori i licence" },

@@ -138,7 +138,7 @@ const start: Texts = {
     notInside: "屋里不行：请先出去",
   },
   boost: { name: "加速", active: "加速中！", empty: "已用完", charge: "加速能量" },
-  reload: { name: "装填", busy: "装填中…", ready: "就绪" },
+  reload: { name: "装填", busy: "装填中", ready: "就绪" },
   honk: "喇叭",
   bell: "车铃",
   fire: "发射",

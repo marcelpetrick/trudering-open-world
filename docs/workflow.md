@@ -178,7 +178,7 @@ flowchart TD
 ## Release and deploy
 
 1. Check that the [`github-pages` environment](https://github.com/marcelpetrick/trudering-open-world/settings/environments) allows the tag pattern `v*`.
-2. On `main`, bump [VERSION](../VERSION) to the next minor version with patch zero. Do not release a patch version: What's new has no entry for it. In the same commit, add the entry of this version at the top of [src/ui/releases.ts](../src/ui/releases.ts): 1 to 5 bullets of at most 90 characters on what a player can see or do, without `released`. The unit tests fail without the entry. Run `./localPipeline.sh` and wait for `localPipeline: PASS`. Commit the version change and push `main`.
+2. On `main`, bump [VERSION](../VERSION) to the next minor version with patch zero. Do not release a patch version: What's new has no entry for it. In the same commit, add the entry of this version at the top of [src/ui/releases.ts](../src/ui/releases.ts): 1 to 5 bullets of at most 90 characters on what a player can see or do, without `released`. Write the same bullets in all four languages: English in `changes`, and Croatian (`hr`), simplified Chinese (`zh`) and German (`de`) in `texts`. Use the words of the game for its things ([src/text](../src/text)). The unit tests fail without the entry. The unit tests and the build fail when a language or a bullet is missing, or when there are too many bullets or one is too long. Run `./localPipeline.sh` and wait for `localPipeline: PASS`. Commit the version change and push `main`.
 3. From the release commit, create and push the tag `vX.Y.Z` using the exact value in `VERSION`.
 
    ```sh

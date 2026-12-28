@@ -153,7 +153,7 @@ const start: Texts = {
     notInside: "Ne u kući: prvo izađi",
   },
   boost: { name: "Turbo", active: "Turbo!", empty: "Prazno", charge: "Punjenje turba" },
-  reload: { name: "Punjenje", busy: "Puni se …", ready: "Spremno" },
+  reload: { name: "Punjenje", busy: "Puni se", ready: "Spremno" },
   honk: "Truba",
   bell: "Zvonce",
   fire: "Pucaj",
