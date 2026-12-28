@@ -25,7 +25,7 @@ KNOWN = {
         # kill_group refuses all but a pid above 1; the pids are the jobs of the script.
         'kill -KILL -- "-$1" 2>/dev/null || true',
         # Signal 0 only asks whether the job still runs.
-        'kill -0 "$pid" 2>/dev/null && continue',
+        'if kill -0 "$pid" 2>/dev/null; then',
         # The pid is $! of the job that the script has just started.
         'kill -TERM "$jobs_pid" 2>/dev/null || true',
     ],
@@ -55,6 +55,9 @@ KNOWN = {
         'monkeypatch.setattr(os, "killpg", lambda *args: sent.append(args))',
         # The object of a process that the test has started.
         "process.send_signal(signum)",
+        "process.terminate()",
+        # The shell that the test has started signals itself, and only with a pid above 1.
+        'signal_self() { ((BASHPID > 1)) && kill -TERM "$BASHPID"; }',
     ],
     "tests/unit/fx/softGround.test.ts": [
         # The stand-in for that worker of the page.
