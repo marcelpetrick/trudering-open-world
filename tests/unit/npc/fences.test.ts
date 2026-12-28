@@ -77,6 +77,51 @@ describe("a push beside a fence", () => {
   });
 });
 
+describe("somebody behind a fence beside their path", () => {
+  const beside = fence([
+    [60, 0.7],
+    [90, 0.7],
+  ]);
+
+  it("walks on after a jump aside past the end of the fence, and is on the path again after it", () => {
+    // The jump has ended on the far side of the line of the fence, before its first post.
+    const one = person({ t: 59.6, dodgeZ: 1.5 });
+    let far = -Infinity;
+    for (let i = 0; i < 40 / DT; i++) {
+      stepPedestrians(walk, [one], DT, world({ fenceBetween: beside }));
+      const { x, z } = pedestrianPose(walk, one);
+      if (x > 60 && x < 90) far = Math.max(far, z);
+    }
+    expect(far).toBeGreaterThan(0.7);
+    const { x, z } = pedestrianPose(walk, one);
+    expect(x).toBeGreaterThan(95);
+    expect(Math.abs(z)).toBeLessThan(0.3);
+  });
+
+  it("walks along it, never through it", () => {
+    const one = person({ t: 70, dodgeZ: 1.2 });
+    for (let i = 0; i < 10 / DT; i++) {
+      stepPedestrians(walk, [one], DT, world({ fenceBetween: beside }));
+      const { x, z } = pedestrianPose(walk, one);
+      if (x < 90) expect(z).toBeGreaterThan(0.7);
+    }
+    expect(pedestrianPose(walk, one).x).toBeGreaterThan(80);
+  });
+
+  it("does not walk into a thing that stands behind the fence", () => {
+    const one = person({ t: 70, dodgeZ: 1.2 });
+    const thing = { x: 74, z: 1.2, heading: 0, halfLength: 0.45, halfWidth: 0.5 };
+    let nearest = Infinity;
+    for (let i = 0; i < 4 / DT; i++) {
+      stepPedestrians(walk, [one], DT, world({ boxes: [thing], fenceBetween: beside }));
+      const { x, z } = pedestrianPose(walk, one);
+      expect(z).toBeGreaterThan(0.7);
+      nearest = Math.min(nearest, 73.5 - x);
+    }
+    expect(nearest).toBeGreaterThan(0.2);
+  });
+});
+
 describe("the crowd and the fences", () => {
   // A path of 80 m each way from a corner; a fence closes the one to the east.
   const corner = graphOf([], {

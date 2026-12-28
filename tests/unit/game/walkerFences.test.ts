@@ -169,7 +169,8 @@ describe("a push beside a fence", () => {
       { ...wreck(-3, 11), halfLength: 2.9, halfWidth: 10.9 },
     ];
     const { world } = yard([square], { wrecks: () => full });
-    const { x, z } = world.resolve(0, 0, 0, 0);
+    // The nearest free place of all is 11 m away behind a fence, the corner 16 m.
+    const { x, z } = world.resolve(-3.5, -3, -3.5, -3);
     expect(Math.max(Math.abs(x), Math.abs(z))).toBeLessThan(14);
     expect(x).toBeGreaterThan(8);
     expect(z).toBeGreaterThan(8);

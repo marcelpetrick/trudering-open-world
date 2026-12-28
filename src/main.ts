@@ -909,7 +909,8 @@ async function start() {
   });
   const home = { x: spawnX, z: spawnZ };
   const air = createPlaneScene(host, {
-    ...{ model: planeModel, chute: chuteModel, canStand, home, leavePogo, mountPogo: ontoPogo },
+    ...{ model: planeModel, chute: chuteModel, canStand, canReach, home },
+    ...{ leavePogo, mountPogo: ontoPogo },
     refuses: () => police.busy || porch?.refuse(),
     stepErrands: () => {
       stepMissions();

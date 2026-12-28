@@ -63,6 +63,8 @@ export interface PlaneOptions {
   readonly model: Pick<ReturnType<typeof createPlaneModel>, "group" | "update">;
   readonly chute: Pick<ReturnType<typeof createChuteModel>, "group" | "hang" | "fall">;
   readonly canStand: (x: number, z: number) => boolean;
+  /** The same, with no fence between `from` and there (CR-09). */
+  readonly canReach: (from: Spot) => (x: number, z: number) => boolean;
   /** Where the player goes when no place beside the airplane is free. */
   readonly home: Spot;
   /** True while the police or a door hold the player. */
@@ -186,7 +188,11 @@ export function createPlaneScene(game: PlaneGame, options: PlaneOptions) {
     solids.prepare(plane.x, plane.z);
     fits = figureFits(game.bodiesNow);
     const { x, z } = world.area.clampFlyTarget(plane.x, plane.z, 0);
-    const exit = exitPlane({ x, y: plane.y, z, heading: plane.heading }, airWorld);
+    const reached = options.canReach({ x, z });
+    const exit = exitPlane(
+      { x, y: plane.y, z, heading: plane.heading },
+      { ...airWorld, canStand: (px, pz) => reached(px, pz) && fits(px, pz) },
+    );
     if (!exit.chute) {
       standAt(exit.spot ?? options.home, plane.heading);
       return;

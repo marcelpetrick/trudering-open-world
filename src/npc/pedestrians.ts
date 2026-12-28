@@ -1218,13 +1218,35 @@ function spendPush(person: Pedestrian) {
   person.dodgeZ += spent * pushZ;
 }
 
-/** CR-09: a step of person i that leads through a fence does not count, whatever has pushed them. */
-function keepBehindFence(walk: WalkGraph, person: Pedestrian, i: number, world: PedestrianWorld) {
+/**
+ * CR-09: a step of person i that leads through a fence does not count, whatever has pushed them. Only
+ * their way along the path does, if it is free: so whoever got behind a fence comes to its end.
+ */
+function keepBehindFence(
+  walk: WalkGraph,
+  person: Pedestrian,
+  i: number,
+  dt: number,
+  world: PedestrianWorld,
+  fast: readonly Solid[],
+) {
   const [fromX, fromZ] = [xs[i] as number, zs[i] as number];
-  const { x, z } = writePose(walk, person, spot);
-  if (!overFence(world, fromX, fromZ, x, z)) return;
+  const { x: wishX, z: wishZ } = writePose(walk, person, spot);
+  if (!overFence(world, fromX, fromZ, wishX, wishZ)) return;
+  const { edge, forward, t, phase } = person;
   goBack(person, i);
-  standAt(walk, person, fromX, fromZ);
+  const before = writePose(walk, person, spot);
+  const [dx, dz] = [wishX - before.x, wishZ - before.z];
+  const share = Math.min(1, (FASTEST_MOVE * dt) / Math.hypot(dx, dz));
+  const [x, z] = [fromX + dx * share, fromZ + dz * share];
+  const blocks = (box: Solid) => touches(x, z, box) && !touches(fromX, fromZ, box);
+  const isFree =
+    !overFence(world, fromX, fromZ, x, z) &&
+    !world.insideFootprint(x, z) &&
+    !crowds(i, x, z) &&
+    ![...nearTo(x, z, 2), ...fast].some(blocks);
+  if (isFree) Object.assign(person, { edge, forward, t, phase });
+  standAt(walk, person, isFree ? x : fromX, isFree ? z : fromZ);
   spendPush(person);
 }
 
@@ -1347,7 +1369,7 @@ export function stepPedestrians(
     leaveBuilding(walk, person, i, world);
     settle(walk, person, i, dt, world);
     for (const box of fast) keepClear(walk, person, box, world);
-    keepBehindFence(walk, person, i, world);
+    keepBehindFence(walk, person, i, dt, world, fast);
     const { x, z } = writePose(walk, person, spot);
     xs[i] = x;
     zs[i] = z;

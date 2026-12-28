@@ -147,9 +147,10 @@ export function createWalkerWorld(places: WalkerPlaces): PogoWorld {
     const starts = collider.insideFootprint(before.x, before.z);
     const crossesHouse = (to: Point) => !starts && throughHouse(before, to, collider);
     const isClear = (to: Point) => !crossesRailing(to) && !crossesHouse(to);
-    // While the walker gets on, there is no need to look for a way.
+    // While the walker gets on, there is no need to look for a way. A long push leaves what is near.
     const getsOn = Math.hypot(pushed.x - before.x, pushed.z - before.z) > NOWHERE;
-    if (getsOn && isFree(pushed.x, pushed.z) && isClear(pushed)) return pushed;
+    const isShort = Math.hypot(pushed.x - atWall.x, pushed.z - atWall.z) < NEAR - RADIUS;
+    if (getsOn && isShort && isFree(pushed.x, pushed.z) && isClear(pushed)) return pushed;
     solids = all();
     const touched = solids.filter((body) => !clearOfBodies(atWall, RADIUS, [body]));
     const heading = touched[0]?.heading ?? 0;

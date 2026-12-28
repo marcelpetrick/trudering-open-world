@@ -86,6 +86,7 @@ function setup({ start, canStand = () => true, houses = [], height, options, bod
       model,
       chute: canopy,
       canStand,
+      canReach: () => canStand,
       home: HOME,
       refuses: () => false,
       ...parts,
@@ -255,6 +256,16 @@ describe("the way out near the ground (REQ-071)", () => {
     expect(Math.abs(x) > redHatchback.width / 2 || Math.abs(z) > redHatchback.length / 2).toBe(
       true,
     );
+  });
+
+  it("CR-09: is on this side of a fence beside the airplane", () => {
+    // Behind the line at x = 6 the player can stand, but not get there from the airplane.
+    const canReach = vi.fn(() => (x: number) => x < 6);
+    const { scene, play } = setup({ height: 1, options: { canReach } });
+    Object.assign((play.flight as NonNullable<Play["flight"]>).plane, { x: 5.5, z: 40 });
+    scene.toggle();
+    expect(canReach).toHaveBeenCalledWith({ x: 5.5, z: 40 });
+    expect(play.walker.x).toBeLessThan(6);
   });
 
   it("is inside the area", () => {
