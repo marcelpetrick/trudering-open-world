@@ -18,6 +18,39 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.35.0",
+    changes: [
+      "Look around while you drive: drag with the mouse or a finger. Hold Q to look back.",
+      "Hedges give way also where a fence stands right behind them, and so does the fence.",
+      "Jump into a hedge with the pogo stick: it breaks, and the neighbours complain.",
+      "What's new speaks your language, and speech bubbles stay inside the picture.",
+      "Larger splashes from the airplane, and soft shade below everybody, also far away.",
+    ],
+    texts: {
+      hr: [
+        "Gledaj oko sebe u vožnji: povuci mišem ili prstom. Drži Q za pogled unatrag.",
+        "Živica popušta i ondje gdje je odmah iza nje ograda, a s njom i ta ograda.",
+        "Skoči pogo štapom u živicu: ona pukne, a susjedi se bune.",
+        "Novosti su na tvom jeziku, a oblačići s govorom ostaju unutar slike.",
+        "Veći pljusak iz aviona i meka sjena ispod svih ljudi, i u daljini.",
+      ],
+      zh: [
+        "开车时可以环顾四周：用鼠标或手指拖动。按住 Q 向后看。",
+        "树篱后面紧挨着栅栏时也能冲过去，栅栏会一起倒下。",
+        "踩着弹跳杆跳进树篱：树篱会被压坏，邻居会抱怨。",
+        "“新内容”会用你的语言显示，对话气泡也不会超出画面。",
+        "从飞机上投下的水花更大，远处的行人脚下也有柔和的阴影。",
+      ],
+      de: [
+        "Schau dich beim Fahren um: Zieh mit Maus oder Finger. Halte Q für den Blick zurück.",
+        "Hecken geben auch nach, wenn gleich dahinter ein Zaun steht, und der Zaun mit ihnen.",
+        "Spring mit dem Pogostab in eine Hecke: Sie bricht, und die Nachbarn schimpfen.",
+        "Neuigkeiten gibt es in deiner Sprache, und Sprechblasen bleiben ganz im Bild.",
+        "Größere Platscher aus dem Flugzeug und weicher Schatten unter allen, auch weit weg.",
+      ],
+    },
+  },
+  {
     version: "0.34.0",
     released: "2026-12-28T04:18:25Z",
     changes: [
