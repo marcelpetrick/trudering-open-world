@@ -18,6 +18,39 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.37.0",
+    changes: [
+      "Fences stop you on foot. Take the gate or a torn gap, or bounce over by pogo stick.",
+      "People, dog walkers and police officers no longer walk through fences.",
+      "A called car stops where it can drive away, also in a narrow yard.",
+      "A subtitle says where somebody is whom you do not see.",
+      "The soft shade below the bus lies flat on a ramp.",
+    ],
+    texts: {
+      hr: [
+        "Ograde te zaustavljaju kad hodaš. Prođi kroz vrata ili rupu, ili preskoči pogo štapom.",
+        "Prolaznici, šetači pasa i policajci više ne prolaze kroz ograde.",
+        "Pozvani auto stane ondje odakle može odvesti dalje, i u uskom dvorištu.",
+        "Titl kaže gdje je onaj koga ne vidiš.",
+        "Meka sjena ispod autobusa na rampi leži ravno na podlozi.",
+      ],
+      zh: [
+        "步行时栅栏会挡住你。走大门或撞开的缺口，或者用弹跳杆跳过去。",
+        "行人、遛狗的人和警察不再穿过栅栏。",
+        "叫来的车会停在能开走的地方，在狭窄的院子里也一样。",
+        "看不见说话的人时，字幕会告诉你他在哪个方向。",
+        "公共汽车在坡道上时，下方柔和的阴影会贴着坡面。",
+      ],
+      de: [
+        "Zäune halten dich zu Fuß auf. Nimm das Tor oder eine Lücke, oder spring mit dem Pogostab.",
+        "Passanten, Leute mit Hund und Polizisten gehen nicht mehr durch Zäune.",
+        "Das gerufene Auto hält dort, wo es wegfahren kann, auch im engen Hof.",
+        "Ein Untertitel sagt, wo jemand ist, den du nicht siehst.",
+        "Der weiche Schatten unter dem Bus liegt auf der Rampe glatt am Boden.",
+      ],
+    },
+  },
+  {
     version: "0.36.0",
     released: "2026-12-28T18:14:56Z",
     changes: [

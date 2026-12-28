@@ -113,7 +113,7 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 | Tap S to call the car, repair in 3 s, a parachute to steer, a crowd at the ramps, the blue car with stripes | REQ-071, REQ-036, REQ-067, REQ-083 | in the game |
 | Boost and horns | REQ-085, REQ-086 | in the game since v0.34.0 |
 
-**v0.36.0** brings the first [answers of the owner](#change-requests-of-2026-12-26): a voice for the cigarette, a boost for the bicycle, and checked texts. **What comes next:** v0.37.0 with fences that stop people on foot and the small points that follow, then day and night (step 16) and the prettier world (steps 30 to 33). **Open, low, after v0.35.0:** one or two long pictures at the junction ([numbers](perf.md#people-and-cars-apart-and-the-finished-game-against-the-first-numbers-req-091)).
+**v0.36.0** brings the first [answers of the owner](#change-requests-of-2026-12-26): a voice for the cigarette, a boost for the bicycle, and checked texts. **v0.37.0** brings the rest of them: fences that stop people on foot, and the small points after v0.35.0. **What comes next:** day and night (step 16) and the prettier world (steps 30 to 33). **Open, low, after v0.35.0:** one or two long pictures at the junction ([numbers](perf.md#people-and-cars-apart-and-the-finished-game-against-the-first-numbers-req-091)).
 
 State before that, on 2026-12-26 at about 14:00 UTC. **v0.30.0** is the current release: bark damage, cars that fold under the tank, a start without long stops, and far streets without dots (REQ-073, REQ-076, REQ-082; steps 17, 41, 45 and the first half of 44). **v0.31.0** follows with the light, `main.ts` in parts, less to draw, decals on the car and the tank, and a faster pipeline (steps 25, 28, 36, 46, 47 and the rest of 44). Each release with its picture is in the [timeline](timeline.md); the next steps are in the [plan for v0.27.0 to v0.33.0](#plan-for-v0270-to-v0330-owner-wishes-of-2026-12-24).
 
@@ -353,7 +353,7 @@ State on 2026-12-28, version 0.35.0. *Built* means: committed with its tests. *N
 | CR-06 · Language selection and complete localization | REQ-084 | 1 | in the game since 0.32.43; What's new since 0.34.14 | B1, B3, B6, B7 | – | – | v0.33.0, v0.35.0, v0.36.0 |
 | CR-07 · Pedestrians walking dogs | REQ-087, REQ-026 | 2, 3 | in the game since 0.32.35 | P4, P5, P8 | – | – | v0.33.0 |
 | CR-08 · Near-miss heckles, angry motorists and witnesses to damage | REQ-088, REQ-028, REQ-031 | 1, 2, 3 | in the game since 0.32.35, with the drivers who yell and smoke; the pogo stick crushes hedges since 0.34.9 | P1, P2, P3, P6, P7, P8, AU0 | – | – | v0.33.0, v0.35.0, v0.36.0 |
-| CR-09 · Recheck aerial and map features around all three schools | REQ-089, REQ-018, REQ-049, REQ-069, REQ-070 | 1 | in the game, with [the check of the three schools](schools.md) | SC1 to SC9 | – | – | v0.32.0 |
+| CR-09 · Recheck aerial and map features around all three schools | REQ-089, REQ-018, REQ-049, REQ-069, REQ-070 | 1 | in the game, with [the check of the three schools](schools.md) | SC1 to SC9 | – | – | v0.32.0, v0.37.0 |
 | CR-10 · A horn for every vehicle type | REQ-086 | 1, 2, 3 | in the game since 0.33.8, and people near it look | S1, S3, S7 | – | – | v0.34.0 |
 | CR-11 · Blue regular car with twin white stripes | REQ-083 | 2 | in the game since 0.32.28 | S4 | – | – | v0.33.0 |
 | CR-12 · Tap S on foot to summon the car | REQ-071, REQ-006, REQ-030 | 1 | in the game since 0.32.44 | B4, B8 | – | – | v0.33.0 |

@@ -135,7 +135,7 @@ Press O and clear Police chases to turn the chases off, or Arrest scene to be he
 
 ## Current state
 
-**v0.36 playable preview.** The world covers 1 km around each of three schools: Turnerschule, Markgrafenschule and Feldbergschule. Streets, houses and trees stand where they stand in Trudering today. The [plan](docs/plan.md) says what comes next.
+**v0.37 playable preview.** The world covers 1 km around each of three schools: Turnerschule, Markgrafenschule and Feldbergschule. Streets, houses and trees stand where they stand in Trudering today. The [plan](docs/plan.md) says what comes next.
 
 ## Build and test
 
