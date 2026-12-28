@@ -1214,6 +1214,20 @@ On 2026-12-28 both builds ran in turn on the idle laptop (Intel i9-12900H, Iris 
 
 Both hold 60 pictures per second in all four scenes: the median interval is 16.67 ms, and 95 % are below 16.9 ms. Each run of the crash has one long picture in both versions: 74 and 89 ms in v0.33.0, 73 and 68 ms in v0.34.0.
 
+### v0.35.0 against v0.34.0 and v0.33.0
+
+On 2026-12-28 three builds ran in turn on the same idle laptop (load about 1), three runs each, with the graphics card. v0.35.0 is the build of 0.34.18. Mean of the runs, in ms per picture:
+
+| Scene | Processor, median: v0.33.0 → v0.34.0 → v0.35.0 | 95 % | Graphics card |
+|---|---|---|---|
+| start | 5.24 → 5.36 → 5.25 | 7.8 → 8.0 → 7.3 | 10.6 → 10.7 → 10.8 |
+| drive50 | 5.04 → 5.05 → 5.01 | 7.1 → 7.6 → 7.1 | 10.5 → 10.3 → 10.4 |
+| junction | 5.32 → 5.20 → 5.18 | 8.1 → 7.5 → 7.6 | 10.5 → 10.5 → 10.6 |
+| police | 5.04 → 5.02 → 4.92 | 7.5 → 7.6 → 7.4 | 10.2 → 10.2 → 10.2 |
+| forest | 4.67 → 4.60 → 4.55 | 5.8 → 5.7 → 5.7 | 10.7 → 10.6 → 10.6 |
+
+All three hold 60 pictures per second in all five scenes: the median interval is 16.67 ms, and 95 % are below 17 ms. The gain of v0.34.0 is smaller here than in the two runs above: traffic and people need about 0.35 ms less in the streets, and other parts take most of that again. In a third round of the night before, the junction once took 7.36 ms with v0.34.0 while other programs ran; it did not come back in these three rounds.
+
 ### Results on 2026-12-21
 
 All six rows ran one after another on the same idle laptop (Intel i9-12900H, Linux), with

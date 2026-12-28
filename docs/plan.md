@@ -98,7 +98,9 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 | Light (step 28) | 0.30.36 | on `main` |
 | Calm display (step 34) | 0.30.37 | on `main` |
 
-**v0.34.0 is the latest release** ([2026-12-28](timeline.md)). It adds the boost, the horns, people who ride in the school bus, a crowd that follows the time of the computer, and cheaper streets. With it all 23 [change requests](#change-requests-of-2026-12-26) are in the game. v0.33.0, earlier on the same day, brought most of them:
+**v0.35.0 is the latest release** ([2026-12-28](timeline.md)). It closes most of what [the check of all 23 change requests](reviews/2026-12-28.md#all-23-change-requests-against-v0340) found open in v0.34.0 (62 of 80 criteria met): look around while driving, hedges with a fence behind them, the pogo stick that crushes hedges, "What's new" in four languages, bubbles inside the picture, larger far splashes, and shade below everybody.
+
+**v0.34.0**, earlier on the same day, adds the boost, the horns, people who ride in the school bus, a crowd that follows the time of the computer, and cheaper streets. With it all 23 [change requests](#change-requests-of-2026-12-26) are in the game. v0.33.0, earlier on the same day, brought most of them:
 
 | Part of v0.33.0 and v0.34.0 | Requirement | State |
 |---|---|---|
@@ -113,7 +115,7 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 
 **Open, low:** a guest of the bus who is pushed to within 0.15 m of a fence can walk out on its other side ([review](reviews/2026-12-28.md#the-last-changes-before-v0340)).
 
-**What comes next, v0.35.0:** [the check of all 23 change requests](reviews/2026-12-28.md#all-23-change-requests-against-v0340) found 62 of 80 criteria met. v0.35.0 closes most of the others: look around while driving, hedges with a fence behind them, "What's new" in four languages, larger splashes, and shade below more people and cars. After it: the measurements at the end.
+**What comes next:** the measurements at the end (cars alone, ten police cars, the last build against the first numbers), the pictures of the Feldbergschule from above, and the answers of the owner to the [open questions](#change-requests-of-2026-12-26). **Cleanup for later, low:** `car/` takes `freeWay` from `plane/`, and `npc/` takes the type `Mood` from `wildlife/`; both belong in a neutral place ([review](reviews/2026-12-28.md#the-whole-of-v0350)).
 
 State before that, on 2026-12-26 at about 14:00 UTC. **v0.30.0** is the current release: bark damage, cars that fold under the tank, a start without long stops, and far streets without dots (REQ-073, REQ-076, REQ-082; steps 17, 41, 45 and the first half of 44). **v0.31.0** follows with the light, `main.ts` in parts, less to draw, decals on the car and the tank, and a faster pipeline (steps 25, 28, 36, 46, 47 and the rest of 44). Each release with its picture is in the [timeline](timeline.md); the next steps are in the [plan for v0.27.0 to v0.33.0](#plan-for-v0270-to-v0330-owner-wishes-of-2026-12-24).
 
@@ -323,7 +325,6 @@ Order: work on the same files runs one after the other; everything else runs at 
 | Nobody gets on or off at 7 of 80 stops. All right? (CR-13) | yes |
 | Which phone is the target, and who measures on it? (CR-20) | low quality keeps 100 people and 10 cars |
 | Who reads the Croatian, Chinese and Polish texts? (CR-06) | they stay as they are |
-| The sun stands in the north-west today, where it is never high. Move it to the south-west, as on a real afternoon? All shadows turn. | yes, in step 28 |
 | May the prettier light cost up to 1.5 ms per picture? | no: what it costs must be saved elsewhere |
 
 **Order:** speed before beauty, because the new details need the time that speed 1 to 3 win. Each step works in rounds: measure or look, change, compare, review in a fresh context, and again until the review finds nothing. A step that makes the game slower than the release before is not merged.
@@ -342,33 +343,33 @@ The owner gave 23 change requests ([the text](change-requests-2026-12-26.md)). E
 | 3 | Life in the streets, ten police cars, the riders of the bus, balloons, shots of paint and the bicycle | v0.34.0 |
 | 4 | More people and cars by the measured time, and the review of the whole | v0.34.0 |
 
-State on 2026-12-28, version 0.34.0. *Built* means: committed with its tests. *Not in the game yet* means: the game does not use the built parts. *In work* means: a work branch for it exists. All else is *open*.
+State on 2026-12-28, version 0.35.0. *Built* means: committed with its tests. *Not in the game yet* means: the game does not use the built parts. *In work* means: a work branch for it exists. All else is *open*.
 
 | Request | Requirements | Waves | State | Built | In work | Open | Release |
 |---|---|---|---|---|---|---|---|
 | CR-01 · Hold to repair in three seconds | REQ-030, REQ-036 | 2 | in the game since 0.32.27 | T1 | – | – | v0.33.0 |
 | CR-02 · Random roadside speed checks | REQ-094, REQ-022 | 1, 2 | in the game since 0.32.37 | PO2, PO4 | – | – | v0.33.0 |
-| CR-03 · Escalating police reinforcements | REQ-061, REQ-051, REQ-082 | 1, 2, 3 | in the game since 0.32.45 | AU2, PO1, P3 | – | PO5: count the rammed police cars | v0.34.0 |
-| CR-04 · Officers can pull the player from a stopped tank | REQ-095, REQ-051 | 1, 3 | in the game since 0.32.47 | PO3 | – | PO6 | v0.34.0 |
+| CR-03 · Escalating police reinforcements | REQ-061, REQ-051, REQ-082 | 1, 2, 3 | in the game since 0.32.45; the player can look back at the cars since 0.34.18 | AU2, PO1, P3 | – | – | v0.34.0, v0.35.0 |
+| CR-04 · Officers can pull the player from a stopped tank | REQ-095, REQ-051 | 1, 3 | in the game since 0.32.47; the view of the arrest is free of leaves since 0.34.17 | PO3 | – | – | v0.34.0, v0.35.0 |
 | CR-05 · Shift boost and tachometer gauge | REQ-085 | 1, 2 | in the game since 0.33.6 | T2, B5, T3 | – | – | v0.34.0 |
-| CR-06 · Language selection and complete localization | REQ-084 | 1 | in the game since 0.32.43 | B1, B3, B6, B7 | – | – | v0.33.0 |
-| CR-07 · Pedestrians walking dogs | REQ-087, REQ-026 | 2, 3 | in the game since 0.32.35 | P4, P5, P8 | – | P9 | v0.33.0 |
-| CR-08 · Near-miss heckles, angry motorists and witnesses to damage | REQ-088, REQ-028, REQ-031 | 1, 2, 3 | in the game since 0.32.35, with the drivers who yell and smoke | P1, P2, P3, P6, P7, P8, AU0 | – | P9 | v0.33.0 |
-| CR-09 · Recheck aerial and map features around all three schools | REQ-089, REQ-018, REQ-049, REQ-069, REQ-070 | 1 | in the game, with [the check of the three schools](schools.md) | SC1 to SC9 | – | – | v0.32.0 |
+| CR-06 · Language selection and complete localization | REQ-084 | 1 | in the game since 0.32.43; What's new since 0.34.14 | B1, B3, B6, B7 | – | somebody who reads Croatian, Chinese and Polish | v0.33.0, v0.35.0 |
+| CR-07 · Pedestrians walking dogs | REQ-087, REQ-026 | 2, 3 | in the game since 0.32.35 | P4, P5, P8 | – | – | v0.33.0 |
+| CR-08 · Near-miss heckles, angry motorists and witnesses to damage | REQ-088, REQ-028, REQ-031 | 1, 2, 3 | in the game since 0.32.35, with the drivers who yell and smoke; the pogo stick crushes hedges since 0.34.9 | P1, P2, P3, P6, P7, P8, AU0 | – | the recording of one line | v0.33.0, v0.35.0 |
+| CR-09 · Recheck aerial and map features around all three schools | REQ-089, REQ-018, REQ-049, REQ-069, REQ-070 | 1 | in the game, with [the check of the three schools](schools.md) | SC1 to SC9 | – | a pair of pictures of the Feldbergschule from above | v0.32.0 |
 | CR-10 · A horn for every vehicle type | REQ-086 | 1, 2, 3 | in the game since 0.33.8, and people near it look | S1, S3, S7 | – | – | v0.34.0 |
 | CR-11 · Blue regular car with twin white stripes | REQ-083 | 2 | in the game since 0.32.28 | S4 | – | – | v0.33.0 |
 | CR-12 · Tap S on foot to summon the car | REQ-071, REQ-006, REQ-030 | 1 | in the game since 0.32.44 | B4, B8 | – | – | v0.33.0 |
 | CR-13 · Drive a school bus and carry passengers between bus stops | REQ-090, REQ-058 | 1, 2, 3 | the bus drives since 0.32.48; people ride in it since 0.33.14 | AU3, R1, R3, R5, R6, R8 | – | – | v0.34.0 |
-| CR-14 · All cars can crush hedges at 10 km/h | REQ-059 | 1, 2 | in the game, without the bus | T4 | – | R5 (the bus) | v0.32.0; with the bus v0.33.0 |
+| CR-14 · All cars can crush hedges at 10 km/h | REQ-059 | 1, 2 | in the game, with the bus; a fence close behind a hedge gives way with it since 0.34.10 | T4 | – | – | v0.32.0, v0.33.0, v0.35.0 |
 | CR-15 · Steer the parachute and animate the landing | REQ-071 | 2 | built, in the game since 0.32.22 | A2, A3 | – | – | v0.33.0 |
-| CR-16 · Drop water or paint balloons from the airplane | REQ-096 | 1, 2, 3 | in the game since 0.32.50 | A4, A5, AU1, P2, SP, A7 | – | the keys and buttons, A9 | v0.34.0 |
-| CR-17 · Fire paint balloons from the tank | REQ-097, REQ-058 | 1, 3 | in the game since 0.32.50 | A4, A5, A6, AU1, A8 | – | the key and the button, A9 | v0.34.0 |
+| CR-16 · Drop water or paint balloons from the airplane | REQ-096 | 1, 2, 3 | in the game since 0.32.50; larger far splashes since 0.34.9 | A4, A5, AU1, P2, SP, A7 | – | from 60 m up the splash lies below the picture | v0.34.0, v0.35.0 |
+| CR-17 · Fire paint balloons from the tank | REQ-097, REQ-058 | 1, 3 | in the game since 0.32.50 | A4, A5, A6, AU1, A8 | – | – | v0.34.0 |
 | CR-18 · Make map markers larger and easier to spot | REQ-063, REQ-054 | 2 | in the game: the big map in v0.32.0, the minimap since 0.32.29 | S5, S6 | – | – | v0.33.0 |
 | CR-19 · Raise the airplane’s top speed to 200 km/h | REQ-057, REQ-064 | 2 | in the game | A1 | – | – | v0.32.0 |
-| CR-20 · Add pedestrians and civilian traffic when performance allows | REQ-091, REQ-026 | 0, 1, 3, 4 | twice the people and cars on high quality since 0.32.31; cars use gaps between people since 0.32.8; the numbers follow the time of the computer since 0.33.7; the measurements at the end are open | N0, G1 | – | G2 to G6, LC | v0.33.0, v0.34.0 |
-| CR-21 · Frequent fawns and occasional wolves in wooded areas | REQ-092 | 1, 2 | in the game since 0.32.33, a coat that stands out from the leaves since 0.32.46 | W1 to W5, AU1 | W6 | – | v0.33.0 |
+| CR-20 · Add pedestrians and civilian traffic when performance allows | REQ-091, REQ-026 | 0, 1, 3, 4 | twice the people and cars on high quality since 0.32.31; cars use gaps between people since 0.32.8; the numbers follow the time of the computer since 0.33.7; the measurements at the end are open | N0, G1 | – | G2 to G6: the measurements at the end | v0.33.0, v0.34.0 |
+| CR-21 · Frequent fawns and occasional wolves in wooded areas | REQ-092 | 1, 2 | in the game since 0.32.33; the animals follow the load of the computer since 0.34.8 | W1 to W5, AU1 | – | – | v0.33.0, v0.35.0 |
 | CR-22 · Higher ramps and applause for each new ramp jump | REQ-067 | 1, 2 | in the game: the ramps in v0.32.0, the crowd since 0.32.30 | T5, T6, T7 | – | – | v0.33.0 |
-| CR-23 · Kids’ bicycle with a cat on the rear rack | REQ-093, REQ-058, REQ-068 | 1, 3 | in the game since 0.32.48; the rider and the cat since 0.32.51 | R2, AU3, R4 | – | R7, R8 | v0.34.0 |
+| CR-23 · Kids’ bicycle with a cat on the rear rack | REQ-093, REQ-058, REQ-068 | 1, 3 | in the game since 0.32.48; the rider and the cat since 0.32.51; seen from the side on the way since 0.34.18 | R2, AU3, R4 | – | – | v0.34.0, v0.35.0 |
 
 This paragraph is the state of version 0.32.44: all of wave 1 is built. v0.32.0 did not have all of it; since then came B1, B3 to B8 (texts, actions, notes and gauges, languages, subtitles, the tap of S) and the cuts C5, C6 and C9 to C12. Of wave 2 the boost (T3), the horns (S3) and the bus as a vehicle (R5) are open. These parts are built, and the game does not use them yet: PO1 (ten police cars), PO3 (the officer at the tank), R1 (stops), T2 (boost), R3 (bus), R4 and the riding rules of R2 (bicycle), and the sounds S1 (horns) and AU3 (bus, bell). Of AU2 (two sirens) the game uses only the first siren. A7 and A8 (balloons) are in the game, but only the tests can throw one: the keys and buttons are not joined to them yet.
 
