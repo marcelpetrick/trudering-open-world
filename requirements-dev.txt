@@ -12,7 +12,7 @@ charset-normalizer==3.5.3
 idna==3.22
 urllib3==2.8.1
 click==8.5.1
-coverage==7.18.0
+coverage==7.18.1
 iniconfig==2.3.1
 mypy_extensions==1.2.0
 packaging==26.4

@@ -28,8 +28,8 @@
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@playwright/test": "1.66.0",
-    "@stryker-mutator/core": "10.2.0",
-    "@stryker-mutator/vitest-runner": "10.2.0",
+    "@stryker-mutator/core": "10.3.0",
+    "@stryker-mutator/vitest-runner": "10.3.0",
     "@types/node": "24.19.5",
     "@types/three": "0.188.0",
     "@vitest/coverage-v8": "5.1.2",
@@ -43,10 +43,10 @@
     "vitest": "5.1.2"
   },
   "overrides": {
-    "katex": "0.19.1",
+    "katex": "0.19.4",
     "qs": "6.17.2",
     "@stryker-mutator/core": {
-      "minimatch": "11.0.22"
+      "minimatch": "11.0.28"
     }
   }
 }
