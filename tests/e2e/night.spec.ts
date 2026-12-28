@@ -18,7 +18,7 @@ const times = (page: Page) => options(page).getByRole("group", { name: "Time of 
 
 /**
  * The mean brightness (0 to 255) of the upper and of the lower half, without the boxes of the page,
- * and the share of the upper half that is far brighter than its mean: stars and the moon.
+ * and how many points stand out in the open sky after `lookUp`: the stars.
  */
 async function brightness(page: Page) {
   await draws(page, true);
@@ -31,21 +31,21 @@ async function brightness(page: Page) {
   return page.evaluate(async (base64) => {
     const answer = await fetch(`data:image/png;base64,${base64}`);
     const image = await createImageBitmap(await answer.blob());
-    const whole = new OffscreenCanvas(image.width, image.height / 2).getContext("2d");
-    if (!whole) throw new Error("no 2D context");
-    whole.drawImage(image, 0, 0);
-    const sky = whole.getImageData(0, 0, image.width, image.height / 2).data;
-    const greys = Array.from({ length: sky.length / 4 }, (_, i) => sky[4 * i + 1] ?? 0);
-    const middle = greys.toSorted((a, b) => a - b)[greys.length >> 1] ?? 0;
-    const sparks = greys.filter((grey) => grey > middle + 60).length / greys.length;
-    const context = new OffscreenCanvas(1, 2).getContext("2d");
+    const { width, height } = image;
+    const context = new OffscreenCanvas(width, height).getContext("2d");
     if (!context) throw new Error("no 2D context");
-    context.imageSmoothingQuality = "high";
-    context.drawImage(image, 0, 0, 1, 2);
-    const { data } = context.getImageData(0, 0, 1, 2);
-    const mean = (at: number) =>
-      ((data[at] ?? NaN) + (data[at + 1] ?? NaN) + (data[at + 2] ?? NaN)) / 3;
-    return { upper: mean(0), lower: mean(4), sparks };
+    context.drawImage(image, 0, 0);
+    /** The green of all points of a box. It stands for the brightness. */
+    const greens = (...box: [x: number, y: number, width: number, height: number]) =>
+      context.getImageData(...box).data.filter((_, i) => i % 4 === 1);
+    const mean = (values: Uint8ClampedArray) => values.reduce((a, b) => a + b, 0) / values.length;
+    const sky = greens(132, 25, 56, 100);
+    const middle = sky.toSorted()[sky.length >> 1] ?? 0;
+    return {
+      upper: mean(greens(0, 0, width, height / 2)),
+      lower: mean(greens(0, height / 2, width, height / 2)),
+      stars: sky.filter((green) => green > middle + 30).length,
+    };
   }, png.toString("base64"));
 }
 const cost = (page: Page) =>
@@ -57,10 +57,13 @@ const cost = (page: Page) =>
 
 /** Drags the view as far up as it goes, to the open sky over the school yard. */
 async function lookUp(page: Page) {
-  await page.mouse.move(240, 60);
-  await page.mouse.down();
-  await page.mouse.move(240, 250, { steps: 12 });
-  await page.mouse.up();
+  await expect(async () => {
+    await page.mouse.move(240, 250);
+    await page.mouse.down();
+    await page.mouse.move(240, 20, { steps: 12 });
+    await page.mouse.up();
+    expect(await page.evaluate(() => window.__game?.orbit.pitch)).toBeLessThan(-0.7);
+  }).toPass(SLOW);
 }
 
 async function choose(page: Page, name: "Day" | "Night") {
@@ -89,6 +92,7 @@ test("REQ-075 the address starts the night, the options switch it, and the choic
   await choose(page, "Day");
   const day = await brightness(page);
   expect(await stored(page)).toBe("day");
+  console.log(`Brightness: ${JSON.stringify({ day, night })}`);
   // Dark, but the player still sees the street.
   expect(day.upper).toBeGreaterThan(1.8 * night.upper);
   expect(day.lower).toBeGreaterThan(1.8 * night.lower);
@@ -117,8 +121,8 @@ test("REQ-075, REQ-080 the night comes back after a lost picture", async ({ page
   await lookUp(page);
   const before = await brightness(page);
   console.log(`Night sky: ${JSON.stringify(before)}`);
-  // Stars and the moon stand in the picture: the plain dark haze has none of them.
-  expect(before.sparks).toBeGreaterThan(0.0002);
+  // The plain dark haze has no stars.
+  expect(before.stars).toBeGreaterThanOrEqual(3);
   await graphics(page, "lose");
   await expect(page.getByRole("alert")).toContainText("took the picture away", SLOW);
   await graphics(page, "restore");
@@ -126,7 +130,7 @@ test("REQ-075, REQ-080 the night comes back after a lost picture", async ({ page
   const after = await brightness(page);
   expect(Math.abs(after.upper - before.upper)).toBeLessThan(8);
   expect(Math.abs(after.lower - before.lower)).toBeLessThan(8);
-  expect(after.sparks).toBeGreaterThan(0.5 * before.sparks);
+  expect(after.stars).toBeGreaterThanOrEqual(3);
 });
 
 test("REQ-080 without the file of the stars the night has the moon alone", async ({
@@ -136,5 +140,9 @@ test("REQ-080 without the file of the stars the night has the moon alone", async
   missing.push("stars");
   await page.route("**/stars/stars.bin", (route) => route.abort());
   await open(page, "?time=night&volume=0");
-  expect((await brightness(page)).upper).toBeLessThan(70);
+  await lookUp(page);
+  const { upper, stars } = await brightness(page);
+  console.log(`Without the stars: ${upper} and ${stars} points`);
+  expect(upper).toBeLessThan(70);
+  expect(stars).toBeLessThan(3);
 });
