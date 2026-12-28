@@ -4,6 +4,12 @@ The game's progress as screenshots. Each entry gives the version, the UTC timest
 
 Live: <https://marcelpetrick.github.io/trudering-open-world/>
 
+## v0.36.0 – 2026-12-28 18:14 UTC
+
+The first answers of the owner to the open questions. The bicycle has the boost, too: with Shift it rides at up to 35 km/h. The driver who smokes after a crash says "erstmal eene rochn" with the voice of an older man, made by a speech program. The Croatian, Chinese, Polish and German texts were checked twice, with more than 100 corrections. Next: fences that stop people on foot, then day and night.
+
+![v0.36.0: the player rides the turquoise bicycle at 35 km/h along Turnerstraße, the grey cat sits on the rack; the gauge "Boost!" is nearly empty beside the dial](img/timeline/v0.36.0.png)
+
 ## v0.35.0 – 2026-12-28 08:19 UTC
 
 Look around while driving: drag with the mouse or a finger, and hold Q to look back. A hedge gives way with the fence right behind it, and the pogo stick breaks hedges, too. "What's new" and all short news come in the language of the player, and speech bubbles stay inside the picture. A final check of the 23 change requests found the gaps; this version closes most of them. Next: the answers of the owner to the open questions.

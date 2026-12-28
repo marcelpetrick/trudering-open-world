@@ -98,7 +98,7 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 | Light (step 28) | 0.30.36 | on `main` |
 | Calm display (step 34) | 0.30.37 | on `main` |
 
-**v0.35.0 is the latest release** ([2026-12-28](timeline.md)). It closes most of what [the check of all 23 change requests](reviews/2026-12-28.md#all-23-change-requests-against-v0340) found open in v0.34.0 (62 of 80 criteria met): look around while driving, hedges with a fence behind them, the pogo stick that crushes hedges, "What's new" in four languages, bubbles inside the picture, larger far splashes, and shade below everybody.
+**v0.36.0 is the latest release** ([2026-12-28](timeline.md)). **v0.35.0**, earlier on the same day, closes most of what [the check of all 23 change requests](reviews/2026-12-28.md#all-23-change-requests-against-v0340) found open in v0.34.0 (62 of 80 criteria met): look around while driving, hedges with a fence behind them, the pogo stick that crushes hedges, "What's new" in four languages, bubbles inside the picture, larger far splashes, and shade below everybody.
 
 **v0.34.0**, earlier on the same day, adds the boost, the horns, people who ride in the school bus, a crowd that follows the time of the computer, and cheaper streets. With it all 23 [change requests](#change-requests-of-2026-12-26) are in the game. v0.33.0, earlier on the same day, brought most of them:
 

@@ -19,6 +19,7 @@ export interface Release {
 export const RELEASES: readonly Release[] = [
   {
     version: "0.36.0",
+    released: "2026-12-28T18:14:56Z",
     changes: [
       "The bicycle has the boost too: hold Shift and ride at up to 35 km/h.",
       "A driver who smokes after a crash really says it: “erstmal eene rochn”.",
