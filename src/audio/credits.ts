@@ -36,6 +36,19 @@ export const sirenCredit = {
   licenceUrl: "https://creativecommons.org/licenses/by/4.0/",
 } as const satisfies SourceEntry & { readonly file: string };
 
+/**
+ * The line of the driver who smokes (REQ-088), made by tools/make_voice_line.py. Our own synthetic
+ * speech, given away under CC0. Another recording needs its own author, address and licence here.
+ */
+export const smokeCredit = {
+  file: "sounds/driver-smoke.wav",
+  what: "Voice of the driver who smokes",
+  text: "Synthetic speech made for this game with eSpeak NG, Rubber Band and FFmpeg",
+  licence: "CC0 1.0",
+  url: "https://github.com/marcelpetrick/trudering-open-world/blob/main/tools/make_voice_line.py",
+  licenceUrl: "https://creativecommons.org/publicdomain/zero/1.0/",
+} as const satisfies SourceEntry & { readonly file: string };
+
 /** The crows (REQ-070), made by tools/cut_crow_calls.py. CC0 asks for nothing; we say it anyway. */
 export const crowSounds = {
   calls: "sounds/crow-calls.wav",

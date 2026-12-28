@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { crowCredits, engineCredit, leverCredit, sirenCredit } from "../audio/credits";
+import { crowCredits, engineCredit, leverCredit, sirenCredit, smokeCredit } from "../audio/credits";
 import { treeCredits } from "../trees/credits";
 import { inLanguage, say } from "../text/language";
 import { sayMenu } from "../text/sayMenu";
@@ -29,6 +29,7 @@ const codeAndAssetCredits: readonly SourceEntry[] = [
   leverCredit,
   sirenCredit,
   ...crowCredits,
+  smokeCredit,
   {
     what: "three.js",
     text: "three.js authors",

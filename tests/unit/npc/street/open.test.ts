@@ -28,7 +28,7 @@ function setup(search = "", { compile = () => Promise.resolve() } = {}) {
   const parts = createParts(log);
   const place = { x: 0, z: -100, state: "car", height: 0 };
   const state: { seat: Seat; held: boolean } = { seat: "red", held: false } as never;
-  const audio = { shout: vi.fn(), lighter: vi.fn() };
+  const audio = { shout: vi.fn(), lighter: vi.fn(), hush: vi.fn() };
   let street: { readonly street: LifeStates | null } | undefined;
   const game = {
     guard: parts,
@@ -179,6 +179,11 @@ describe("REQ-088 what the player hears", () => {
     expect(gain).toBeCloseTo(honkGain(far), 2);
     expect([manner, gain > 0]).toEqual(["talk", true]);
     expect(scene.speech.say).toHaveBeenCalledOnce();
+    // The police take the player: nobody speaks on.
+    expect(scene.audio.hush).not.toHaveBeenCalled();
+    scene.state.held = true;
+    scene.step();
+    expect(scene.audio.hush).toHaveBeenCalledOnce();
   });
 
   it.each([

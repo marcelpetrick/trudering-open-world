@@ -14,6 +14,7 @@ import type { HornId, HornStarts } from "./ownHorn";
 import { propellerLevel } from "./propeller";
 import type { RideSound } from "./rideSound";
 import { sirenGain, type SirenVoice } from "./siren";
+import type { SmokeVoice } from "./smokeLine";
 import type { Manner } from "./talkSound";
 import type { ThrowSound } from "./throwSound";
 import { trackLevel } from "./tracks";
@@ -41,9 +42,11 @@ export interface AudioApi {
   horns(ear: HornEar, placeOf: (id: number) => HornPlace | undefined): void;
   /**
    * A person's shout at the driver at a level 0..1 (its distance, as the honk; REQ-031). REQ-088: or
-   * they talk or mutter, which is quieter.
+   * they talk or mutter, which is quieter, or a driver says that they smoke first.
    */
   shout(gain: number, manner?: Manner): void;
+  /** REQ-088: the line that somebody says is cut off, so its recording ends too. */
+  hush(): void;
   /** REQ-088: one click of a lighter at a level 0..1, with or without a flame. */
   lighter(gain: number, flame: boolean): void;
   /**
@@ -105,6 +108,8 @@ export interface AudioProbe {
   readonly engine: "recording" | "generated";
   /** REQ-086: how often each horn of the player has begun to sound; `ownHorns` counts the presses. */
   readonly horns: HornStarts;
+  /** REQ-088: how the last line of a driver who smokes sounded; undefined before the first one. */
+  readonly smokeLine: SmokeVoice | undefined;
 }
 
 /** What reached the sound so far, counted also while muted or before the start. */
@@ -340,6 +345,9 @@ export function createGameAudio(
       const field = manner === "shout" ? "shouts" : "talks";
       stats = { ...stats, [field]: stats[field] + 1, lastShoutGain: gain };
       heard()?.shout(gain, manner);
+    },
+    hush() {
+      heard()?.hush();
     },
     lighter(gain, flame) {
       stats = { ...stats, lighters: stats.lighters + 1 };

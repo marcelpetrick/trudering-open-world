@@ -101,7 +101,7 @@ To make them again, put the 1K JPG files of Poly Haven (colour and `nor_gl`) in 
 |---|---|---|
 | tyres, brakes, wind, propeller, tank tracks, footsteps, crashes, pogo stick, picnic, horn, voices, and a second engine, gear shift, handbrake, siren and caw for while a recording is not loaded | made in the browser with the Web Audio API ([src/audio/](../src/audio/)); no recordings | GPL-3.0-or-later (own work) |
 
-The engine, the gear lever, the handbrake, the siren and the crows are recordings. They are in [web/public/sounds/](../web/public/sounds/), about 500 kB together. The crows load when the player comes near them, the others after the game has started.
+The engine, the gear lever, the handbrake, the siren and the crows are recordings, and one line of a driver is synthetic speech. They are in [web/public/sounds/](../web/public/sounds/), about 600 kB together. The crows load when the player comes near them, the others after the game has started.
 
 | File | Source | Author | Licence | What was changed |
 |---|---|---|---|---|
@@ -111,8 +111,9 @@ The engine, the gear lever, the handbrake, the siren and the crows are recording
 | `sounds/crow-calls.wav` (calls 1 to 5) | [Raven 2](https://freesound.org/s/67356/) | Bidone | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | cut to single calls, less noise, mono, resampled: 16,000 Hz, 16-bit, by [our script](../tools/cut_crow_calls.py) |
 | `sounds/crow-calls.wav` (calls 6 and 7) | [Raven Squawks](https://freesound.org/s/476693/), ravens (*Corvus corax*) in Alaska | mycompasstv | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | the same; the traffic below 900 Hz is cut away |
 | `sounds/crow-flock.wav` | [flock of crows](https://freesound.org/s/565911/), carrion crows (*Corvus corone*) in Lübeck | Fenodyrie | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | cut to a loop of 3.6 s, less noise, mono, resampled: 11,025 Hz, 16-bit, by the same script |
+| `sounds/driver-smoke.wav` | [Synthetic speech made for this game](https://github.com/marcelpetrick/trudering-open-world/blob/main/tools/make_voice_line.py): the driver who smokes says "erstmal eene rochn" | made for this game, no recording of a person | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | made with eSpeak NG, Rubber Band and FFmpeg: 2.07 s, mono, 16,000 Hz, 16-bit, by [our script](../tools/make_voice_line.py) |
 
-Each credit is also in a file beside the sounds (`sounds/engine.LICENSE.txt`, `sounds/levers.LICENSE.txt`, `sounds/police-siren.LICENSE.txt`, `sounds/crow-calls.LICENSE.txt` and `sounds/crow-flock.LICENSE.txt`), in the game under **Sources** and in the [README](../README.md#controls).
+Each credit is also in a file beside the sounds (`sounds/engine.LICENSE.txt`, `sounds/levers.LICENSE.txt`, `sounds/police-siren.LICENSE.txt`, `sounds/crow-calls.LICENSE.txt`, `sounds/crow-flock.LICENSE.txt` and `sounds/driver-smoke.LICENSE.txt`), in the game under **Sources** and in the [README](../README.md#controls).
 
 To cut the engine and lever sounds again:
 
@@ -122,6 +123,21 @@ To cut the engine and lever sounds again:
 4. Run `python3 tools/cut_car_sounds.py engine.wav ziph` in the repository root.
 
 It is done when the script prints one line for each of the ten files and their total size, and `python3 -m pytest tests/tools/test_cut_car_sounds.py` passes.
+
+To make the line of the driver again:
+
+1. Install `espeak-ng`, `rubberband` and `ffmpeg`. The pipeline does not need them.
+2. Run `python3 -m tools.make_voice_line` in the repository root. `--voice m7` tries another voice, and `--output <file>` writes it elsewhere.
+
+It is done when the script prints the length and the size of the file, and `python3 -m pytest tests/tools/test_make_voice_line.py` passes.
+
+To put a better recording of the line in its place, change only the file. The game plays whatever is in it, from its start to its end:
+
+1. Bring it into the right form: `ffmpeg -i <recording> -ac 1 -ar 16000 -c:a pcm_s16le web/public/sounds/driver-smoke.wav`. It needs 1.6 to 2.24 s, at most 90 kB, a peak between 0.5 and 0.95, a mean level (RMS) between 0.08 and 0.2, and silence at both ends. A voice from our own script needs no more than this.
+2. For a real speaker or another source, change the credit too. Write the speaker, the source and the licence into `sounds/driver-smoke.LICENSE.txt`, `smokeCredit` in [credits.ts](../src/audio/credits.ts), the table above, the [README](../README.md) and [sbom_sources.toml](../tools/sbom_sources.toml). Correct the texts in the [test of the credits](../tests/unit/audio/credits.test.ts) and [of the sources](../tests/unit/ui/sources.test.ts).
+3. Ask a real speaker for a written yes to the licence, and keep it.
+
+It is done when `npx vitest run tests/unit/audio tests/unit/ui/sources.test.ts` and `python3 -m pytest tests/tools/test_make_voice_line.py tests/tools/test_sbom.py` pass.
 
 ## Prepared: the stars of the night
 

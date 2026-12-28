@@ -8,7 +8,9 @@ import type { OneShots } from "./oneShots";
 import type { HornId, HornStarts } from "./ownHorn";
 import { createOwnHorn } from "./ownHornSound";
 import type { Random } from "./random";
+import type { Recording } from "./recording";
 import { createRideSounds } from "./rideSound";
+import { createSmokeLine } from "./smokeLine";
 import { createTalk } from "./talkSound";
 import { createThrowSounds } from "./throwSound";
 
@@ -30,12 +32,15 @@ export interface LateGraph {
   readonly shots: OneShots;
   /** The level of the engine and the wind, which go back for the crowd. */
   readonly ducked: AudioParam;
+  /** The words of the driver who smokes (REQ-088). */
+  readonly smokeLine: Pick<Recording, "buffer"> | undefined;
 }
 
 export function createLateSounds(graph: LateGraph, pressed: PressedHorn | undefined) {
   const { ctx, output, noise, random, shots, ducked } = graph;
   const crowd = createApplause(ctx, output, noise, random, ducked);
   const own = createOwnHorn(ctx, output);
+  const smokeLine = createSmokeLine(ctx, output, graph.smokeLine);
   let starts: HornStarts = {};
   const horn = {
     play(id: HornId, least?: number): void {
@@ -55,13 +60,15 @@ export function createLateSounds(graph: LateGraph, pressed: PressedHorn | undefi
   return {
     crowd,
     horn,
-    talk: createTalk(ctx, output, shots, random),
+    talk: createTalk(ctx, output, shots, random, smokeLine),
+    smokeLine,
     ride: createRideSounds(ctx, output, shots),
     throws: createThrowSounds(ctx, shots, random),
     /** Mute, hidden page: ends what would go on after it. */
     stop(): void {
       own.cut();
       crowd.stop();
+      smokeLine.stop();
     },
   };
 }

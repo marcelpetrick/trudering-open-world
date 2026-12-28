@@ -2,9 +2,10 @@
 /**
  * Web Audio glue: builds the node graph and plays what the pure modules compute
  * (engine.ts, car.ts, footsteps.ts). It uses only built-in nodes, so the same graph renders
- * in an OfflineAudioContext. The police siren (siren.ts), the crows (crows.ts) and the car's engine, gear lever and
- * handbrake (carSounds.ts) are recordings; every other sound is synthesised here, and these too
- * until their files are there. The sounds that not every game needs load after the start (lateSounds.ts).
+ * in an OfflineAudioContext. The police siren (siren.ts), the crows (crows.ts), the car's engine, gear
+ * lever and handbrake (carSounds.ts) and the line of the driver who smokes (smokeLine.ts) are
+ * recordings; every other sound is synthesised here, and these too until their files are there. The
+ * sounds that not every game needs load after the start (lateSounds.ts).
  */
 import { SILENT, driveCurve, harmonics, whiteNoise } from "./buffers";
 import {
@@ -41,6 +42,7 @@ import type { PressedHorn } from "./lateSounds";
 import { createOneShots } from "./oneShots";
 import { createPropeller } from "./propeller";
 import { createRandom } from "./random";
+import type { Recording } from "./recording";
 import { createSiren, type SirenRecording } from "./siren";
 import { createTrackRattle } from "./tracks";
 import {
@@ -68,6 +70,8 @@ export interface AudioOptions {
   readonly shiftSeconds?: number;
   /** The recorded crows (REQ-070); without them a generated caw plays. */
   readonly crows?: CrowRecordings;
+  /** The words of the driver who smokes (REQ-088); without them they talk without words. */
+  readonly smokeLine?: Recording;
   /** Hears that the horns of the traffic (REQ-078) or the later sounds (REQ-086) did not load. */
   readonly warn?: (error: unknown) => void;
 }
@@ -348,6 +352,7 @@ export function createAudio(
   const squealing = createSqueal(ctx, master, noise);
   options.crows?.calls.decode(ctx);
   options.crows?.flock.decode(ctx);
+  options.smokeLine?.decode(ctx);
   const crows = createCrowSounds(ctx, master, options.crows);
   // REQ-078: the horns are a later part, so that they take nothing from the start of the game. Without
   // it the traffic is silent, and everything else goes on.
@@ -362,7 +367,10 @@ export function createAudio(
     load: async () => {
       const { createLateSounds } = await import("./lateSounds");
       return createLateSounds(
-        { ctx, output: master, noise, random, shots, ducked: ducked.gain },
+        {
+          ...{ ctx, output: master, noise, random, shots, ducked: ducked.gain },
+          smokeLine: options.smokeLine,
+        },
         pressed,
       );
     },
@@ -511,6 +519,7 @@ export function createAudio(
       if (manner === "shout") shout(now(), level);
       else play(({ talk }) => talk.say(manner, level));
     },
+    hush: () => late.now?.smokeLine.stop(),
     lighter: (level, flame) => play(({ talk }) => talk.lighter(level, flame)),
     ownHorn(horn, least) {
       if (horn) pressed = { horn, least, at: now(), held: true };
@@ -579,6 +588,7 @@ export function createAudio(
         siren: siren.voice,
         engine: loops.playing ? "recording" : "generated",
         horns: late.now?.horn.starts ?? {},
+        smokeLine: late.now?.smokeLine.voice,
       };
     },
     setMode(next: AudioMode, quiet = false) {

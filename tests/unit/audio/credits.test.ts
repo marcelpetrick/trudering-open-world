@@ -8,6 +8,7 @@ import {
   engineCredit,
   leverCredit,
   sirenCredit,
+  smokeCredit,
 } from "../../../src/audio/credits";
 import { collectSources } from "../../../src/ui/sources";
 
@@ -94,6 +95,26 @@ describe("the credits of the recorded engine and levers (REQ-009, REQ-042)", () 
         .find((text) => text.includes(`(${credit.url})`));
       expect(line).toContain(author);
       expect(line).toContain(`[CC0 1.0](${CC0})`);
+    }
+  });
+});
+
+describe("the credit of the driver who smokes (REQ-009, REQ-088)", () => {
+  it("says in Sources, beside the file, in the README and in the docs how the voice was made", () => {
+    const { file, ...credit } = smokeCredit;
+    expect(read(`web/public/${file}`).slice(0, 4)).toBe("RIFF");
+    expect(collectSources({ attribution: [] })).toContainEqual(credit);
+    const line = (name: string) =>
+      read(name)
+        .split("\n")
+        .find((text) => text.includes(`(${credit.url})`));
+    const note = read("web/public/sounds/driver-smoke.LICENSE.txt");
+    for (const text of [note, line("README.md"), line("docs/assets.md")]) {
+      expect(text).toContain(credit.url);
+      expect(text).toContain("eSpeak NG");
+      expect(text).toMatch(/synthetic speech/i);
+      expect(text).toContain("CC0 1.0");
+      expect(text).toContain(credit.licenceUrl);
     }
   });
 });

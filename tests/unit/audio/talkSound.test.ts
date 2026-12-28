@@ -8,13 +8,16 @@ import { createTalk } from "../../../src/audio/talkSound";
 import { fakeContext } from "./fakeContext";
 import { between, levelOf, peakOf, renderContext, toneOf } from "./renderContext";
 
+/** The recorded line of smokeLine.test.ts is not there. */
+const silent = { play: () => false };
+
 function person() {
   const made = renderContext();
   const { ctx } = made;
   const noise = ctx.createBuffer(1, 2 * ctx.sampleRate, ctx.sampleRate);
   noise.copyToChannel(whiteNoise(noise.length, createRandom(5)), 0);
   const shots = createOneShots(ctx, ctx.destination, noise, createRandom(7));
-  return { ...made, talk: createTalk(ctx, ctx.destination, shots, createRandom(7)) };
+  return { ...made, talk: createTalk(ctx, ctx.destination, shots, createRandom(7), silent) };
 }
 const said = (manner: "talk" | "mutter", level = 1) => {
   const { talk, run } = person();
@@ -44,7 +47,7 @@ describe("REQ-088 talk", () => {
     const pitches = (manner: "talk" | "mutter") => {
       const { ctx, created } = fakeContext();
       const shots = createOneShots(ctx, ctx.destination, {} as AudioBuffer, () => 0.5);
-      createTalk(ctx, ctx.destination, shots, () => 0.5).say(manner, 1);
+      createTalk(ctx, ctx.destination, shots, () => 0.5, silent).say(manner, 1);
       const voice = created.find(({ type }) => type === "sawtooth")?.frequency;
       const { setValueAtTime, linearRampToValueAtTime } = voice ?? {};
       const [[from = NaN] = []] = (setValueAtTime?.mock.calls ?? []) as number[][];

@@ -213,7 +213,7 @@ The list below is the plan of phase 1. It shows ideas for the larger map, such a
 - **actors/:** `player.ts` (walk, run, enter and exit vehicle), later `traffic.ts` and `pedestrians.ts`.
 - **cats/:** procedural companions for walking mode. See [B10](#b10-the-cats-walking-companions).
 - **ui/:** HUD (speed, gear), minimap (from the orthophoto overview and road graph), places panel (landmarks from [research.md §10](research.md#10-landmarks-worth-modelling-by-hand-osm-20-m)), settings, sources page.
-- **audio/:** sound made in the browser with the Web Audio API: brakes, skid, wind and footsteps from code; the car's engine, gear lever and handbrake, the police siren and the crows from short recordings ([assets.md](assets.md#sounds), [B20](#b20-sound-procedural-web-audio-2026-12-15)). Cat sounds and radio come later.
+- **audio/:** sound made in the browser with the Web Audio API: brakes, skid, wind and footsteps from code; the car's engine, gear lever and handbrake, the police siren and the crows from short recordings, and one line of a driver from synthetic speech ([assets.md](assets.md#sounds), [B20](#b20-sound-procedural-web-audio-2026-12-15)). Cat sounds and radio come later.
 
 ### B7. Buildings: making them look "real"
 
@@ -1193,7 +1193,7 @@ The owner asked for engine sounds when you speed up, brake and shift gears, and 
 
 #### The later sounds (REQ-086)
 
-The game plays the crowd, the talk, the lighter, the balloons, the leaves, the doors and the air brake of the bus, and the clink of the bicycle at a bump. B plays the own horns and the bell ([honk.ts](../src/game/honk.ts)). All are made in code: no file, no library and no licence question. The browser loads them as one part when the audio starts, so the start code stays small. If that fails, they are silent, and the next call loads the part again ([test](../tests/unit/audio/lateSounds.test.ts)).
+The game plays the crowd, the talk, the lighter, the balloons, the leaves, the doors and the air brake of the bus, and the clink of the bicycle at a bump. B plays the own horns and the bell ([honk.ts](../src/game/honk.ts)). All but one are made in code: no file, no library and no licence question. The one is the [line of the driver who smokes](#reactions-in-the-street-req-088). The browser loads them as one part when the audio starts, so the start code stays small. If that fails, they are silent, and the next call loads the part again ([test](../tests/unit/audio/lateSounds.test.ts)).
 
 | File in `src/audio/` | Sound | Call |
 |---|---|---|
@@ -1203,6 +1203,7 @@ The game plays the crowd, the talk, the lighter, the balloons, the leaves, the d
 | [ownHorn.ts](../src/audio/ownHorn.ts), [ownHornSound.ts](../src/audio/ownHornSound.ts) | The horn of each vehicle of the player: the numbers, and the audio graph (REQ-086). | `ownHorn` |
 | [rideSound.ts](../src/audio/rideSound.ts) | The doors and the air brake of the bus (REQ-090), the bell of the bicycle (REQ-093). | `ride` |
 | [talkSound.ts](../src/audio/talkSound.ts) | Talk in three syllables, and a lighter (REQ-088). | `shout`, `lighter` |
+| [smokeLine.ts](../src/audio/smokeLine.ts) | The recorded line of the driver who smokes (REQ-088). | `shout`, `hush` |
 | [throwSound.ts](../src/audio/throwSound.ts) | Balloons and shots (REQ-096, REQ-097), and leaves when an animal runs off (REQ-092). | `burst`, `rustle` |
 
 - **Crowd.** 24 people clap and cheer for 2.8 s. The engine and the wind go down to 0.6 and come back after 2.2 s. The claps take about 20 to 40 ms to work out, so they are made in slices of about 2 ms and at most 20 steps, with a pause of 17 ms, at most one slice in a picture (REQ-073). They are ready less than a second after the part has loaded. A crowd that starts before that cheers without claps.
@@ -1395,6 +1396,8 @@ Who speaks about what the player does. The rules are pure; `life.ts` puts them t
 - **Witness.** They see 35 m far and 100° to each side, with no house between. At most eight people are tested, the nearest first. There are 6 s between two witnesses, and somebody who spoke in the last 20 s comes last.
 - **Voices.** The order is: a yell; a witness; the dent and the cigarette; the afterthought; other complaints. A yell waits 6 s and cuts a lower voice off. The line of the cigarette waits without limit, a witness 6 s, the dent 3 s, the afterthought 4 s, other complaints 2 s; then the line is dropped. A witness who is cut off says the same line once more after the yell. When that is cut off too, they give up, so a row of yells does not hold them in the street. A line lasts 2 to 5 s by its length, then there is 0.5 s of silence. No line comes again before all lines of its list were used. One speaker in six is Polish; the line of the cigarette is always German.
 - **Sound.** A long line sounds as talk, the afterthought as muttering ([the later sounds](#the-later-sounds-req-086)).
+- **The spoken line.** "erstmal eene rochn" is a file, `web/public/sounds/driver-smoke.wav` (66 kB). [main.ts](../src/main.ts) loads it once, in the queue after the first picture. [smokeLine.ts](../src/audio/smokeLine.ts) plays it at the level of its distance. A yell that cuts the line off, the police, a mute and a hidden page end it within 30 ms. Without the file the driver talks without words. `window.__game.audio.probe.smokeLine` says which of the two sounded last. The file is 2.07 s long and its bubble stays for 2.28 s; a [test](../tests/unit/audio/smokeLine.test.ts) compares them.
+- **How the line is made.** [make_voice_line.py](../tools/make_voice_line.py) gives [eSpeak NG](https://github.com/espeak-ng/espeak-ng) the sounds as phonemes, because it reads "eene" wrongly as a word. The voice `klatt5` has the fullest spectrum of the 12 voices whose spectrograms were compared; the usual ones have gaps between the formants. The script makes the voice rough and breathy and puts a sigh before it. [Rubber Band](https://breakfastquay.com/rubberband/) lets the pitch fall and tremble and keeps the vowels. [FFmpeg](https://ffmpeg.org/) lifts the quiet "ch" and writes 16,000 Hz. All three are open source and run only on the computer of who makes the file. The same versions give the same file. [How to make or replace it](assets.md#sounds).
 - **Bicycle.** It moves no car. When it runs into one at 5 km/h or more, the driver gets out as after a crash (`simulation.bump`, [test](../tests/unit/npc/softTouch.test.ts)).
 
 **Check it.** Run `npx vitest run tests/unit/npc/street`. All tests pass. To see the cigarette after each crash, add `?smoke=1` to the address.

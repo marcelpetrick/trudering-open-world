@@ -4,7 +4,7 @@
 // load, and the mute.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createGameAudio, type GameAudio } from "../../../src/audio/facade";
-import { createAudio } from "../../../src/audio/webAudio";
+import { createAudio, type AudioOptions } from "../../../src/audio/webAudio";
 import { fakeContext } from "./fakeContext";
 
 /** The server: how often it was asked for the part, and whether it still has it. */
@@ -20,11 +20,15 @@ beforeEach(() => {
   });
 });
 
-function game() {
+function game(options: AudioOptions = {}) {
   const { ctx, created } = fakeContext();
   const warn = vi.fn();
   const audio = createGameAudio(
-    () => ({ ...createAudio(ctx, { warn }), wake: () => undefined, suspend: () => undefined }),
+    () => ({
+      ...createAudio(ctx, { ...options, warn }),
+      wake: () => undefined,
+      suspend: () => undefined,
+    }),
     false,
   );
   audio.unlock();
@@ -32,10 +36,10 @@ function game() {
   /** What sounds since the start of the audio: the nodes that were started. */
   const started = () => created.slice(before).filter(({ start }) => start.mock.calls.length > 0);
   const clock = (at: number) => void Object.assign(ctx, { currentTime: at });
-  return { audio, created, warn, started, clock };
+  return { audio, created, warn, started, clock, ctx };
 }
-async function loaded() {
-  const now = game();
+async function loaded(options?: AudioOptions) {
+  const now = game(options);
   await vi.dynamicImportSettled();
   expect([server.asked, now.started()]).toEqual([1, []]);
   return now;
@@ -46,6 +50,7 @@ describe("the later part of the sound", () => {
     ["REQ-067 the crowd", (audio) => audio.cheer(), 8],
     ["REQ-088 talk", (audio) => audio.shout(1, "talk"), 1],
     ["REQ-088 an afterthought", (audio) => audio.shout(1, "mutter"), 1],
+    ["REQ-088 the driver who smokes, without words", (audio) => audio.shout(1, "smoke"), 1],
     ["REQ-088 the lighter", (audio) => audio.lighter(1, true), 2],
     ["REQ-086 the horn", (audio) => audio.ownHorn("tank"), 2],
     ["REQ-086 the bell", (audio) => audio.ownHorn("bicycle"), 3],
@@ -83,6 +88,34 @@ describe("the later part of the sound", () => {
     ]);
     // The presence filter at the end of the engine, and the gain of the wind.
     expect(behind.map(({ type }) => type)).toEqual(["peaking", ""]);
+  });
+});
+
+describe("REQ-088 the recorded line of the driver who smokes", () => {
+  const recording = { load: vi.fn(), decode: vi.fn(), buffer: {} as AudioBuffer };
+
+  it("is decoded for this audio, plays once, and ends when it is cut off or muted", async () => {
+    const { audio, started, ctx } = await loaded({ smokeLine: recording });
+    expect(recording.decode.mock.calls).toEqual([[ctx]]);
+    // Who asks for the file is the game, not the sound.
+    expect(recording.load).not.toHaveBeenCalled();
+    expect(audio.probe()?.smokeLine).toBeUndefined();
+    for (const silence of [() => audio.hush(), () => audio.mute(true)]) {
+      const before = started().length;
+      audio.shout(1, "smoke");
+      expect(audio.probe()?.smokeLine).toBe("recording");
+      const [line, ...more] = started().slice(before);
+      expect([line?.buffer, more]).toEqual([recording.buffer, []]);
+      expect(line?.stop).not.toHaveBeenCalled();
+      silence();
+      expect(line?.stop.mock.calls).toEqual([[expect.closeTo(1.03, 9)]]);
+    }
+  });
+
+  it("has nothing to cut off before the later part is there", () => {
+    const { audio, started } = game({ smokeLine: recording });
+    audio.hush();
+    expect([audio.probe()?.smokeLine, started()]).toEqual([undefined, []]);
   });
 });
 

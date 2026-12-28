@@ -35,6 +35,7 @@ function fakeApi() {
     vehicle: (...args) => void calls.push(["vehicle", ...args]),
     ownHorn: (...args) => void calls.push(["ownHorn", ...args]),
     lighter: (...args) => void calls.push(["lighter", ...args]),
+    hush: () => void calls.push(["hush"]),
     cheer: (...args) => void calls.push(["cheer", ...args]),
     ride: (...args) => void calls.push(["ride", ...args]),
     burst: (...args) => void calls.push(["burst", ...args]),
@@ -48,6 +49,7 @@ function fakeApi() {
       siren: "recording",
       engine: "recording",
       horns: { tank: 2 },
+      smokeLine: undefined,
     }),
   };
   let starts = 0;
@@ -838,6 +840,13 @@ describe("the sounds that load after the start", () => {
       ["shout", 0.3, "mutter"],
       { talks: 1, shouts: 0, lastShoutGain: 0.3 },
     ],
+    [
+      "REQ-088 the line of the driver who smokes",
+      (audio) => audio.shout(0.6, "smoke"),
+      ["shout", 0.6, "smoke"],
+      { talks: 1, shouts: 0, lastShoutGain: 0.6 },
+    ],
+    ["REQ-088 a line that is cut off", (audio) => audio.hush(), ["hush"], {}],
     [
       "REQ-088 the lighter",
       (audio) => audio.lighter(0.5, true),

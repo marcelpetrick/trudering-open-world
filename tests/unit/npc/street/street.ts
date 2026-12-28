@@ -62,7 +62,7 @@ export function eyeAt({ x, z }: XZ) {
 
 export function street(
   options: Partial<NpcLayerOptions> = {},
-  change: Partial<Omit<LifeWorld, "speech" | "talk" | "click"> & LifeOptions> = {},
+  change: Partial<Omit<LifeWorld, "speech" | "talk" | "hush" | "click"> & LifeOptions> = {},
 ) {
   const layer = peopleLayer(options);
   const { simulation } = layer;
@@ -78,6 +78,7 @@ export function street(
     bodies: () => [],
     speech: { say: vi.fn(), hush: vi.fn() },
     talk: vi.fn(),
+    hush: vi.fn(),
     click: vi.fn(),
     ...change,
   } satisfies LifeWorld;

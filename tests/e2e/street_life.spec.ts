@@ -251,13 +251,41 @@ test("REQ-088 CR-08 somebody who sees the pogo stick crush a hedge scolds the pl
   await page.screenshot({ path: info.outputPath("pogo_hedge.png") });
 });
 
-test("REQ-088 CR-08 the driver smokes first, with an English subtitle", async ({ page }, info) => {
+/** How the line of the driver who smokes sounded: the recording, without words, or not yet. */
+const smokeLine = (page: Page) =>
+  page.evaluate(() => window.__game?.audio.probe?.smokeLine ?? null);
+
+test("REQ-088 CR-08 the driver who smokes talks without words when the recording is not there", async ({
+  page,
+}) => {
   test.setTimeout(240_000);
-  await start(page, "&smoke=1");
+  await page.route("**/sounds/driver-smoke.wav", (route) => route.abort());
+  await start(page, "&smoke=1&mute=0");
+  const { id, yell } = await crash(page);
+  expect(await smokeLine(page)).toBeNull();
+  const line = await hears(page, "smoke", yell.time, 60_000);
+  expect(line).toMatchObject({ speaker: id, line: "erstmal eene rochn" });
+  await expect.poll(() => smokeLine(page)).toBe("generated");
+  await goesOn(page);
+});
+
+test("REQ-088 CR-08 the driver smokes first, in the recording and with an English subtitle", async ({
+  page,
+}, info) => {
+  test.setTimeout(240_000);
+  // The file is asked for once, when the game is ready.
+  const ready: (boolean | undefined)[] = [];
+  await page.route("**/sounds/driver-smoke.wav", async (route) => {
+    ready.push(await page.evaluate(() => window.__ready));
+    await route.continue();
+  });
+  await start(page, "&smoke=1&mute=0");
+  await expect.poll(() => page.evaluate(() => window.__game?.loading), SLOW).toBe(0);
   const { id, yell } = await crash(page);
   const line = await hears(page, "smoke", yell.time, 60_000);
   expect(line).toMatchObject({ speaker: id, line: "erstmal eene rochn" });
   await expect.poll(() => subtitle(page), { intervals: [50] }).toBe("First things first: a smoke.");
+  expect([await smokeLine(page), ready]).toEqual(["recording", [true]]);
   await expect.poll(async () => (await npc(page)).street.smoke, { timeout: 60_000 }).toBe(true);
   // The lighter clicks twice: the first time it does not burn.
   await expect

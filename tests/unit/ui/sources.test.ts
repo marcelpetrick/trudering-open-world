@@ -82,6 +82,12 @@ it("keeps one credit per dataset and sorts them with the code and asset credits"
       url: "https://github.com/marcelpetrick/trudering-open-world/blob/main/LICENSE",
       licenceUrl: "./LICENSE.txt",
     },
+    {
+      ...cc0,
+      what: "Voice of the driver who smokes",
+      text: "Synthetic speech made for this game with eSpeak NG, Rubber Band and FFmpeg",
+      url: "https://github.com/marcelpetrick/trudering-open-world/blob/main/tools/make_voice_line.py",
+    },
   ]);
 });
 
@@ -96,7 +102,7 @@ it("keeps the licence link of an entry and adds none for an unknown licence", ()
 
 it("credits each dataset in the shipped manifest exactly once", () => {
   const sources = collectSources(manifest);
-  expect(sources).toHaveLength(manifest.attribution.length + 12);
+  expect(sources).toHaveLength(manifest.attribution.length + 13);
   for (const { what, text, licence, url } of manifest.attribution) {
     expect(sources.filter((source) => source.what === what)).toEqual([
       { what, text, licence, url, licenceUrl: expect.stringMatching(/^https:/) as string },

@@ -42,7 +42,9 @@ export interface LifeWorld {
   /** What stands near the player, beside the cars of the traffic: parked cars, the own one, the police. */
   readonly bodies: () => readonly Box[];
   readonly speech: Speech;
-  readonly talk: (at: XZ, manner: "talk" | "mutter") => void;
+  readonly talk: (at: XZ, manner: "talk" | "mutter" | "smoke") => void;
+  /** What sounds of a line ends now. */
+  readonly hush: () => void;
   readonly click: (at: XZ, flame: boolean) => void;
 }
 
@@ -110,7 +112,7 @@ export function createLife(layer: People, world: LifeWorld, options: LifeOptions
       // one in every language (tests/unit/text/spoken.test.ts).
       const spoken = pool === "S" ? undefined : words;
       world.speech.say(line.de as SpokenLine, at(), { seconds, spoken });
-      world.talk(at(), quiet ? "mutter" : "talk");
+      world.talk(at(), pool === "S" ? "smoke" : quiet ? "mutter" : "talk");
       // A witness who had to wait for the floor still stands there while they speak.
       if (manner === "witness") simulation.scold(speaker);
       heard.push({ speaker, line: words, manner, time: simulation.time });
@@ -119,6 +121,7 @@ export function createLife(layer: People, world: LifeWorld, options: LifeOptions
     hush() {
       bubbles.hush();
       world.speech.hush();
+      world.hush();
     },
   });
 
@@ -266,6 +269,7 @@ export function createLife(layer: People, world: LifeWorld, options: LifeOptions
       deafen();
       release();
       world.speech.hush();
+      world.hush();
       bubbles.dispose();
       smoke.dispose();
       dogs?.picture.dispose();

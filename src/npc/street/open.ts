@@ -75,6 +75,9 @@ function worldOf(game: StreetGame, { walk }: RoadGraph): LifeWorld {
     talk: (at, manner) => {
       game.audio.shout(gainAt(at), manner);
     },
+    hush: () => {
+      game.audio.hush();
+    },
     click: (at, flame) => {
       game.audio.lighter(gainAt(at), flame);
     },

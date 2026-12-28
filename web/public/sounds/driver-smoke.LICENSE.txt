@@ -1,0 +1,11 @@
+driver-smoke.wav
+
+Title:    "erstmal eene rochn", the line of the driver who smokes
+Author:   made for this game; synthetic speech, no recording of a person
+Source:   https://github.com/marcelpetrick/trudering-open-world/blob/main/tools/make_voice_line.py
+Licence:  Creative Commons Zero 1.0 Universal (CC0 1.0)
+          https://creativecommons.org/publicdomain/zero/1.0/
+Made by:  tools/make_voice_line.py with eSpeak NG, Rubber Band and FFmpeg
+          (16,000 Hz, 16-bit WAV)
+
+This licence is for driver-smoke.wav only. The game itself is GPL-3.0-or-later.

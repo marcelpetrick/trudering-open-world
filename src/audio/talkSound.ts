@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * REQ-088: the quieter voices of the street. A person talks or mutters in three syllables, with the
- * voice of the shout (webAudio.ts), and a driver strikes a lighter. They load after the start.
- * The game does not call them yet: that comes with the people who talk (REQ-088).
+ * voice of the shout (webAudio.ts), and a driver strikes a lighter. The line of the driver who smokes
+ * has words of its own (smokeLine.ts). They load after the start.
  */
 import type { OneShots } from "./oneShots";
 import type { Random } from "./random";
+import type { SmokeLine } from "./smokeLine";
 
-/** How a person says something: the shout of REQ-031, or one of the two quieter ways. */
-export type Manner = "shout" | "talk" | "mutter";
+/**
+ * How a person says something: the shout of REQ-031, one of the two quieter ways, or the line of the
+ * driver who smokes.
+ */
+export type Manner = "shout" | "talk" | "mutter" | "smoke";
 
 /**
  * Against the shout: the level and the pitch. `rise` is how far a syllable goes up, and above `dull`
@@ -33,6 +37,7 @@ export function createTalk(
   output: AudioNode,
   { burst }: OneShots,
   random: Random,
+  smokeLine: Pick<SmokeLine, "play">,
 ) {
   const filter = (type: BiquadFilterType, hz: number, q: number, to: AudioNode) => {
     const node = ctx.createBiquadFilter();
@@ -46,8 +51,9 @@ export function createTalk(
     /** A few words at a level 0..1. */
     say(manner: Exclude<Manner, "shout">, level: number): void {
       if (!(level > 0)) return;
+      if (manner === "smoke" && smokeLine.play(level)) return;
       const now = ctx.currentTime;
-      const { level: share, pitch, rise, dull } = MANNERS[manner];
+      const { level: share, pitch, rise, dull } = MANNERS[manner === "mutter" ? manner : "talk"];
       const loud = SHOUT_LEVEL * share * level;
       const mouth = ctx.createGain();
       mouth.gain.value = 0;

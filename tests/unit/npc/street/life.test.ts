@@ -257,6 +257,11 @@ describe("REQ-088 the driver who smokes", () => {
       SMOKE_LINE.de,
       { seconds: expect.any(Number) as number, spoken: undefined },
     ]);
+    // Their words are a recording of their own (CR-08); the yell before it is not.
+    expect(scene.world.talk.mock.calls.map(([, manner]) => manner as string)).toEqual([
+      ...["talk", "smoke"],
+    ]);
+    expect(scene.world.hush).not.toHaveBeenCalled();
     expect(scene.life.states.smoke).toBe(false);
     scene.run(6);
     expect(scene.life.states.smoke).toBe(true);
@@ -274,6 +279,20 @@ describe("REQ-088 the driver who smokes", () => {
     // The dent has no line of its own then, and it is one crash.
     expect(scene.heard().map(({ manner }) => manner)).toEqual(["yell", "smoke"]);
     expect(scene.life.states.incidents).toHaveLength(1);
+  });
+});
+
+describe("REQ-088 a line that is cut off", () => {
+  it("ends for the ear too: when the police take the player, and with the street", () => {
+    const scene = street({}, { smoke: true });
+    scene.hit();
+    until(scene, () => scene.heard().some(({ manner }) => manner === "smoke"), 30);
+    scene.state.quiet = true;
+    scene.step();
+    expect(scene.world.hush).toHaveBeenCalledOnce();
+    expect(scene.world.speech.hush).toHaveBeenCalledOnce();
+    scene.life.dispose();
+    expect(scene.world.hush).toHaveBeenCalledTimes(2);
   });
 });
 

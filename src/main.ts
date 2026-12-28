@@ -24,12 +24,13 @@ import {
   moveHorns,
   soundMode,
 } from "./audio/bridge";
-import { crowSounds, sirenCredit } from "./audio/credits";
+import { crowSounds, sirenCredit, smokeCredit } from "./audio/credits";
 import { createCarRecordings } from "./audio/carSounds";
 import { crashMix } from "./audio/crashMix";
 import { createCrowHearing } from "./audio/crowCalls";
 import type { HonkingCar } from "./audio/horn";
 import { stepIntensity } from "./audio/footsteps";
+import { createRecording } from "./audio/recording";
 import { createSirenRecording } from "./audio/siren";
 import { browserAudio } from "./audio/webAudio";
 import { CHASE_BASE_FOV } from "./car/camera";
@@ -257,6 +258,8 @@ const crowRecordings = {
   calls: createSirenRecording(() => fetchSound(crowSounds.calls)),
   flock: createSirenRecording(() => fetchSound(crowSounds.flock)),
 };
+// The words of the driver who smokes (REQ-088) load late, once.
+const smokeLine = createRecording(() => fetchSound(smokeCredit.file));
 const sounds = browserAudio(
   window,
   {
@@ -264,6 +267,7 @@ const sounds = browserAudio(
     siren: sirenRecording,
     car: carRecordings,
     crows: crowRecordings,
+    smokeLine,
     warn: (error) => {
       guard.missing(`Some sounds do not load: ${messageOf(error)}`);
     },
@@ -1995,6 +1999,7 @@ async function start() {
   late.add("menus", () => menus.ahead());
   late.add("parachute poses", () => air.loadPoses());
   if (!manual) late.add("vehicles", () => garage.ahead());
+  if (!manual) late.add("the voice of the driver", () => smokeLine.load());
   late.add("torn bark", () => world.loadTreeWounds().catch(barkMissing));
   // Beside the dial, so it goes with the dial when that one fails.
   frame.give("picture", "gauges", {
