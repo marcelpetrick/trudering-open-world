@@ -264,6 +264,17 @@ body.touch-active {
   }
 }
 
+/* A tablet held sideways with very large text: four columns would reach the middle of the picture
+   (REQ-072, REQ-079), so the buttons of a vehicle stand as on a phone held upright. */
+@container game (orientation: landscape) and (max-width: 39.9375rem) and (min-height: 24rem) {
+  .touch-arc[data-touch-mode="car"] {
+    grid-template-areas:
+      "repair honk exitCar"
+      "context boost handbrake"
+      ". brake accelerate";
+  }
+}
+
 .touch-settings {
   position: relative;
   pointer-events: auto;
