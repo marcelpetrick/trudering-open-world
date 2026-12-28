@@ -9,6 +9,7 @@ import { enMenus } from "../../../src/text/enMenus";
 import { spoken as hr } from "../../../src/text/hr";
 import type { Spoken } from "../../../src/text/language";
 import { spoken as zh } from "../../../src/text/zh";
+import { RELEASES } from "../../../src/ui/releases";
 
 const ENGLISH = { language: "en", start: en, menus: enMenus, numbers: english } as const;
 const ALL: readonly Spoken[] = [ENGLISH, hr, zh, de];
@@ -153,7 +154,7 @@ it("counts in Croatian with its three forms, in German with two", () => {
   const points = [1, 2, 5, 11, 21, 22].map((points) => hr.start.mission.points({ points }));
   expect(points).toEqual(["1 bod", "2 boda", "5 bodova", "11 bodova", "21 bod", "22 boda"]);
   expect(hr.start.mission.news.done({ time: "1:23", points: 3 })).toBe(
-    "Zadatak je gotov za 1:23: 3 boda.",
+    "Zadatak je obavljen za 1:23: 3 boda.",
   );
   expect([1, 3].map((riders) => de.start.bus.riders({ riders }))).toEqual([
     ...["1 Fahrgast", "3 Fahrgäste"],
@@ -164,6 +165,42 @@ it("counts in Croatian with its three forms, in German with two", () => {
     "Sljedeća stanica: 1240 m iza tebe",
     "下一站：后方 1240 m",
   ]);
+});
+
+it("says in Croatian what the English and the German text mean (CR-06)", () => {
+  const { start, menus } = hr;
+  // The level of the charge; "punjenje" is the loading of the tank.
+  expect(start.boost.charge).toBe("Napunjenost turba");
+  // "Na mene" alone is "my turn".
+  expect(start.map.centre).toBe("Moja lokacija");
+  expect(start.call.asNear).toBe("Tvoj auto čeka što je moguće bliže.");
+  // The number of pictures has one name.
+  expect(menus?.options.details({ version: "1" })).toContain(start.fps.name);
+  // The key does it at the second press, not twice.
+  expect(menus?.help.rows.errand.fly).toMatch(/^dva pritiska u roku od 3 s prekidaju zadatak/);
+  // "Miče" is also "moves", "vrata za ulaz" the front door, "stanica" the bus stop.
+  expect(start.map.canvas).toMatch(/ili ga uklanja\.$/);
+  expect(start.door.in.touch).toBe("Dodirni Vrata i uđi");
+  expect(start.map.errandFirst).toContain("sljedeća točka zadatka");
+  // Without the comma it was "without a choice of computer".
+  expect(menus?.help.quality.high).toContain("ako ništa ne odabereš, računala dobivaju");
+  // "Lampa" is the one on a table.
+  expect([...texts({ start, menus } as Spoken)].join("\n")).not.toMatch(/lamp(e|ama)/);
+  const [newest] = RELEASES.filter(({ version }) => version === "0.35.0");
+  // "Pljusak" is a shower of rain.
+  expect(newest?.texts?.hr.join(" ")).not.toContain("pljusak");
+});
+
+it("writes Croatian with its own quotation marks and without a doubled direction (CR-06)", () => {
+  const said = [...texts(hr)].map(([key, text]) => shown(key, text, () => 2).said);
+  const news = RELEASES.flatMap((release) => release.texts?.hr ?? []);
+  expect(news.length).toBeGreaterThan(10);
+  for (const text of [...said, ...news]) {
+    // It opens with „ and closes with ”.
+    expect(text).not.toMatch(/[“"«»]/u);
+    expect(text).not.toMatch(/(izađi|izvuče te) van/u);
+  }
+  expect(said.join("\n")).toContain("„O igri”");
 });
 
 it("writes a part of one with the comma or the point of the language, and a list with its word", () => {

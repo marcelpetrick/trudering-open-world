@@ -422,7 +422,7 @@ Status on 2026-12-28: this list describes version 0.35.0, and the world has thre
   - The written form of Chinese is the simplified one. No font is downloaded; the fonts of the device show the signs.
   - Street names, shop names, the credit, licence texts and release notes from before stay as they are. From v0.33.0 on, release notes come in all four languages. Older ones are in English only, and one line in What's new says so in the chosen language.
   - The police banner and the ticket follow the chosen language, also the date in them. Under a line in dialect the German subtitle is standard German, except „erstmal eene rochn“. There is no switch for subtitles.
-  - No native reader has checked Croatian, Chinese and Polish yet. The About dialog asks for corrections.
+  - The project has checked the Croatian and the Polish texts twice against English and German (owner, 2026-12-28: "just cross check yourself"). No native reader has checked them or the Chinese ones. The About dialog asks for corrections.
   - To be confirmed.
 - **A-85** REQ-085, boost: These choices are first guesses. The owner can judge on Pages.
   - The charge drains while the boost key is held with at least 10 % gas in a forward gear, so it also drains with light gas at speed. In a held slide the boost uses at most 40 % of the grip, so that the slide holds; in a slow slide it may add no speed.

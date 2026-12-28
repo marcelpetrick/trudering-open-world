@@ -95,6 +95,24 @@ describe("REQ-088 the lines in the street", () => {
     expect(all.filter(({ de, pl }) => de === pl).map(({ id }) => id)).toEqual(["smoke-1"]);
   });
 
+  it("says in Polish what the German line means (CR-06)", () => {
+    const polish = (id: string) => all.find((line) => line.id === id)?.pl;
+    // Today, not every day.
+    expect(polish("nearMiss-9")).toBe("I po to człowiek dziś wstał z łóżka.");
+    expect(polish("nearMiss-12")).toBe("Kierunkowskaz też by się przydał.");
+    // The engine runs; the car does not drive.
+    expect(polish("rearEnd-5")).toBe("Pchać? Przecież jest na chodzie!");
+    expect(polish("crash-8")).toBe("Otwórz oczy, ej!");
+    // Before you, not in front of you.
+    expect(polish("fence-1")).toBe("Ten płot stał tu już przed tobą!");
+    // The car stood there; nobody was about to park it.
+    expect(polish("parked-1")).toBe("Przecież to auto tu tylko stało!");
+    // To nail on; "pozbijać" is also to smash one after the other.
+    expect(polish("fence-3")).toBe("A kto to teraz poprzybija?");
+    // The car is "auto" in every line, so its adjective is neuter.
+    expect(polish("dent-10")).toBe("Opływowe. Przynajmniej tyłem.");
+  });
+
   it("keeps the complaints that the drivers have today, in their order", () => {
     expect(pools.C.map(({ de }) => de)).toEqual(DRIVER_LINES);
   });

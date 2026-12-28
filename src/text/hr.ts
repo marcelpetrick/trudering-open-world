@@ -45,7 +45,7 @@ const start: Texts = {
       houses: "Igra se ne može pokrenuti. Kuće se nisu učitale. Provjeri vezu pa učitaj ponovno.",
     },
     noPicture:
-      "Igra se ne može pokrenuti. Ovaj preglednik ne daje 3D sliku (WebGL 2). Uključi hardversko ubrzanje ili uzmi drugi preglednik pa učitaj ponovno.",
+      "Igra se ne može pokrenuti. Ovaj preglednik ne može prikazati 3D sliku (WebGL 2). Uključi hardversko ubrzanje ili upotrijebi drugi preglednik pa učitaj ponovno.",
     failed: "Igra se ne može pokrenuti zbog pogreške. Učitaj ponovno.",
   },
   mode: {
@@ -103,7 +103,7 @@ const start: Texts = {
     on: ({ key }) => `Zvuk uključen (${key})`,
   },
   fps: {
-    name: "Slika u sekundi",
+    name: "Slike u sekundi",
     unit: "fps",
     smooth: "glatko",
     fair: "srednje",
@@ -131,18 +131,18 @@ const start: Texts = {
   },
   call: {
     police: "Tvoj auto ne može doći dok te policija drži.",
-    indoors: "Tvoj auto ne može u zgradu. Prvo izađi van.",
+    indoors: "Tvoj auto ne može u zgradu. Prvo izađi iz nje.",
     air: "Prvo se spusti, a onda pozovi auto.",
     towing: "Tvoj auto ne može doći dok nešto vuče.",
     wreck: "Tvoj auto je olupina. Novi čeka na startu.",
     coming: "Tvoj auto je na putu.",
     near: "Tvoj auto je tu.",
-    asNear: "Tvoj auto čeka što je bliže moguće.",
+    asNear: "Tvoj auto čeka što je moguće bliže.",
     nowhere: "Ovdje nema mjesta za tvoj auto.",
   },
   door: {
-    in: { keys: "Pritisni E za ulaz", touch: "Dodirni Vrata za ulaz" },
-    out: { keys: "Pritisni E za izlaz", touch: "Dodirni Vrata za izlaz" },
+    in: { keys: "Pritisni E za ulaz", touch: "Dodirni Vrata i uđi" },
+    out: { keys: "Pritisni E za izlaz", touch: "Dodirni Vrata i izađi" },
     inFirst: "Pritisni E za ulaz · za zadatak se odmakni od vrata",
     outFirst: "Pritisni E za izlaz · za zadatak se odmakni od vrata",
     feed: {
@@ -152,7 +152,7 @@ const start: Texts = {
     stuck: "Vrata su zapela. Pokušaj opet",
     notInside: "Ne u kući: prvo izađi",
   },
-  boost: { name: "Turbo", active: "Turbo!", empty: "Prazno", charge: "Punjenje turba" },
+  boost: { name: "Turbo", active: "Turbo!", empty: "Prazno", charge: "Napunjenost turba" },
   reload: { name: "Punjenje", busy: "Puni se", ready: "Spremno" },
   honk: "Truba",
   bell: "Zvonce",
@@ -185,9 +185,9 @@ const start: Texts = {
     aroundTurned: "Karta ulica oko tebe, tvoj smjer je gore",
     zoomOut: "Smanji",
     zoomIn: "Povećaj",
-    centre: "Na mene",
+    centre: "Moja lokacija",
     canvas:
-      "Karta, sjever je gore. Strelice je pomiču, plus i minus mijenjaju veličinu, Home te stavlja u sredinu, Enter postavlja cilj u sredinu ili ga miče.",
+      "Karta, sjever je gore. Strelice je pomiču, plus i minus mijenjaju veličinu, Home te stavlja u sredinu, Enter postavlja cilj u sredinu ili ga uklanja.",
     credit:
       "Podaci karte: © OpenStreetMap contributors (ODbL), Bayerische Vermessungsverwaltung (CC BY 4.0)",
     marks: {
@@ -210,9 +210,9 @@ const start: Texts = {
     nextNow: ({ street }) => `sada: ${street}`,
     nextIn: ({ street, length }) => `za ${length}: ${street}`,
     ownWaits: "tvoj vlastiti cilj čeka",
-    goalSet: "Cilj je postavljen. Odaberi ga opet da ga makneš.",
-    goalAway: "Cilj je maknut.",
-    errandFirst: "Cilj je sada sljedeća stanica zadatka. Prvo završi ili prekini zadatak.",
+    goalSet: "Cilj je postavljen. Odaberi ga opet da ga ukloniš.",
+    goalAway: "Cilj je uklonjen.",
+    errandFirst: "Cilj je sada sljedeća točka zadatka. Prvo završi ili prekini zadatak.",
   },
   mission: {
     names: { bread: "Kruh", groceries: "Namirnice", medicine: "Lijek", school: "Kutija za užinu" },
@@ -226,8 +226,8 @@ const start: Texts = {
     points: ({ points }) => pointsOf(points),
     accept: { keys: "Pritisni E i prihvati", touch: "Dodirni Zadatak i prihvati" },
     stop: {
-      keys: "Pritisni E opet i prekini zadatak",
-      touch: "Dodirni Stop opet i prekini zadatak",
+      keys: "Opet pritisni E i prekini zadatak",
+      touch: "Opet dodirni Stop i prekini zadatak",
     },
     paint: {
       keys: "Pritisni C i oboji auto",
@@ -242,12 +242,12 @@ const start: Texts = {
       start: ({ next }) => `Zadatak je počeo. Sljedeće: ${next}.`,
       reached: ({ place, next }) => `Cilj ${place} je dosegnut. Sljedeće: ${next}.`,
       confirm: {
-        keys: "Pritisni E opet u roku od 3 sekunde i prekini zadatak.",
-        touch: "Dodirni Stop opet u roku od 3 sekunde i prekini zadatak.",
-        door: "Odmakni se od vrata, pritisni E opet u roku od 3 sekunde i prekini zadatak.",
+        keys: "Opet pritisni E u roku od 3 sekunde i prekini zadatak.",
+        touch: "Opet dodirni Stop u roku od 3 sekunde i prekini zadatak.",
+        door: "Odmakni se od vrata, opet pritisni E u roku od 3 sekunde i prekini zadatak.",
       },
       stopped: "Zadatak je prekinut.",
-      done: ({ time, points }) => `Zadatak je gotov za ${time}: ${pointsOf(points)}.`,
+      done: ({ time, points }) => `Zadatak je obavljen za ${time}: ${pointsOf(points)}.`,
       workshop: {
         keys: ({ place }) => `${place} može obojiti tvoj auto. Pritisni C i odaberi boju.`,
         touch: ({ place }) => `${place} može obojiti tvoj auto. Dodirni Boja i odaberi boju.`,

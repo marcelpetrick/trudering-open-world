@@ -65,6 +65,21 @@ describe("REQ-084 the subtitles of the spoken lines", () => {
     expect(values(de).filter((text) => dialect.test(text))).toEqual([]);
   });
 
+  it("gives the meaning in Croatian: whom, when, and in its own words (CR-06)", () => {
+    expect(hr["Hab i di abonniert?"]).toBe("Imam li pretplatu na tebe?");
+    expect(hr["Der Baum war älter als du!"]).toBe("To je stablo bilo starije od tebe!");
+    // "Tehnički" at the start is "technically".
+    expect(hr["Der TÜV war scho da …"]).toBe("Inspektor je već bio tu …");
+    // A curse about bad luck, not about disorder.
+    expect(hr["So ein Mist!"]).toBe("Kakav peh!");
+    expect(hr["Blinken wär auch ganz nett gewesen."]).toBe("I žmigavac bi dobro došao.");
+    // The garage is "servis", as on the map.
+    expect(hr["Die Werkstatt lädt mich bald zum Grillen ein."]).toBe(
+      "Servis će me uskoro pozvati na roštilj.",
+    );
+    for (const text of values(hr)) expect(text).not.toMatch(/[“"«»]/u);
+  });
+
   it("leaves only words in their own language that are the same there", () => {
     expect(same(en)).toEqual(["Hey!", "Six seven!", "Bruh!", "Sheesh!"]);
     expect(same(hr)).toEqual(["Ej!"]);

@@ -31,9 +31,9 @@ export const RELEASES: readonly Release[] = [
       hr: [
         "Gledaj oko sebe u vožnji: povuci mišem ili prstom. Drži Q za pogled unatrag.",
         "Živica popušta i ondje gdje je odmah iza nje ograda, a s njom i ta ograda.",
-        "Skoči pogo štapom u živicu: ona pukne, a susjedi se bune.",
+        "Skoči pogo štapom u živicu: ona se slomi, a susjedi se bune.",
         "Novosti su na tvom jeziku, a oblačići s govorom ostaju unutar slike.",
-        "Veći pljusak iz aviona i meka sjena ispod svih ljudi, i u daljini.",
+        "Baloni iz aviona jače prskaju, a ispod svih ljudi je meka sjena, i u daljini.",
       ],
       zh: [
         "开车时可以环顾四周：用鼠标或手指拖动。按住 Q 向后看。",

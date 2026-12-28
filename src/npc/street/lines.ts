@@ -62,10 +62,10 @@ export const STREET_LINES = {
     nearMiss(6, "Der Gehweg war gestern no breiter.", "Wczoraj ten chodnik był szerszy."),
     nearMiss(7, "Der Sprung war geplant. Ehrlich.", "Ten skok był w planie. Serio."),
     nearMiss(8, "Haltungsnote: neun Komma fünf.", "Nota za styl: dziewięć i pół."),
-    nearMiss(9, "Und dafür bin ich heut aufgestanden.", "I po to się dziś wstaje z łóżka."),
+    nearMiss(9, "Und dafür bin ich heut aufgestanden.", "I po to człowiek dziś wstał z łóżka."),
     nearMiss(10, "Meine Socken san no da. Beide.", "Skarpetki są. Obie."),
     nearMiss(11, "Des erzähl i daheim. Glaubt ma koana.", "Nikt w domu mi nie uwierzy."),
-    nearMiss(12, "Blinken wär auch ganz nett gewesen.", "Kierunkowskaz też byłby miły."),
+    nearMiss(12, "Blinken wär auch ganz nett gewesen.", "Kierunkowskaz też by się przydał."),
     nearMiss(13, "Morgen geh ich mit Helm spazieren.", "Jutro spacer tylko w kasku."),
   ],
   D: [
@@ -100,7 +100,7 @@ export const STREET_LINES = {
       "Bagażnik otwiera się też kluczykiem!",
     ),
     rearEnd(4, "Abstand! Kennst du das Wort?", "Odstęp! Znasz takie słowo?"),
-    rearEnd(5, "Anschieben? Der läuft doch!", "Pchać? Przecież on jedzie!"),
+    rearEnd(5, "Anschieben? Der läuft doch!", "Pchać? Przecież jest na chodzie!"),
     rearEnd(6, "Des is ka Autoscooter!", "To nie są autka w wesołym miasteczku!"),
     rearEnd(7, "Einparken geht anders, weißt?", "Parkuje się inaczej, wiesz?"),
     rearEnd(8, "Hast du so mein Nummernschild lesen wollen?", "Tak czytasz tablice rejestracyjne?"),
@@ -119,7 +119,7 @@ export const STREET_LINES = {
     crash(5, "Zefix!", "O rany!"),
     crash(6, "Des zahlst du!", "Ty za to płacisz!"),
     crash(7, "Frisch poliert!", "Świeżo po polerce!"),
-    crash(8, "Augen auf, ey!", "Oczy otwarte, ej!"),
+    crash(8, "Augen auf, ey!", "Otwórz oczy, ej!"),
     crash(9, "Mir geht's gut!", "Nic mi nie jest!"),
     crash(10, "Wo schaust hin?", "Gdzie patrzysz?"),
     crash(11, "Leasingwagen!", "Auto w leasingu!"),
@@ -139,7 +139,7 @@ export const STREET_LINES = {
     dent(7, "Der Lack hieß eh „Abenteuer“.", "Lakier i tak nazywał się „Przygoda”."),
     dent(8, "Weniger Auto, weniger putzen.", "Mniej auta, mniej mycia."),
     dent(9, "Die Werkstatt lädt mich bald zum Grillen ein.", "Warsztat zaprosi mnie na grilla."),
-    dent(10, "Windschnittig. Wenigstens rückwärts.", "Opływowy. Przynajmniej tyłem."),
+    dent(10, "Windschnittig. Wenigstens rückwärts.", "Opływowe. Przynajmniej tyłem."),
     dent(11, "Des Radio geht no. Ois guad.", "Radio gra. Jest dobrze."),
     dent(
       12,
@@ -164,9 +164,9 @@ export const STREET_LINES = {
       hedge(4, "Abkürzung? Des is a Garten!", "Skrót? To jest ogród!"),
     ],
     fence: [
-      fence(1, "Der Zaun stand da schon vor dir!", "Ten płot stał tu przed tobą!"),
+      fence(1, "Der Zaun stand da schon vor dir!", "Ten płot stał tu już przed tobą!"),
       fence(2, "Zäune haben Türen, gell?", "Płoty mają furtki, wiesz?"),
-      fence(3, "Und wer nagelt des wieder zam?", "A kto to teraz pozbija?"),
+      fence(3, "Und wer nagelt des wieder zam?", "A kto to teraz poprzybija?"),
     ],
     sign: [
       sign(1, "Des Schild war zum Lesen da!", "Znak jest do czytania!"),
@@ -181,7 +181,7 @@ export const STREET_LINES = {
       tree(2, "Und wo sitzen jetzt die Vögel?", "A gdzie teraz usiądą ptaki?"),
     ],
     parked: [
-      parked(1, "Der hat doch bloß geparkt!", "On tylko parkował!"),
+      parked(1, "Der hat doch bloß geparkt!", "Przecież to auto tu tylko stało!"),
       parked(2, "Zettel dranmachen! Mit Nummer!", "Zostaw kartkę! Z numerem!"),
     ],
     other: [

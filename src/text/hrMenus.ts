@@ -6,7 +6,7 @@ import { words } from "./words";
 const { list, num, plural } = words("hr");
 
 const errand =
-  "dvaput u roku od 3 s prekida zadatak koji traje; kad je zadatak gotov, zatvara rezultat";
+  "dva pritiska u roku od 3 s prekidaju zadatak koji traje; kad je zadatak gotov, pritisak zatvara rezultat";
 const vehicles =
   "odaberi crveni auto, buggy, tenk, školski autobus ili bicikl i boju (dok vozilo stoji)";
 const options =
@@ -90,10 +90,10 @@ export const hrMenus: MenuTexts = {
       },
       vehicles: { keys: "G", ...everywhere(vehicles) },
       pogo: { keys: "J", walk: "stani na pogo štap ili siđi s njega" },
-      picnic: { keys: "P", walk: "pripremi ili pospremi piknik (prvo silazi s pogo štapa)" },
+      picnic: { keys: "P", walk: "pripremi ili pospremi piknik (prije toga silaziš s pogo štapa)" },
       errand: {
         keys: "E",
-        walk: `prihvati ponuđeni zadatak; ${errand}; pred kućnim vratima: uđi ili opet izađi; tamo je E samo za vrata, pa se za zadatak odmakni; na sportskom terenu: baci vranama kikiriki, osim ako je zadatak ponuđen ili gotov; za prekid zadatka koji traje prvo izađi s terena`,
+        walk: `prihvati ponuđeni zadatak; ${errand}; pred kućnim vratima: uđi ili izađi; tamo je E samo za vrata, pa se za zadatak odmakni; na sportskom terenu: baci vranama kikiriki, osim ako je zadatak ponuđen ili gotov; za prekid zadatka koji traje prvo izađi s terena`,
         car: `prihvati ponuđeni zadatak; ${errand}`,
         fly: errand,
       },
@@ -112,7 +112,7 @@ export const hrMenus: MenuTexts = {
       help: { keys: "H ili Esc", ...everywhere("pokaži ili sakrij ovu pomoć") },
       about: {
         keys: "I",
-        ...everywhere("pokaži ili sakrij „O igri“: autor igre, poveznica na projekt i biblioteke"),
+        ...everywhere("pokaži ili sakrij „O igri”: autor igre, poveznica na projekt i biblioteke"),
       },
       options: { keys: "O", ...everywhere(`pokaži ili sakrij opcije: ${options}`) },
       news: {
@@ -143,7 +143,7 @@ export const hrMenus: MenuTexts = {
       },
       fly: {
         gesture: "Gumbi u letu",
-        effect: "▲ i ▼ lete gore i dolje, Truba trubi, Hodaj napušta avion",
+        effect: "▲ i ▼ dižu i spuštaju avion, Truba trubi, Hodaj napušta avion",
       },
       errand: {
         gesture: "Gumb Zadatak",
@@ -152,7 +152,7 @@ export const hrMenus: MenuTexts = {
       },
       door: {
         gesture: "Gumb Vrata",
-        effect: "pred kućnim vratima: uđi ili opet izađi; stoji na mjestu gumba Piknik",
+        effect: "pred kućnim vratima: uđi ili izađi; stoji na mjestu gumba Piknik",
       },
       feed: {
         gesture: "Gumb Nahrani",
@@ -162,7 +162,7 @@ export const hrMenus: MenuTexts = {
       map: {
         gesture: "Dodir na karti",
         effect:
-          "otvori veliku kartu s putom; pomiči je i zumiraj prstima, a dodir na mjesto postavlja tvoj cilj",
+          "otvori veliku kartu s putom; pomiči je i zumiraj prstima, a dodir nekog mjesta postavlja tvoj cilj",
       },
       settings: {
         gesture: "Gumb ⚙",
@@ -175,8 +175,8 @@ export const hrMenus: MenuTexts = {
       },
     },
     quality: {
-      low: "ravno nebo i jednostavnije svjetlo za spore uređaje; preglednik to pamti",
-      high: "nebeski svod, svjetlo neba i detalji na tlu; preglednik to pamti; bez izbora računala dobivaju „high“, a mobiteli „low“",
+      low: "jednolično nebo i jednostavnije svjetlo za spore uređaje; preglednik to pamti",
+      high: "nebeski svod, svjetlo neba i detalji na tlu; preglednik to pamti; ako ništa ne odabereš, računala dobivaju „high”, a mobiteli „low”",
     },
     next: {
       repair: "popravi auto: od 0 do 100\u00a0% za 3 s",
@@ -211,7 +211,7 @@ export const hrMenus: MenuTexts = {
     policeChases: {
       label: "Policijske potjere",
       note: ({ hits, seconds }) =>
-        `Potjera počinje nakon ${num(hits)} sudara s autima, znakovima, lampama ili semaforima u roku od ${num(seconds)} s. Isključeno: nijedna ne počinje, a ona koja traje završava.`,
+        `Potjera počinje nakon ${num(hits)} sudara s autima, znakovima, uličnim svjetiljkama ili semaforima u roku od ${num(seconds)} s. Isključeno: nijedna ne počinje, a ona koja traje završava.`,
     },
     arrestScene: {
       label: "Scena uhićenja",
@@ -239,7 +239,7 @@ export const hrMenus: MenuTexts = {
     },
     fpsBox: "Pokaži tehničke podatke",
     details: ({ version }) =>
-      `Slike u sekundi gore desno, s grafom zadnjih 10 s, i naslov igre. Uzak ili nizak prozor pokazuje broj slika malim slovima. Nizak prozor i zaslon na dodir izostavljaju naslov. Ovo je verzija ${version}.`,
+      `Slike u sekundi gore desno, s grafom zadnjih 10 s, i naslov igre. Uzak ili nizak prozor pokazuje broj slika sitnim slovima. Nizak prozor i zaslon na dodir izostavljaju naslov. Ovo je verzija ${version}.`,
     choices: { auto: "Automatski", off: "Isključeno", small: "Malo", large: "Veliko" },
     percent: ({ percent }) => `${num(percent)}\u00a0%`,
     language: "Jezik",
@@ -308,7 +308,7 @@ export const hrMenus: MenuTexts = {
     start: {
       when: "Početak potjere",
       rule: ({ hits, seconds }) =>
-        `${plural(hits, { one: "# udarac", few: "# udarca", other: "# udaraca" })} u aute, znakove, lampe ili semafore u roku od ${num(seconds)} s, ili kazna za brzinu`,
+        `${plural(hits, { one: "# udarac", few: "# udarca", other: "# udaraca" })} u aute, znakove, ulične svjetiljke ili semafore u roku od ${num(seconds)} s, ili kazna za brzinu`,
     },
     cars: {
       when: "Policijski auti",
@@ -318,11 +318,11 @@ export const hrMenus: MenuTexts = {
     caught: {
       when: "Uhićenje",
       rule: ({ metres, kmh, seconds }) =>
-        `policija je najviše ${num(metres)} m od tebe dok se ${num(seconds)} s krećeš sporije od ${num(kmh)} km/h, ili izađeš blizu nje`,
+        `policija je najviše ${num(metres)} m od tebe dok se ${num(seconds)} s krećeš sporije od ${num(kmh)} km/h, ili ako izađeš blizu nje`,
     },
     tank: {
       when: "U tenku",
-      rule: "stani, i policajac dotrči do tebe i izvuče te van",
+      rule: "ako stojiš, policajac dotrči do tebe i izvuče te iz tenka",
     },
     airplane: {
       when: "U avionu",
@@ -336,7 +336,7 @@ export const hrMenus: MenuTexts = {
     escape: {
       when: "Kako pobjeći",
       rule: ({ metres, seconds, minutes }) =>
-        `${num(seconds)} s više od ${num(metres)} m daleko od svih, ili nakon ${plural(minutes, { one: "# minute", few: "# minute", other: "# minuta" })} od početka ili od tvog zadnjeg udarca u policijski auto`,
+        `${num(seconds)} s na više od ${num(metres)} m od svih, ili nakon ${plural(minutes, { one: "# minute", few: "# minute", other: "# minuta" })} od početka ili od tvog zadnjeg udarca u policijski auto`,
     },
   },
 };
