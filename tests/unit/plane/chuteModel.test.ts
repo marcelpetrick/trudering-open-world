@@ -2,7 +2,7 @@
 import { Box3 } from "three";
 import { describe, expect, it } from "vitest";
 import { createChuteModel } from "../../../src/plane/chuteModel";
-import { LANDING } from "../../../src/plane/canopy";
+import { LANDING, LIES_RADIUS } from "../../../src/plane/canopy";
 
 describe("the parachute model (REQ-071)", () => {
   it("is a canopy over the head with lines down to the shoulders, in two draw calls", () => {
@@ -73,9 +73,9 @@ describe("the parachute model (REQ-071)", () => {
 
   it.each([1, -1] as const)("lies on a slope to the side %d, too", (side) => {
     const model = createChuteModel();
-    model.fall(0, side, 0.42);
+    model.fall(0, { side, size: 1, rise: 0.42 });
     expect(model.canopy.position.y).toBeCloseTo(0, 6);
-    model.fall(LANDING.walks, side, 0.42);
+    model.fall(LANDING.walks, { side, size: 1, rise: 0.42 });
     model.group.updateMatrixWorld(true);
     // The ground is 0.42 m higher 2.1 m beside the figure. The cloth lies on it at both ends.
     const at = model.canopy.geometry.getAttribute("position");
@@ -93,10 +93,25 @@ describe("the parachute model (REQ-071)", () => {
     expect(Math.sign(east + west)).toBe(side);
   });
 
+  it("lies small beside the figure where a wall is near", () => {
+    const model = createChuteModel();
+    const size = 0.45;
+    model.fall(0, { side: 1, size, rise: 0 });
+    // It begins as the open canopy over the head.
+    expect(boxOf(model).canopy.max.x).toBeCloseTo(1.3, 1);
+    model.fall(LANDING.walks, { side: 1, size, rise: 0 });
+    const { canopy } = boxOf(model);
+    expect((canopy.max.x + canopy.min.x) / 2).toBeCloseTo(size * 2.1, 6);
+    expect((canopy.max.x - canopy.min.x) / 2).toBeCloseTo(size * LIES_RADIUS, 2);
+    // On a slope of 0.42 m over the whole 2.1 m it still lies on the ground.
+    model.fall(LANDING.walks, { side: 1, size, rise: size * 0.42 });
+    expect(model.canopy.rotation.z).toBeCloseTo(Math.atan2(0.42, 2.1), 9);
+  });
+
   it("is gone after 2.9 s, and whole again for the next flight", () => {
     const model = createChuteModel();
     const whole = boxOf(model).canopy;
-    model.fall(LANDING.gone - 0.01, -1, 0.3);
+    model.fall(LANDING.gone - 0.01, { side: -1, size: 1, rise: 0.3 });
     expect(model.group.visible).toBe(true);
     model.fall(LANDING.gone);
     expect(model.group.visible).toBe(false);

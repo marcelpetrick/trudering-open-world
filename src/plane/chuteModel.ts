@@ -13,9 +13,17 @@ import {
   SphereGeometry,
   Vector3,
 } from "three";
-import { canopyAt, hangingBody, LANDING, LIES_ASIDE, RIM } from "./canopy";
+import {
+  canopyAt,
+  hangingBody,
+  LANDING,
+  LIES_ASIDE,
+  OPEN_FALL,
+  RADIUS,
+  RIM,
+  type Fall,
+} from "./canopy";
 
-const RADIUS = 1.3;
 /** The canopy is a flat cap: this share of a ball from the top, then squashed. */
 const CAP = 0.42 * Math.PI;
 const SQUASH = 0.7;
@@ -91,18 +99,16 @@ export function createChuteModel() {
     },
     /**
      * Falling and lying, `at` seconds after the landing. The group stays where the figure landed.
-     * `side`: 1 falls to its left, -1 to its right. `rise`: how much higher the ground is there,
-     * LIES_ASIDE metres beside that place.
      */
-    fall(at: number, side: 1 | -1 = 1, rise = 0) {
-      const { aside, back, drop, tall, wide } = canopyAt(at);
-      const down = aside / LIES_ASIDE;
+    fall(at: number, { side, size, rise }: Fall = OPEN_FALL) {
+      const { aside, back, drop, tall, wide } = canopyAt(at, size);
+      const down = aside / (size * LIES_ASIDE);
       group.rotation.z = 0;
       group.visible = at < LANDING.gone;
       place(side * aside, back, RIM - drop, tall, wide);
       for (const part of [canopy, lines]) {
         part.position.y += down * rise;
-        part.rotation.z = side * down * Math.atan2(rise, LIES_ASIDE);
+        part.rotation.z = side * down * Math.atan2(rise, size * LIES_ASIDE);
       }
     },
   };

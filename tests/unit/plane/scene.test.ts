@@ -316,7 +316,7 @@ describe("the landing (REQ-071, CR-15)", () => {
     const { scene, canopy, fallen, play } = touched();
     expect(canopy.group.visible).toBe(true);
     scene.glide(6, NO_KEYS);
-    expect(fallen).toHaveBeenCalledExactlyOnceWith(6 * STEP, 1, 0);
+    expect(fallen).toHaveBeenCalledExactlyOnceWith(6 * STEP, { side: 1, size: 1, rise: 0 });
     const { x, z } = play.walker;
     expect([canopy.group.position.x, canopy.group.position.z]).toEqual([x, z]);
     scene.glide(GONE - 7, NO_KEYS);
@@ -340,8 +340,16 @@ describe("the landing (REQ-071, CR-15)", () => {
       all.scene.glide(1, NO_KEYS);
       return all.fallen.mock.calls[0];
     };
-    expect(land(() => true)).toEqual([STEP, 1, 0]);
-    expect(land((x) => x < 6)).toEqual([STEP, -1, 0]);
+    expect(land(() => true)).toEqual([STEP, { side: 1, size: 1, rise: 0 }]);
+    expect(land((x) => x < 6)).toEqual([STEP, { side: -1, size: 1, rise: 0 }]);
+    // The whole cloth needs room, 1.6 m around its middle, and not only the middle.
+    expect(land((x) => x < 8)).toEqual([STEP, { side: -1, size: 1, rise: 0 }]);
+    // Between two walls it falls small, and nearer to the figure.
+    expect(land((x) => x > 2 && x < 8)).toEqual([STEP, { side: 1, size: 0.7, rise: 0 }]);
+    expect(land((x) => x > 2.8 && x < 6.2)).toEqual([STEP, { side: -1, size: 0.45, rise: 0 }]);
+    expect(land((x) => x > 4.5 && x < 5.5)).toEqual([STEP, { side: 1, size: 0.45, rise: 0 }]);
+    // With too little room on both sides, at least its middle lies in no wall.
+    expect(land((x) => x > 3.9 && x < 5.5)).toEqual([STEP, { side: -1, size: 0.45, rise: 0 }]);
   });
 
   it("bends the knees of the figure, once", async () => {

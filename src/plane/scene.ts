@@ -13,7 +13,7 @@ import type { Flight, Play } from "../game/play";
 import { RADIUS, STEP, type MoveInput } from "../game/walker";
 import type { readWorldArea } from "../game/worldArea";
 import { newPlaneCamera, showsPlane, updatePlaneCamera } from "./camera";
-import { LANDING, LIES_ASIDE } from "./canopy";
+import { LANDING, LIES_ASIDE, LIES_RADIUS, OPEN_FALL, SIZES, type Fall } from "./canopy";
 import {
   exitPlane,
   SEARCH_MS,
@@ -32,6 +32,9 @@ import type { Solids } from "./solids";
  * filled with a flat base height and drop by up to 20.6 m at least 211 m from the edge (REQ-049).
  */
 export const FLY_MARGIN = 150;
+
+/** The directions in which the rim of the fallen canopy is tested. */
+const RIM_TURNS = Array.from({ length: 12 }, (_, i) => (i * Math.PI) / 6);
 
 interface Spot {
   readonly x: number;
@@ -76,10 +79,10 @@ export function createPlaneScene(game: PlaneGame, options: PlaneOptions) {
   /** The pogo stick went up in the airplane and comes back on the ground (REQ-047). */
   let pogoInBag = false;
   /**
-   * After the touch: the steps since then, the side where the canopy falls (1 is the left), how much
-   * higher the ground is there, and whether the figure stands on its own feet again.
+   * After the touch: the steps since then, how the canopy falls, and whether the figure stands on its
+   * own feet again.
    */
-  let landed: { steps: number; side: 1 | -1; rise: number; stands: boolean } | undefined;
+  let landed: { steps: number; fall: Fall; stands: boolean } | undefined;
   const airPose = createFigurePose();
   /** They load after the first picture. Without them the figure hangs and lands as it stands. */
   let poses: typeof import("./landingPose") | undefined;
@@ -128,17 +131,34 @@ export function createPlaneScene(game: PlaneGame, options: PlaneOptions) {
     canopy.hang(lean, y - world.heightAt(x, z));
   }
 
-  /** The feet touch the ground: the canopy falls to a free side. */
+  /** True where a cloth of this radius lies in no wall and no trunk. */
+  function liesFree(x: number, z: number, radius: number) {
+    const rim = Math.max(0, radius - RADIUS);
+    return (
+      canStand(x, z) &&
+      RIM_TURNS.every((turn) => canStand(x + rim * Math.cos(turn), z + rim * Math.sin(turn)))
+    );
+  }
+
+  /** The feet touch the ground: the canopy falls to a free side, smaller where it is narrow. */
   function touchDown({ x, z, heading }: Chute) {
     game.placeWalker({ x, z }, heading);
-    const beside = (side: number) =>
+    const beside = (side: number, size: number) =>
       [
-        x + side * LIES_ASIDE * Math.cos(heading),
-        z - side * LIES_ASIDE * Math.sin(heading),
+        x + side * size * LIES_ASIDE * Math.cos(heading),
+        z - side * size * LIES_ASIDE * Math.sin(heading),
       ] as const;
-    const side = canStand(...beside(1)) ? 1 : -1;
-    const rise = world.heightAt(...beside(side)) - world.heightAt(x, z);
-    landed = { steps: 0, side, rise, stands: false };
+    const falls = SIZES.flatMap((size) => ([1, -1] as const).map((side) => ({ side, size })));
+    const { side, size } = falls.find((one) =>
+      liesFree(...beside(one.side, one.size), one.size * LIES_RADIUS),
+    ) ??
+      // No room on both sides: at least its middle lies in no wall.
+      falls.slice(-2).find((one) => canStand(...beside(one.side, one.size))) ?? {
+        side: OPEN_FALL.side,
+        size: SIZES[2],
+      };
+    const rise = world.heightAt(...beside(side, size)) - world.heightAt(x, z);
+    landed = { steps: 0, fall: { side, size, rise }, stands: false };
   }
 
   const isLanding = () => landed?.stands === false;
@@ -154,7 +174,7 @@ export function createPlaneScene(game: PlaneGame, options: PlaneOptions) {
     if (!landed) return;
     landed.steps += steps;
     const at = landed.steps * STEP;
-    canopy.fall(at, landed.side, landed.rise);
+    canopy.fall(at, landed.fall);
     if (at >= LANDING.walks) stand();
     if (at >= LANDING.gone) landed = undefined;
   }

@@ -22,6 +22,22 @@ export const LIES_ASIDE = 2.1;
 const LIES_DROP = RIM - 0.02;
 const LIES_TALL = 0.08;
 const LIES_WIDE = 1.25;
+/** Radius of the open canopy, and of the cloth on the ground, in metres. */
+export const RADIUS = 1.3;
+export const LIES_RADIUS = LIES_WIDE * RADIUS;
+/** Where there is no room for the whole cloth, it falls this much smaller and nearer to the feet. */
+export const SIZES = [1, 0.7, 0.45] as const;
+
+/** How the canopy falls. */
+export interface Fall {
+  /** 1 to the left of the figure, -1 to its right. */
+  readonly side: 1 | -1;
+  /** One of SIZES. */
+  readonly size: number;
+  /** How much higher the ground is there, in metres. */
+  readonly rise: number;
+}
+export const OPEN_FALL: Fall = { side: 1, size: 1, rise: 0 };
 
 export const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
 export const smooth = (t: number) => t * t * (3 - 2 * t);
@@ -45,15 +61,15 @@ export interface FallenCanopy {
 }
 
 /** The canopy `at` seconds after the touch. It slides off the figure first, then it is down. */
-export function canopyAt(at: number): FallenCanopy {
+export function canopyAt(at: number, size = 1): FallenCanopy {
   const down = clamp01(at / LANDING.walks);
   const off = 1 - (1 - down) ** 3;
   const left = 1 - clamp01((at - LANDING.folds) / (LANDING.gone - LANDING.folds));
   return {
-    aside: LIES_ASIDE * off,
+    aside: size * LIES_ASIDE * off,
     back: AHEAD * (1 - off),
     drop: LIES_DROP * down,
     tall: (1 + (LIES_TALL - 1) * down) * left,
-    wide: (1 + (LIES_WIDE - 1) * down) * left,
+    wide: (1 + (size * LIES_WIDE - 1) * down) * left,
   };
 }
