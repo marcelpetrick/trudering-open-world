@@ -212,8 +212,9 @@ export function createCarCaller(world: CallWorld) {
     return free();
   }
 
-  /** A way up a street that ends beside the player. */
-  function* route(player: Point): Search<Way | undefined> {
+  /** A way up a street that ends beside the player, or only its end when no way leads there. */
+  function* route(player: Point): Search<Way | CarPose | undefined> {
+    let beside: CarPose | undefined;
     const reach = CALL.stopWithin + world.spec().length / 2 + 1;
     for (const { lane, s } of roads.near(player.x, player.z, reach)) {
       const { length } = lanes[lane] as Lane;
@@ -223,6 +224,7 @@ export function createCarCaller(world: CallWorld) {
         const stop = poseOn(lanes[lane] as Lane, at);
         const gap = distanceToCar(player, stop, world.spec());
         if (gap < CALL.stopGap || gap > CALL.stopWithin || !fits(stop) || !clear(stop)) continue;
+        beside ??= stop;
         for (const metres of WAYS) {
           yield;
           const way = wayTo(lane, at, metres);
@@ -230,21 +232,39 @@ export function createCarCaller(world: CallWorld) {
         }
       }
     }
-    return undefined;
+    // Steps may have passed since the first look.
+    return beside && clear(beside) ? beside : undefined;
   }
 
-  /** The nearest free place to the player, along the street there if there is one. */
+  /** The nearest free place to the player: along the street if there is room for that beside them. */
   function* freeSpot(player: Point): Search<CarPose | undefined> {
     const street = roads.near(player.x, player.z, CALL.to)[0]?.heading ?? 0;
-    for (let ring = 0; ring <= CALL.to; ring += RING) {
+    const { long, wide } = size();
+    const near = CALL.stopWithin + Math.hypot(long, wide);
+    return (
+      (yield* spotIn(player, street, 1, near, CALL.stopWithin)) ??
+      (yield* spotIn(player, street, 4, CALL.to, Infinity))
+    );
+  }
+
+  /** The nearest free place in the rings up to `reach`, turned by so many quarters from the street. */
+  function* spotIn(
+    player: Point,
+    street: number,
+    quarters: number,
+    reach: number,
+    most: number,
+  ): Search<CarPose | undefined> {
+    for (let ring = 0; ring <= reach; ring += RING) {
       const places = Math.max(1, Math.ceil((2 * Math.PI * ring) / ALONG_RING));
       for (let i = 0; i < places; i++) {
         const angle = (2 * Math.PI * i) / places;
         const x = player.x + ring * Math.sin(angle);
         const z = player.z + ring * Math.cos(angle);
-        for (let quarter = 0; quarter < 4; quarter++) {
+        for (let quarter = 0; quarter < quarters; quarter++) {
           const pose = { x, z, heading: street + (quarter * Math.PI) / 2 };
-          if (distanceToCar(player, pose, world.spec()) < CALL.stopGap) continue;
+          const gap = distanceToCar(player, pose, world.spec());
+          if (gap < CALL.stopGap || gap > most) continue;
           yield;
           if (clear(pose) && fits(pose)) return pose;
         }
@@ -255,14 +275,14 @@ export function createCarCaller(world: CallWorld) {
 
   const stand = (pose: CarPose): Arrival => ({ pose, speed: 0, arrived: true });
 
-  /** A way up the street, or else a free place. */
+  /** A way up the street, or else a place on the lane, or else a free place. */
   function* answerTo(player: Point): Search<CallAnswer> {
     const way = yield* route(player);
-    if (way) {
+    if (way && "along" in way) {
       drive = { way, s: 0, speed: 0, steps: 0 };
       return { pose: poseOn(way, 0), speed: 0, arrived: false };
     }
-    const spot = yield* freeSpot(player);
+    const spot = way ?? (yield* freeSpot(player));
     return spot ? stand(spot) : "nowhere";
   }
 

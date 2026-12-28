@@ -234,6 +234,63 @@ describe("the called car", () => {
     expect(reach(first.pose)).toBeLessThanOrEqual(CALL.stopWithin);
   });
 
+  /** The angle between the car and the street that leads along `heading`, in degrees. */
+  const bend = (pose: CarPose, heading: number) =>
+    (Math.asin(Math.abs(Math.sin(pose.heading - heading))) * 180) / Math.PI;
+
+  it("stands on its lane, also when it cannot drive up (CR-12)", () => {
+    const { first, frames } = ride(worldOf({ seen: () => true }));
+    expect(frames).toHaveLength(1);
+    expect(first.pose.x).toBeCloseTo(0, 9);
+    expect(bend(first.pose, 0)).toBeCloseTo(0, 6);
+    expect(reach(first.pose)).toBeGreaterThanOrEqual(CALL.stopGap);
+    expect(reach(first.pose)).toBeLessThanOrEqual(CALL.stopWithin);
+  });
+
+  it("stands along the street beside a taken lane, and across it only without room (CR-12)", () => {
+    const eastward = graphOf([
+      lane(
+        [
+          [0, 0],
+          [400, 0],
+        ],
+        50,
+        [],
+        { to: 0 },
+      ),
+    ]);
+    const from = { x: 200, z: 3 };
+    const lorry = {
+      ...{ x: 200, z: 0, heading: Math.PI / 2 },
+      ...{ halfLength: 30, halfWidth: 1 },
+    };
+    // The nearest place lies across the street, a little farther there is one along it.
+    const street = { graph: eastward, seen: () => true, bodies: () => [lorry, boxAt(200, 5.5)] };
+    const along = ride(worldOf(street), from).last.pose;
+    expect(bend(along, Math.PI / 2)).toBeCloseTo(0, 6);
+    expect(reach(along, from)).toBeLessThanOrEqual(CALL.stopWithin);
+    // Between two walls there is only room across.
+    const walls = createCarCollisionGrid([ring(100, 1.2, 198.4, 30), ring(201.6, 1.2, 300, 30)]);
+    const across = ride(worldOf({ ...street, bodies: () => [lorry], grid: () => walls }), from);
+    expect(bend(across.last.pose, Math.PI / 2)).toBeCloseTo(90, 6);
+    expect(reach(across.last.pose, from)).toBeLessThanOrEqual(CALL.stopWithin);
+  });
+
+  it("does not stand on a place of the lane that was taken during the search", () => {
+    // A gap in the street closes every way, so the search needs more than one step.
+    const house = { inHouse: (_x: number, z: number) => Math.abs(z + 185) < 1 };
+    let taken = false;
+    const world = worldOf({ ...house, bodies: () => (taken ? [boxAt(0, -200)] : []) });
+    const caller = createCarCaller(world);
+    expect(caller.call(player)).toBeUndefined();
+    taken = true;
+    let answer: ReturnType<CarCaller["search"]>;
+    while (caller.searching) answer = caller.search();
+    const { pose } = answer as Arrival;
+    expect(reach(pose, boxAt(0, -200))).toBeGreaterThan(0.3);
+    expect(reach(pose)).toBeLessThanOrEqual(CALL.stopWithin);
+  });
+
   it("does not appear where another car already stands", () => {
     const { first } = ride(worldOf());
     const taken = ride(worldOf({ bodies: () => [boxAt(0, first.pose.z)] }));
