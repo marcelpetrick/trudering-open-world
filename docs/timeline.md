@@ -4,6 +4,12 @@ The game's progress as screenshots. Each entry gives the version, the UTC timest
 
 Live: <https://marcelpetrick.github.io/trudering-open-world/>
 
+## v0.33.0 – 2026-12-28 01:50 UTC
+
+Drive a school bus, or ride a bicycle with a cat on its rack. Drop water and paint balloons from the airplane, and fire paint from the tank. Speed checks stand at the streets, up to ten police cars chase you, and an officer pulls you out of a tank that stands still. There are twice the people and cars, dogs on the leash, jokes with subtitles, fawns, and now and then a wolf. The game speaks English, Hrvatski, 中文 and Deutsch. Next: boost, a horn for every vehicle, and passengers for the bus.
+
+![v0.33.0: the player stands on a zebra crossing on Turnerstraße with the two cats, behind the red car; a small map is at the bottom right and a note at the top left offers an errand](img/timeline/v0.33.0.png)
+
 ## v0.32.0 – 2026-12-27 20:57 UTC
 
 The three schools have their real yards: open gates, courts, goals and climbing frames. The airplane flies 200 km/h and has a dial of its own. On the big map each kind of place has its own shape, and the 80 bus stops show. A slow car breaks through a hedge, and the ramps are higher. Next: the game in four languages, a parachute that you steer, drivers who get out and talk, more police cars, animals in the woods, a school bus and a bicycle.
