@@ -196,7 +196,7 @@ Outside a chase nothing is drawn and no step is taken, so a frame costs the same
 
 ### Up to ten police cars (REQ-061)
 
-Built, not in the game yet ([rules](tech.md#more-police-cars-req-061)). Measured on 2026-12-27 on the real map, with 12 starts for each speed (4 starts at 90 km/h). The player has rammed four police cars. The table counts the police cars within 80 m from second 60 to second 90.
+The rules are in [tech.md](tech.md#more-police-cars-req-061). Measured on 2026-12-27 on the real map, with 12 starts for each speed (4 starts at 90 km/h). The player has rammed four police cars. The table counts the police cars within 80 m from second 60 to second 90.
 
 | Player | Mean | Worst start | Time with 8 or more |
 |---|---:|---:|---:|

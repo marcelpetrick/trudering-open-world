@@ -79,15 +79,15 @@ The command before the last prints how many requirements are finished and which 
 
 ## Share the tests between the CI jobs
 
-Each browser test runs in exactly one job ([D-026](decisions.md#decisions)). The goal is at most about 12 minutes for each job. The minutes are those of the green run 52166591747 of 2026-12-27. The two jobs `drive 3/4` and `4/4` came after it, so the minutes of `e2e` and `drive` are expected from the times of their tests.
+Each browser test runs in exactly one job ([D-026](decisions.md#decisions)). The goal is at most about 12 minutes for each job. The minutes are those of the green runs 52193818506 and 52195903544 of 2026-12-28 (0.32.55).
 
 | Jobs | Tests | Minutes |
 |---|---|---|
-| `checks` | every step except the browser tests | 11 |
-| `e2e 1/3`, `2/3`, `3/3` | the full game except the next line; `1/3` also the performance budget | about 10 each |
-| `drive 1/4` to `4/4` | the full game: vehicles, errands and the police | about 10 each |
-| `touch 1/2`, `2/2` | the touch devices, then the driving and movement scenes | 8, 12 |
-| `scenes 1/2`, `2/2` | the other scenes one at a time, and the production check | 8, 9 |
+| `checks` | every step except the browser tests | 11 to 15 |
+| `e2e 1/3`, `2/3`, `3/3` | the full game except the next line; `1/3` also the performance budget | 14 to 16, 6 to 7, 11 to 15 |
+| `drive 1/4` to `4/4` | the full game: vehicles, errands and the police | 7, 8 to 11, 10 to 11, 9 to 13 |
+| `touch 1/2`, `2/2` | the touch devices, then the driving and movement scenes | 10 to 13, 10 to 12 |
+| `scenes 1/2`, `2/2` | the other scenes one at a time, and the production check | 8 to 13, 7 to 13 |
 
 Runners differ: another run needed 1.4 times as long for the same tests. Renew the shares when a job takes over 14 minutes in two runs, or over 2 minutes more than the other jobs of its part:
 

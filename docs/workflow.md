@@ -145,7 +145,7 @@ There is a review for each task before its merge, one for the whole branch befor
 
 ```mermaid
 flowchart LR
-    local["All unit tests and lint"] -->|"green"| commit["Commit on wip/task"]
+    local["Lint and the tests that reach the change"] -->|"green"| commit["Commit on wip/task"]
     commit -->|"push"| ci{"Twelve CI jobs"}
     ci -->|"red"| cause["Find the cause and fix it"]
     cause --> local
@@ -167,7 +167,7 @@ flowchart TD
     compare -->|"as good or better"| docs["Compare the documents with the game, review the branch"]
     docs --> version["Raise VERSION, write What's new"]
     version -->|"push the tag"| check["Check the tag"]
-    check --> tests["Ten test jobs"]
+    check --> tests["Twelve test jobs"]
     check --> bundle["Build the release files once"]
     tests -->|"green"| publish["Publish the GitHub release"]
     bundle --> publish

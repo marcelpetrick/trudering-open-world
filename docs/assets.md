@@ -143,7 +143,7 @@ It is done when `npx vitest run tests/unit/ui tests/unit/night` and `.venv/bin/p
 
 ## Models and characters
 
-The red car, the buggy, the tank, the airplane, the parachute, the traffic cars, the police cars and officers, the player, the pedestrians, the two cats, the crows, the trees, the rooms and their furniture, the pogo stick, the picnic, the wooden ramps, the street lamps, the traffic lights and the street furniture are our own work. The code in [src/](../src/) builds them from simple shapes; there are no model files. Licence: GPL-3.0-or-later.
+The red car, the buggy, the tank, the airplane, the school bus, the bicycle, the decals, the parachute, the traffic cars, the police cars and officers, the player, the pedestrians, the three cats, the dogs, the crows, the fawns, the wolf, the balloons, the trees, the rooms and their furniture, the pogo stick, the picnic, the wooden ramps, the street lamps, the traffic lights and the street furniture are our own work. The code in [src/](../src/) builds them from simple shapes; there are no model files. Licence: GPL-3.0-or-later.
 
 ## Fonts and icons
 
