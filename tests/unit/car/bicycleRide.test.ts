@@ -8,8 +8,9 @@ import { createBicycleModel } from "../../../src/car/bicycle";
 import { bicycleRide, buildBicycleRide } from "../../../src/car/bicycleRide";
 import type { CarInput, CarState } from "../../../src/car/physics";
 import { allSteps } from "../../../src/car/vehicleModel";
-import { createCharacter } from "../../../src/character";
-import { ANKLE_HEIGHT } from "../../../src/character/dimensions";
+import { createCharacter, poseCharacter } from "../../../src/character";
+import { ANKLE_HEIGHT, BONES } from "../../../src/character/dimensions";
+import { createFigurePose } from "../../../src/character/pose";
 
 vi.setConfig({ testTimeout: 60_000 });
 afterEach(() => vi.unstubAllGlobals());
@@ -208,9 +209,59 @@ describe("the player on the saddle", () => {
         const foot = at(legs[side].foot).distanceTo(at(model.pedals[side]));
         // The ankle stands above and behind the pedal.
         expect(foot).toBeCloseTo(Math.hypot(ANKLE_HEIGHT + 0.02, 0.09), 1);
-        expect(at(arms[side].hand).distanceTo(at(model.grips[side]))).toBeLessThan(0.07);
+        // The wrist stands above and behind the grip.
+        const wrist = at(arms[side].hand).distanceTo(at(model.grips[side]));
+        expect(Math.abs(wrist - Math.hypot(0.033, 0.09))).toBeLessThan(0.002);
       }
     }
+  });
+
+  it.each([-0.45, -0.2, 0, 0.2, 0.45])(
+    "has both palms on the rubber of the grips with the bar at %f rad, upright and in a lean",
+    (roadSteer) => {
+      for (const lateralAccel of [-4, 0, 4]) {
+        const tyres = { lateralAccel, roadSteer } as NonNullable<CarState["tyres"]>;
+        const { model, figure } = mounted({ tyres });
+        expect(model.bars.rotation.y).toBeCloseTo(roadSteer, 9);
+        const { mesh } = figure.rig;
+        const { position, skinIndex } = mesh.geometry.attributes;
+        if (!position || !skinIndex) throw new Error("no skin");
+        for (const side of [0, 1] as const) {
+          // The wrist keeps its place at the grip in every turn of the bar.
+          const wrist = at(figure.rig.arms[side].hand).distanceTo(at(model.grips[side]));
+          expect(Math.abs(wrist - Math.hypot(0.033, 0.09))).toBeLessThan(0.002);
+          const middle = model.bars.worldToLocal(at(model.grips[side]));
+          /** The skin of the hand, from the middle of the grip: x lies along the rubber. */
+          const skin: Vector3[] = [];
+          for (let i = 0; i < position.count; i++) {
+            if (skinIndex.getX(i) !== BONES.arm[side].hand) continue;
+            const point = mesh.localToWorld(mesh.getVertexPosition(i, new Vector3()));
+            skin.push(model.bars.worldToLocal(point).sub(middle));
+          }
+          // The hand covers the middle of the grip to both sides.
+          const along = skin.map(({ x }) => x);
+          expect(Math.min(...along)).toBeLessThan(-0.03);
+          expect(Math.max(...along)).toBeGreaterThan(0.03);
+          // The palm touches the rubber, whose radius is 0.0175 m. The thumb goes round the bar beside it.
+          const palm = skin.filter(({ x }) => Math.abs(x) < 0.03);
+          const near = Math.min(...palm.map(({ y, z }) => Math.hypot(y, z)));
+          expect(near).toBeGreaterThan(0.0145);
+          expect(near).toBeLessThan(0.0205);
+          // It lies on top, and the fingers go over the front.
+          const over = palm.filter(({ z }) => Math.abs(z) < 0.02);
+          expect(over.length).toBeGreaterThan(5);
+          expect(Math.min(...over.map(({ y }) => y))).toBeGreaterThan(0);
+          expect(Math.max(...palm.map(({ z }) => z))).toBeGreaterThan(0.04);
+        }
+      }
+    },
+  );
+
+  it("lets go of the grips with the next pose", () => {
+    const { figure } = mounted();
+    const { fore, hand } = figure.rig.arms[1];
+    poseCharacter(figure, createFigurePose());
+    expect([fore.rotation.y, hand.rotation.x, hand.rotation.y]).toEqual([0, 0, 0]);
   });
 
   it("leans with the frame, and stands with one foot on the ground at a stop", () => {

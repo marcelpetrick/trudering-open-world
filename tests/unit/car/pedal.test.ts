@@ -317,12 +317,15 @@ describe("the pose on the bicycle (REQ-093)", () => {
       const elbows: number[] = [];
       for (const side of [0, 1] as const) {
         const across = side === 0 ? 0.24 : -0.24;
-        // The wrist is 0.03 m above and 0.04 m behind the grip, and turns with the bar.
-        const grip = new Vector3(across, 0.96, 0.21 - 0.33)
-          .applyAxisAngle(new Vector3(0, 1, 0), bar)
-          .add(new Vector3(0, 0, 0.33));
+        // The wrist is 0.054 m above and 0.079 m behind the grip, and turns with the bar around the
+        // head tube, which leans back by 0.3 m in 1 m.
+        const tube = new Vector3(0, 0.56, 0.345);
+        const wrist = new Vector3(across, 0.93 + 0.0542, 0.25 - 0.079)
+          .sub(tube)
+          .applyAxisAngle(new Vector3(0, 1, -0.3).normalize(), bar)
+          .add(tube);
         rig.arms[side].hand.getWorldPosition(spot);
-        expect(spot.distanceTo(grip)).toBeLessThan(0.002);
+        expect(spot.distanceTo(wrist)).toBeLessThan(0.002);
         elbows.push(-rig.arms[side].fore.rotation.x / DEG);
       }
       expect(Math.min(...elbows)).toBeGreaterThan(30);

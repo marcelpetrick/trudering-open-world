@@ -34,6 +34,7 @@ import { colored, limb, type Part } from "./cabin";
 import { addDecals, unfold, type DecalPlaces } from "./decals";
 import { setCarBurn, setCarPaint } from "./model";
 import { block, bothSides, merged, pipe, plate, type Spot } from "./parts";
+import { BICYCLE } from "./pedal";
 import { createReflectionMap } from "./reflections";
 import type { Suspension } from "./spec";
 import { allSteps, looksOf, type VehicleModel } from "./vehicleModel";
@@ -53,8 +54,7 @@ const AMBER = 0xf08a18;
 const CRANK: Spot = [0, 0.27, 0.02];
 const CRANK_ARM = 0.13;
 /** The handlebar turns about the head tube, which leans back. */
-const HEAD: Spot = [0, 0.56, 0.345];
-const HEAD_LEAN = Math.atan(0.3);
+const HEAD: Spot = [0, BICYCLE.head.y, BICYCLE.head.z];
 /** Farther than this (rad) the arms of the rider are too short, so the picture stops there. */
 export const MOST_STEER = 0.45;
 /** Radius of the mudguards, above the tyres. */
@@ -234,7 +234,7 @@ function basket(): Part[] {
   ];
 }
 
-const GRIP: Spot = [0.24, 0.93, 0.25];
+const GRIP: Spot = [BICYCLE.grip.x, BICYCLE.grip.y, BICYCLE.grip.z];
 const BELL: Spot = [0.158, 0.948, 0.25];
 
 /** The handlebar with its grips, the basket, the lamp below it and the bell on the left. */
@@ -378,7 +378,10 @@ export interface BicycleModel extends VehicleModel {
   readonly bars: Object3D;
   /** The top of the saddle, in the leaning frame. */
   readonly saddle: Object3D;
-  /** The middle of each grip and of each pedal; the left one is the first, as in the figure. */
+  /**
+   * The middle of each grip and of each pedal; the left one is the first, as in the figure. A grip has
+   * the axes of the bicycle while the bar is straight.
+   */
   readonly grips: readonly [Object3D, Object3D];
   readonly pedals: readonly [Object3D, Object3D];
   /**
@@ -408,7 +411,7 @@ export function* buildBicycle(): Generator<undefined, BicycleModel> {
   // places on the bicycle; toBars takes them into the turning group.
   const head = new Group();
   head.position.set(...HEAD);
-  head.rotation.x = -HEAD_LEAN;
+  head.rotation.x = -BICYCLE.head.lean;
   body.add(head);
   const bars = new Group();
   bars.name = "bars";
@@ -478,8 +481,13 @@ export function* buildBicycle(): Generator<undefined, BicycleModel> {
     return place;
   };
   const pedals = [pedalAt(1, "left pedal"), pedalAt(-1, "right pedal")] as const;
-  const gripAt = (side: number, name: string) =>
-    spot(bars, name, new Vector3(side * GRIP[0], GRIP[1], GRIP[2]).applyMatrix4(toBars).toArray());
+  const gripAt = (side: number, name: string) => {
+    const place = new Vector3(side * GRIP[0], GRIP[1], GRIP[2]).applyMatrix4(toBars).toArray();
+    const grip = spot(bars, name, place);
+    // It looks ahead while the bar is straight.
+    grip.rotation.x = BICYCLE.head.lean;
+    return grip;
+  };
   const cat = spot(body, "cat seat", [0, RACK, CAT_Z]);
   cat.scale.setScalar(CAT_SCALE);
 

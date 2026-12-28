@@ -24,10 +24,17 @@ export const BICYCLE = {
   /** Turns of the wheel for one turn of the crank. */
   gear: 2.4,
   crank: { y: 0.27, z: 0.02, length: 0.13 },
-  /** The left grip, straight ahead, and the axis that the bar turns around. */
+  /** The left grip, straight ahead. */
   grip: { x: 0.24, y: 0.93, z: 0.25 },
-  steerAxis: 0.33,
+  /** The bar turns around the head tube: a point of it, and how far (rad) its top leans back. */
+  head: { y: 0.56, z: 0.345, lean: Math.atan(0.3) },
 } as const;
+
+/**
+ * How a hand holds its grip: the fingers point ahead and down by `tilt` (rad). The middle of the grip
+ * lies this far (m) under the palm and this far from the wrist towards the fingers.
+ */
+export const GRASP = { tilt: 0.25, palm: 0.033, fingers: 0.09 } as const;
 
 export interface Pedal {
   /** Angle of the crank (rad), not wrapped: the right pedal is up at 0 and ahead at π / 2. */
@@ -187,7 +194,10 @@ const ON_GROUND = { x: 0.2, z: -0.05, yaw: 0.15 };
 const STRIDE = 0.35;
 const STRIDE_LIFT = 0.06;
 /** The wrist above and behind the middle of its grip (m). */
-const WRIST = { up: 0.03, back: 0.04 };
+const WRIST = {
+  up: GRASP.palm * Math.cos(GRASP.tilt) + GRASP.fingers * Math.sin(GRASP.tilt),
+  back: GRASP.fingers * Math.cos(GRASP.tilt) - GRASP.palm * Math.sin(GRASP.tilt),
+};
 /** How applyPose in src/character/ik.ts moves the collarbone with the arm; keep both the same. */
 const CLAVICLE_SWING = 0.12;
 const CLAVICLE_LIFT = 0.3;
@@ -243,8 +253,13 @@ export function ridePose(
   Object.assign(out.spine, { pitch: 0, yaw: 0, roll: 0 });
   Object.assign(out.chest, { pitch: 0, yaw: 0, roll: 0 });
   Object.assign(out.head, { pitch: -TRUNK, yaw: 0, roll: 0 });
-  const { crank, grip, steerAxis, wheelRadius } = BICYCLE;
+  const { crank, grip, head, wheelRadius } = BICYCLE;
   const turn = clamp(bar, -MOST_BAR, MOST_BAR);
+  // The wrist with the bar straight, from the point of the head tube: along the tube and ahead of it.
+  const [tubeUp, tubeBack] = [Math.cos(head.lean), Math.sin(head.lean)];
+  const [wristUp, wristAhead] = [grip.y + WRIST.up - head.y, grip.z - WRIST.back - head.z];
+  const along = wristUp * tubeUp - wristAhead * tubeBack;
+  const before = wristUp * tubeBack + wristAhead * tubeUp;
   const steps = -(pedal.wheel * wheelRadius) / STRIDE;
   for (const index of [0, 1] as const) {
     const side = SIDES[index];
@@ -273,11 +288,10 @@ export function ridePose(
     });
 
     // The wrist turns with the bar, then goes into the frame of the tilted trunk.
-    const behind = grip.z - WRIST.back - steerAxis;
-    const wristX = grip.x * Math.cos(turn) + side * behind * Math.sin(turn);
-    const wristZ = steerAxis + behind * Math.cos(turn) - side * grip.x * Math.sin(turn);
-    const rise = grip.y + WRIST.up - SEAT.y;
-    const ahead = wristZ - SEAT.z;
+    const wristX = grip.x * Math.cos(turn) + side * before * Math.sin(turn);
+    const turned = before * Math.cos(turn) - side * grip.x * Math.sin(turn);
+    const rise = head.y + along * tubeUp + turned * tubeBack - SEAT.y;
+    const ahead = head.z - along * tubeBack + turned * tubeUp - SEAT.z;
     reachFor(
       wristX - CLAVICLE_OUT,
       rise * Math.cos(TRUNK) + ahead * Math.sin(TRUNK) - SPINE_UP - CHEST_UP - SHOULDER_UP,

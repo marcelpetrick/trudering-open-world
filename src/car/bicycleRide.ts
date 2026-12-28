@@ -3,17 +3,41 @@
  * The bicycle as the game rides it (REQ-093): its model with the rules of pedal.ts, the grey cat on
  * the rack, and the figure of the player on the saddle.
  */
-import { Vector3 } from "three";
+import { Matrix4, Quaternion, Vector3 } from "three";
 import type { RideSound } from "../audio/rideSound";
 import { createRiderCat, restingRiderCat, stepRiderCat } from "../cats/rider";
 import { poseCharacter } from "../character";
+import { SIDES } from "../character/dimensions";
 import { createFigurePose } from "../character/pose";
 import { buildBicycle, type BicycleModel } from "./bicycle";
-import { barTurn, bumpHop, restingPedal, rideInput, ridePose, shownLean, stepPedal } from "./pedal";
+import {
+  GRASP,
+  barTurn,
+  bumpHop,
+  restingPedal,
+  rideInput,
+  ridePose,
+  shownLean,
+  stepPedal,
+} from "./pedal";
 import { CAR_STEP_SECONDS, type CarInput } from "./physics";
 
 /** Nobody rides: a called bicycle comes by itself (REQ-071). */
 const NOBODY: CarInput = { throttle: 0, steer: 0, brake: false, handbrake: false };
+
+/** The forearm takes this part of the quarter turn that brings the palm down; the wrist takes the rest. */
+const FOREARM_TURN = Math.PI / 4;
+/** The turn of each hand in the axes of its grip: the palm lies on it and the thumb is inside. */
+const ON_GRIP = SIDES.map((side) => {
+  const [up, ahead] = [Math.cos(GRASP.tilt), Math.sin(GRASP.tilt)];
+  return new Quaternion().setFromRotationMatrix(
+    new Matrix4().makeBasis(
+      new Vector3(0, side * up, side * ahead),
+      new Vector3(0, ahead, -up),
+      new Vector3(-side, 0, 0),
+    ),
+  );
+}) as [Quaternion, Quaternion];
 
 /** `calm`: the player wants less motion. */
 export function bicycleRide(
@@ -34,6 +58,7 @@ export function bicycleRide(
   let [lean, bar] = [0, 0];
   const pose = createFigurePose();
   const scale = new Vector3();
+  const [forearm, palm] = [new Quaternion(), new Quaternion()];
 
   return {
     ...model,
@@ -67,6 +92,14 @@ export function bicycleRide(
       model.frame.updateWorldMatrix(true, false);
       model.frame.matrixWorld.decompose(group.position, group.quaternion, scale);
       poseCharacter(figure, ridePose(pedal, lean, bar, pose));
+      // The pose has the wrists over the grips; here the palms turn down onto them. The next pose of
+      // the figure sets both bones again.
+      for (const side of [0, 1] as const) {
+        const { fore, hand } = figure.rig.arms[side];
+        fore.rotation.y = -SIDES[side] * FOREARM_TURN;
+        model.grips[side].getWorldQuaternion(palm).multiply(ON_GRIP[side]);
+        hand.quaternion.copy(fore.getWorldQuaternion(forearm).invert().multiply(palm));
+      }
     },
     ring() {
       model.ring();
