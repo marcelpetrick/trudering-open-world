@@ -115,7 +115,7 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 
 **Open, low:** a guest of the bus who is pushed to within 0.15 m of a fence can walk out on its other side ([review](reviews/2026-12-28.md#the-last-changes-before-v0340)).
 
-**What comes next:** v0.36.0 with the [answers of the owner](#change-requests-of-2026-12-26): fences that stop people on foot, a voice for the cigarette, a boost for the bicycle, checked texts, and the small points that follow. **Open, low, after v0.35.0:** the soft shade of the bus on a ramp; a called car in a narrow yard; on a window of 932 × 430 with the largest text, "Reloading" touches the dial; a subtitle can belong to somebody out of view; the credit of the map stays German in every language; one or two long pictures at the junction ([numbers](perf.md#people-and-cars-apart-and-the-finished-game-against-the-first-numbers-req-091)). **Cleanup for later, low:** `car/` takes `freeWay` from `plane/`, and `npc/` takes the type `Mood` from `wildlife/`; both belong in a neutral place ([review](reviews/2026-12-28.md#the-whole-of-v0350)).
+**v0.36.0** brings the first [answers of the owner](#change-requests-of-2026-12-26): a voice for the cigarette, a boost for the bicycle, and checked texts. **What comes next:** v0.37.0 with fences that stop people on foot and the small points that follow, then day and night (step 16) and the prettier world (steps 30 to 33). **Open, low, after v0.35.0:** the soft shade of the bus on a ramp; a called car in a narrow yard; on a window of 932 × 430 with the largest text, "Reloading" touches the dial; a subtitle can belong to somebody out of view; the credit of the map stays German in every language; one or two long pictures at the junction ([numbers](perf.md#people-and-cars-apart-and-the-finished-game-against-the-first-numbers-req-091)). **Cleanup for later, low:** `car/` takes `freeWay` from `plane/`, and `npc/` takes the type `Mood` from `wildlife/`; both belong in a neutral place ([review](reviews/2026-12-28.md#the-whole-of-v0350)).
 
 State before that, on 2026-12-26 at about 14:00 UTC. **v0.30.0** is the current release: bark damage, cars that fold under the tank, a start without long stops, and far streets without dots (REQ-073, REQ-076, REQ-082; steps 17, 41, 45 and the first half of 44). **v0.31.0** follows with the light, `main.ts` in parts, less to draw, decals on the car and the tank, and a faster pipeline (steps 25, 28, 36, 46, 47 and the rest of 44). Each release with its picture is in the [timeline](timeline.md); the next steps are in the [plan for v0.27.0 to v0.33.0](#plan-for-v0270-to-v0330-owner-wishes-of-2026-12-24).
 
@@ -318,7 +318,7 @@ Order: work on the same files runs one after the other; everything else runs at 
 
 | Question | Answer |
 |---|---|
-| May walkers go through whole fences? (CR-09) | no: fences stop people on foot ([D-050](decisions.md#decisions)), v0.36.0 |
+| May walkers go through whole fences? (CR-09) | no: fences stop people on foot ([D-050](decisions.md#decisions)), v0.37.0 |
 | Who records the line "erstmal eene rochn"? (CR-08) | it shall sound like an old German man, 50 years or more; made by a speech program, v0.36.0 |
 | Ten police cars follow at 30 to 40 km/h; at 50 km/h about 7 are near. Is that enough? (CR-03) | yes |
 | May the bicycle stop at a hedge, and be without a boost? (CR-14, CR-05) | it may stop at a hedge, but it gets the boost ([D-051](decisions.md#decisions)), v0.36.0 |
@@ -352,9 +352,9 @@ State on 2026-12-28, version 0.35.0. *Built* means: committed with its tests. *N
 | CR-03 · Escalating police reinforcements | REQ-061, REQ-051, REQ-082 | 1, 2, 3 | in the game since 0.32.45; the player can look back at the cars since 0.34.18 | AU2, PO1, P3 | – | – | v0.34.0, v0.35.0 |
 | CR-04 · Officers can pull the player from a stopped tank | REQ-095, REQ-051 | 1, 3 | in the game since 0.32.47; the view of the arrest is free of leaves since 0.34.17 | PO3 | – | – | v0.34.0, v0.35.0 |
 | CR-05 · Shift boost and tachometer gauge | REQ-085 | 1, 2 | in the game since 0.33.6 | T2, B5, T3 | – | – | v0.34.0 |
-| CR-06 · Language selection and complete localization | REQ-084 | 1 | in the game since 0.32.43; What's new since 0.34.14 | B1, B3, B6, B7 | – | somebody who reads Croatian, Chinese and Polish | v0.33.0, v0.35.0 |
+| CR-06 · Language selection and complete localization | REQ-084 | 1 | in the game since 0.32.43; What's new since 0.34.14 | B1, B3, B6, B7 | – | – | v0.33.0, v0.35.0, v0.36.0 |
 | CR-07 · Pedestrians walking dogs | REQ-087, REQ-026 | 2, 3 | in the game since 0.32.35 | P4, P5, P8 | – | – | v0.33.0 |
-| CR-08 · Near-miss heckles, angry motorists and witnesses to damage | REQ-088, REQ-028, REQ-031 | 1, 2, 3 | in the game since 0.32.35, with the drivers who yell and smoke; the pogo stick crushes hedges since 0.34.9 | P1, P2, P3, P6, P7, P8, AU0 | – | the recording of one line | v0.33.0, v0.35.0 |
+| CR-08 · Near-miss heckles, angry motorists and witnesses to damage | REQ-088, REQ-028, REQ-031 | 1, 2, 3 | in the game since 0.32.35, with the drivers who yell and smoke; the pogo stick crushes hedges since 0.34.9 | P1, P2, P3, P6, P7, P8, AU0 | – | – | v0.33.0, v0.35.0, v0.36.0 |
 | CR-09 · Recheck aerial and map features around all three schools | REQ-089, REQ-018, REQ-049, REQ-069, REQ-070 | 1 | in the game, with [the check of the three schools](schools.md) | SC1 to SC9 | – | – | v0.32.0 |
 | CR-10 · A horn for every vehicle type | REQ-086 | 1, 2, 3 | in the game since 0.33.8, and people near it look | S1, S3, S7 | – | – | v0.34.0 |
 | CR-11 · Blue regular car with twin white stripes | REQ-083 | 2 | in the game since 0.32.28 | S4 | – | – | v0.33.0 |

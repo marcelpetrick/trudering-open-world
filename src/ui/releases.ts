@@ -18,6 +18,31 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.36.0",
+    changes: [
+      "The bicycle has the boost too: hold Shift and ride at up to 35 km/h.",
+      "A driver who smokes after a crash really says it: “erstmal eene rochn”.",
+      "Better Croatian, Chinese and Polish texts: more than 100 corrections.",
+    ],
+    texts: {
+      hr: [
+        "I bicikl ima turbo: drži Shift i vozi do 35 km/h.",
+        "Vozač koji zapali nakon sudara to stvarno i kaže: „erstmal eene rochn”.",
+        "Bolji hrvatski, kineski i poljski tekstovi: više od 100 ispravaka.",
+      ],
+      zh: [
+        "自行车也能加速了：按住 Shift，最高可达 35 km/h。",
+        "撞车后抽烟的司机真的会开口说：“erstmal eene rochn”。",
+        "克罗地亚语、中文和波兰语文本更通顺了：修改了 100 多处。",
+      ],
+      de: [
+        "Auch das Fahrrad hat den Turbo: Halte Shift und fahr bis zu 35 km/h.",
+        "Wer nach einem Unfall raucht, sagt es jetzt wirklich: „erstmal eene rochn“.",
+        "Bessere kroatische, chinesische und polnische Texte: über 100 Korrekturen.",
+      ],
+    },
+  },
+  {
     version: "0.35.0",
     released: "2026-12-28T08:19:13Z",
     changes: [
