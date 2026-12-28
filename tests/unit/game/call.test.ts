@@ -9,7 +9,7 @@ import {
   type CarCaller,
   type CallWorld,
 } from "../../../src/game/call";
-import { createCarCollisionGrid } from "../../../src/car/collision";
+import { createCarCollisionGrid, hasRoom, withPosts } from "../../../src/car/collision";
 import { redHatchback, tank } from "../../../src/car/spec";
 import { distanceToCar, type CarPose } from "../../../src/game/mode";
 import { STEP } from "../../../src/game/walker";
@@ -306,6 +306,96 @@ describe("the called car", () => {
     expect(reach(first.pose, from)).toBeLessThanOrEqual(CALL.stopWithin);
   });
 
+  describe("in a narrow yard (A-70)", () => {
+    /** Far from every street, so "along the street" is north and south. */
+    const from = { x: 300, z: -200 };
+    type Ring = ReturnType<typeof ring>;
+    const walls = (rings: readonly Ring[]) => {
+      const grid = createCarCollisionGrid(rings);
+      return worldOf({ grid: () => grid });
+    };
+    /** A yard round the player with walls of 6 m, so nothing behind them is within 4 m. */
+    const yard = (half: number, turn = 0, long = half) =>
+      [-1, 1]
+        .flatMap((side) => [
+          ring(side * half, -long - 6, side * (half + 6), long + 6),
+          ring(-half - 6, side * long, half + 6, side * (long + 6)),
+        ])
+        .map((wall) =>
+          wall.map(([x, z]): [number, number] => [
+            from.x + x * Math.cos(turn) + z * Math.sin(turn),
+            from.z + z * Math.cos(turn) - x * Math.sin(turn),
+          ]),
+        );
+    /** How far the car can drive straight on from here, up to 8 m. */
+    const straightOn = (world: CallWorld, { x, z, heading }: CarPose, side: 1 | -1) => {
+      for (let way = 0; way <= 8; way += 0.5) {
+        const [dx, dz] = [side * way * Math.sin(heading), side * way * Math.cos(heading)];
+        const car = { x: x + dx, z: z + dz, heading, speed: 0, steerAngle: 0 };
+        if (!hasRoom(world.grid(), car, redHatchback)) return way;
+      }
+      return 8;
+    };
+
+    it("stands where it can drive away, not in the nearest gap between two walls", () => {
+      const world = walls([ring(298, -194.8, 302, -194), ring(298, -206, 302, -205.2)]);
+      const { pose } = ride(world, from).last;
+      expect(straightOn(world, pose, 1)).toBe(8);
+      expect(reach(pose, from)).toBeLessThanOrEqual(CALL.stopWithin);
+    });
+
+    it("has its nose towards the way out", () => {
+      const world = walls([ring(298, -194.8, 302, -194)]);
+      const { pose } = ride(world, from).last;
+      expect(straightOn(world, pose, -1)).toBeLessThan(8);
+      expect(straightOn(world, pose, 1)).toBe(8);
+      expect(pose).toMatchObject({ x: 300, z: -197 });
+      expect(bend(pose, 0)).toBeCloseTo(0, 6);
+    });
+
+    it("stands at an angle to the street where only that has room", () => {
+      const world = walls(yard(1.9, Math.PI / 4, 20));
+      const { pose } = ride(world, from).last;
+      expect(reach(pose, from)).toBeLessThanOrEqual(CALL.stopWithin);
+      expect(bend(pose, Math.PI / 4)).toBeCloseTo(0, 6);
+    });
+
+    it("comes all the same when no place has a way out, and farther away without any room", () => {
+      const closed = ride(walls(yard(3.5)), from).last;
+      expect(closed.arrived).toBe(true);
+      expect(reach(closed.pose, from)).toBeLessThanOrEqual(CALL.stopWithin);
+      const small = ride(walls(yard(1.5)), from).last;
+      expect(small.arrived).toBe(true);
+      expect(reach(small.pose, from)).toBeGreaterThan(CALL.stopWithin);
+    });
+
+    it.each([1, 2, 3, 4])("does not stand on a trapped place taken after %i steps", (steps) => {
+      const grid = createCarCollisionGrid(yard(4));
+      let taken = false;
+      const full = { ...boxAt(from.x, from.z), halfLength: 4, halfWidth: 4 };
+      const world = worldOf({ grid: () => grid, bodies: () => (taken ? [full] : []) });
+      const caller = createCarCaller(world);
+      expect(caller.call(from)).toBeUndefined();
+      let answer: ReturnType<CarCaller["search"]>;
+      for (let step = 1; caller.searching; step++) {
+        taken = step >= steps;
+        answer = caller.search();
+      }
+      expect(reach((answer as Arrival).pose, from)).toBeGreaterThan(CALL.stopWithin);
+    });
+
+    it("brings the tank onto posts, which it rolls over, but no car", () => {
+      const posts = Array.from({ length: 160 * 160 }, (_, i) => ({
+        ...{ x: from.x - 80 + (i % 160), z: from.z - 80 + Math.floor(i / 160), radius: 0.1 },
+      }));
+      const grid = withPosts(createCarCollisionGrid([]), posts);
+      const answer = (spec: typeof tank) =>
+        askFor(createCarCaller(worldOf({ grid: () => grid, spec: () => spec })), from).answer;
+      expect(distanceToCar(from, (answer(tank) as Arrival).pose, tank)).toBeLessThanOrEqual(4);
+      expect(answer(redHatchback)).toBe("nowhere");
+    });
+  });
+
   it("never comes into the high part of a ramp (REQ-067)", () => {
     const ramp = { x: 300, z: -200, heading: 0.4, length: 7, height: 0.9 };
     const { ring: outline, passing } = rampObstacle(ramp);
@@ -462,7 +552,7 @@ describe("the called car", () => {
       }
       expect(goes.at(-1)?.result).toBe("nowhere");
       // Without a limit, all of these were tested in one go.
-      expect(goes.reduce((sum, { tests }) => sum + tests, 0)).toBeGreaterThan(10_000);
+      expect(goes.reduce((sum, { tests }) => sum + tests, 0)).toBeGreaterThan(5_000);
       expect(Math.max(...goes.map(({ tests }) => tests))).toBeLessThanOrEqual(MOST);
       expect(goes.length).toBeLessThan(3 / STEP);
       expect(caller.search()).toBeUndefined();

@@ -9,6 +9,7 @@ import { circleOutOfBox, type Box } from "../cars/collision";
 import { clearOfBodies } from "../game/bodies";
 import type { Collider } from "../game/collision";
 import type { Danger } from "../game/dangers";
+import type { Mood } from "../game/mood";
 import { createRng, mixSeed } from "../rng";
 import { ALERT, isFeared, nearTo, threatTo, wayOut, type Threat } from "./fear";
 import { ELBOW, MOST, type Home } from "./homes";
@@ -21,9 +22,6 @@ export type AnimalState = "graze" | "look" | "flee" | "wait";
 export interface Animal extends AnimalView {
   readonly state: AnimalState;
 }
-
-/** How much time the pictures leave for animals, as the governor of REQ-091 says it. */
-export type Mood = "rise" | "hold" | "pause" | "fall";
 
 export interface HerdWorld {
   readonly places: Places;

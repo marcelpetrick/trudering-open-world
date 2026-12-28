@@ -4,9 +4,8 @@
  * vehicle as if nobody looked; here its finished view is turned round the vehicle. So without a look
  * the picture is exactly that of the chase camera, also in a drift, a jump and in reverse. Pure.
  */
+import { freeWay, type Touch } from "../game/eyeWay";
 import { WALK_SPEED } from "../game/walker";
-import { freeWay } from "../plane/camera";
-import type { Solids } from "../plane/solids";
 import type { ChaseCameraState } from "./camera";
 
 export interface ChaseLook {
@@ -54,7 +53,6 @@ interface Point {
 }
 type Place = Pick<Point, "x" | "z">;
 type Rear = Pick<ChaseCameraState, "position" | "lookAt">;
-type Touch = Pick<Solids, "touch">;
 
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 /** Closes a part of the gap; the last thousandth at once, so that it ends. */

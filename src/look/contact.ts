@@ -46,6 +46,17 @@ interface Body {
   readonly strength: number;
 }
 
+/** The size of a vehicle and the places of its wheels (m), as src/car/spec.ts has them. */
+interface Vehicle {
+  readonly length: number;
+  readonly width: number;
+  readonly wheelBase: number;
+  readonly rearAxleOffset: number;
+}
+interface VehicleBody extends Body {
+  readonly wheels: Vehicle;
+}
+
 /** How the ground below a body is found. */
 type Footing =
   /** It stands on the ground: its height is that of the ground. */
@@ -84,10 +95,17 @@ const EAST: XZ = [1, 0];
 const CELL = 32;
 /** The shade ends when a body is this high above the ground, or this far below it (m). */
 const HIGH = 1;
-/** The ground bends more than this (m) below a vehicle: one end is over the edge of a ramp. */
-const EDGE = 0.35;
-/** Below somebody it is an edge from this slope on, and no ramp is as steep. */
+/** From so high above the ground (m) a vehicle flies. */
+const FLIES = 0.05;
+/** From this slope on it is an edge, and no ramp is as steep. */
 const STEEP = 0.5;
+/** Where the ground below a vehicle bends more than this (m), its shade is cut into slices so long (m). */
+const EVEN = 0.03;
+const SLICE = 1;
+/** At most so many slices; each gets a second slot where an edge cuts it. */
+const SLICES = 12;
+/** An edge is found by halving its slice so often: to 2 cm. */
+const HALVINGS = 6;
 /** A hedge is cut into pieces of at most this length, so it follows the ground (m). */
 const PIECE = 3;
 
@@ -118,16 +136,19 @@ const VERTEX = `
 attribute vec4 place;
 attribute vec4 shape;
 attribute vec3 look;
+attribute vec4 span;
 varying vec2 vAt;
 varying vec2 vHalf;
 varying vec3 vLook;
 void main() {
-  vAt = position.xy * (shape.zw + look.x);
+  float along = position.x * 0.5 + 0.5;
+  vAt = vec2(mix(span.x, span.y, along), position.y) * (shape.zw + look.x);
   vHalf = shape.zw;
   vec2 at = place.xy + shape.xy * vAt.x + vec2(-shape.y, shape.x) * vAt.y;
-  vec4 seen = viewMatrix * vec4(at.x, mix(place.z, place.w, position.x * 0.5 + 0.5), at.y, 1.0);
+  vec4 seen = viewMatrix * vec4(at.x, mix(place.z, place.w, along), at.y, 1.0);
   float far = length(seen.xyz);
-  vLook = vec3(look.x, look.y * (1.0 - smoothstep(${(REACH - 20).toFixed(1)}, ${REACH.toFixed(1)}, far)), look.z);
+  float dark = look.y * mix(span.z, span.w, along);
+  vLook = vec3(look.x, dark * (1.0 - smoothstep(${(REACH - 20).toFixed(1)}, ${REACH.toFixed(1)}, far)), look.z);
   // A little nearer to the camera on the same pixel: in front of the ground, behind the feet.
   seen.xyz *= 1.0 - min(0.12 / far, 0.5);
   gl_Position = projectionMatrix * seen;
@@ -146,8 +167,11 @@ void main() {
   gl_FragColor = vec4(vec3(0.0), vLook.y * mix(body * body, wall * wall * ends, vLook.z));
 }`;
 
-/** Numbers of a slot in the buffer of the graphics card: `place`, `shape` and `look`. */
-const NUMBERS = 11;
+/**
+ * Numbers of a slot in the buffer of the graphics card: `place`, `shape`, `look` and `span`, which is
+ * the part of the shade in this slot, from -1 to 1 along it, and the share of its strength at both ends.
+ */
+const NUMBERS = 15;
 /**
  * x, z, the direction of the length, half the length and the width, the way out, the strength, and
  * the ground at both ends once it is known.
@@ -163,11 +187,13 @@ function createPatches(slots: number, offset: number) {
   const place = new InterleavedBufferAttribute(buffer, 4, 0);
   const shape = new InterleavedBufferAttribute(buffer, 4, 4);
   const look = new InterleavedBufferAttribute(buffer, 3, 8);
+  const span = new InterleavedBufferAttribute(buffer, 4, 11);
+  for (let slot = 0; slot < slots; slot++) span.setXYZW(slot, -1, 1, 1, 1);
   const geometry = new InstancedBufferGeometry();
   const plane = new PlaneGeometry(2, 2);
   geometry.setIndex(plane.getIndex());
   geometry.setAttribute("position", plane.getAttribute("position"));
-  Object.entries({ place, shape, look }).forEach(([name, made]) =>
+  Object.entries({ place, shape, look, span }).forEach(([name, made]) =>
     geometry.setAttribute(name, made),
   );
   geometry.instanceCount = 0;
@@ -184,7 +210,7 @@ function createPatches(slots: number, offset: number) {
   // After the streets and their paint, before the tyre marks (src/fx/tyreMarks.ts).
   mesh.renderOrder = -1.5;
   return {
-    ...{ mesh, place, shape, look },
+    ...{ mesh, place, shape, look, span },
     /** Draws the first slots, which are new in this picture. */
     show(count: number) {
       geometry.instanceCount = count;
@@ -195,7 +221,8 @@ function createPatches(slots: number, offset: number) {
 
 export function createContactShade({ trees, outlines, hedges, heightAt }: ContactPlaces) {
   const still = createPatches(STILL, 0);
-  const moving = createPatches(MOVERS, OFFSET);
+  // The shade of the player's vehicle can take many slots; nobody else loses theirs for it.
+  const moving = createPatches(MOVERS + 2 * SLICES, OFFSET);
   const { mesh } = still;
   mesh.name = "contact shade";
   mesh.add(moving.mesh);
@@ -310,7 +337,7 @@ export function createContactShade({ trees, outlines, hedges, heightAt }: Contac
     return mover;
   }
 
-  const { place, shape, look } = moving;
+  const { place, shape, look, span } = moving;
 
   /** Lays a round shade on the slope below it. At an edge it stays level. */
   function layRound(slot: number, { x, z, body }: Mover, ground: number) {
@@ -325,39 +352,85 @@ export function createContactShade({ trees, outlines, hedges, heightAt }: Contac
     shape.setXYZW(slot, ...along, ...half);
   }
 
-  /** Lays a long shade on the ground at both ends. Over an edge only the half before it is left. */
-  function layAlong(slot: number, { x, z, dx, dz, body }: Mover, ground: number) {
-    const { half, soft } = body;
+  /** Heights of the ground at the ends of the slices, from the rear on. */
+  const ground = new Float64Array(SLICES + 1);
+
+  /**
+   * Lays a long shade on the ground below it, in slices where the ground is not even; the number of
+   * slots. At the edge of a ramp a slice ends, and the next one lies on the ground below.
+   */
+  function layAlong(slot: number, { x, y, z, dx, dz, body }: Mover, share: number): number {
+    const { half, soft, strength, wheels } = body as VehicleBody;
     const [length, width] = half;
     const reach = length + soft;
-    const [ex, ez] = [dx * reach, dz * reach];
-    const [rear, front] = [heightAt(x - ex, z - ez), heightAt(x + ex, z + ez)];
-    if (Math.abs(rear + front - 2 * ground) <= EDGE) {
-      place.setXYZW(slot, x, z, rear, front);
-      shape.setXYZW(slot, dx, dz, length, width);
-      return;
+    const groundAt = (along: number) => heightAt(x + dx * along, z + dz * along);
+    const over = y - groundAt(0);
+    if (over <= -HIGH) return 0;
+    const { wheelBase, rearAxleOffset } = wheels;
+    const [rear, front] = [groundAt(-rearAxleOffset), groundAt(wheelBase - rearAxleOffset)];
+    const slope = (front - rear) / wheelBase;
+    /** The bottom of the vehicle: on the ground it lies on its wheels, in the air it is level. */
+    const bottom = (along: number) => (over > FLIES ? y : rear + slope * (along + rearAxleOffset));
+    /** The share of the shade that is left on ground of this height below a place of the vehicle. */
+    const shareAt = (along: number, height: number) =>
+      Math.min(1, Math.max(0, 1 - (bottom(along) - height) / HIGH));
+    let used = 0;
+    function put(from: number, to: number, low: number, high: number) {
+      const [dark, darkest] = [shareAt(from, low), shareAt(to, high)];
+      if (dark === 0 && darkest === 0) return;
+      const at = slot + used;
+      place.setXYZW(at, x, z, low, high);
+      shape.setXYZW(at, dx, dz, length, width);
+      look.setXYZ(at, soft, strength * share, 0);
+      span.setXYZW(at, from / reach, to / reach, dark, darkest);
+      used += 1;
     }
-    const ahead = Math.abs(front - ground) < Math.abs(rear - ground);
-    const side = ahead ? 0.5 : -0.5;
-    const ends = ahead ? ([ground, front] as const) : ([rear, ground] as const);
-    place.setXYZW(slot, x + side * ex, z + side * ez, ...ends);
-    shape.setXYZW(slot, dx, dz, Math.max(0, reach / 2 - soft), width);
+    const slices = Math.min(SLICES, Math.ceil((2 * reach) / SLICE));
+    const step = (2 * reach) / slices;
+    for (let i = 0; i <= slices; i++) ground[i] = groundAt(i * step - reach);
+    const [first, last] = [ground[0] as number, ground[slices] as number];
+    const even = (height: number, i: number) =>
+      i > slices || Math.abs(first + ((last - first) * i) / slices - height) <= EVEN;
+    if (ground.every(even)) {
+      put(-reach, reach, first, last);
+      return used;
+    }
+    for (let i = 0; i < slices; i++) {
+      const [from, to] = [i * step - reach, (i + 1) * step - reach];
+      const [low, high] = [ground[i] as number, ground[i + 1] as number];
+      if (Math.abs(high - low) <= STEEP * step) {
+        put(from, to, low, high);
+        continue;
+      }
+      let [before, behind] = [from, to];
+      let [upTo, onFrom] = [low, high];
+      for (let halving = 0; halving < HALVINGS; halving++) {
+        const middle = (before + behind) / 2;
+        const height = groundAt(middle);
+        if (Math.abs(height - upTo) < Math.abs(onFrom - height)) [before, upTo] = [middle, height];
+        else [behind, onFrom] = [middle, height];
+      }
+      put(from, before, low, upTo);
+      put(behind, to, onFrom, high);
+    }
+    return used;
   }
 
-  /** Puts a mover into a slot; false when it is too high for a shade. */
-  function lay(slot: number, mover: Mover, share: number): boolean {
+  /** Puts a mover into the slots from this one on; how many it takes: none when it is too high. */
+  function lay(slot: number, mover: Mover, share: number): number {
     const { x, y, z, body, footing } = mover;
+    if (footing === "along") return layAlong(slot, mover, share);
     const ground = footing === "stands" ? y : heightAt(x, z);
     const above = y - ground;
-    if (Math.abs(above) >= HIGH) return false;
+    if (Math.abs(above) >= HIGH) return 0;
     if (footing === "round") layRound(slot, mover, ground);
-    else if (footing === "along") layAlong(slot, mover, ground);
     else {
       place.setXYZW(slot, x, z, ground, ground);
       shape.setXYZW(slot, mover.dx, mover.dz, body.half[0], body.half[1]);
     }
     look.setXYZ(slot, body.soft, body.strength * (1 - Math.max(0, above) / HIGH) * share, 0);
-    return true;
+    span.setXYZW(slot, -1, 1, 1, 1);
+    return 1;
   }
 
   /** Everybody in an instanced mesh, by their matrices. */
@@ -393,10 +466,12 @@ export function createContactShade({ trees, outlines, hedges, heightAt }: Contac
       if (mesh.visible && Math.hypot(x - centre.x, z - centre.z) > MOVED) choose(x, z);
     },
     /** The player's vehicle in this picture. */
-    vehicle(at: Place, heading: number, { length, width }: { length: number; width: number }) {
+    vehicle(at: Place, heading: number, wheels: Vehicle) {
+      const { length, width } = wheels;
       const { inside, ...rest } = VEHICLE;
       const half = [length / 2 - inside[0], width / 2 - inside[1]] as const;
-      add(at, [Math.sin(heading), Math.cos(heading)], { half, ...rest }, "along");
+      const body: VehicleBody = { half, wheels, ...rest };
+      add(at, [Math.sin(heading), Math.cos(heading)], body, "along");
     },
     person,
     cat: (at: Place) => {
@@ -432,11 +507,13 @@ export function createContactShade({ trees, outlines, hedges, heightAt }: Contac
       }
       // Whoever is as far as the first one without a slot has no shade, so nobody loses it at once.
       const end = many ? (movers[MOVERS] as Mover).away : undefined;
-      let used = 0;
-      for (let at = 0; at < near && used < MOVERS; at++) {
+      let [used, bodies] = [0, 0];
+      for (let at = 0; at < near && bodies < MOVERS; at++) {
         const mover = movers[at] as Mover;
         const share = end === undefined ? 1 : Math.min(1, (end - mover.away) / (LAST * end));
-        if (lay(used, mover, share)) used += 1;
+        const slots = lay(used, mover, share);
+        used += slots;
+        if (slots > 0) bodies += 1;
       }
       moving.show(used);
       near = 0;

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-057: the camera behind the airplane, never in a house or below the ground.
 import { describe, expect, it } from "vitest";
+import { EYE_RADIUS } from "../../../src/game/eyeWay";
 import {
-  EYE_RADIUS,
   newPlaneCamera,
   showsPlane,
   turnPlaneCamera,

@@ -10,9 +10,9 @@
  */
 import type { Game } from "../game/features";
 import type { Load } from "../game/frame";
+import type { Mood } from "../game/mood";
 import { STEP } from "../game/walker";
 import type { QualitySetting } from "../look/quality";
-import type { Mood } from "../wildlife/herd";
 import {
   LEVELS,
   type CrowdLevel,

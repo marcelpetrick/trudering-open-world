@@ -14,7 +14,11 @@ import { createDogMesh } from "../../../src/npc/street/dogModel";
 import type { DogView } from "../../../src/npc/street/dogs";
 import { createCheckModel } from "../../../src/police/checks/cameraModel";
 import { ROAD_MATERIALS } from "../../../src/roads/materials";
+import { RAMP_SIZES, withRamps } from "../../../src/street/ramps";
 import { createAnimalMesh } from "../../../src/wildlife/model";
+import { bus } from "../../../src/car/busSpec";
+import { redHatchback, tank } from "../../../src/car/spec";
+import { createAnyVehicle } from "../car/anyVehicle";
 
 const HOUSE = [
   { x: 10, z: 10 },
@@ -31,6 +35,8 @@ function shade(places: Partial<Parameters<typeof createContactShade>[0]> = {}) {
   const moving = child as typeof contact.mesh | undefined;
   if (!moving) throw new Error("Nothing holds what moves");
   const read = (geometry: InstancedBufferGeometry, name: string, slot: number) => {
+    // Without a list of parts each shade is whole.
+    if (name === "span" && !geometry.hasAttribute(name)) return [-1, 1, 1, 1];
     const made = geometry.getAttribute(name);
     return Array.from(
       { length: made.itemSize },
@@ -47,6 +53,8 @@ function shade(places: Partial<Parameters<typeof createContactShade>[0]> = {}) {
     contact,
     moving,
     slot,
+    /** The part of the shade in a slot, from -1 to 1 along it, and how dark it is at both ends. */
+    span: (at: number) => read(moving.geometry, "span", at),
     /** What moves and is drawn. */
     drawn: () => Array.from({ length: moving.geometry.instanceCount }, (_, at) => slot(at)),
     /** All numbers of all slots are in it, so a picture has one upload. */
@@ -59,6 +67,7 @@ function shade(places: Partial<Parameters<typeof createContactShade>[0]> = {}) {
   };
 }
 const EYE = { x: 0, y: 2, z: 0 };
+const CAR = { length: 4.5, width: 1.8, wheelBase: 2.6, rearAxleOffset: 1.3 };
 
 /** An instanced mesh with somebody at each place, turned by `heading` and leaning by `lean`. */
 function herd(name: string, places: readonly (readonly number[])[], heading = 0, lean = 0) {
@@ -241,7 +250,7 @@ describe("REQ-079 the contact with the ground", () => {
     it("lies below the vehicle in its direction, for this picture only", () => {
       const { contact, slot, drawn } = shade(flat);
       contact.begin(EYE);
-      contact.vehicle({ x: 1, y: 3, z: 2 }, Math.PI, { length: 4.5, width: 1.8 });
+      contact.vehicle({ x: 1, y: 3, z: 2 }, Math.PI, CAR);
       contact.update();
       expect(slot(0)).toEqual({
         ...{ place: [1, 2, 3, 3], shape: [0, -1, 2, 0.75], look: [0.45, 0.75, 0] },
@@ -371,17 +380,21 @@ describe("REQ-079 the contact with the ground", () => {
     });
 
     describe("on a slope", () => {
+      /** The large ramp. */
+      const RAMP = { x: 0, z: 0, heading: 0, length: 7, height: 1.05 };
       /** Rises towards +z. */
       const slope = { heightAt: (_: number, z: number) => 0.2 * z };
 
       it("tilts with the ground below the vehicle", () => {
-        const { contact, slot } = shade(slope);
+        const { contact, slot, drawn } = shade(slope);
         contact.begin(EYE);
-        contact.vehicle({ x: 1, y: 2, z: 10 }, 0, { length: 4.5, width: 1.8 });
+        contact.vehicle({ x: 1, y: 2, z: 10 }, 0, CAR);
         contact.update();
         // Its ends are 2.45 m from the middle.
         expect(slot(0).place).toEqual([1, 10, 1.51, 2.49]);
         expect(slot(0).shape).toEqual([0, 1, 2, 0.75]);
+        // A straight slope needs only one piece.
+        expect(drawn()).toHaveLength(1);
       });
 
       it("tilts below the player and the cats, whatever their direction", () => {
@@ -397,23 +410,126 @@ describe("REQ-079 the contact with the ground", () => {
       /** A deck of 1 m that ends at z = 10. */
       const deck = { heightAt: (_: number, z: number) => (z > 10 ? 0 : 1) };
 
-      it("ends below a vehicle at the edge of a ramp, and does not hang in the air behind it", () => {
-        const { contact, slot } = shade(deck);
-        const vehicle = (y: number, z: number, heading: number) => {
+      it("ends below a vehicle at the edge of a ramp, and goes on below it on the ground", () => {
+        const { contact, drawn, span } = shade(deck);
+        const vehicle = (y: number, z: number) => {
           contact.begin(EYE);
-          contact.vehicle({ x: 1, y, z }, heading, { length: 4.5, width: 1.8 });
+          contact.vehicle({ x: 1, y, z }, 0, CAR);
           contact.update();
-          return slot(0);
+          return drawn().map(({ place }, at) => {
+            const [from = NaN, to = NaN, dark, darkest] = span(at);
+            // Its soft edge ends 2.45 m from the middle.
+            const [rear, front] = [z + 2.45 * from, z + 2.45 * to];
+            return { ground: place.slice(2), rear, front, dark: [dark, darkest] };
+          });
         };
-        const half = { shape: [0, 1, 0.775, 0.75], look: [0.45, 0.75, 0] };
-        expect(vehicle(1, 9, 0)).toEqual({ ...half, place: [1, 7.775, 1, 1] });
-        // The other way round, and below the edge.
-        expect(vehicle(0, 11, 0)).toEqual({ ...half, place: [1, 12.225, 0, 0] });
-        // Half a bicycle is shorter than its soft edge.
+        const [near, far] = [vehicle(1, 8.5), vehicle(1.5, 8.5)];
+        // It stands on the deck, and the ground behind the edge is 1 m below it: no shade there.
+        expect(near.every(({ ground }) => ground[0] === 1 && ground[1] === 1)).toBe(true);
+        expect(near[0]?.rear).toBeCloseTo(6.05, 2);
+        expect(near.at(-1)?.front).toBeCloseTo(10, 1);
+        expect(near.flatMap(({ dark }) => dark)).toEqual(near.flatMap(() => [1, 1]));
+        // Half a metre above the deck it has half its shade.
+        expect(far.flatMap(({ dark }) => dark)).toEqual(far.flatMap(() => [0.5, 0.5]));
+        // Below the edge the other way round: nothing climbs onto the deck.
+        const below = vehicle(0, 12.5);
+        expect(below.map(({ ground }) => ground)).toEqual(below.map(() => [0, 0]));
+        expect(below[0]?.rear).toBeCloseTo(10.05, 2);
+        expect(below.at(-1)?.front).toBeCloseTo(14.95, 2);
+      });
+
+      describe.each([bus, tank, redHatchback])("of a ramp, below the vehicle $id", (spec) => {
+        const vehicle = createAnyVehicle(spec.id);
+        /** The shade along the middle of the vehicle, every 5 cm of its way over the ramp. */
+        function* over(length: number, height: number, heading: number) {
+          const ramp = { x: 0, z: 0, heading: 0, length, height };
+          const heightAt = withRamps(() => 0, [ramp]);
+          const { contact, drawn, span } = shade({ heightAt });
+          const far = spec.length / 2 + 1;
+          for (let z = -far; z <= length + far; z += 0.05) {
+            vehicle.place({ x: 0, z, heading, speed: 0, steerAngle: 0 }, heightAt, 0);
+            const { position } = vehicle.root;
+            contact.begin({ x: 8, y: 3, z });
+            contact.vehicle(position, heading, spec);
+            contact.update();
+            const pieces = drawn().map(({ place, shape, look }, at) => {
+              const [, middle = 0, low = 0, high = 0] = place;
+              const [, ahead = 0, half = 0] = shape;
+              const [from = 0, to = 0, dark = 0, darkest = 0] = span(at);
+              const reach = ahead * (half + (look[0] ?? 0));
+              return Array.from({ length: 11 }, (_, i) => {
+                const share = i / 10;
+                return {
+                  z: middle + reach * (from + (to - from) * share),
+                  y: low + (high - low) * share,
+                  dark: dark + (darkest - dark) * share,
+                };
+              });
+            });
+            yield { z, pieces, heightAt };
+          }
+        }
+        const ways = RAMP_SIZES.flatMap(({ length, height }) =>
+          [0, Math.PI].map((heading) => ({ length, height, heading })),
+        );
+
+        it.each(ways)("lies on the ramp of $length m (heading $heading)", (way) => {
+          let worst = 0;
+          for (const { pieces, heightAt } of over(way.length, way.height, way.heading))
+            for (const { z, y, dark } of pieces.flat()) {
+              // At the edge itself both heights are right.
+              const near = [z - 0.03, z, z + 0.03].map((at) => Math.abs(y - heightAt(0, at)));
+              if (dark > 0) worst = Math.max(worst, Math.min(...near));
+            }
+          expect(worst).toBeLessThan(0.05);
+        });
+
+        it.each(ways)("has no gap on the ramp of $length m (heading $heading)", (way) => {
+          const bare: string[] = [];
+          for (const { z, pieces, heightAt } of over(way.length, way.height, way.heading))
+            for (let at = z - spec.length / 2; at <= z + spec.length / 2; at += 0.25) {
+              // Where the vehicle is so high above the ground, its shade may end.
+              const { wheelBase, rearAxleOffset } = spec;
+              const ahead = Math.cos(way.heading);
+              const rear = heightAt(0, z - ahead * rearAxleOffset);
+              const front = heightAt(0, z + ahead * (wheelBase - rearAxleOffset));
+              const along = ahead * (at - z) + rearAxleOffset;
+              const bottom = rear + ((front - rear) / wheelBase) * along;
+              if (bottom - heightAt(0, at) > 0.8) continue;
+              const covered = pieces.some((piece) => {
+                const ends = [piece[0]?.z ?? NaN, piece.at(-1)?.z ?? NaN];
+                return Math.min(...ends) - 0.03 <= at && Math.max(...ends) + 0.03 >= at;
+              });
+              if (!covered) bare.push(`${z.toFixed(2)}: ${at.toFixed(2)}`);
+            }
+          expect(bare).toEqual([]);
+        });
+      });
+
+      it("keeps the slots of the people near a bus whose shade is in many pieces", () => {
+        const { contact, drawn } = shade({ heightAt: withRamps(() => 0, [RAMP]) });
         contact.begin(EYE);
-        contact.vehicle({ x: 1, y: 1, z: 9.9 }, 0, { length: 1, width: 0.6 });
+        contact.vehicle({ x: 0, y: 0.3, z: 4 }, 0, bus);
+        const row = Array.from({ length: MOVERS - 1 }, (_, i) => [5, 0, i / 10]);
+        contact.herds([herd("NPC people", row)]);
         contact.update();
-        expect(slot(0).shape[2]).toBe(0);
+        const people = drawn().filter(({ place }) => place[0] === 5);
+        expect(people).toHaveLength(MOVERS - 1);
+        expect(people.map(({ look }) => look[1])).toEqual(people.map(() => 0.6));
+        expect(drawn().length).toBeGreaterThan(MOVERS + 5);
+      });
+
+      it("fades with the way of the vehicle through the air, also in front of the ramp", () => {
+        const { contact, drawn, span } = shade({ heightAt: withRamps(() => 0, [RAMP]) });
+        // Its rear wheels have just left the edge, and it flies on level.
+        contact.begin(EYE);
+        contact.vehicle({ x: 0, y: 0.95, z: 9 }, 0, bus);
+        contact.update();
+        const ends = drawn().map((_, at) => span(at));
+        expect(ends.length).toBeGreaterThan(1);
+        // On the deck behind it is dark, on the ground below it is nearly gone.
+        expect(Math.max(...ends.map(([, , dark = 0]) => dark))).toBeGreaterThan(0.9);
+        expect(ends.at(-1)?.[3]).toBeLessThan(0.1);
       });
 
       it("stays level below somebody who stands at the edge", () => {
@@ -475,7 +591,7 @@ describe("REQ-079 the contact with the ground", () => {
       contact.person({ x: 0, y: 3, z: 60 });
       contact.update();
       expect(slot(0).place).toEqual([0, 60, 3, 3]);
-      expect(buffer.updateRanges).toEqual([{ start: 0, count: 11 }]);
+      expect(buffer.updateRanges).toEqual([{ start: 0, count: 15 }]);
     });
 
     it("uses its records again, and forgets those of a larger crowd", () => {

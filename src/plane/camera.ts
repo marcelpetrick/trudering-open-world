@@ -5,20 +5,15 @@
  * ball and stops at the first wall, crown or ground, so it is never inside a house or below the
  * ground. When something is right behind the plane, the view goes over it or beside it.
  */
+import { freeWay, type Touch } from "../game/eyeWay";
 import { orbitTurn, type Orbit } from "../game/orbitCamera";
 import type { PlanePose } from "./flight";
-import type { Solids } from "./solids";
 
-/** The ball around the eye, wide enough for the near clip plane, in metres. */
-export const EYE_RADIUS = 0.35;
 const NEAREST = 4;
 const FARTHEST = 40;
 const START: Orbit = { yaw: 0, pitch: 0.3, distance: 7 };
 /** The eye looks at a point this far above the middle of the plane, inside its ball. */
 const LIFT = 0.4;
-/** Distance between two tested places of the eye, in metres. */
-const PROBE = 0.3;
-const FREE = 1e-4;
 /** With less way than this behind the plane the view goes around the obstacle, in metres. */
 const ROOM = 3;
 /** Ways around it: turn and lift of the view in radians, the first one is the plain view. */
@@ -97,26 +92,11 @@ function wayTo(yaw: number, pitch: number) {
   way.z = -Math.cos(yaw) * Math.cos(pitch);
 }
 
-type Spot = Readonly<PlaneCamera["eye"]>;
-/** How far the eye gets out from the target along the unit vector `way`, at most `most`. */
-export function freeWay(target: Spot, way: Spot, most: number, solids: Pick<Solids, "touch">) {
-  let free = 0;
-  while (free < most) {
-    const next = Math.min(most, free + PROBE);
-    const x = target.x + next * way.x;
-    const y = target.y + next * way.y;
-    const z = target.z + next * way.z;
-    if (solids.touch(x, y, z, EYE_RADIUS) > FREE) break;
-    free = next;
-  }
-  return free;
-}
-
 /**
  * Picks the way around an obstacle right behind the plane: over it first, else beside it. Keeps
  * the last one as long as it has room, so the view does not swing to and fro.
  */
-function evade({ look, follow, target, detour }: PlaneCamera, solids: Pick<Solids, "touch">) {
+function evade({ look, follow, target, detour }: PlaneCamera, solids: Touch) {
   const room = (index: number) => {
     const [yaw, pitch] = DETOURS[index] as (typeof DETOURS)[number];
     wayTo(follow + look.yaw + yaw, Math.min(STEEPEST, look.pitch + pitch));
@@ -142,7 +122,7 @@ export function updatePlaneCamera(
   pose: PlanePose,
   seconds: number,
   moving: boolean,
-  solids: Pick<Solids, "touch">,
+  solids: Touch,
 ): void {
   camera.follow += (pose.heading - camera.follow) * share(FOLLOW_RATE, seconds);
   camera.sinceDrag += seconds;
