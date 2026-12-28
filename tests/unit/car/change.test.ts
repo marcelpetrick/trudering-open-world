@@ -3,7 +3,12 @@
 // its place.
 import { Scene, type Object3D } from "three";
 import { describe, expect, it, vi } from "vitest";
-import { createGarage, createVehicleChange, type ChangeOptions } from "../../../src/car/change";
+import {
+  createGarage,
+  STORED_WAIT,
+  createVehicleChange,
+  type ChangeOptions,
+} from "../../../src/car/change";
 import { createCarCollisionGrid } from "../../../src/car/collision";
 import { DECAL_STORAGE_KEY } from "../../../src/car/decalChoice";
 import type { LateCode } from "../../../src/car/lateVehicles";
@@ -209,6 +214,28 @@ describe("the vehicles that load late (REQ-073, REQ-090, REQ-093)", () => {
     });
     expect(garage.first.spec).toBe(redHatchback);
     expect(storage.kept.get(VEHICLE_STORAGE_KEY)).toBe("bus");
+  });
+
+  it("begins with the red car when the file never answers (REQ-080)", async () => {
+    vi.useFakeTimers();
+    try {
+      const storage = chose("bus");
+      const { late, code } = lateCode();
+      code.bus.mockReturnValueOnce(new Promise<never>(() => undefined));
+      const made = createGarage({
+        ...{ storage: () => storage, late, compile: vi.fn() },
+        audio: { vehicle: vi.fn(), ride: vi.fn() },
+        // eslint-disable-next-line require-yield -- built in one step
+        *build(id) {
+          return asVehicle(fakeVehicle(vehicleSpec(id)));
+        },
+      });
+      await vi.advanceTimersByTimeAsync(STORED_WAIT);
+      expect((await made).first.spec).toBe(redHatchback);
+      expect(storage.kept.get(VEHICLE_STORAGE_KEY)).toBe("bus");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("paints each vehicle in the choice of the player, else in its own first colour", async () => {

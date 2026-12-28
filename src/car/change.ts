@@ -36,6 +36,9 @@ import { EARLY_VEHICLES } from "./vehicles";
 
 type Spot = Pick<CarPose, "x" | "z">;
 
+/** So long the start waits for the bus or the bicycle of the last visit (ms); then the red car comes. */
+export const STORED_WAIT = 8000;
+
 export interface GarageOptions {
   /** Where the choices of the player are; undefined in the scenes of the tests, which have none. */
   readonly storage: (() => Pick<Storage, "getItem" | "setItem">) | undefined;
@@ -102,8 +105,10 @@ export async function createGarage(options: GarageOptions) {
   const load = ({ id }: VehicleSpec) => late.of(id)?.get(true) ?? Promise.resolve(true);
 
   const stored = choice?.current ?? redHatchback;
-  // One that does not load now stays the choice for the next visit.
-  const first = show((await load(stored)) ? stored : redHatchback);
+  // One that does not load now stays the choice for the next visit. The game waits for no file for
+  // ever (REQ-080).
+  const waited = new Promise<boolean>((go) => setTimeout(go, STORED_WAIT, false));
+  const first = show((await Promise.race([load(stored), waited])) ? stored : redHatchback);
 
   function replace(before: VehicleModel, next: VehicleSpec) {
     group.remove(before.root);
