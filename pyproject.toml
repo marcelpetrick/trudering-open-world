@@ -78,6 +78,8 @@ ein = "ein"
 # dran, ist: German words in the lines that the owner gave for the people (REQ-088).
 dran = "dran"
 ist = "ist"
+# offen: German for open, in a hint of the bus (REQ-090).
+offen = "offen"
 # charakter: "character" in German and Polish, in a line of a smoking driver (REQ-088).
 charakter = "charakter"
 # lowcase: a low bookcase in the rooms (REQ-065), next to bookcase.

@@ -21,13 +21,18 @@ const throws = (page: Page) =>
     return { ...state, allowed: allowed.map(([id]) => id), programs: now.shaderPrograms };
   });
 const KEYS = { drop: "KeyT", load: "KeyX", fire: "KeyT" } as const;
-/** The key of the action goes down and up so many times, all before the next picture. */
+/**
+ * The key of the action goes down and up so many times, all before the next picture. Gives what is
+ * known right after it: a later call may come one step of the game later.
+ */
 const press = (page: Page, id: keyof typeof KEYS, times = 1) =>
   page.evaluate(
     ([code, times]) => {
       for (let i = 0; i < times; i++)
         for (const type of ["keydown", "keyup"])
           document.body.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true }));
+      const { balls, reload } = window.__game?.throws ?? {};
+      return { balls, reload };
     },
     [KEYS[id], times] as const,
   );
@@ -68,8 +73,7 @@ test("REQ-096 REQ-097 the tank paints a house and loads again, the airplane drop
   expect(armed).toMatchObject({ allowed: ["fire"], reload: 1, balls: 0 });
 
   // Many presses are one shot, and none of them waits for the end of the loading.
-  await press(page, "fire", 20);
-  expect(await throws(page)).toMatchObject({ balls: 1, reload: 0 });
+  expect(await press(page, "fire", 20)).toEqual({ balls: 1, reload: 0 });
   const shot = await burst(page, 1);
   expect(shot).toMatchObject({ marks: 1, last: { on: "house", load: "paint" } });
   expect(Math.abs(shot.last?.ny ?? 1)).toBeLessThan(0.1);
