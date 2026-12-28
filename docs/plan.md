@@ -379,6 +379,30 @@ The letters: B and C the ground, T driving, P people, PO police, R bus and bicyc
 
 **Open:** the release of the older steps 16 and 29 (night and sky) is not decided. v0.33.0 and v0.34.0 are also planned for older steps (21, 22, 26, 27, 30 to 33 and 36). Which of them goes with which wave is not decided.
 
+#### Wishes of the owner of 2026-12-28
+
+**Order (owner): "Focus on new functionalities. Then expand testing. First get it to work."** Each step is built, looked at in the running game and merged with the tests of its main way. The wider tests are step 58. No brand names anywhere.
+
+| Step | What | Done when | State |
+|---|---|---|---|
+| 48 | Take a stopped car of somebody else with F (REQ-098). The driver gets out and complains; the player drives this very car, with its type, colour, plate and damage. The old vehicle stays where it stood | a car at a light, a parked car and a police car can be taken; the traffic flows on | in work |
+| 49 | Each type of car drives differently (REQ-098): one starts fastest, one has the highest top speed, one corners best, a van rams well | a table of the types, checked with the real physics | in work |
+| 50 | The police car is the best prize (REQ-098): faster than all others, with the siren and the blue lights on the horn key. Taking it starts a chase | it beats the red car in speed and from 0 to 100 km/h | in work |
+| 51 | Better sounds for driving, accelerating and changing gear, for all cars (REQ-042), from recordings with a free licence | each kind of engine has a sound of its own: small car, sports car, diesel van, bus, electric car | sources found, all CC0; the download waits for the owner |
+| 52 | Steeper ramps for better flights (REQ-067) | about twice as steep; at 100 km/h a jump at least 1.7 times as high; the car still lands on free ground | in work |
+| 53 | A racing mode (REQ-099): tracks with gates, a full round against the clock | three tracks; every gate in order; the best time stays | in work |
+| 54 | Bicycles to borrow (REQ-101): they stand at several places, and the player gets on by walking up to one | getting off leaves the bicycle there; nobody gets on again by accident | after step 48, which it builds on |
+| 55 | A times-table question after each catch by the police (REQ-100), up to 10 × 10. A wrong answer sends the player to the start, on foot | works with keys and by touch, in four languages | in work |
+| 56 | Day and night (REQ-075, steps 16 and 29): lamps, headlights, lit windows, the menu | the menu row shows | in work; the sky is built |
+| 57 | Prettier world (REQ-079, steps 30 to 33): ground, grass, bark, streets, houses, cars, people, cats | the pictures are compared and the speed is measured | built, in review |
+| 58 | More tests for steps 48 to 55 | the open tests that each step has listed are written | after the features |
+
+**Releases:** v0.38.0 brings the prettier world and the night; the steps 48 to 55 follow in v0.39.0 and later, each group as soon as it works.
+
+**Choices that apply without an answer:** nobody is hurt when a car is taken. A taken car that the player leaves stays parked; at most two stand around. A wrong answer keeps the car impounded for 60 s. The question has no time limit.
+
+**Risks:** steps 48 to 55 all touch `src/main.ts`, so each keeps its lines there few, and they are merged one after the other. Each taken car needs a model that the player can sit in; its draw calls are counted.
+
 #### After v0.24.0
 
 1. Load time over a 50 Mbit/s line (REQ-001): 17.2 s measured on a busy laptop with a graphics card, the goal is 15 s ([perf.md](perf.md#cold-load-with-the-markgrafenschule-area-req-049)); load the far area after the start. Then fewer draw calls (D-025): the start view needed 175 on 2026-12-21 and 153 on 2026-12-25; merging the undamaged car into one mesh is the next option in [perf.md](perf.md#where-the-time-goes-2026-12-21), after the owner's choice.
@@ -584,6 +608,15 @@ The letters: B and C the ground, T driving, P people, PO police, R bus and bicyc
 | 2026-12-27 | "Make a workflow.md that describes the work, research, implement, review and release workflow, with Mermaid diagrams." | [How the work runs](workflow.md#how-the-work-runs) |
 | 2026-12-28 | "Merge the features faster. A risk-based approach; the full test suite just for the release. More releases, more features done." | [D-049](decisions.md#decisions): tests by risk for each task; v0.33.0 takes no more features, the others follow in small releases |
 | 2026-12-28 | Answers to the open questions: fences stop people; an old German voice for "erstmal eene rochn"; a boost for the bicycle; 7 stops without guests and 7 police cars at 50 km/h are fine; the game runs well on the owner's phone; cross-check the texts yourself. "Make a plan, then get them done, and push for a new release." | [the questions](#change-requests-of-2026-12-26), D-050 to D-052, v0.36.0 |
+| 2026-12-28 | "Check if there are more and better car driving sounds, for gear shifting and accelerating, with a Creative Commons license, for all cars." | step 51, [wishes of 2026-12-28](#wishes-of-the-owner-of-2026-12-28) |
+| 2026-12-28 | "Make it possible to rob other people's cars: near a stopped car, take it with F. The driver gets out. Different attributes per car type." | steps 48 and 49, REQ-098 |
+| 2026-12-28 | "Best is a police car: super fast, and a siren instead of a horn." | step 50, REQ-098 |
+| 2026-12-28 | "Do not use any known brand names." | rule for all steps of the [wishes of 2026-12-28](#wishes-of-the-owner-of-2026-12-28) |
+| 2026-12-28 | "The ramps in the park have to be steeper, so better flights are possible." | step 52, REQ-067 |
+| 2026-12-28 | "A racing mode with tracks and gates; you have to drive a full round." | step 53, REQ-099 |
+| 2026-12-28 | "More bikes somewhere; when you walk near, the avatar gets on them, like temporary borrowing." | step 54, REQ-101 |
+| 2026-12-28 | "When the police catch you, you have to solve a calculation, up to 10 × 10; else you are reset to the start, without a car." | step 55, REQ-100 |
+| 2026-12-28 | "Focus on new functionalities, then expand testing. First get it to work." | order of the [wishes of 2026-12-28](#wishes-of-the-owner-of-2026-12-28); step 58 |
 | 2026-12-26 | "Hold to repair in three seconds" (CR-01) | REQ-030, REQ-036; tasks T1 in the [plan of the change requests](#change-requests-of-2026-12-26) |
 | 2026-12-26 | "Random roadside speed checks" (CR-02) | REQ-094, REQ-022; tasks PO2, PO4 in the [plan of the change requests](#change-requests-of-2026-12-26) |
 | 2026-12-26 | "Escalating police reinforcements" (CR-03) | REQ-061, REQ-051, REQ-082; tasks AU2, PO1, P3, PO5 in the [plan of the change requests](#change-requests-of-2026-12-26) |
