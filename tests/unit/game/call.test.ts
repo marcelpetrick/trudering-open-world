@@ -16,7 +16,7 @@ import { STEP } from "../../../src/game/walker";
 import { say } from "../../../src/text/language";
 import type { Lane } from "../../../src/npc/graph";
 import { boxContact, type Box } from "../../../src/cars/collision";
-import { RAMP_WIDTH, rampObstacle } from "../../../src/street/ramps";
+import { deckHeight, RAMP_SIZES, RAMP_WIDTH, rampObstacle } from "../../../src/street/ramps";
 import { graphOf, lane, straight } from "../npc/fixtures";
 
 interface Point {
@@ -397,12 +397,14 @@ describe("the called car", () => {
   });
 
   it("never comes into the high part of a ramp (REQ-067)", () => {
-    const ramp = { x: 300, z: -200, heading: 0.4, length: 7, height: 0.9 };
+    const ramp = { x: 300, z: -200, heading: 0.4, ...RAMP_SIZES[0] };
     const { ring: outline, passing } = rampObstacle(ramp);
     const grid = createCarCollisionGrid([outline], [], 12, "fence", passing);
     const [sin, cos] = [Math.sin(ramp.heading), Math.cos(ramp.heading)];
     const along = (metres: number) => ({ x: ramp.x + metres * sin, z: ramp.z + metres * cos });
-    const from = 0.36 * ramp.length;
+    // From here on the deck is higher than a kerb.
+    const from = 2.03;
+    expect(deckHeight(ramp, from)).toBeCloseTo(0.13, 2);
     const high = {
       ...{ ...along((from + ramp.length) / 2), heading: ramp.heading },
       ...{ halfLength: (ramp.length - from) / 2, halfWidth: RAMP_WIDTH / 2 },

@@ -52,8 +52,8 @@ test("the ground of the world has the ramps, and they are solid and drawn once",
   expect(breakables.grid.cells.size).toBeGreaterThan(before);
   const [{ x, z, heading, length, height }] = ramps as [Ramp];
   const [ex, ez] = [
-    x + (length - 0.01) * Math.sin(heading),
-    z + (length - 0.01) * Math.cos(heading),
+    x + (length - 0.001) * Math.sin(heading),
+    z + (length - 0.001) * Math.cos(heading),
   ];
   expect(world.heightAt(ex, ez)).toBeCloseTo(3 + height, 2);
   expect(world.roads.groundAt(ex, ez)).toBeCloseTo(3 + height, 2);

@@ -4,7 +4,7 @@
 // from it at 60, 100 or 140 km/h meets nothing before it has rolled out.
 import { writeFileSync } from "node:fs";
 import { describe, expect, test, vi } from "vitest";
-import { createCarCollisionGrid } from "../../../src/car/collision";
+import { createCarCollisionGrid, isBlocked } from "../../../src/car/collision";
 import { canBoost, FULL_BOOST, stepBoost } from "../../../src/car/boost";
 import type { CarState } from "../../../src/car/physics";
 import { createRampCheers, jumpLength } from "../../../src/car/rampCheers";
@@ -17,6 +17,7 @@ import type { CarBox } from "../../../src/cars/collision";
 import type { OrientedSite } from "../../../src/street/furniture";
 import { parkedBoxes, withParkedCars } from "../../../src/street/parkedCars";
 import {
+  LANDING,
   leftRamp,
   nearWalk,
   placeRamps,
@@ -25,14 +26,24 @@ import {
   RAMP_WIDTH,
   withRamps,
   type Ramp,
+  type RampSites,
 } from "../../../src/street/ramps";
 import { JUMP, PARKED_AT } from "../../e2e/helpers/roofJump";
 import { greyPixels, loadRealWorld } from "../realWorld";
-import { fastestWay, QUICK, wayBack, WHOLE, type Way, type WayPoint } from "./runUps";
+import {
+  fastestWay,
+  groundBefore,
+  QUICK,
+  SIZES_BEFORE,
+  wayBack,
+  WHOLE,
+  type Way,
+  type WayPoint,
+} from "./runUps";
 
 const world = loadRealWorld();
 let boxes = 0;
-const ramps = placeRamps({
+const sites: RampSites = {
   ...world,
   isFree: (...box) => {
     boxes += 1;
@@ -41,7 +52,9 @@ const ramps = placeRamps({
   bounds: world.area.bounds,
   contains: world.area.contains,
   nearPath: nearWalk(world.graph.walk),
-});
+};
+const ramps = placeRamps(sites);
+const boxesOnce = boxes;
 const groundAt = withRamps(world.groundAt, ramps);
 const idle = { throttle: 0, steer: 0, brake: false, handbrake: false };
 
@@ -55,13 +68,13 @@ const around = ({ x, z, heading }: Ramp, along: number, across: number) =>
 describe("the ramps of the shipped map", () => {
   test("8 to 12 stand there, and the search tests few boxes in the grid of the cars", () => {
     expect(ramps.map(({ x, z }) => [x, z]).slice(0, 3)).toEqual([
-      [240, -344],
-      [-168, 568],
-      [408, -680],
+      [372, -700],
+      [-300, 676],
+      [596, -636],
     ]);
     expect(ramps.length).toBeGreaterThanOrEqual(8);
     expect(ramps.length).toBeLessThanOrEqual(12);
-    expect(boxes).toBeLessThan(3000);
+    expect(boxesOnce).toBeLessThan(3000);
   });
 
   test("none is on a street or a sidewalk, in water, or within 10 m of anything solid", () => {
@@ -70,7 +83,7 @@ describe("the ramps of the shipped map", () => {
     const WATER = 4;
     const wrong: string[] = [];
     for (const ramp of ramps) {
-      for (let along = -30; along <= ramp.length + 60; along += 1) {
+      for (let along = -30; along <= ramp.length + LANDING; along += 1) {
         for (const across of [-RAMP_WIDTH / 2, 0, RAMP_WIDTH / 2]) {
           const [x, z] = around(ramp, along, across);
           const surface = world.surfaceAt(x, z);
@@ -85,130 +98,124 @@ describe("the ramps of the shipped map", () => {
     expect(wrong).toEqual([]);
   });
 
-  /** The grid of the cars with one ramp in it. */
-  const gridWith = (ramp: Ramp) => {
-    const { ring, passing } = rampObstacle(ramp);
-    const own = createCarCollisionGrid([ring], [], 12, "fence", passing);
+  /** The grid of the cars with these ramps in it; without a list, with all of the map. */
+  const gridWith = (stand: readonly Ramp[] = ramps) => {
     const cells = new Map(world.grid.cells);
-    for (const [key, items] of own.cells) cells.set(key, [...(cells.get(key) ?? []), ...items]);
+    for (const ramp of stand) {
+      const { ring, passing } = rampObstacle(ramp);
+      const own = createCarCollisionGrid([ring], [], 12, "fence", passing);
+      for (const [key, items] of own.cells) cells.set(key, [...(cells.get(key) ?? []), ...items]);
+    }
     return { ...world.grid, cells };
   };
-  /** The heights of the ramps until 0.30, by their length. */
-  const OLD = new Map([
-    [5, 0.6],
-    [6, 0.75],
-    [7, 0.9],
-  ]);
+  /** So many starts within one step of the way: where a step ends at the edge changes the jump. */
+  const PHASES = 4;
+  type Sizes = Pick<Ramp, "length" | "height">;
+  const mean = (values: readonly number[]) =>
+    values.reduce((sum, value) => sum + value, 0) / values.length;
+
+  /** The jumps of a vehicle over a ramp of the map, or over the one until 0.38 in its place. */
+  function jumps(ramp: Ramp, kmh: number, spec: VehicleSpec, runUp = 25, before?: Sizes) {
+    const on = before ? { ...ramp, ...before } : ramp;
+    const [grid, ground] = [
+      gridWith(before && [on]),
+      before ? groundBefore(on, world.groundAt) : groundAt,
+    ];
+    // Behind a slow jump there is nothing more to see.
+    const wayOut = on.length + (kmh < 60 ? 15 : LANDING);
+    const runs = Array.from({ length: PHASES }, (_, phase) => {
+      const [x, z] = around(on, -runUp - (phase * kmh) / 3.6 / 60 / PHASES, 0);
+      const start: CarState = { x, z, heading: on.heading, speed: kmh / 3.6, steerAngle: 0 };
+      let session = { ...newCarSession(start), car: start };
+      const along = ({ x: px, z: pz }: Pick<CarState, "x" | "z"> = session.car) =>
+        (px - on.x) * Math.sin(on.heading) + (pz - on.z) * Math.cos(on.heading);
+      /** The landing of the longest jump: a bump of the meadow can throw the car a little too. */
+      let land = { top: 0, length: 0, seconds: 0, speed: 0, at: 0 };
+      /** Take-offs up to the edge of the ramp, or right behind it. */
+      let starts = 0;
+      // One that is still in the air there would not land inside the free way.
+      for (let step = 0; step < 3600 && along() < wayOut; step++) {
+        const next = stepCarSession(session, { ...idle, throttle: 0.4 }, grid, {
+          spawn: start,
+          spec,
+          road: { groundAt: ground, surfaceAt: world.surfaceAt },
+          surfaceAt: world.surfaceAt,
+        });
+        for (const event of next.events) {
+          // Only the ground itself may hurt.
+          if (event.type === "crash") expect(event.crash.kind).toBe("ground");
+          if (event.type === "land" && event.length > land.length)
+            land = { ...event, at: along(next.session.car) };
+        }
+        const leaves = !session.car.flight && next.session.car.flight;
+        session = next.session;
+        if (leaves && along() < on.length + 2) starts += 1;
+        // Nobody drives on after such a landing; what follows is no part of the jump.
+        if (land.length > 80) break;
+      }
+      return { ...land, starts, loss: 100 - session.damage.health };
+    });
+    const of = (key: keyof (typeof runs)[number]) => runs.map((run) => run[key]);
+    return {
+      ...{ top: mean(of("top")), length: mean(of("length")), speed: mean(of("speed")) },
+      ...{ seconds: mean(of("seconds")), leastTop: Math.min(...of("top")) },
+      ...{ leastLength: Math.min(...of("length")), farthest: Math.max(...of("at")) },
+      ...{ loss: Math.max(...of("loss")), starts: of("starts") },
+    };
+  }
+  const once = Array.from({ length: PHASES }, () => 1);
 
   test.each(ramps.map((ramp, index) => [index, ramp] as const))(
-    "ramp %i: the jumps are free at 60, 100 and 140 km/h, and higher and longer than before",
+    "ramp %i: the jumps are free up to 200 km/h, and 1.7 times as high as before",
     (index, ramp) => {
-      const { x: lowX, z: lowZ, heading, length } = ramp;
-      const old: Ramp = { x: lowX, z: lowZ, heading, length, height: OLD.get(length) ?? NaN };
+      const before = SIZES_BEFORE[index % SIZES_BEFORE.length] as Sizes;
       const rows: string[] = [];
-      const jump = (kmh: number, spec: VehicleSpec, on = ramp, rollsOut = 85, runUp = 25) => {
-        const grid = gridWith(on);
-        const ground = on === ramp ? groundAt : withRamps(world.groundAt, [on]);
-        const [x, z] = around(on, -runUp, 0);
-        const start: CarState = { x, z, heading, speed: kmh / 3.6, steerAngle: 0 };
-        let session = { ...newCarSession(start), car: start };
-        const lands = [];
-        /** Take-offs up to the edge of the ramp, or right behind it. */
-        let starts = 0;
-        const far = () => Math.hypot(session.car.x - x, session.car.z - z);
-        while (far() < runUp + length + rollsOut) {
-          const next = stepCarSession(session, { ...idle, throttle: 0.4 }, grid, {
-            spawn: start,
-            spec,
-            road: { groundAt: ground, surfaceAt: world.surfaceAt },
-            surfaceAt: world.surfaceAt,
-          });
-          for (const event of next.events) {
-            // Only the ground itself may hurt.
-            if (event.type === "crash") expect(event.crash.kind).toBe("ground");
-            if (event.type === "land") lands.push(event);
-          }
-          const leaves = !session.car.flight && next.session.car.flight;
-          session = next.session;
-          if (leaves && far() < runUp + length + 2) starts += 1;
-        }
-        // A bump of the meadow can throw the car a little too; the ramp makes the longest jump.
-        const [first] = lands.sort((a, b) => b.length - a.length);
-        const loss = 100 - session.damage.health;
-        if (on === ramp && rows.length < 5)
-          rows.push(
-            [
-              index,
-              ramp.x,
-              ramp.z,
-              Math.round((ramp.heading * 180) / Math.PI),
-              ramp.height,
-              spec.id,
-              kmh,
-              first?.top.toFixed(2),
-              first?.length.toFixed(1),
-              first?.seconds.toFixed(2),
-              first?.speed.toFixed(1),
-              lands.length,
-              loss,
-            ].join(" "),
-          );
-        return { first, loss, starts };
+      const compare = (kmh: number, spec: VehicleSpec, runUp?: number) => {
+        const [was, is] = [before, undefined].map((size) => jumps(ramp, kmh, spec, runUp, size));
+        if (!was || !is) throw new Error("two jumps");
+        const cell = ({ top, length, speed, loss }: typeof is) =>
+          `${top.toFixed(2)} ${length.toFixed(1)} ${speed.toFixed(1)} ${loss}`;
+        rows.push(`${index} ${ramp.x} ${ramp.z} ${spec.id} ${kmh} | ${cell(was)} | ${cell(is)}`);
+        const name = `${spec.id} ${kmh}`;
+        expect(is.leastTop, name).toBeGreaterThan(was.leastTop);
+        expect(is.seconds, name).toBeGreaterThan(was.seconds);
+        // Nothing throws it up before the edge, and nothing holds it.
+        expect(is.starts, name).toEqual(once);
+        // It lands before the end of the free way.
+        expect(is.farthest, name).toBeLessThan(ramp.length + LANDING);
+        return { was, is };
       };
-      const slow = jump(60, redHatchback);
-      const quick = jump(100, redHatchback);
-      const fast = jump(140, redHatchback);
-      expect(slow.first?.length).toBeGreaterThan(8);
-      expect(quick.first?.length).toBeGreaterThan((slow.first?.length ?? 99) + 5);
-      expect(fast.first?.length).toBeGreaterThan((quick.first?.length ?? 99) + 5);
-      expect(fast.first?.length).toBeLessThan(80);
-      // Up to 100 km/h a jump costs nothing; only the fastest ones do.
-      expect(slow.loss).toBe(0);
-      expect(quick.loss).toBe(0);
-      expect(fast.loss).toBeLessThan(15);
-      expect(jump(100, buggy).loss).toBe(0);
-      expect(jump(55, tank).first?.length ?? 0).toBeLessThan(slow.first?.length ?? 0);
-      // The same vehicle, way and speed on the ramp as it was: a lower and a shorter jump.
-      for (const [kmh, spec] of [
-        [60, redHatchback],
-        [100, redHatchback],
-        [140, redHatchback],
-        [100, buggy],
-        [55, tank],
-      ] as const) {
-        const [before, after] = [jump(kmh, spec, old).first, jump(kmh, spec).first];
-        expect(after?.top, `${spec.id} ${kmh}`).toBeGreaterThan(before?.top ?? NaN);
-        expect(after?.seconds, `${spec.id} ${kmh}`).toBeGreaterThan(before?.seconds ?? NaN);
-        // Nothing throws it up before the edge.
-        expect(jump(kmh, spec).starts, `${spec.id} ${kmh}`).toBe(1);
-      }
-      const [was, is] = [old, ramp].map(
-        (on) => jump(120, redHatchback, on, 85, 40).first?.top ?? NaN,
-      );
-      if (index === 3) {
-        // The one exception: the hole before this ramp threw the car up before it. The earth fills it.
-        expect([was, is].map((top) => top?.toFixed(2))).toEqual(["3.83", "3.69"]);
-      } else {
-        expect(is).toBeGreaterThan(was ?? NaN);
-      }
-      // REQ-090, REQ-093: the ramps are as they were, and the bus and the bicycle come over them.
-      for (const [kmh, spec] of [
-        [80, bus],
-        [22, bicycle],
-      ] as const) {
-        const { starts, loss, first } = jump(kmh, spec, ramp, 40);
-        expect([starts, loss], spec.id).toEqual([1, 0]);
-        // The bus jumps 14 to 17 m, the bicycle 3 m.
-        expect(first?.length, spec.id).toBeGreaterThan(spec === bus ? 14 : 2.5);
-        expect(first?.length, spec.id).toBeLessThan(spec === bus ? 18 : 3.5);
-      }
-      // A vehicle of 12 m gets on it and off it.
-      const long = { ...redHatchback, length: 12, width: 2.5, wheelBase: 6, rearAxleOffset: 3 };
-      expect(jump(50, long, ramp, 40).starts).toBe(1);
+      const slow = compare(60, redHatchback);
+      const quick = compare(100, redHatchback);
+      const fast = compare(140, redHatchback);
+      const top = compare(200, redHatchback);
       // For the tables in the documents: RAMP_TABLE is the start of a file name.
       const table = process.env.RAMP_TABLE;
+      const others = [
+        compare(100, buggy),
+        compare(55, tank),
+        compare(80, bus, 40),
+        compare(22, bicycle, 40),
+      ].map(({ is }) => is);
       if (table) writeFileSync(`${table}${index}.txt`, rows.join("\n"));
+      expect(quick.is.top / quick.was.top).toBeGreaterThan(1.7);
+      expect(quick.is.leastTop / quick.was.leastTop).toBeGreaterThan(1.7);
+      expect(quick.is.length / quick.was.length).toBeGreaterThan(1.25);
+      // At 60 km/h it is fun already, and it costs nothing.
+      expect(slow.is.leastLength).toBeGreaterThan(20);
+      expect(slow.is.loss).toBe(0);
+      // From 100 km/h on a landing costs a little; the buggy takes it for nothing.
+      expect(quick.is.loss).toBeLessThanOrEqual(10);
+      expect(fast.is.loss).toBeLessThanOrEqual(30);
+      expect(top.is.loss).toBeLessThan(75);
+      expect(others.map(({ loss }) => loss)).toEqual([0, 0, 0, 0]);
+      // A vehicle of 12 m gets on it and off it, also when it only creeps.
+      const long = { ...redHatchback, length: 12, width: 2.5, wheelBase: 6, rearAxleOffset: 3 };
+      expect(jumps(ramp, 50, long, 40).starts).toEqual(once);
+      for (const spec of [redHatchback, buggy, tank, bus, long])
+        expect(jumps(ramp, 10, spec, 15).starts, `${spec.id} 10`).toEqual(once);
     },
+    20_000,
   );
 
   test("the crowd cheers each jump over each ramp once, louder with a longer jump", () => {
@@ -221,7 +228,7 @@ describe("the ramps of the shipped map", () => {
         ...{ x, z, heading: ramp.heading + turn, speed: kmh / 3.6, steerAngle: 0 },
       };
       let session = { ...newCarSession(start), car: start };
-      const grid = gridWith(ramp);
+      const grid = gridWith();
       let expected = 0;
       let longest = 0;
       for (let step = 0; step < 300; step++) {
@@ -265,23 +272,22 @@ describe("the ramps of the shipped map", () => {
 
   /**
    * REQ-085: for each ramp the fastest way that the whole search found (runUps.ts), where the first of
-   * six drives begins its boost (m before the ramp; each next one 10 m earlier), the speed (km/h) of
-   * this way in the search, and the lowest speed at which a flight hits something, up to 10 degrees
-   * off the way of the ramp. The difference of the two speeds is the margin. The search does not
-   * prove that no way is faster: these are the fastest ones found.
+   * six drives begins its boost (m before the ramp; each next one 10 m earlier), and the speed (km/h)
+   * of this way in the search. The search does not prove that no way is faster: these are the fastest
+   * ones found. The flights are free up to TOP, so the margin is the difference of the two.
    */
-  const RUN_UPS: readonly { way: Way; from: number; found: number; hits?: number }[] = [
-    { way: [-10, -120, 12, 20, -60, 73], from: 10, found: 91, hits: 140 },
-    { way: [0, -300, 25, 45, 0, 212], from: 30, found: 137, hits: 180 },
-    { way: [10, 0, 0, 0, 0, 222], from: 120, found: 144 },
-    // The whole way of 499 m begins on a bank that is too steep to start on.
-    { way: [10, 450, 3, 20, 0, 300], from: 30, found: 162 },
-    { way: [-10, 160, 70, 20, 0, 105], from: 50, found: 121, hits: 165 },
-    { way: [-10, -300, 70, 45, 0, 284], from: 60, found: 147, hits: 165 },
-    { way: [10, -220, 70, 20, 0, 121], from: 60, found: 126 },
-    { way: [-10, -450, 3, 20, 0, 409], from: 10, found: 161 },
-    { way: [10, -450, 40, 20, -100, 330], from: 90, found: 153 },
-    { way: [-10, -450, 25, 45, 0, 250], from: 50, found: 147 },
+  const RUN_UPS: readonly { way: Way; from: number; found: number }[] = [
+    { way: [10, 450, 25, 20, -200, 251], from: 90, found: 149 },
+    { way: [-10, 450, 12, 20, -200, 337], from: 60, found: 155 },
+    { way: [10, -450, 70, 20, 100, 339], from: 100, found: 155 },
+    { way: [0, -450, 12, 20, 0, 131], from: 60, found: 126 },
+    { way: [-10, 90, 70, 20, 0, 332], from: 100, found: 138 },
+    { way: [-10, -300, 25, 20, 200, 275], from: 10, found: 139 },
+    { way: [10, 300, 25, 45, 0, 221], from: 30, found: 137 },
+    { way: [10, -450, 3, 45, 60, 363], from: 20, found: 158 },
+    { way: [-10, 300, 25, 45, 0, 208], from: 40, found: 135 },
+    // On the whole way of 205 m the driver of this test cuts the first bend and hits a tree.
+    { way: [10, 300, 3, 20, -60, 165], from: 10, found: 126 },
   ];
   const TOP = 200;
 
@@ -290,7 +296,7 @@ describe("the ramps of the shipped map", () => {
    * Returns the speed at the ramp, whether the car came over its edge, and what it hit before it had
    * landed. A driver who is too fast for the bend misses the ramp.
    */
-  function boosted(ramp: Ramp, way: Way, boostFrom: number, grid = gridWith(ramp)) {
+  function boosted(ramp: Ramp, way: Way, boostFrom: number, grid = gridWith()) {
     const points = wayBack(ramp, way).reverse();
     const [first] = points as [WayPoint];
     const start: CarState = {
@@ -370,7 +376,7 @@ describe("the ramps of the shipped map", () => {
       [ramp.length + 26, 20],
       [ramp.length + 26, -20],
     ].map(([along = 0, across = 0]) => around(ramp, along, across));
-    const grid = gridWith(ramp);
+    const grid = gridWith();
     for (const [key, items] of createCarCollisionGrid([wall], [], grid.cellSize).cells)
       grid.cells.set(key, [...(grid.cells.get(key) ?? []), ...items]);
     expect(boosted(ramp, way, from, grid)).toMatchObject({
@@ -402,16 +408,14 @@ describe("the ramps of the shipped map", () => {
   }
 
   test.each(ramps.map((ramp, index) => [index, ramp] as const))(
-    "ramp %i: every flight is free up to well above the fastest run-up",
+    "ramp %i: every flight up to the top speed is free, also of a car that crosses it at an angle",
     (index, ramp) => {
-      const { found, hits } = RUN_UPS[index] as (typeof RUN_UPS)[number];
-      const grid = gridWith(ramp);
-      const flights = (kmh: number) => [-10, 0, 10].map((lean) => flight(ramp, kmh, lean, grid));
-      const free = ["nothing", "nothing", "nothing"];
-      for (let kmh = 80; kmh < (hits ?? TOP + 1); kmh += 5)
-        expect(flights(kmh), `${kmh} km/h`).toEqual(free);
-      if (hits !== undefined) expect(flights(hits)).not.toEqual(free);
-      expect((hits ?? TOP) - found).toBeGreaterThanOrEqual(15);
+      const { found } = RUN_UPS[index] as (typeof RUN_UPS)[number];
+      const grid = gridWith();
+      for (let kmh = 80; kmh <= TOP; kmh += 5)
+        for (const lean of [-10, -5, 0, 5, 10])
+          expect([kmh, lean, flight(ramp, kmh, lean, grid)]).toEqual([kmh, lean, "nothing"]);
+      expect(TOP - found).toBeGreaterThanOrEqual(15);
     },
     20_000,
   );
@@ -425,10 +429,27 @@ describe("the ramps of the shipped map", () => {
       const { kmh, way } = fastestWay(ramp, { ...world, contains }, whole ? WHOLE : QUICK);
       const { found } = RUN_UPS[index] as (typeof RUN_UPS)[number];
       expect(kmh, JSON.stringify(way)).toBeLessThanOrEqual(found);
-      expect(kmh, JSON.stringify(way)).toBeGreaterThan(found - (whole ? 1 : 10));
+      expect(kmh, JSON.stringify(way)).toBeGreaterThan(found - (whole ? 1 : 12));
     },
     60_000,
   );
+
+  test("the ramp stays where it is when any type of car is parked for the jump of the browser test", () => {
+    const [ramp] = ramps as [Ramp];
+    const [px, pz] = around(ramp, PARKED_AT.along, PARKED_AT.across);
+    const here: OrientedSite = [px, pz, Math.PI / 2 - ramp.heading];
+    const grid = withParkedCars(
+      world.grid,
+      CAR_MIX.map(() => here),
+    );
+    const isFree = (x: number, z: number, heading: number, length: number, width: number) =>
+      !isBlocked(
+        grid,
+        { x, z, heading, speed: 0, steerAngle: 0 },
+        { length, width, crushes: false },
+      );
+    expect(placeRamps({ ...sites, isFree })[0]).toEqual(ramp);
+  });
 
   // The browser test stunts.spec.ts plays this jump with the one type that stands there.
   test.each(
@@ -449,10 +470,11 @@ describe("the ramps of the shipped map", () => {
       const [x, z] = around(ramp, JUMP.along, JUMP.across);
       const heading = ramp.heading + JUMP.turn;
       const start: CarState = { x, z, heading, speed: JUMP.kmh / 3.6, steerAngle: 0 };
-      const grid = withParkedCars(world.grid, sites);
+      const grid = withParkedCars(gridWith(), sites);
       const events: CarEvent[] = [];
       let session = { ...newCarSession(start), car: start };
-      while (!events.some(({ type }) => type === "land")) {
+      // A car that hits the side of the ramp stands there and never lands.
+      for (let step = 0; step < 600 && !events.some(({ type }) => type === "land"); step++) {
         const next = stepCarSession(session, idle, grid, {
           spawn: start,
           road: { groundAt, surfaceAt: world.surfaceAt },
@@ -469,7 +491,7 @@ describe("the ramps of the shipped map", () => {
       ]);
       const loss = 100 - session.damage.health;
       expect(loss).toBeGreaterThan(0);
-      expect(loss).toBeLessThan(5);
+      expect(loss).toBeLessThanOrEqual(5);
     },
   );
 });

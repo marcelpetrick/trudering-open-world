@@ -25,7 +25,7 @@ Press **G** while the vehicle stands to choose one of them, one of ten colours, 
 - **Signs, lamps and traffic lights.** The first hit bends them, the second knocks them flat with sparks, and each hit dents the car. A knocked-out traffic light goes dark.
 - **Traffic.** Eight types of cars, from the small car to the delivery van and the cream taxi. They stop at red lights, and drivers honk when they have a reason. Ram one from the side and it takes off, rolls over and lands on its roof. After a crash the driver gets out and complains.
 - **Drift.** Pull the handbrake with **Space** in a bend, then hold the slide with gas and steering. On grass each vehicle leaves its own tracks, which fade within a minute.
-- **Jump.** Ten wooden ramps stand on the open ground around the town. One has a slope of earth before it. At 100 km/h you fly about 40 m, a crowd cheers, and the game shows your longest jump.
+- **Jump.** Ten steep wooden ramps stand on the open ground around the town. At 60 km/h you fly about 24 m, at 100 km/h about 55 m and 6 m high. A crowd cheers, and the game shows your longest jump. A landing from 100 km/h on costs the red car some health.
 
 ![A drift on Heimgartenstraße: the red hatchback stands across the street, with smoke at the rear wheels, black tyre marks on the asphalt and brown tracks on the grass](img/readme-drift.png)
 

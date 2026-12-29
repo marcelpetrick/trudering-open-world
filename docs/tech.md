@@ -403,27 +403,47 @@ Drive over one of the ten wooden ramps at 60 km/h or more. The HUD shows the len
 - An obstacle in the car grid can have a height (`top`). A car higher than that passes over it. Houses, trees and posts have none, so they always stop it.
 - [roof.ts](../src/car/roof.ts) holds a car that comes down on a parked car, a traffic car, a wreck or a police car at the height of that body ([carShapes.ts](../src/cars/carShapes.ts)): 1.42 m for a saloon, 2.25 m for a delivery van. It slides on by its own speed until the other car is no longer under it, and then falls to the ground. So no step is longer than its speed allows. The first touch is one hit from above: the crash of the player's car and the `roof` event, which dents the other car (`landOn` in [npc/index.ts](../src/npc/index.ts), `press` in [shoved.ts](../src/street/shoved.ts)). A car that the tank has pressed flat is no roof. The vehicle comes down over it to the ground and drives on (`wrecksInWay` in [simulation.ts](../src/npc/simulation.ts)).
 - In the air the tyres roll on nothing, so their rolling noise is silent.
-- [ramps.ts](../src/street/ramps.ts) finds the places when the game loads. It searches from the start of the car outwards for open ground with 40 m to run up, 90 m to land, 9 m of width, no slope over 3 % and no path within 9 m, 220 m apart. The search takes about 0.6 s in Node on a desktop; in a browser it is not measured. When the map changes, the ramps move with it. The ramps are 5, 6 and 7 m long and 0.80, 0.90 and 1.05 m high, one size after the other, and 4.6 m wide.
-- A ramp is solid from its back and sides. From the low end a car drives over it ([installRamps.ts](../src/street/installRamps.ts)); vehicles up to 12 m long get on and off. Where a hole before a ramp or under it is deeper than 0.1 m, earth fills it: from 12 m before the low end to the edge, thinning out over 1.5 m at its sides and its beginning. Today only ramp 4 of the table has earth. All ramps are [one mesh](../src/street/rampMesh.ts) and one draw call, plus one for the shadow.
+- [ramps.ts](../src/street/ramps.ts) finds the places when the game loads. It searches from the start of the car outwards, in squares of 32 m and at 12 headings, for:
+  - open ground with 40 m to run up, 225 m to land and 9 m of width, no slope over 3 % and no path within 9 m of the ramp. The last look is at every metre, because a lane of 3 m fits between two coarser steps;
+  - nothing solid in the flight of a car that crosses the edge up to 10° off the way;
+  - even ground under the deck, because a bump there lifts a car before the edge;
+  - 130 m to the next ramp, and no other ramp in the way or in the landing.
+- The search needs as much computing time as before (about 0.32 s in Node on a desktop); in a browser it is not measured. When the map changes, the ramps move with it.
+- **Shape.** The ramps are 7, 8 and 9 m long and 1.55, 1.70 and 1.85 m high, one size after the other, and 4.6 m wide. The deck begins flat and gets steeper evenly up to 29 %. The next 1.7 m go on to 36 %, and the last 0.7 m, the lip, curl up to 59 % (31°) at the edge.
+- **Why the middle is nearly straight.** The car takes off with the slope that the deck has 0.6 to 2.2 m before the edge, and that depends on where its last step ends. On a plain curve of this steepness the same speed gave jumps between 5.4 and 7.6 m high. Now they differ by less than a tenth. On an exactly straight part a dip of the meadow lifted the car before the edge, so it still bends up a little.
+- A ramp is solid from its back and sides, from where the deck is 13 cm high. From the low end a car drives over it ([installRamps.ts](../src/street/installRamps.ts)); vehicles up to 12 m long get on and off. Where a hole before a ramp or under it is deeper than 0.1 m, earth fills it: from 12 m before the low end to the edge, thinning out over 1.5 m at its sides and its beginning. Today no ramp needs earth. All ramps are [one mesh](../src/street/rampMesh.ts) and one draw call, plus one for the shadow.
 
-**Measured jumps, on the ramps as they are now (2026-12-27).** [The test](../tests/unit/street/ramps.real.test.ts) drives each vehicle over each ramp of the shipped map as it is now and as it was. At 60, 100 and 140 km/h with the red car, at 100 km/h with the buggy and at 55 km/h with the tank, each jump is now higher and longer in time. One jump is lower: the red car at 120 km/h over ramp 4, after a run-up of 40 m, comes 3.69 m high and not 3.83 m, because earth fills the hole before it. At 140 km/h the red car flies less than 80 m.
+**Measured jumps, before and now (2026-12-29).** [The test](../tests/unit/street/ramps.real.test.ts) drives each vehicle over each ramp of the shipped map, and over a ramp of the shape until 0.38 in the same place. Each value is the mean of four starts within one step of the way; the health is the worst of the four.
 
-To measure the table again, run `RAMP_TABLE=/tmp/ramp npx vitest run tests/unit/street/ramps.real.test.ts`. It is done when `/tmp/ramp0.txt` to `/tmp/ramp9.txt` exist. These files, the test and [A-66](requirements.md#assumptions-to-confirm) count the ramps from 0, the table counts from 1.
+- The red car at 100 km/h flies 1.8 to 1.9 times as high as before and a third farther. No place gives less than 1.7 times.
+- At 200 km/h it flies 190 to 215 m, lands inside the free way, and meets nothing.
+- A landing at 60 km/h costs nothing, at 100 km/h 5 to 9 %. A fall from more than 5 m is faster than the 8 m/s that the springs of the red car take (`air.hard`), so a higher jump costs some health on any ramp.
 
-| Ramp | Height | Place x, z | Red car, 60 km/h | Red car, 100 km/h | Red car, 140 km/h |
-|---|---|---|---|---|---|
-| 1 | 0.80 m | 240, -344 | 1.72 m, 18.0 m, 5.9 m/s | 3.01 m, 39.2 m, 7.7 m/s | 4.43 m, 70.3 m, 9.0 m/s, −1 % |
-| 2 | 0.90 m | -168, 568 | 1.68 m, 17.3 m, 5.7 m/s | 2.93 m, 40.0 m, 7.5 m/s | 5.44 m, 77.9 m, 10.6 m/s, −6 % |
-| 3 | 1.05 m | 408, -680 | 2.05 m, 19.3 m, 6.3 m/s | 3.31 m, 41.8 m, 8.1 m/s | 5.43 m, 77.2 m, 10.3 m/s, −5 % |
-| 4 | 0.80 m | -240, -848 | 1.65 m, 18.8 m, 5.9 m/s | 3.28 m, 41.4 m, 8.3 m/s | 4.98 m, 72.8 m, 8.6 m/s |
-| 5 | 0.90 m | 0, -920 | 1.74 m, 18.0 m, 6.0 m/s | 3.03 m, 39.6 m, 7.7 m/s | 5.39 m, 76.6 m, 10.3 m/s, −5 % |
-| 6 | 1.05 m | -360, 712 | 2.05 m, 19.4 m, 6.5 m/s | 3.28 m, 41.4 m, 8.2 m/s | 5.25 m, 75.9 m, 10.4 m/s, −6 % |
-| 7 | 0.80 m | -720, 472 | 1.76 m, 18.3 m, 5.8 m/s | 3.13 m, 41.4 m, 8.0 m/s | 4.86 m, 74.1 m, 10.0 m/s, −4 % |
-| 8 | 0.90 m | 624, -632 | 1.74 m, 17.9 m, 6.0 m/s | 3.04 m, 40.1 m, 7.9 m/s | 5.43 m, 77.3 m, 10.3 m/s, −5 % |
-| 9 | 1.05 m | -912, 328 | 2.00 m, 18.8 m, 6.2 m/s | 3.19 m, 40.5 m, 7.8 m/s | 5.11 m, 74.7 m, 10.0 m/s, −4 % |
-| 10 | 0.80 m | -960, 544 | 1.71 m, 18.0 m, 5.9 m/s | 2.98 m, 40.1 m, 7.6 m/s | 4.58 m, 72.2 m, 9.4 m/s, −2 % |
+To measure the table again, run `RAMP_TABLE=/tmp/ramp npx vitest run tests/unit/street/ramps.real.test.ts`. It is done when `/tmp/ramp0.txt` to `/tmp/ramp9.txt` exist. These files and the test count the ramps from 0, the table counts from 1.
 
-Each cell: greatest height, length, landing speed straight down. The buggy flies 38 to 41 m at 100 km/h and the tank 8 to 10 m at 55 km/h.
+| Ramp | Length, height | Place x, z | Red car, 60 km/h | Red car, 100 km/h | Red car, 140 km/h | Red car, 200 km/h |
+|---|---|---|---|---|---|---|
+| 1 | 7 m, 1.55 m | 372, -700 | 1.8 → 3.3 m, 19 → 25 m, 0 → 0 % | 3.2 → 5.9 m, 41 → 56 m, 0 → 8 % | 5.3 → 10.0 m, 77 → 106 m, 7 → 25 % | 9.5 → 19.4 m, 150 → 214 m, 27 → 63 % |
+| 2 | 8 m, 1.70 m | -300, 676 | 1.8 → 3.3 m, 18 → 24 m, 0 → 0 % | 3.0 → 5.5 m, 39 → 53 m, 0 → 6 % | 4.6 → 9.1 m, 71 → 101 m, 3 → 22 % | 8.0 → 16.8 m, 137 → 198 m, 16 → 52 % |
+| 3 | 9 m, 1.85 m | 596, -636 | 1.9 → 3.5 m, 19 → 25 m, 0 → 0 % | 3.2 → 6.0 m, 41 → 56 m, 0 → 9 % | 5.3 → 10.2 m, 76 → 105 m, 7 → 25 % | 9.9 → 18.2 m, 153 → 206 m, 29 → 57 % |
+| 4 | 7 m, 1.55 m | 404, -828 | 1.7 → 3.2 m, 18 → 24 m, 0 → 0 % | 3.0 → 5.5 m, 40 → 54 m, 0 → 7 % | 4.9 → 9.4 m, 75 → 102 m, 7 → 22 % | 8.9 → 18.1 m, 144 → 206 m, 23 → 58 % |
+| 5 | 8 m, 1.70 m | -812, 452 | 1.8 → 3.3 m, 18 → 24 m, 0 → 0 % | 3.0 → 5.6 m, 39 → 53 m, 0 → 5 % | 4.6 → 9.3 m, 70 → 100 m, 7 → 24 % | 7.8 → 16.5 m, 134 → 196 m, 18 → 54 % |
+| 6 | 9 m, 1.85 m | 724, -604 | 2.0 → 3.5 m, 19 → 25 m, 0 → 0 % | 3.3 → 5.9 m, 41 → 55 m, 0 → 7 % | 5.3 → 9.7 m, 76 → 103 m, 7 → 24 % | 9.8 → 17.2 m, 151 → 200 m, 22 → 53 % |
+| 7 | 7 m, 1.55 m | 564, -796 | 1.7 → 3.2 m, 18 → 24 m, 0 → 0 % | 3.0 → 5.4 m, 39 → 53 m, 0 → 6 % | 4.7 → 8.9 m, 72 → 99 m, 6 → 19 % | 8.2 → 16.8 m, 139 → 200 m, 23 → 56 % |
+| 8 | 8 m, 1.70 m | -940, 484 | 1.8 → 3.3 m, 18 → 24 m, 0 → 0 % | 3.1 → 5.7 m, 40 → 55 m, 0 → 7 % | 4.9 → 9.7 m, 74 → 103 m, 5 → 24 % | 8.5 → 17.6 m, 141 → 202 m, 23 → 58 % |
+| 9 | 9 m, 1.85 m | -1068, 324 | 1.9 → 3.4 m, 18 → 24 m, 0 → 0 % | 3.1 → 5.6 m, 40 → 54 m, 0 → 8 % | 5.0 → 9.2 m, 74 → 99 m, 5 → 23 % | 9.2 → 15.8 m, 146 → 190 m, 22 → 51 % |
+| 10 | 7 m, 1.55 m | -1036, 580 | 1.7 → 3.2 m, 18 → 24 m, 0 → 0 % | 2.9 → 5.6 m, 40 → 55 m, 0 → 8 % | 4.8 → 9.6 m, 74 → 103 m, 6 → 21 % | 8.7 → 18.4 m, 143 → 207 m, 25 → 63 % |
+
+Each cell: greatest height, length, health lost, each before → now.
+
+| Vehicle | Speed | Height | Length | Health lost |
+|---|---|---|---|---|
+| Buggy | 100 km/h | 3.0–3.3 → 5.5–6.1 m | 38–42 → 53–56 m | none |
+| Tank | 55 km/h | 0.9–1.2 → 1.7–2.0 m | 8–10 → 12–13 m | none |
+| School bus | 80 km/h | 0.9–1.3 → 1.9–2.4 m | 14–16 → 21–22 m | none |
+| Bicycle | 22 km/h | 0.8–1.1 → 1.6–1.9 m | 3 → 3 m | none |
+
+At 10 km/h the red car, the buggy, the tank and the bus still get over every ramp. The bicycle needs a run-up of 15 m from rest; from 10 m it stops on the deck of four of the ramps.
 
 #### School bus (REQ-090)
 

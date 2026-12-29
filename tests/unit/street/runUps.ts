@@ -13,7 +13,28 @@ import {
 } from "../../../src/car/physics";
 import { redHatchback } from "../../../src/car/spec";
 import type { RoadSurface } from "../../../src/roads/height";
-import type { Ramp } from "../../../src/street/ramps";
+import { RAMP_WIDTH, type Ramp } from "../../../src/street/ramps";
+
+/** The ramps until 0.38, small, middle and big, for the tests that compare the jumps. */
+export const SIZES_BEFORE = [
+  { length: 5, height: 0.8 },
+  { length: 6, height: 0.9 },
+  { length: 7, height: 1.05 },
+] as const;
+
+/** The ground with one ramp of the shape until 0.38 on it: a parabola, 30 to 32 % steep at its edge. */
+export function groundBefore(
+  { x, z, heading, length, height }: Ramp,
+  groundAt: (x: number, z: number) => number,
+): (x: number, z: number) => number {
+  const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+  return (px, pz) => {
+    const along = (px - x) * sin + (pz - z) * cos;
+    const across = (px - x) * cos - (pz - z) * sin;
+    const on = along >= 0 && along <= length && Math.abs(across) <= RAMP_WIDTH / 2;
+    return groundAt(px, pz) + (on ? height * (along / length) ** 2 : 0);
+  };
+}
 
 /**
  * How far (degrees) the car crosses the ramp off its heading, the radius of the last bend (m; the

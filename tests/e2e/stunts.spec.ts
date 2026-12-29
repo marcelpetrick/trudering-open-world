@@ -20,16 +20,16 @@ const state = (page: Page) =>
 
 /** The middle of the low end of each ramp and its heading in degrees, as in docs/tech.md (B9). */
 const RAMPS = [
-  [240, -344, 135],
-  [-168, 568, 315],
-  [408, -680, 90],
-  [-240, -848, 225],
-  [0, -920, 225],
-  [-360, 712, 135],
-  [-720, 472, 0],
-  [624, -632, 90],
-  [-912, 328, 45],
-  [-960, 544, 135],
+  [372, -700, 90],
+  [-300, 676, 120],
+  [596, -636, 240],
+  [404, -828, 60],
+  [-812, 452, 300],
+  [724, -604, 240],
+  [564, -796, 30],
+  [-940, 484, 240],
+  [-1068, 324, 0],
+  [-1036, 580, 180],
 ];
 
 /**
@@ -155,7 +155,7 @@ test("REQ-067 the car flies over a ramp, lands unhurt, the HUD names the longest
     heading,
   };
   await page.keyboard.down("KeyW");
-  await teleport(page, before, 80);
+  await teleport(page, before, 50);
   // The notice shows only for 4 s, so the page itself looks for it in every frame.
   await page.waitForFunction(
     () =>
@@ -173,7 +173,7 @@ test("REQ-067 the car flies over a ramp, lands unhurt, the HUD names the longest
   expect((await state(page)).audio.cheers).toBe(1);
   await expect(notice).toBeHidden({ timeout: 60_000 });
   // The same ramp again, with a shorter jump: a crowd again.
-  await teleport(page, before, 80);
+  await teleport(page, before, 50);
   await page.waitForFunction(
     () => (window as unknown as { lands: { count: number } }).lands.count === 2,
     null,
@@ -227,7 +227,7 @@ test("REQ-067 the car jumps onto a parked car: both are hit from above once, and
   const roofs = events.flatMap((event) => (event.type === "roof" ? [event] : []));
   expect(roofs).toMatchObject([{ roof: { kind: "parked", id: row } }]);
   expect(roofs[0]?.speed).toBeGreaterThan(1.4);
-  expect(roofs[0]?.speed).toBeLessThan(6);
+  expect(roofs[0]?.speed).toBeLessThan(7);
   // The roof gives way a little and the car keeps its height: only the tank presses it (REQ-082).
   const parked = await page.evaluate(() => window.__game?.broken.parked ?? []);
   const under = parked.find(({ id }) => id === row);
