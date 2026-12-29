@@ -167,6 +167,14 @@ describe("a call", () => {
     expect(Math.hypot(play.car.x - PLAYER.x, play.car.z - PLAYER.z)).toBeLessThan(CALL.to);
   });
 
+  it("brings the car that the player drove last while an older one is impounded (REQ-098)", () => {
+    const all = setup();
+    Object.assign(all.police, { impounded: true, tookVehicle: false });
+    all.tap();
+    expect(all.call.drives()).toBe(true);
+    expect(said(all)).not.toHaveBeenCalled();
+  });
+
   it("says that there is no room, after a search in parts; the car stays where it is", () => {
     const all = setup();
     all.inHouse.mockReturnValue(true);

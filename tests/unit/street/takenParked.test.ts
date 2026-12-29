@@ -2,8 +2,9 @@
 // REQ-098: the player drives a parked car away, and leaves a car of their own in the street.
 import { describe, expect, it } from "vitest";
 import { collideCar, createCarCollisionGrid } from "../../../src/car/collision";
+import { impactCost } from "../../../src/car/damage";
 import { redHatchback } from "../../../src/car/spec";
-import type { CarBox } from "../../../src/cars/collision";
+import type { Box, CarBox } from "../../../src/cars/collision";
 import { createBreakables } from "../../../src/street/breakables";
 import { emptyStreetLife, type OrientedSite } from "../../../src/street/furniture";
 import { withParkedCars } from "../../../src/street/parkedCars";
@@ -31,6 +32,35 @@ describe("REQ-098 a parked car that the player takes", () => {
     expect([street.parkedWhole(0), street.parkedWhole(1)]).toEqual([false, true]);
     expect(street.standingCars()).toMatchObject([{ x: 30, z: 20 }]);
     expect(solids(street)).toBe(before - 1);
+  });
+});
+
+describe("REQ-098, A-259 the health of a parked car", () => {
+  /** Drives into the parked car 0 from behind, and waits until it stands again. */
+  function hit(street: Field, kmh: number) {
+    const speed = kmh / 3.6;
+    const { x, z, heading } = street.parkedCars()[0] as Box;
+    const at = (back: number) => ({
+      ...{ x: x - Math.sin(heading) * back, z: z - Math.cos(heading) * back },
+      ...{ heading, speed, steerAngle: 0 },
+    });
+    const { obstacle, contact, car } = collideCar(street.grid, at(7), at(2));
+    if (!contact) throw new Error("no contact");
+    const { mass, width } = redHatchback;
+    expect(street.strike(obstacle, contact, { ...car, speed, mass, width })?.parked).toBe(0);
+    for (let step = 0; step < 900; step++) street.step(1 / 60);
+  }
+
+  it("goes down by the sum of its hits: a light one after a hard one repairs nothing", () => {
+    const street = field();
+    expect(street.parkedHealth(0)).toBe(100);
+    hit(street, 90);
+    expect(street.parkedHealth(0)).toBe(100 - impactCost(90));
+    hit(street, 40);
+    expect(street.parkedHealth(0)).toBe(100 - impactCost(90) - impactCost(40));
+    expect([street.parkedHealth(0), street.parkedHealth(1)]).toEqual([55, 100]);
+    // The list for the picture still has the car once, with its last hit.
+    expect(street.breaks).toHaveLength(1);
   });
 });
 

@@ -172,6 +172,7 @@ export const en = {
   voice: { left: "From the left", right: "From the right", behind: "Behind you" },
   honk: "Horn",
   bell: "Bell",
+  siren: "Siren",
   fire: "Fire",
   drop: "Drop",
   load: {

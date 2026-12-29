@@ -126,9 +126,9 @@ export interface Quiz {
   readonly open: boolean;
   /** The world stands still. */
   readonly still: boolean;
-  /** The vehicle is off the map since a wrong answer ... */
+  /** The vehicle of the player is off the map since a wrong answer. */
   readonly away: boolean;
-  /** ... and cannot come back yet. */
+  /** The time of the pound runs, also when the player has another vehicle by now (REQ-098). */
   readonly impounded: boolean;
   /** Ends the question; the player is free. */
   reset(): void;
@@ -485,11 +485,11 @@ export function createPoliceScene(game: PoliceGame, { squad, model, stage, banne
     get asks(): boolean {
       return quiz?.still === true;
     },
-    /** The vehicle is off the map since a wrong answer (REQ-100) ... */
+    /** The vehicle of the player is off the map since a wrong answer (REQ-100). */
     get tookVehicle(): boolean {
       return quiz?.away === true;
     },
-    /** ... and it cannot come back yet. */
+    /** The time of the pound runs: the menu gives no vehicle. */
     get impounded(): boolean {
       return quiz?.impounded === true;
     },

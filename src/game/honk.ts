@@ -20,6 +20,7 @@ export const HORN_OF: Readonly<Record<Honking, HornId>> = {
 };
 
 const BELL: ButtonText = { name: "bell", label: "bell" };
+const SIREN: ButtonText = { name: "siren", label: "siren" };
 
 export function installHonk(game: Game) {
   // A person who turns would change the pictures of the scenes of the tests.
@@ -29,6 +30,14 @@ export function installHonk(game: Game) {
   /** Who sees or hears it. An error there leaves the horn itself as it is (REQ-080). */
   const notice = game.guard.part("honk", { off: nothing, restart: nothing });
   const rides = () => game.seat() === "bicycle";
+  /**
+   * REQ-098: a car of the street has a horn of its own, and the police car its siren. In the airplane
+   * and on the pogo stick it only stands there.
+   */
+  function hornOfCar() {
+    const { spec } = play.vehicle;
+    return game.seat() === spec.id ? spec.horn : undefined;
+  }
 
   game.actions.give("honk", {
     allowed() {
@@ -36,14 +45,11 @@ export function installHonk(game: Game) {
       // The wreck of the car does not matter to who flies or jumps beside it.
       return seat === "fly" || seat === "pogo" || play.session.wreck === undefined;
     },
-    text: () => (rides() ? BELL : undefined),
+    text: () => (rides() ? BELL : hornOfCar() === "siren" ? SIREN : undefined),
     press() {
       // The table lets a press through only in these seats.
       const seat = game.seat() as Honking;
-      const { spec } = play.vehicle;
-      // REQ-098: a car of the street has a horn of its own, and the police car its siren. In the
-      // airplane and on the pogo stick it only stands there.
-      const own = seat === spec.id ? spec.horn : undefined;
+      const own = hornOfCar();
       if (own === "siren") pressSiren(play.vehicle);
       else game.audio.ownHorn(own ?? HORN_OF[seat]);
       // Also while the sound is off.

@@ -868,6 +868,23 @@ describe("the map", () => {
     expect(placesOf(canvas.context, "fill", CAR)).toEqual([[188, 100]]);
   });
 
+  it("shows no car and no dot while the vehicle is impounded (REQ-100)", () => {
+    const { minimap, canvas } = setup();
+    const { context } = canvas;
+    const red = () => placesOf(context, "fill", CAR).length;
+    minimap.update(at(0, 0), at(1000, 0));
+    expect(red()).toBe(1);
+    context.calls.length = 0;
+    minimap.update(at(0, 0), undefined);
+    expect([red(), minimap.state.car]).toEqual([0, undefined]);
+    expect(context.named("clearRect")).toHaveLength(1);
+    // Nothing moved, so it is not drawn again.
+    minimap.update(at(0, 0), undefined);
+    expect(context.named("clearRect")).toHaveLength(1);
+    minimap.update(at(0, 0), at(20, 0));
+    expect([red(), minimap.state.car?.inside]).toEqual([1, true]);
+  });
+
   it("shows each police car as a blue disc during a chase, also at the edge (REQ-051, REQ-061)", () => {
     const { minimap, canvas } = setup();
     const { context } = canvas;

@@ -164,9 +164,21 @@ describe("REQ-086 the touch button", () => {
     expect(button?.text).toEqual({ name: words, label: words });
   });
 
-  it("has other words for the bell than for the horn", () => {
-    const { honk, bell } = say();
-    expect([honk, bell]).toEqual(["Horn", "Bell"]);
+  it("has other words for the bell and for the siren than for the horn", () => {
+    const { honk, bell, siren } = say();
+    expect([honk, bell, siren]).toEqual(["Horn", "Bell", "Siren"]);
+  });
+
+  it.each<[Seat, "car" | "fly", "police" | number, string]>([
+    ["hatchback", "car", "police", "siren"],
+    ["hatchback", "car", 3, "honk"],
+    // The police car only stands on the ground below.
+    ["fly", "fly", "police", "honk"],
+  ])("REQ-098 in the seat %s of the group %s with the car %s: %s", (seat, group, type, words) => {
+    const { actions, now } = playing(seat);
+    now.vehicle = { spec: takenSpec(type) };
+    const button = actions.shown(group).find((one) => one.button === "honk");
+    expect(button?.text).toEqual({ name: words, label: words });
   });
 });
 

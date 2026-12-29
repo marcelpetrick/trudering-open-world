@@ -510,7 +510,7 @@ The player can drive each car of the traffic and the police car. A taken car is 
 |---|---|
 | [takenSpecs.ts](../src/car/takenSpecs.ts) | How each type drives and sounds. Size, mass and wheels come from the tables of the traffic. |
 | [taken.ts](../src/car/taken.ts) | `takenSpec(type)` and `createTakenModel(car)`: the drawn car. |
-| [ownSiren.ts](../src/car/ownSiren.ts) | The siren of the player's police car. |
+| [ownSiren.ts](../src/car/ownSiren.ts) | The siren of the player's police car. `seat(false)` of its model ends it and turns the blue lights off at once, because a left car is not drawn anew. The touch button says "Siren" there ([honk.ts](../src/game/honk.ts)). |
 | [hornTones.ts](../src/audio/hornTones.ts) | The horn of each type, for the traffic and for the player. |
 
 - **Take one.** Call `changeVehicle.take(createTakenModel(car), car.health)`. The car stands where the old vehicle stood. The old model of a taken car is freed.
@@ -2493,7 +2493,8 @@ When the police let the player go, a window asks a times-table question ([A-300]
 - **When it asks.** [scene.ts](../src/police/scene.ts) asks in the step in which the chase goes from `caught` to `leaving`. This is after the arrest scene or the hold, for every vehicle and on foot.
 - **The world stands still.** While `police.asks`, the frame loop runs no steps, but it still draws. `busy` and `holds` stay true as in the arrest scene.
 - **The way home.** The window turns opaque, the player is put at the start, and the steps run again behind it. It closes when the ground and the look around the camera are there, at the latest after 8 s.
-- **The impounded vehicle.** It stands at `POUND`, 20 km off the map. `police.tookVehicle` comes from this place, so there is no second state. `police.impounded` is true for 60 s of steps. Then the [called car](#b47-leaving-the-airplane-and-calling-the-car-req-071) brings it.
+- **The impounded vehicle.** It stands at `POUND`, 20 km off the map. `police.tookVehicle` is true while the vehicle of the player is at this place. `police.impounded` is true for 60 s of steps, whatever the player drives. Then the [called car](#b47-leaving-the-airplane-and-calling-the-car-req-071) brings it.
+- **Who asks what.** The vehicle menu asks `impounded` alone. S refuses only when both are true. The maps show no vehicle while `tookVehicle` is true. A player who takes [a car of the street](#b63-taking-a-car-of-the-street-req-098) leaves nothing at the pound: no solid box, no left car and no model in the scene.
 - **Errors.** The part "question" of the [guard](#b51-the-game-does-not-crash-req-080) closes the window and takes the question out of the chase for this visit. The player is free. A lost graphics card closes the window too, so that its own message can be read.
 - **Browser tests** have no question, so that it does not stand in their way. `?quiz=6x7` in the address turns it on, with this first question.
 
@@ -3556,7 +3557,7 @@ Check: `npx vitest run tests/unit/riders`.
 |---|---|
 | [takeRules.ts](../src/game/takeRules.ts) | Which car is the nearest, which left cars go, and whether an officer sees it. Pure. |
 | [takeCar.ts](../src/game/takeCar.ts) | F, the wait for the driver, the change of the vehicle and the left cars. |
-| [taken.ts](../src/car/taken.ts) | The model and the numbers of a taken car. For now it is the red car in the paint of the taken one. |
+| [taken.ts](../src/car/taken.ts) | The model of a taken car ([how it is drawn](#cars-of-the-street-req-098)). |
 
 **One way for all.** The table `kinds` in [takeCar.ts](../src/game/takeCar.ts) has a line for each kind of car: `find` lists those that stand near the player, `detach` takes one out of its old place. The rest is the same: the vehicle of the player stays where it is, and the player gets the taken one at its place.
 
@@ -3569,9 +3570,15 @@ Check: `npx vitest run tests/unit/riders`.
 
 **The driver.** `rob` in [aftermath.ts](../src/npc/aftermath.ts) moves the driver to a second list of [drivers.ts](../src/npc/drivers.ts), with a copy of where the car stood. They get out on the free side, walk to the kerb, look at the player and complain with one of four lines. The car waits meanwhile. `letGo` puts the driver back into the first list, and the car drives on.
 
+**Doors.** From the press of E until the picture is bright again after the house, F takes no car, and a wait ends. `atDoor` in [takeCar.ts](../src/game/takeCar.ts) reads this from the [porch](../src/inside/porch.ts). It must not ask for the house itself: the house is there only after the picture is dark, and the cars take no step in it.
+
+**Damage of a parked car.** `parkedHealth` in [breakables.ts](../src/street/breakables.ts) is 100 less the cost of all hits. The list `breaks` keeps only the last hit of each car, for the picture.
+
 **A left car** is in the grid of the solid things through `standVehicle` in [breakables.ts](../src/street/breakables.ts). So cars, people, the police and the called car keep clear of it without more code. The function that it returns takes it out again.
 
 **Models.** The menu has one model of each vehicle, a taken car has its own. In each picture `step` compares: a left model that the player has again is no left car, and a taken model that nobody has is freed. The vehicle menu asks for the present vehicle each time it opens, and marks none for a taken car, so each vehicle can be chosen.
+
+**Time to build one.** The body of each type is worked out while the game loads. After that, one `createTakenModel` takes 0.3 to 1.8 ms of processor time, and the first police car up to 8.2 ms. So it is built in one piece when the player sits down. Measured on 2026-12-29 in Node.js, four runs, each type 15 times, on a computer with a load of 71. The clock on the wall showed up to 48 ms there, because other programs had the processor. Without the work of the loading, the first car of a type takes 16 to 84 ms on the wall. A browser was not measured.
 
 **Check it.**
 

@@ -57,7 +57,7 @@ export interface CallOptions {
 }
 
 export interface CarCall extends CalledCar {
-  /** REQ-100: another vehicle was chosen while the old one was impounded: it comes to the player. */
+  /** REQ-100: another vehicle was chosen in place of one in the pound: it comes to the player. */
   bring(): void;
 }
 
@@ -121,18 +121,20 @@ export function createCarCall(game: CallGame, options: CallOptions): CarCall {
   }
 
   function press() {
-    const problem = police.impounded
-      ? "impounded"
-      : callProblem({
-          police: police.holds,
-          indoors: options.house(),
-          // No vehicle tows yet.
-          towing: false,
-          airborne: play.flight !== undefined || play.chute !== undefined,
-          wreck: play.session.wreck !== undefined,
-          coming: caller.coming,
-          distance: distance(),
-        });
+    // The impounded one can be an older one than that of now (REQ-098).
+    const problem =
+      police.impounded && police.tookVehicle
+        ? "impounded"
+        : callProblem({
+            police: police.holds,
+            indoors: options.house(),
+            // No vehicle tows yet.
+            towing: false,
+            airborne: play.flight !== undefined || play.chute !== undefined,
+            wreck: play.session.wreck !== undefined,
+            coming: caller.coming,
+            distance: distance(),
+          });
     if (problem) notes.show("call", () => say().call[problem]);
     else answer(guarded.call(play.walker));
   }

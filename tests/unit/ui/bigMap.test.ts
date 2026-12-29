@@ -311,6 +311,15 @@ describe("what the big map shows", () => {
     );
   });
 
+  it("shows no vehicle while it is impounded (REQ-100)", () => {
+    const { canvas, open } = setup();
+    open();
+    expect(marksOf(canvas, CAR)).toHaveLength(1);
+    open({ ...NOW, car: undefined });
+    expect(marksOf(canvas, CAR)).toEqual([]);
+    expect(marksOf(canvas, PLAYER)).toHaveLength(1);
+  });
+
   it("marks all three police cars of a chase, and draws again when any of them moves (REQ-061)", () => {
     const { map, open, canvas, draws } = setup();
     const blue = () => marksOf(canvas, POLICE);

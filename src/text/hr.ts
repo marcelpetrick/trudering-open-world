@@ -161,6 +161,7 @@ const start: Texts = {
   voice: { left: "Slijeva", right: "Zdesna", behind: "Iza tebe" },
   honk: "Truba",
   bell: "Zvonce",
+  siren: "Sirena",
   fire: "Pucaj",
   drop: "Baci",
   load: {

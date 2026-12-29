@@ -236,8 +236,12 @@ export function createTakenModel(car: TakenCar): VehicleModel {
       paint = hex;
       wrecks.paint(id, colour());
     },
+    /** Who gets out ends the siren. A car that is left gets no other picture, so its lights go now. */
     seat(sits) {
       driver = sits;
+      if (sits) return;
+      if (siren) siren.on = false;
+      lights?.show(false, 0);
     },
     dispose() {
       wrecks.dispose();

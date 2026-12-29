@@ -108,7 +108,7 @@ export function bringQuiz(game: Game, seed: number, first?: Question) {
       return away();
     },
     get impounded() {
-      return away() && frame.now.ticks < until;
+      return frame.now.ticks < until;
     },
     reset() {
       if (view.open) guarded(close);

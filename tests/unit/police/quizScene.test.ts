@@ -170,6 +170,19 @@ describe("REQ-100 the question after a catch", () => {
     expect([quiz.away, quiz.impounded]).toEqual([true, false]);
   });
 
+  it("keeps the vehicle for the whole 60 s, also when the player takes another car (REQ-098)", async () => {
+    const { quiz, answer, now, play } = setup();
+    quiz.ask();
+    answer("41");
+    await pass(SHOWS.correction);
+    play.session = newCarSession({ x: 22, z: 0, heading: 0 });
+    expect([quiz.away, quiz.impounded]).toEqual([false, true]);
+    now.ticks = 1000 + QUIZ.impound * 60 - 1;
+    expect(quiz.impounded).toBe(true);
+    now.ticks += 1;
+    expect(quiz.impounded).toBe(false);
+  });
+
   it("lets the player go on when the files at the start do not come", async () => {
     const { quiz, answer, load, settled } = setup();
     settled.mockReturnValue(new Promise(() => undefined));

@@ -44,7 +44,8 @@ export interface MapsOptions {
 
 export interface MapsFrame {
   readonly player: MapPose;
-  readonly car: MapPose;
+  /** The vehicle; undefined while it is impounded (REQ-100). */
+  readonly car: MapPose | undefined;
   /** The police cars during a chase (REQ-061). */
   readonly police: readonly MapPoint[];
   readonly mission: MissionView | undefined;

@@ -146,6 +146,7 @@ const start: Texts = {
   voice: { left: "左侧", right: "右侧", behind: "身后" },
   honk: "喇叭",
   bell: "车铃",
+  siren: "警笛",
   fire: "发射",
   drop: "投下",
   load: {

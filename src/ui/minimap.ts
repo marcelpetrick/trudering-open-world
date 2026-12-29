@@ -77,7 +77,7 @@ export interface MinimapState {
   readonly shown: boolean;
   /** The place of the player; undefined before the first update. */
   readonly player: MapPoint | undefined;
-  /** The red car, in CSS pixels from the top left corner of the map. */
+  /** The vehicle, in CSS pixels from the top left corner of the map; none while it is impounded. */
   readonly car: MapMarker | undefined;
   /** REQ-051, REQ-061: the police cars during a chase, in the same units. */
   readonly police: readonly MapMarker[];
@@ -123,7 +123,7 @@ export interface Minimap {
    */
   update(
     player: MapPose,
-    car: MapPose,
+    car: MapPose | undefined,
     police?: readonly MapPoint[],
     errand?: MapErrand,
     up?: number,
@@ -303,7 +303,7 @@ export function createMinimap(options: MinimapOptions): Minimap {
   let latest:
     | {
         player: MapPose;
-        car: MapPose;
+        car: MapPose | undefined;
         police: readonly MapPoint[];
         errand: MapErrand | undefined;
       }
@@ -448,18 +448,18 @@ export function createMinimap(options: MinimapOptions): Minimap {
     const steps = up === undefined ? 1 : 2;
     const left = Math.round((player.x - origin.x) * scale * steps) / steps;
     const top = Math.round((player.z - origin.z) * scale * steps) / steps;
-    const marker = carMarker(player, car);
+    const marker = car && { ...carMarker(player, car), heading: car.heading };
     const patrol = police.map((one) => carMarker(player, one));
     const goal = errand && carMarker(player, errand.goal);
     const next = [
       left,
       top,
-      Math.round(marker.x),
-      Math.round(marker.y),
+      ...(marker
+        ? [marker.x, marker.y, marker.heading * HEADING_STEPS].map(Math.round)
+        : ["no car"]),
       up === undefined
         ? Math.round(player.heading * HEADING_STEPS)
         : `up ${Math.round(up * TURN_STEPS)}`,
-      Math.round(car.heading * HEADING_STEPS),
       ...patrol.flatMap(({ x, y }) => [Math.round(x), Math.round(y)]),
       ...(goal ? [errand.own ? "own" : "goal", Math.round(goal.x), Math.round(goal.y)] : []),
     ].join();
@@ -479,8 +479,8 @@ export function createMinimap(options: MinimapOptions): Minimap {
     }
     if (errand?.route) drawRoute(player, errand);
     if (goal) marks.goal(goal.x, goal.y, errand.own === true, GOAL_SHARE);
-    if (marker.inside) marks.car(marker.x, marker.y, canvasAngle(car.heading) + turn());
-    else marks.dot(marker.x, marker.y);
+    if (marker?.inside) marks.car(marker.x, marker.y, canvasAngle(marker.heading) + turn());
+    else if (marker) marks.dot(marker.x, marker.y);
     for (const { x, y } of patrol) marks.police(x, y, POLICE_SHARE);
     marks.arrow(middle, height(), up === undefined ? canvasAngle(player.heading) : 0);
 

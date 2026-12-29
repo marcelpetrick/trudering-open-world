@@ -1051,7 +1051,7 @@ async function start() {
   // REQ-098: the cars of the street. In the scenes of the tests F only gets in as before.
   const taking = createTakeCar(host, {
     ...{ on: !manual, group: garage.group, police, breakables, streetLife, otherShapes, carSpawn },
-    indoors: () => porch?.house !== undefined,
+    porch: () => porch,
     cancelCall: () => {
       call.cancel();
     },
@@ -1796,7 +1796,9 @@ async function start() {
   // there belongs to the player or the car and must be seen.
   function showMaps() {
     const shown = {
-      ...{ player: playerDrawn(), car: play.car, police: police.drawn, mission: errands },
+      ...{ player: playerDrawn(), police: police.drawn, mission: errands },
+      // An impounded vehicle is far off the map (REQ-100).
+      car: police.tookVehicle ? undefined : play.car,
       errand: missions?.map,
       travel: play.mode.ground === "car" ? ("car" as const) : ("foot" as const),
       up: gameOptions.current.mapTurns ? mapUp() : undefined,

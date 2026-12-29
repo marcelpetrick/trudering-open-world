@@ -163,6 +163,7 @@ const start: Texts = {
   voice: { left: "Von links", right: "Von rechts", behind: "Hinter dir" },
   honk: "Hupe",
   bell: "Klingel",
+  siren: "Sirene",
   fire: "Schuss",
   drop: "Abwurf",
   load: {

@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-098: F takes a standing car of the street: from the traffic, from a parking place or from the
 // police. The vehicle of the player stays behind.
-import { Group } from "three";
+import { Group, InstancedMesh, type MeshStandardMaterial } from "three";
 import { describe, expect, it, vi } from "vitest";
+import { pressSiren } from "../../../src/car/ownSiren";
 import { newCarSession, WRECK_SECONDS } from "../../../src/car/session";
 import type { Box } from "../../../src/cars/collision";
 import { createTakeCar, type TakeGame, type TakeOptions } from "../../../src/game/takeCar";
+import { createDoorIndex } from "../../../src/inside/doors";
+import { createPorch, FADE, type PorchPhase } from "../../../src/inside/porch";
 import type { NpcSimulation, TakeableCar } from "../../../src/npc/simulation";
+import { POUND } from "../../../src/police/quiz";
 import { asVehicle, fakeVehicle, flatGame } from "./flatGame";
 
 const boxAt = (x: number, z = 0): Box => ({ x, z, heading: 0, halfLength: 2, halfWidth: 1 });
@@ -28,6 +32,7 @@ function setup(more: Partial<TakeOptions> = {}) {
     seen: false,
     house: (() => false) as (x: number, z: number) => boolean,
     solid: new Set<Box>(),
+    parkedHealth: 80,
   };
   const simulation = {
     takeable: (x: number, z: number, reach: number) =>
@@ -40,7 +45,7 @@ function setup(more: Partial<TakeOptions> = {}) {
   };
   const npcs = { now: { simulation: simulation as unknown as NpcSimulation } };
   const police = {
-    holds: false,
+    ...{ holds: false, tookVehicle: false },
     empty: () => street.police,
     takeAway: vi.fn((slot: number) => {
       street.police = street.police.filter((car) => car.slot !== slot);
@@ -54,7 +59,7 @@ function setup(more: Partial<TakeOptions> = {}) {
     hideParked: vi.fn(),
     showShoved: vi.fn(),
   };
-  const inside = { now: false };
+  const door = { phase: "outside" as PorchPhase, dark: 0 };
   const game = {
     ...base,
     npcs: npcs as TakeGame["npcs"],
@@ -64,7 +69,7 @@ function setup(more: Partial<TakeOptions> = {}) {
   const group = new Group();
   group.add(own.root);
   const take = createTakeCar(game, {
-    ...{ on: true, group, carSpawn: SPAWN, otherShapes: () => 0, indoors: () => inside.now },
+    ...{ on: true, group, carSpawn: SPAWN, otherShapes: () => 0, porch: () => door },
     ...{ police, cancelCall: calls.cancelCall, placeCar: calls.placeCar },
     breakables: {
       standVehicle(box) {
@@ -75,7 +80,7 @@ function setup(more: Partial<TakeOptions> = {}) {
       parkedWhole: () => true,
       takeParked: vi.fn(() => (street.parked = [])),
       shoved: () => [],
-      breaks: [{ parked: 0, speed: 10 }] as unknown as TakeOptions["breakables"]["breaks"],
+      parkedHealth: () => street.parkedHealth,
     },
     streetLife: calls,
     getIn: () => (play.mode = { ground: "car", flying: false }),
@@ -92,7 +97,7 @@ function setup(more: Partial<TakeOptions> = {}) {
   const queue = (x = NEXT) =>
     street.traffic.push({ id: 7, variant: 2, paint: 0x123456, box: boxAt(x), health: 60 });
   const all = { ...game, ...calls, take, run, stand, queue, street, simulation, npcs };
-  return { ...all, police, inside, group, own, vehicle };
+  return { ...all, police, door, group, own, vehicle };
 }
 
 describe("REQ-098 a car of the traffic", () => {
@@ -135,7 +140,7 @@ describe("REQ-098 a car of the traffic", () => {
   it.each([
     ["the player walks away", (all: ReturnType<typeof setup>) => all.stand(10)],
     ["the police hold the player", (all) => (all.police.holds = true)],
-    ["the player goes into a house", (all) => (all.inside.now = true)],
+    ["the player goes through a door", (all) => (all.door.phase = "entering")],
     ["the car is thrown away", (all) => (all.street.traffic = [])],
     ["the driver does not get out", (all) => all.run(5)],
   ] satisfies [string, (all: ReturnType<typeof setup>) => unknown][])(
@@ -181,7 +186,7 @@ describe("REQ-098 a car of the traffic", () => {
 
 describe("REQ-098 what F does not take", () => {
   it("nothing near, the own vehicle as near, in a house, in a car, or in the scenes", () => {
-    const { take, run, queue, play, inside, stand } = setup();
+    const { take, run, queue, play, door, stand } = setup();
     run(0.1);
     expect([take.press(), take.offers, take.hint(false), take.text]).toEqual([
       ...[false, false, "", undefined],
@@ -190,9 +195,11 @@ describe("REQ-098 what F does not take", () => {
     play.session = newCarSession({ x: 18.5, z: 0, heading: 0 });
     expect(take.press()).toBe(false);
     play.session = newCarSession({ x: 0, z: 0, heading: 0 });
-    inside.now = true;
-    expect(take.press()).toBe(false);
-    inside.now = false;
+    for (const phase of ["entering", "inside", "leaving"] as const) {
+      door.phase = phase;
+      expect([phase, take.press()]).toEqual([phase, false]);
+    }
+    door.phase = "outside";
     play.mode = { ground: "car", flying: false };
     expect(take.press()).toBe(false);
     stand(20);
@@ -222,8 +229,16 @@ describe("REQ-098 parked cars and police cars", () => {
     expect([play.car.x, play.mode.ground]).toEqual([NEXT, "car"]);
     expect([hideParked.mock.calls, showShoved.mock.calls]).toEqual([[[0]], [[[], 0]]]);
     // It was hit before, and a house hides the player from the officer.
-    expect(play.session.damage.health).toBeLessThan(100);
+    expect(play.session.damage.health).toBe(80);
     expect(police.alarm).not.toHaveBeenCalled();
+  });
+
+  it("a parked car that many hits have finished still drives, with 1 % left", () => {
+    const { take, play, street } = setup();
+    street.parked = [boxAt(NEXT)];
+    street.parkedHealth = -20;
+    take.press();
+    expect(play.session.damage.health).toBe(1);
   });
 
   it("in view of an officer, a chase starts", () => {
@@ -292,6 +307,128 @@ describe("REQ-098 the vehicles that the player leaves", () => {
     // The taken one has nobody any more: its model is freed.
     expect([take.left, street.solid.size]).toEqual([[], 0]);
     expect(group.children).not.toContain(taken.root);
+  });
+});
+
+describe("REQ-098, REQ-065 a door while the driver gets out", () => {
+  /** The game with a real door beside the player, in the order of src/game/frame.ts. */
+  async function atDoor() {
+    const heading = 0;
+    const porch = createPorch({
+      doors: createDoorIndex([
+        { building: 7, x: 20, y: 0, z: 1, heading, width: 1, height: 2.1, garage: false },
+      ]),
+      load: () =>
+        Promise.resolve(() => ({
+          atDoor: () => true,
+          dispose: () => ({ geometries: 0, textures: 0 }),
+        })),
+      ...{ sound: vi.fn(), entered: vi.fn(), left: vi.fn(), now: () => 0, warn: vi.fn() },
+    });
+    const all = setup({ porch: () => porch });
+    const { play, take } = all;
+    /** One picture: the door, the player who walks, and outside also the cars. */
+    const picture = () => {
+      porch.tick(1 / 60);
+      porch.look(play.mode.ground === "walk" ? play.walker : undefined);
+      if (!porch.house) take.step(1);
+    };
+    const run = (seconds: number) => {
+      for (let i = 0; i < Math.round(seconds * 60); i++) picture();
+    };
+    picture();
+    await Promise.resolve();
+    all.queue();
+    all.street.out = true;
+    return { ...all, porch, picture, run };
+  }
+
+  it.each([0.6, 0.3])(
+    "E %d s after F: the player goes in, and the car drives on",
+    async (after) => {
+      const { porch, take, run, play, own, simulation } = await atDoor();
+      expect(take.press()).toBe(true);
+      run(after);
+      expect([play.mode.ground, porch.press()]).toEqual(["walk", true]);
+      run(0.5);
+      expect([porch.phase, play.mode.ground, play.vehicle]).toEqual(["inside", "walk", own]);
+      expect(simulation.letGo).toHaveBeenCalledExactlyOnceWith(7);
+      porch.press();
+      run(5);
+      expect([porch.phase, play.mode.ground, play.vehicle]).toEqual(["outside", "walk", own]);
+      expect(simulation.letGo).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("F takes no car until the picture is bright again, so no driver waits behind a door", async () => {
+    const { porch, picture, take, run, simulation } = await atDoor();
+    porch.press();
+    expect([porch.phase, take.press()]).toEqual(["entering", false]);
+    run(0.5);
+    porch.press();
+    expect([porch.phase, take.press()]).toEqual(["leaving", false]);
+    while (porch.phase !== "outside") picture();
+    // Out again, but it is still dark: E would open the door in the very next picture.
+    expect([porch.dark, take.press()]).toEqual([1, false]);
+    run(FADE + 0.02);
+    expect([porch.dark, take.press()]).toEqual([0, true]);
+    expect(simulation.rob).toHaveBeenCalledOnce();
+  });
+});
+
+describe("REQ-100 an impounded vehicle", () => {
+  /** The vehicle of the player is in the pound, and they take a parked car. */
+  function withPound(all = setup()) {
+    const { play, police, street, stand, take, run } = all;
+    play.session = newCarSession(POUND);
+    police.tookVehicle = true;
+    stand(20);
+    street.parked = [boxAt(NEXT)];
+    take.press();
+    police.tookVehicle = false;
+    run(1 / 60);
+    return all;
+  }
+
+  it("is none of the left cars, leaves no solid box, and is not drawn", () => {
+    const { take, play, own, street, group } = withPound();
+    expect([play.car.x, play.vehicle === own]).toEqual([NEXT, false]);
+    expect([take.left, street.solid.size]).toEqual([[], 0]);
+    expect(group.children).toEqual([play.vehicle.root]);
+  });
+
+  it("is gone when it was a car of the street, also after a second wrong answer", () => {
+    const all = withPound();
+    const first = all.play.vehicle;
+    withPound(all);
+    expect(all.play.vehicle).not.toBe(first);
+    expect([all.take.left, all.street.solid.size]).toEqual([[], 0]);
+    expect(all.group.children).toEqual([all.play.vehicle.root]);
+  });
+});
+
+describe("REQ-098 a police car that the player leaves", () => {
+  it("has no siren and no blue light, also when the player takes the next car at once", () => {
+    const { take, play, street, stand } = setup();
+    street.police = [{ slot: 9, box: { ...boxAt(NEXT), speed: 0, height: 1.5 } }];
+    take.press();
+    const { vehicle } = play;
+    const lit = () => {
+      const lights: number[] = [];
+      vehicle.root.traverse((part) => {
+        if (!(part instanceof InstancedMesh) || part.name !== "blue light") return;
+        lights.push((part.material as MeshStandardMaterial).emissiveIntensity);
+      });
+      return lights;
+    };
+    pressSiren(vehicle);
+    vehicle.place(play.car, () => 0, 1 / 60);
+    expect([vehicle.siren?.on, lit()]).toEqual([true, [2, 0]]);
+    stand(NEXT + 4);
+    street.parked = [boxAt(NEXT + 6)];
+    take.press();
+    expect(play.car.x).toBe(NEXT + 6);
+    expect([vehicle.siren?.on, lit()]).toEqual([false, [0, 0]]);
   });
 });
 

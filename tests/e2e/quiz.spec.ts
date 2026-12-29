@@ -5,7 +5,7 @@ import { expect, test, type Page } from "./helpers/test";
 import { moves, playFast } from "./helpers/guard";
 import { withoutPicture } from "./helpers/layout";
 import { drive, load, startChase, teleport } from "./helpers/police";
-import { allLoaded, ticks, ticksPassed } from "./helpers/simTime";
+import { allLoaded, drawnNow, ticks, ticksPassed } from "./helpers/simTime";
 import { POUND, QUIZ } from "../../src/police/quiz";
 
 /** A street far from the start. */
@@ -22,9 +22,9 @@ const apart = (a: { x: number; z: number }, b: { x: number; z: number }) =>
   Math.hypot(a.x - b.x, a.z - b.z);
 
 /** Caught in the car, far from the start, up to the question; where the game began. */
-async function caught(page: Page) {
+async function caught(page: Page, speed = 4) {
   await withoutPicture(page);
-  await playFast(page, 4);
+  await playFast(page, speed);
   const errors = await load(page, "&volume=0&quiz=6x7", { arrestScene: false });
   await allLoaded(page);
   const start = await now(page);
@@ -34,6 +34,20 @@ async function caught(page: Page) {
   await expect(page.getByRole("dialog", { name: "The police have a question" })).toBeVisible(SLOW);
   return { errors, start };
 }
+
+const carOnMap = (page: Page) => page.evaluate(() => window.__minimap?.car !== undefined);
+
+/** Puts the player on foot there. */
+const put = (page: Page, { x, z }: { x: number; z: number }) =>
+  page.evaluate(
+    ([x, z]) => {
+      const { __teleport } = window as unknown as {
+        __teleport: (who: "walker", x: number, z: number, heading: number) => void;
+      };
+      __teleport("walker", x, z, 0);
+    },
+    [x, z] as const,
+  );
 
 /** One short tap of S, at once, so that a slow machine does not hold it. */
 const tapS = (page: Page) =>
@@ -66,12 +80,58 @@ test("REQ-100 a wrong answer: the start on foot, the car impounded for 60 s, the
   const home = await now(page);
   expect(home).toMatchObject({ mode: "walk", car: { x: POUND.x, z: POUND.z } });
   expect(apart(home.player, start.player)).toBeLessThan(5);
+  // The pound is far off the map: no dot at the edge points to it.
+  await drawnNow(page);
+  expect(await carOnMap(page)).toBe(false);
 
   await tapS(page);
   await expect(page.locator("#call-hint")).toContainText("Your car is impounded.");
   await page.waitForFunction(() => window.__game?.police?.quiz?.impounded === false, null, SLOW);
   expect((await ticks(page)) - stopped).toBeGreaterThanOrEqual(QUIZ.impound * 60);
   await tapS(page);
+  await expect
+    .poll(async () => apart((await now(page)).car, (await now(page)).player), SLOW)
+    .toBeLessThan(7);
+  await drawnNow(page);
+  expect(await carOnMap(page)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test("REQ-100, REQ-098 a car of the street taken in the 60 s is on the map, and S calls it", async ({
+  page,
+}) => {
+  test.setTimeout(400_000);
+  const streets = page.waitForResponse(/\/streetlife\.json(\?|$)/);
+  // At the normal speed, so that the 60 s last for the whole test.
+  const { errors, start } = await caught(page, 1);
+  const { parkedCars } = (await (await streets).json()) as { parkedCars: number[][] };
+  const dialog = page.getByRole("dialog", { name: "The police have a question" });
+  await page.keyboard.type("41");
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeHidden(SLOW);
+  expect(await now(page)).toMatchObject({ mode: "walk", quiz: { impounded: true, away: true } });
+
+  const [x = 0, z = 0, heading = 0] = parkedCars[0] ?? [];
+  const beside = { x: x + 2.2 * Math.cos(heading), z: z - 2.2 * Math.sin(heading) };
+  await put(page, beside);
+  const take = () => page.evaluate(() => window.__game?.take);
+  await expect.poll(async () => (await take())?.offers, SLOW).toBe("parked");
+  await page.keyboard.press("KeyF");
+  await expect.poll(async () => (await now(page)).mode, SLOW).toBe("car");
+  const taken = await now(page);
+  expect(apart(taken.car, { x, z })).toBeLessThan(1);
+  expect(taken.quiz).toMatchObject({ impounded: true, away: false });
+  // The impounded one is none of the left cars.
+  expect((await take())?.left).toEqual([]);
+  await drawnNow(page);
+  expect(await carOnMap(page)).toBe(true);
+
+  await page.keyboard.press("KeyF");
+  await expect.poll(async () => (await now(page)).mode, SLOW).toBe("walk");
+  await put(page, start.player);
+  expect(apart((await now(page)).car, start.player)).toBeGreaterThan(20);
+  await tapS(page);
+  expect((await now(page)).quiz).toMatchObject({ impounded: true });
   await expect
     .poll(async () => apart((await now(page)).car, (await now(page)).player), SLOW)
     .toBeLessThan(7);

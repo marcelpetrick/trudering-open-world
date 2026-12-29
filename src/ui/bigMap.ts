@@ -30,7 +30,8 @@ export const BIG_MAP_KEY = "KeyM";
 /** What moves on the map. */
 export interface BigMapNow {
   readonly player: MapPose;
-  readonly car: MapPose;
+  /** The vehicle; undefined while it is impounded (REQ-100). */
+  readonly car: MapPose | undefined;
   /** The police cars during a chase (REQ-061). */
   readonly police: readonly MapPoint[];
   /** Start and end of the errand (REQ-050). */
@@ -458,7 +459,7 @@ export function renderBigMap(container: HTMLElement, model: BigMapModel): BigMap
       pen.start(...at(ends.start));
       pen.end(...at(ends.end));
     }
-    pen.car(...at(car), canvasAngle(car.heading));
+    if (car) pen.car(...at(car), canvasAngle(car.heading));
     for (const one of police) pen.police(...at(one));
     pen.player(...at(player), canvasAngle(player.heading));
   }
@@ -530,7 +531,7 @@ export function renderBigMap(container: HTMLElement, model: BigMapModel): BigMap
         ...spots.map(
           (spot) => spot && `${Math.round(spot.x * scale * 2)} ${Math.round(spot.z * scale * 2)}`,
         ),
-        ...[Math.round(player.heading * 20), Math.round(now.car.heading * 20)],
+        ...[player, now.car].map((pose) => pose && Math.round(pose.heading * 20)),
       ].join();
       if (sharp && !moving && next === painted && errand?.route === paintedRoute) return;
       painted = next;

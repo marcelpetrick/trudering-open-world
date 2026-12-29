@@ -13,6 +13,7 @@ import {
   type Passing,
 } from "../car/collision";
 import type { GaveWay } from "../car/breakThrough";
+import { impactCost } from "../car/damage";
 import type { CarState } from "../car/physics";
 import {
   barrierPieces,
@@ -329,6 +330,8 @@ export function createBreakables(options: {
   const breaks: Break[] = [];
   /** Where each parked car stands in this list. */
   const shovedAt = new Map<number, number>();
+  /** What all hits on each parked car have cost it (A-259), by its row. */
+  const parkedCost = new Map<number, number>();
   const falling = new Set<Fallen>();
   let felled: Felled[] = [];
   /** The trunks on a street as boxes; undefined after one of them has moved. */
@@ -563,6 +566,8 @@ export function createBreakables(options: {
       const car = parked.shoved.find(({ id }) => id === row);
       return parked.stands(row) && (!car || (car.body.resting && !car.press));
     },
+    /** What the hits on a parked car have left of 100 (A-259); below 0 after many of them. */
+    parkedHealth: (row: number): number => 100 - (parkedCost.get(row) ?? 0),
     /** Where each parked car is now, by its row in the street data. */
     parkedCars: () => parked.boxes,
     /**
@@ -660,6 +665,7 @@ export function createBreakables(options: {
       let impact = softened(kind, speed, car.mass);
       let done: Break;
       if (row !== undefined) {
+        parkedCost.set(row, (parkedCost.get(row) ?? 0) + impactCost(speed * 3.6));
         done = { ...hit, impact, parked: row, ...parked.shove(item, row, contact, car) };
       } else if (line) {
         const barrier = tear(item, contact, car, yields);

@@ -8,7 +8,6 @@
 import type { Group } from "three";
 import { carAudioOptions } from "../audio/bridge";
 import type { GameAudio } from "../audio/facade";
-import { impactCost } from "../car/damage";
 import { newCarSession, WRECK_SECONDS, type CarPose, type CarSession } from "../car/session";
 import { keepDamage } from "../car/swap";
 import { createTakenModel, type TakenCar } from "../car/taken";
@@ -17,6 +16,7 @@ import { plateOf } from "../cars/carFleet";
 import { paintOf, POLICE_VARIANT } from "../cars/carShapes";
 import { boxContact, type Box, type CarBox } from "../cars/collision";
 import type { createGuard } from "../guard";
+import type { OpenHouse, Porch } from "../inside/porch";
 import type { PeopleScene } from "../npc/scene";
 import type { NpcSimulation } from "../npc/simulation";
 import type { PoliceScene } from "../police/scene";
@@ -89,10 +89,13 @@ export interface TakeOptions {
   readonly on: boolean;
   /** The vehicles of the player are in it. */
   readonly group: Group;
-  readonly police: Pick<PoliceScene, "holds" | "empty" | "takeAway" | "officers" | "alarm">;
+  readonly police: Pick<
+    PoliceScene,
+    "holds" | "tookVehicle" | "empty" | "takeAway" | "officers" | "alarm"
+  >;
   readonly breakables: Pick<
     Breakables,
-    "standVehicle" | "parkedCars" | "parkedWhole" | "takeParked" | "shoved" | "breaks"
+    "standVehicle" | "parkedCars" | "parkedWhole" | "parkedHealth" | "takeParked" | "shoved"
   >;
   readonly streetLife: Pick<StreetLife, "hideParked" | "showShoved"> | undefined;
   readonly otherShapes: () => number;
@@ -103,8 +106,8 @@ export interface TakeOptions {
   readonly placeCar: () => void;
   /** The player gets in, off the pogo stick and out of a picnic. */
   readonly getIn: () => void;
-  /** The player is in a house. */
-  readonly indoors: () => boolean;
+  /** The doors of the houses (REQ-065); undefined without them. */
+  readonly porch: () => Pick<Porch<OpenHouse>, "phase" | "dark"> | undefined;
 }
 
 const poseOf = ({ x, z, heading }: CarPose): CarPose => ({ x, z, heading });
@@ -129,13 +132,6 @@ export function createTakeCar(game: TakeGame, options: TakeOptions) {
     restart: () => undefined,
   });
 
-  /** What the hits on a parked car have left of it. */
-  const parkedHealth = (row: number) =>
-    breakables.breaks.reduce(
-      (health, { parked, speed }) => (parked === row ? health - impactCost(speed * 3.6) : health),
-      100,
-    );
-
   interface Source {
     /** Those near the player that stand. */
     find(at: Play["walker"]): readonly Target[];
@@ -159,7 +155,7 @@ export function createTakeCar(game: TakeGame, options: TakeOptions) {
           if (Math.abs(box.x - x) > NEAR || Math.abs(box.z - z) > NEAR) return [];
           if (!breakables.parkedWhole(id)) return [];
           const type = variantAt(id);
-          const health = Math.max(1, parkedHealth(id));
+          const health = Math.max(1, breakables.parkedHealth(id));
           const car = { type, colour: paintOf(type, id), plate: plateOf(id), health };
           return [{ kind: "parked", id, box, car }];
         }),
@@ -183,12 +179,21 @@ export function createTakeCar(game: TakeGame, options: TakeOptions) {
       .filter(({ session }) => session.wreck === undefined)
       .map((car, id): Target => ({ kind: "left", id, box: car.box, car }));
 
+  /**
+   * In a house or on the way through its door. While it gets bright again nobody takes a car either:
+   * the next E could darken the picture at once, and a driver would wait for a player in a house.
+   */
+  function atDoor(): boolean {
+    const porch = options.porch();
+    return porch !== undefined && (porch.phase !== "outside" || porch.dark > 0);
+  }
+
   const afoot = () =>
     options.on &&
     currentMode(play.mode) === "walk" &&
     !play.chute &&
     !play.flight &&
-    !options.indoors() &&
+    !atDoor() &&
     !police.holds;
 
   /** The car that F takes now; undefined when F does what it did before. */
@@ -201,15 +206,19 @@ export function createTakeCar(game: TakeGame, options: TakeOptions) {
     return nearestCar(walker, cars, own);
   }
 
-  /** The vehicle of the player stays where it is. */
+  /** The vehicle of the player stays where it is; an impounded one is not in the street (REQ-100). */
   function leave() {
     const { vehicle, session } = play;
+    vehicle.seat(false);
+    if (police.tookVehicle) {
+      group.remove(vehicle.root);
+      return;
+    }
     const car = { ...session.car, speed: 0 };
     delete car.flight;
     delete car.tyres;
     const { length, width, height } = vehicle.spec;
     const box = { ...poseOf(car), halfLength: length / 2, halfWidth: width / 2, height };
-    vehicle.seat(false);
     const clear = breakables.standVehicle(box);
     left = [...left, { vehicle, session: { ...session, car }, box, clear }];
   }

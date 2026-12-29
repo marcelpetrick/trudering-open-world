@@ -210,6 +210,16 @@ describe("REQ-098 the police car", () => {
     expect(sirenSounds(model, true)).toBe(false);
   });
 
+  it("is dark in the same picture in which the player gets out", () => {
+    const model = take({ type: "police" });
+    pressSiren(model);
+    model.place(state(), flat, DT);
+    model.seat(true);
+    expect([model.siren?.on, lit(model)]).toEqual([true, [2, 0]]);
+    model.seat(false);
+    expect([model.siren?.on, lit(model)]).toEqual([false, [0, 0]]);
+  });
+
   it("is the only one with a siren", () => {
     const model = take();
     expect([pressSiren(model), sirenSounds(model, true)]).toEqual([false, false]);
