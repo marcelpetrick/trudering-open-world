@@ -7,7 +7,7 @@ import {
   type Scene,
   type WebGLRenderer,
 } from "three";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { NIGHT, TRUDERING } from "../../../src/night/directions";
 import { MOON_RADIUS } from "../../../src/night/dome";
 import { moonOf, type Moon } from "../../../src/night/moon";
@@ -85,22 +85,47 @@ describe("REQ-075 the points of the stars", () => {
     expect(material.vertexShader).toContain("gl_Position.z = gl_Position.w;");
   });
 
-  it("grows with the picture, and never below its size at 720 lines", () => {
-    const scale = (lines: number) => {
-      const renderer = {
-        getDrawingBufferSize: (to: { set(x: number, y: number): unknown }) => to.set(2, lines),
-      };
-      const nothing = undefined as never;
-      points.onBeforeRender(
-        ...([
-          renderer as unknown as WebGLRenderer,
-          undefined as unknown as Scene,
-          undefined as unknown as Camera,
-        ] as const),
-        ...([points.geometry, points.material, nothing] as const),
-      );
-      return points.material.uniforms.scale?.value as number;
+  /** The size of a point in a picture of so many lines, with this pixel ratio. */
+  function scaleOf(lines: number, ratio = 1) {
+    const renderer = {
+      getDrawingBufferSize: (to: { set(x: number, y: number): unknown }) => to.set(2, lines),
+      getPixelRatio: () => ratio,
     };
-    expect([scale(1440), scale(720), scale(360)]).toEqual([2, 1, 1]);
+    const nothing = undefined as never;
+    points.onBeforeRender(
+      ...([
+        renderer as unknown as WebGLRenderer,
+        undefined as unknown as Scene,
+        undefined as unknown as Camera,
+      ] as const),
+      ...([points.geometry, points.material, nothing] as const),
+    );
+    return points.material.uniforms.scale?.value as number;
+  }
+
+  it("grows with the picture, and never below its size at 720 lines", () => {
+    vi.stubGlobal("devicePixelRatio", 1);
+    expect([scaleOf(1440), scaleOf(720), scaleOf(360)]).toEqual([2, 1, 1]);
+    vi.unstubAllGlobals();
   });
+
+  it.each([
+    { lines: 360, screen: 1 },
+    { lines: 720, screen: 1 },
+    { lines: 1440, screen: 1 },
+    { lines: 540, screen: 1.5 },
+    { lines: 1620, screen: 1.5 },
+    // The game draws at most 1.5 pixels for each one of the page.
+    { lines: 1080, screen: 3 },
+  ])(
+    "REQ-073 looks the same in a smaller picture: $lines lines, pixel ratio $screen",
+    ({ lines, screen }) => {
+      vi.stubGlobal("devicePixelRatio", screen);
+      const ratio = Math.min(screen, 1.5);
+      const full = scaleOf(lines, ratio) / lines;
+      for (const share of [0.85, 0.7])
+        expect(scaleOf(lines * share, ratio * share) / (lines * share)).toBeCloseTo(full, 10);
+      vi.unstubAllGlobals();
+    },
+  );
 });

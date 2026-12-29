@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-073: when the picture gets smaller and when it is sharp again, on made-up computers.
 import { describe, expect, it } from "vitest";
+import { createFramesInFlight } from "../../../src/look/framesInFlight";
 import { createPictureSize, SHARES } from "../../../src/look/pictureSize";
 import type { QualitySetting } from "../../../src/look/quality";
+import { createMeter } from "../../../src/npc/governor";
 import type { Reading } from "../../../src/npc/levels";
 
 /** What one picture costs (ms): the card for its pixels at the full size and for the rest. */
@@ -36,8 +38,9 @@ function play(quality: QualitySetting = "high", rate = 60) {
     sum += pace;
     if (steps - from === WINDOW * rate) {
       const { busy, tells = true } = now.machine;
-      const late = 1 - CLOCK / (sum / (WINDOW * rate));
-      size.window({ busy, card: tells ? card : undefined, late, median: CLOCK }, now.level);
+      const pace = sum / (WINDOW * rate);
+      const late = 1 - CLOCK / pace;
+      size.window({ busy, card: tells ? card : undefined, late, median: CLOCK, pace }, now.level);
       [sum, from] = [0, steps];
     }
     const { indoors, calm } = now;
@@ -110,7 +113,7 @@ describe("REQ-073 the size of the picture", () => {
     const g = play();
     // Something else holds the pictures up, and the browser does not tell the time of the card.
     const paced = (from: number) => {
-      const reading: Reading = { busy: 5, card: undefined, late: 0, median: 33 };
+      const reading: Reading = { busy: 5, card: undefined, late: 0.5, median: CLOCK, pace: 33 };
       let windows = from;
       return (count: number) => {
         for (let i = 0; i < count; i++) {
@@ -140,16 +143,16 @@ describe("REQ-073 the size of the picture", () => {
   it.each<[string, number, number]>([
     ["just enough", 27.6, 0.85],
     ["not enough", 27.7, 1],
-  ])("a trial has to gain 8 %%: %s", (_, median, share) => {
+  ])("a trial has to gain 8 %%: %s", (_, pace, share) => {
     const size = createPictureSize("high");
     let now = 0;
-    const window = (median: number) => {
-      size.window({ busy: 5, card: undefined, late: 0, median }, 0);
+    const window = (pace: number) => {
+      size.window({ busy: 5, card: undefined, late: 0.4, median: CLOCK, pace }, 0);
       for (let i = 0; i < 4; i++)
         size.picture((now += 0.5), { view: [now], indoors: false, calm: true });
     };
     while (size.share === 1) window(30);
-    for (let i = 0; i < 3; i++) window(median);
+    for (let i = 0; i < 3; i++) window(pace);
     expect(size.share).toBe(share);
   });
 
@@ -183,14 +186,21 @@ describe("REQ-073 the size of the picture", () => {
     expect((second as number) - (first as number)).toBe(42);
   });
 
+  /** A card of unknown time that makes pictures late. */
+  const UNKNOWN = { card: undefined, late: 0.06, pace: 20 };
+
   it.each<[string, Partial<Reading>, boolean]>([
     // The next larger size has 1.38 times the pixels.
     ["the card has room for the larger size", { card: 8.67 }, true],
     ["the card has a little less than that", { card: 8.68 }, false],
-    ["the card is unknown, and the pictures are fluid", { card: undefined, median: 17.5 }, true],
-    ["the card is unknown, and the pictures are not", { card: undefined, median: 17.6 }, false],
-    ["the processor needs the time", { card: undefined, median: 19, busy: 11.4 }, true],
-    ["the processor needs less of it", { card: undefined, median: 19, busy: 11.3 }, false],
+    // 120 pictures per second: the reading tells the work for two of them.
+    ["the card has room on a fast display", { card: 17.34, pace: 1000 / 120 }, true],
+    ["the card has a little less there", { card: 17.36, pace: 1000 / 120 }, false],
+    ["the card is unknown, and the pictures are fluid", { ...UNKNOWN, pace: 17.5 }, true],
+    ["the card is unknown, and the pictures are not", { ...UNKNOWN, pace: 17.6 }, false],
+    ["the card is unknown and keeps up with a slow display", { ...UNKNOWN, late: 0.05 }, true],
+    ["the processor needs the time", { ...UNKNOWN, pace: 19, busy: 11.4 }, true],
+    ["the processor needs less of it", { ...UNKNOWN, pace: 19, busy: 11.3 }, false],
   ])("%s: does it get larger again?", (_, now, larger) => {
     const g = play();
     g.seconds(16.1, { machine: { pixels: 20, rest: 0, busy: 5 } });
@@ -198,20 +208,20 @@ describe("REQ-073 the size of the picture", () => {
     g.seconds(20, { machine: { pixels: 24, rest: 0, busy: 5 } });
     expect(g.size.share).toBe(0.85);
     for (let i = 0; i < 9; i++)
-      g.size.window({ busy: 5, card: 5, late: 0, median: 16.7, ...now }, 0);
+      g.size.window({ busy: 5, card: 5, late: 0, median: CLOCK, pace: CLOCK, ...now }, 0);
     // The windows of a trial are over, so nine of them are one too few.
     g.seconds(0.02);
     expect(g.size.share).toBe(0.85);
-    g.size.window({ busy: 5, card: 5, late: 0, median: 16.7, ...now }, 0);
+    g.size.window({ busy: 5, card: 5, late: 0, median: CLOCK, pace: CLOCK, ...now }, 0);
     g.seconds(0.02);
     expect(g.size.share).toBe(larger ? 1 : 0.85);
   });
 
   it.each<[QualitySetting, number, boolean]>([
-    ["high", 20, false],
-    ["high", 20.1, true],
-    ["low", 40, false],
-    ["low", 40.1, true],
+    ["high", 21, false],
+    ["high", 21.1, true],
+    ["low", 42, false],
+    ["low", 42.1, true],
   ])("on %s quality a picture of %s ms is too slow: %s", (quality, rest, smaller) => {
     const g = play(quality);
     g.seconds(30, { machine: { pixels: 0, rest, busy: 1 } });
@@ -222,13 +232,14 @@ describe("REQ-073 the size of the picture", () => {
     ["the card works most of the time", { card: 21 }, true],
     ["the card rests for a third of it", { card: 20.9 }, false],
     ["the processor works as long as the card", { card: 25, busy: 25 }, false],
-    ["nobody knows the card, and the processor rests", { card: undefined, busy: 17.9 }, true],
-    ["nobody knows the card, and the processor does not", { card: undefined, busy: 18 }, false],
-    ["the card refuses most of the pictures", { card: 160, median: 16, late: 1.2 }, true],
+    ["nobody knows the card, and the processor rests", { ...UNKNOWN, pace: 30, busy: 17.9 }, true],
+    ["nobody knows the card, and the processor works", { ...UNKNOWN, pace: 30, busy: 18 }, false],
+    ["nobody knows the card, and it keeps up", { ...UNKNOWN, pace: 30, late: 0.05 }, false],
+    ["the card refuses most of the pictures", { card: 160, late: 0.9, pace: 160 }, true],
   ])("pictures of 30 ms, and %s: does it get smaller?", (_, reading, smaller) => {
     const size = createPictureSize("high");
     for (let i = 1; i <= 20 && size.share === 1; i++) {
-      size.window({ busy: 5, card: 30, late: 0, median: 30, ...reading }, 0);
+      size.window({ busy: 5, card: 30, late: 0, median: CLOCK, pace: 30, ...reading }, 0);
       for (let j = 1; j <= 4; j++)
         size.picture(2 * i + j / 2, { view: [2 * i + j / 2], indoors: false, calm: true });
     }
@@ -418,5 +429,166 @@ describe("REQ-073 it never swings", () => {
     }
     expect(g.size.changes).toHaveLength(20);
     expect(g.steps.at(-1)?.[1]).toBe(1);
+  });
+});
+
+/**
+ * The same rule behind the real meter and the real limit of pictures on their way: a browser that calls
+ * `hz` times per second, and a card that needs `full` ms for the full size, 15 % of it for no pixel.
+ */
+function onDisplay(hz: number, full: number, tells = true, quality: QualitySetting = "high") {
+  const now = {
+    ...{ full, moves: true },
+    cost: (share: number) => now.full * (0.15 + 0.85 * share ** 2),
+    /** The time until the next call (ms). */
+    gap: () => 1000 / hz,
+  };
+  const load = { busy: 0, drawn: 0, refused: 0, intervals: [] as number[] };
+  const meter = createMeter(load);
+  const size = createPictureSize(quality);
+  let [ms, free, from, metres, calls] = [0, 0, 0, 0, 0];
+  const flight = createFramesInFlight({
+    ...{ SYNC_GPU_COMMANDS_COMPLETE: 37143, SYNC_STATUS: 37140, UNSIGNALED: 37144 },
+    fenceSync: () => ({ done: free }),
+    getSyncParameter: (fence) =>
+      (fence as unknown as { done: number }).done <= ms ? 37145 : 37144,
+    deleteSync: () => undefined,
+    isContextLost: () => false,
+  });
+  function call() {
+    const gap = now.gap();
+    ms += gap;
+    load.intervals[calls++ % 120] = gap;
+    load.busy += 1;
+    if (ms - from >= 2000) {
+      size.window(meter.read((ms - from) / 1000, tells ? now.cost(size.share) : undefined), 0);
+      from = ms;
+      meter.start();
+    }
+    if (now.moves) metres += gap / 100;
+    size.picture(ms / 1000, { view: [metres], indoors: false, calm: true });
+    if (flight.full(ms)) {
+      load.refused += 1;
+      return;
+    }
+    free = Math.max(free, ms) + now.cost(size.share);
+    flight.sent(ms);
+    load.drawn += 1;
+  }
+  return {
+    size,
+    seconds(time: number, change: Partial<typeof now> = {}) {
+      Object.assign(now, change);
+      for (const end = ms + 1000 * time; ms < end;) call();
+      return size.share;
+    },
+    get steps() {
+      return size.changes.map(({ from, to, reason }) => [from, to, reason]);
+    },
+  };
+}
+
+describe("REQ-073 the same on each display", () => {
+  const RATES = [50, 60, 90, 120, 144, 240];
+  const known = [true, false];
+  const each = RATES.flatMap((hz) => known.map((tells) => ({ hz, tells })));
+
+  it.each(each)("$hz Hz, time of the card known: $tells", ({ hz, tells }) => {
+    const cards = [
+      ...[5, 10, 15, 18].map((full) => ({ full, smallest: 1 })),
+      ...[24, 26].map((full) => ({ full, smallest: 0.85 })),
+      ...[30, 35, 45, 60, 90, 120, 160, 200, 250].map((full) => ({ full, smallest: 0.7 })),
+    ];
+    for (const { full, smallest } of cards) {
+      const g = onDisplay(hz, full, tells);
+      g.seconds(40);
+      const seen = Math.min(...g.size.changes.map(({ to }) => to), 1);
+      expect(seen, `${full} ms`).toBe(smallest);
+      expect(g.steps.filter(([, , reason]) => reason === "no gain")).toEqual([]);
+      // The load has gone, and the player never stops.
+      for (let time = 0; time < 900 && g.seconds(20, { full: 5 }) < 1; time += 20);
+      expect(g.seconds(20), `after ${full} ms`).toBe(1);
+      expect(g.size.small).toBe(false);
+    }
+  });
+
+  it.each(each)("$hz Hz on low quality, time of the card known: $tells", ({ hz, tells }) => {
+    for (const [full, smallest] of [
+      [20, 1],
+      [38, 1],
+      [48, 0.85],
+      [70, 0.7],
+      [250, 0.7],
+    ] as const) {
+      const g = onDisplay(hz, full, tells, "low");
+      g.seconds(40);
+      expect(Math.min(...g.size.changes.map(({ to }) => to), 1), `${full} ms`).toBe(smallest);
+    }
+  });
+
+  it.each([
+    [60, 200],
+    [144, 90],
+  ])("at %d Hz a card that needs %d ms gets both smaller sizes, and keeps them", (hz, full) => {
+    const g = onDisplay(hz, full);
+    expect(g.seconds(300)).toBe(0.7);
+    expect(g.steps).toEqual([
+      [1, 0.85, "load"],
+      [0.85, 0.7, "load"],
+    ]);
+  });
+
+  it.each([120, 144, 240])("at %d Hz the picture is full again on the move", (hz) => {
+    const g = onDisplay(hz, 30);
+    expect(g.seconds(60)).toBe(0.7);
+    // 20 s and 40 s with room, and what is left of the windows at each change.
+    expect(g.seconds(70, { full: 8 })).toBe(1);
+  });
+
+  it.each(
+    [50, 60].flatMap((hz) =>
+      known.flatMap((tells) => [0, 0.005, 0.02].map((late) => ({ hz, tells, late }))),
+    ),
+  )(
+    "a display of $hz Hz with an uneven clock is no slow card: known $tells, late $late",
+    ({ hz, tells, late }) => {
+      let seed = 7;
+      const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+      const gap = () => ((random() < late ? 2 : 1) * 1000) / hz + random() - 0.5;
+      // The card has time enough, but works most of the time.
+      const g = onDisplay(hz, 15, tells);
+      g.seconds(600, { gap });
+      expect(g.steps).toEqual([]);
+    },
+  );
+
+  it("a stop in the trial of a step does not hide that it is no gain", () => {
+    for (const stops of [false, true]) {
+      const g = onDisplay(60, 0);
+      // 85 % helps, and 70 % does not.
+      g.seconds(20.5, { cost: (share) => (share === 1 ? 32 : 25) });
+      expect(g.size.share).toBe(0.7);
+      if (stops) {
+        expect(g.seconds(10, { moves: false })).toBe(1);
+        g.seconds(20, { moves: true });
+      }
+      expect(g.seconds(200), `stops: ${stops}`).toBe(0.85);
+      expect(g.steps.at(-1)).toEqual([0.7, 0.85, "no gain"]);
+    }
+  });
+
+  it("new people may come when the load goes while the player stands", () => {
+    const g = onDisplay(60, 30);
+    g.seconds(40);
+    expect(g.seconds(3600, { moves: false })).toBe(1);
+    expect(g.size.small).toBe(true);
+    // The window of now may have been heavy; then three light ones.
+    g.seconds(3.9, { full: 5 });
+    expect(g.size.small).toBe(true);
+    g.seconds(4.2);
+    expect(g.size.small).toBe(false);
+    const changes = g.size.changes.length;
+    expect(g.seconds(600, { moves: true })).toBe(1);
+    expect(g.size.changes).toHaveLength(changes);
   });
 });

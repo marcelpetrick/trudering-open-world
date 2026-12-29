@@ -14,25 +14,32 @@ export const SHARES = [1, 0.85, 0.7] as const;
 type Step = 0 | 1 | 2;
 const SMALLEST: Step = 2;
 
-/** Times of one picture (ms), from the budget of A-91. */
+/** Times of one picture (ms). The first two have 5 % for clocks that are not exact. */
 interface Limits {
-  /** Slower than this is too slow: 50 pictures per second on high quality, 25 on low. */
+  /** Slower than this is too slow. At least 50 pictures per second on high quality, 25 on low. */
   readonly slow: number;
-  /** The budget, with 5 % for clocks that are not exact. */
+  /** The budget of A-91 itself. */
   readonly fluid: number;
   /** The card needs less than this for the next larger size: far less than what makes it smaller. */
   readonly room: number;
 }
 const LIMITS: Readonly<Record<QualitySetting, Limits>> = {
-  high: { slow: 20, fluid: 17.5, room: 12 },
-  low: { slow: 40, fluid: 35, room: 24 },
+  high: { slow: 21, fluid: 17.5, room: 12 },
+  low: { slow: 42, fluid: 35, room: 24 },
 };
 /** The card is the reason when it works for this share of the time of a picture. */
 const CARD = 0.7;
 /** Where nobody knows the time of the card: the processor is the reason from this share on. */
 const PROCESSOR = 0.6;
+/** And a card that is behind makes more than this share of the pictures late. Else the display is slow. */
+const BEHIND = 0.05;
+/** The governor tells the work of the card for this time (ms) when there are more pictures. */
+const MOMENT = 1000 / 60;
 
-/** So many windows of the governor (2 s each) in a row with too slow pictures make it smaller. */
+/**
+ * So many windows of the governor (2 s each) in a row with too slow pictures make it smaller. So many
+ * without them at the full size, for a player who stands still, say that the load has gone.
+ */
 const DOWN = 3;
 /** After a step that did not help it takes so many, and a second failure closes the step. */
 const DOWN_AGAIN = 30;
@@ -80,12 +87,11 @@ export interface Sight {
   readonly calm: boolean;
 }
 
-/** The time between two pictures that arrive (ms), also when the card refuses some. */
-const paceOf = ({ median, late }: Reading) => median / Math.max(0.1, 1 - late);
-
 /** A smaller picture helps the card only, so the card has to be the reason for the slow pictures. */
-const isCardBusy = ({ busy, card }: Reading, pace: number) =>
-  card === undefined ? busy < PROCESSOR * pace : card >= CARD * pace && card > busy;
+const isCardBusy = ({ busy, card, late, pace }: Reading) =>
+  card === undefined
+    ? late > BEHIND && busy < PROCESSOR * pace
+    : card >= CARD * pace && card > busy;
 
 /** The rule. Its clock is that of the governor. */
 export function createPictureSize(quality: QualitySetting) {
@@ -96,14 +102,14 @@ export function createPictureSize(quality: QualitySetting) {
   let shown: Step = 0;
   let why: SizeChange["reason"] = "load";
 
-  /** Windows in a row with too slow pictures, and with room for the larger size. */
+  /** Windows in a row with too slow pictures, and with room for a larger size. */
   let [slow, spare] = [0, 0];
   let up = UP;
   /** The last step that has helped, the last one that is open, and how often the next one failed. */
   let proven: Step = 0;
   let last = SMALLEST;
   let failed = 0;
-  /** The pace at the size before, and that of each window of a new step on trial. */
+  /** The pace at the step before, and that of each window of a new step on trial. */
   let before = 0;
   let trial: number[] | undefined;
   /** The window of now began before the last change. */
@@ -125,11 +131,12 @@ export function createPictureSize(quality: QualitySetting) {
     slow = spare = 0;
   }
 
-  /** Whether the next larger size leaves time, or the processor is the one that needs it all. */
-  function hasRoom({ busy, card }: Reading, pace: number) {
-    if (card === undefined) return pace <= fluid || busy >= PROCESSOR * pace;
+  /** Whether the next larger size leaves time, or something else than the card needs it all. */
+  function hasRoom({ busy, card, late, pace }: Reading) {
+    if (card === undefined) return pace <= fluid || late <= BEHIND || busy >= PROCESSOR * pace;
     const larger = SHARES[(step - 1) as Step] / SHARES[step];
-    return card * larger ** 2 <= room;
+    // The time for one picture, also on a display that shows more than 60 per second.
+    return card * Math.min(1, pace / MOMENT) * larger ** 2 <= room;
   }
 
   /** The end of a trial. A step without a gain goes back; false then. */
@@ -172,13 +179,17 @@ export function createPictureSize(quality: QualitySetting) {
         mixed = false;
         return;
       }
-      const pace = paceOf(reading);
-      const isHeavy = pace > tooSlow && isCardBusy(reading, pace);
+      const { pace } = reading;
+      const isHeavy = pace > tooSlow && isCardBusy(reading);
       // The picture has another size than the load asks for, or nobody moves: no reason to change it.
       if (rests || shown !== step) {
         heavy = isHeavy;
-        before = pace;
-        slow = spare = 0;
+        // A trial compares with the step before: the full size says nothing about 70 %.
+        if (shown === step - 1) before = pace;
+        slow = 0;
+        spare = step > 0 && shown === 0 && !isHeavy ? spare + 1 : 0;
+        // The load has gone at the full size: new people may come, also while the player stands.
+        if (spare >= DOWN) ask(0, "spare");
         return;
       }
       if (trial) {
@@ -186,7 +197,7 @@ export function createPictureSize(quality: QualitySetting) {
         if (trial.length < TRIAL || !helps(trial)) return;
       }
       slow = isHeavy && level === 0 ? slow + 1 : 0;
-      spare = step > 0 && hasRoom(reading, pace) ? spare + 1 : 0;
+      spare = step > 0 && hasRoom(reading) ? spare + 1 : 0;
       const needed = step === proven && failed > 0 ? DOWN_AGAIN : DOWN;
       if (slow >= needed && step < last) {
         before = pace;

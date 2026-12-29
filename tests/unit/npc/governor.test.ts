@@ -11,21 +11,21 @@ import {
   openGovernor,
   type Computer,
 } from "../../../src/npc/governor";
-import { LEVELS, type CrowdState, type Reading } from "../../../src/npc/levels";
+import { LEVELS, type CrowdReading, type CrowdState } from "../../../src/npc/levels";
 import type { SizeState } from "../../../src/look/pictureSize";
 import type { QualitySetting } from "../../../src/look/quality";
 import type { People } from "../../../src/npc/scene";
 
-const SPARE: Reading = { busy: 5, card: 10, late: 0, median: 16.7 };
-const FULL: Reading = { busy: 10, card: 10, late: 0, median: 16.7 };
-const LOAD: Reading = { busy: 14, card: 10, late: 0.1, median: 16.7 };
+const SPARE: CrowdReading = { busy: 5, card: 10, late: 0, median: 16.7 };
+const FULL: CrowdReading = { busy: 10, card: 10, late: 0, median: 16.7 };
+const LOAD: CrowdReading = { busy: 14, card: 10, late: 0.1, median: 16.7 };
 const WINDOW = 2;
 
 /** A governor, and a clock that moves one window at a time. */
 function rule(quality: QualitySetting = "high") {
   const governor = createGovernor(3, quality);
   let at = 0;
-  const windows = (count: number, reading: Reading | undefined, chase = false) => {
+  const windows = (count: number, reading: CrowdReading | undefined, chase = false) => {
     for (let i = 0; i < count; i++) governor.window(reading, (at += WINDOW), chase);
     return governor.level;
   };
@@ -48,7 +48,7 @@ describe("REQ-091 the rule", () => {
     ]);
   });
 
-  it.each<[string, Reading, boolean]>([
+  it.each<[string, CrowdReading, boolean]>([
     ["just in the budget", { busy: 9, card: 12, late: 0.01, median: 16.7 }, true],
     ["without a time of the card", { busy: 9, card: undefined, late: 0, median: 16.7 }, true],
     ["with a busy processor", { busy: 9.1, card: 10, late: 0, median: 16.7 }, false],
@@ -61,7 +61,7 @@ describe("REQ-091 the rule", () => {
   });
 
   /** The clock of the display: an idle computer with a card that nobody knows. */
-  const clock = (median: number): Reading => ({ busy: 5, card: undefined, late: 0, median });
+  const clock = (median: number): CrowdReading => ({ busy: 5, card: undefined, late: 0, median });
 
   it.each<[string, QualitySetting, number, boolean]>([
     ["120 pictures per second", "high", 8.3, true],
@@ -83,7 +83,7 @@ describe("REQ-091 the rule", () => {
     expect(governor.grows).toBe(grows);
   });
 
-  it.each<[string, QualitySetting, Partial<Reading>, boolean]>([
+  it.each<[string, QualitySetting, Partial<CrowdReading>, boolean]>([
     ["an idle computer", "high", { median: 50 }, false],
     ["an idle computer whose card nobody knows", "high", { median: 50, card: undefined }, false],
     ["work at the limit", "high", { median: 50, busy: 8, card: 11 }, false],
@@ -129,7 +129,7 @@ describe("REQ-091 the rule", () => {
     expect(governor.changes).toEqual([]);
   });
 
-  it.each<[string, Reading, boolean]>([
+  it.each<[string, CrowdReading, boolean]>([
     ["the processor alone", { busy: 13.1, card: 5, late: 0, median: 16.7 }, true],
     ["the processor at the limit", { busy: 13, card: 5, late: 0.05, median: 16.7 }, false],
     ["late pictures and a busy processor", { busy: 8.1, card: 5, late: 0.051, median: 16.7 }, true],
@@ -311,6 +311,25 @@ describe("REQ-091 the times", () => {
     expect(meter.read(1, 1).late).toBeCloseTo(9 / 120, 9);
   });
 
+  it("REQ-073 tells the time for each picture that was drawn, whoever held the others up", () => {
+    for (const [rate, drawn, refused, pace] of [
+      [60, 120, 0, 1000 / 60],
+      [240, 480, 0, 1000 / 240],
+      [60, 10, 110, 200],
+      [240, 20, 460, 100],
+      // Not one picture in the whole window.
+      [60, 0, 120, 2000],
+    ] as const) {
+      const load = empty();
+      const meter = createMeter(load);
+      play(load, 7, 5, 1);
+      meter.start();
+      play(load, drawn, 1000 / rate, 1);
+      load.refused += refused;
+      expect(meter.read(2, 4).pace).toBeCloseTo(pace, 9);
+    }
+  });
+
   it("counts the pictures that the card has refused", () => {
     const load = empty();
     const meter = createMeter(load);
@@ -323,7 +342,7 @@ describe("REQ-091 the times", () => {
 
   it("reads nothing out of a time without a picture", () => {
     const meter = createMeter(empty());
-    expect(meter.read(2, 5)).toEqual({ busy: 0, card: 5, late: 0, median: 0 });
+    expect(meter.read(2, 5)).toEqual({ busy: 0, card: 5, late: 0, median: 0, pace: 2000 });
   });
 
   it("tells the time between two pictures that half of them keep", () => {
@@ -882,15 +901,31 @@ describe("REQ-091 the governor in the game", () => {
     while (g.crowd.level > 0) expect(walk(g, 1)).toBe(1);
     expect(walk(g, 8)).toBe(0.85);
     expect(g.size).toMatchObject({ share: 0.85, changes: [{ from: 1, to: 0.85, reason: "load" }] });
-    // Time enough again. The rest of the crowd after its fall is over long before the picture is sharp.
+    // The smaller picture helps, and the minute of rest after the fall of the crowd goes by.
+    slowCard(g, 19);
+    expect(walk(g, 70)).toBe(0.85);
+    // Time enough again, also for new people, but the picture comes first.
     slowCard(g, 8);
     let seconds = 0;
-    while (g.computer.share < 1) {
-      expect([walk(g, 1) <= 1, g.crowd.level, g.crowd.grows]).toEqual([true, 0, false]);
+    while (walk(g, 1) < 1) {
+      expect([g.crowd.level, g.crowd.grows]).toEqual([0, false]);
       if (++seconds > 100) throw new Error("the picture stays small");
     }
+    // Ten seconds with room would be enough for the next level.
+    expect(seconds).toBeGreaterThan(12);
     walk(g, 80);
     expect([g.computer.share, g.crowd.level]).toEqual([1, 2]);
+  });
+
+  it("REQ-073 new people come when the load goes while the player stands", () => {
+    const g = game(true);
+    slowCard(g, 30);
+    expect(walk(g, 14)).toBe(0.85);
+    g.seconds(60, 5);
+    expect([g.computer.share, g.crowd.grows]).toEqual([1, false]);
+    slowCard(g, 8);
+    g.seconds(20, 5);
+    expect(g.crowd).toMatchObject({ grows: true, level: 1 });
   });
 
   it("REQ-073 a menu counts for the size of the picture, too", () => {

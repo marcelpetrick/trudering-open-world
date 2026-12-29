@@ -27,8 +27,8 @@ export const LEVELS: Readonly<Record<QualitySetting, Levels>> = {
   ],
 };
 
-/** What a window of time has shown. */
-export interface Reading {
+/** What a window of time has shown; the crowd goes by it. */
+export interface CrowdReading {
   /** Work of the processor and of the card for 1/60 s (ms); undefined where nobody can read it. */
   readonly busy: number;
   readonly card: number | undefined;
@@ -37,8 +37,13 @@ export interface Reading {
   /** The median time between two pictures (ms), whoever is the reason for it. */
   readonly median: number;
 }
-/** What a test makes up. Without a median the pictures keep the budget. */
-export type MadeUpReading = Omit<Reading, "median"> & Partial<Pick<Reading, "median">>;
+/** REQ-073: the size of the picture goes by one more number. */
+export interface Reading extends CrowdReading {
+  /** The time for each picture that was really drawn (ms). */
+  readonly pace: number;
+}
+/** What a test makes up. Without a median the pictures keep the budget; the pace is the median. */
+export type MadeUpReading = Omit<CrowdReading, "median"> & Partial<Pick<CrowdReading, "median">>;
 
 export interface LevelChange {
   /** Seconds on the clock of the governor. */

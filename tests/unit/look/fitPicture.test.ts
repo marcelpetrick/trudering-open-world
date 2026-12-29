@@ -30,7 +30,7 @@ describe("REQ-073 the size in the game", () => {
     /** Drives on for so many seconds, with a window of slow pictures every 2 s. */
     function drive(time: number) {
       for (let i = 1; i <= Math.round(time * 60); i++) {
-        if (i % 120 === 0) size.window({ busy: 5, card: 30, late: 0, median: 30 }, 0);
+        if (i % 120 === 0) size.window({ busy: 5, card: 30, late: 0, median: 30, pace: 30 }, 0);
         picture();
       }
       return size.state.share;

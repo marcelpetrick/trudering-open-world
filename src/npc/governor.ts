@@ -17,6 +17,7 @@ import type { QualitySetting } from "../look/quality";
 import {
   LEVELS,
   type CrowdLevel,
+  type CrowdReading,
   type CrowdState,
   type LevelChange,
   type MadeUpReading,
@@ -47,14 +48,14 @@ const REST = 60;
 /** A level that was too much so often stays closed until the page closes. */
 const CLOSED = 2;
 
-const hasRoom = ({ busy, card = 0, late }: Reading) =>
+const hasRoom = ({ busy, card = 0, late }: CrowdReading) =>
   busy <= SPARE.busy && card <= SPARE.card && late <= SPARE.late;
 
 /**
  * A card whose time nobody knows may be the reason for late pictures. A steady slow clock is more likely
  * that of the display, because a card that is behind makes the game refuse pictures, and those are late.
  */
-function isLoad({ busy, card, late }: Reading, isSlow: boolean): boolean {
+function isLoad({ busy, card, late }: CrowdReading, isSlow: boolean): boolean {
   const ownWork = (unknown: number) => busy > OWN.busy || (card ?? unknown) > OWN.card;
   return busy > LOAD.busy || (late > LOAD.late && ownWork(Infinity)) || (isSlow && ownWork(0));
 }
@@ -80,7 +81,7 @@ export function createGovernor(levels: number, quality: QualitySetting) {
   }
   return {
     /** A window has ended at `at` (s). Without a reading it says nothing. */
-    window(reading: Reading | undefined, at: number, chase: boolean) {
+    window(reading: CrowdReading | undefined, at: number, chase: boolean) {
       if (!reading) {
         spare = load = short = 0;
         return;
@@ -148,6 +149,7 @@ export function createMeter(load: Load) {
         card: card === undefined ? undefined : card * Math.max(1, drawn / moments),
         late: late + refused / Math.max(1, drawn + refused),
         median: sorted[Math.floor(sorted.length / 2)] ?? 0,
+        pace: (1000 * seconds) / Math.max(1, drawn),
       };
     },
   };
@@ -390,7 +392,8 @@ export function openGovernor(
       },
       ...(page.driven && {
         pretend(times: MadeUpReading) {
-          pretended = { median: BUDGET[computer.quality], ...times };
+          const { median = BUDGET[computer.quality] } = times;
+          pretended = { ...times, median, pace: median };
         },
       }),
     },

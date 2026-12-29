@@ -611,7 +611,7 @@ Status on 2026-12-29: this list describes version 0.39.0, and the world has thre
 - **A-341** REQ-026, how far away the cars are: On a main street (within 40 m of its lanes) its cars appear up to 390 m and stay up to 420 m away. Everywhere else 180 m and 200 m hold. Cars are drawn up to 350 m (250 m before), so nobody sees one appear out there. From 30 km/h on three times as many come ahead of the player as behind, and none far behind. To be confirmed.
 - **A-342** REQ-091, room on the streets: A main street has room for one car on 40 m of its lanes, any other street for one on 105 m, but every place for 20 cars at least. On a main street at most a third of the cars is in its side streets. So the start point holds 21 cars on every level. With 24 or more its cars stand for minutes at the crossings, also in the versions before. To be confirmed.
 - **A-380** REQ-073, the size of the picture: These choices are first guesses. The owner can judge on Pages.
-  - *Too slow* is less than 50 pictures per second on high quality and less than 25 on low, for 6 s on the move.
+  - *Too slow* is less than 50 pictures per second on high quality and less than 25 on low, with 5 % for clocks that are not exact, for 6 s on the move.
   - *Steps:* 85 % and 70 % of the width and the height. Below that, signs and far cars are hard to read.
   - *Standing still* means that neither the player nor the camera moves for 0.5 s. Then the picture is full, also at a red light. After that it takes 4 to 32 s on the move until it gets smaller again.
   - A step that did not help twice stays closed until the page closes. Turning the option off and on opens it again.

@@ -8,6 +8,7 @@ import {
   ShaderMaterial,
   Vector2,
 } from "three";
+import { choosePixelRatio, MAX_PIXEL_RATIO } from "../viewport";
 import { dot, NIGHT, starsToWorld, times, TRUDERING, unit } from "./directions";
 import { MOON_RADIUS } from "./dome";
 import type { Moon } from "./moon";
@@ -16,7 +17,10 @@ import type { Star } from "./stars";
 /** The weakest star in the file, and how many magnitudes brighter the brightest is. */
 const FAINTEST = 5.5;
 const RANGE = 7;
-/** Its size (pixels at 720 lines): below 2 a point flickers when the camera turns. */
+/**
+ * Its size (pixels at 720 lines): below 2 a point flickers when the camera turns. Only a smaller picture
+ * under load (REQ-073) goes below that, or the stars would change their size at each stop.
+ */
 const SMALLEST = 2.2;
 const LARGEST = 6;
 const LINES = 720;
@@ -68,7 +72,8 @@ export function createStars(stars: readonly Star[], moon: Pick<Moon, "direction"
   points.renderOrder = -1000;
   const pixels = new Vector2();
   points.onBeforeRender = (renderer) => {
-    scale.value = Math.max(1, renderer.getDrawingBufferSize(pixels).y / LINES);
+    const share = renderer.getPixelRatio() / choosePixelRatio(devicePixelRatio, MAX_PIXEL_RATIO);
+    scale.value = Math.max(share, renderer.getDrawingBufferSize(pixels).y / LINES);
   };
   return points;
 }

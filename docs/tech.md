@@ -3878,27 +3878,31 @@ On a slow graphics card the picture on the way has fewer pixels, and the browser
 
 **Three sizes.** 100, 85 and 70 % of the width and the height. That is 100, 72 and 49 % of the pixels.
 
+**What it goes by.** The governor gives the rule one number more than the crowd needs: `pace`, the time of the window divided by the pictures that were really drawn. So a display of 50 Hz and one of 240 Hz lead to the same size, and one of 60 Hz that shows only every twelfth picture counts as 200 ms.
+
 **It acts last.** All of this must hold for three readings of the governor (6 s) in a row:
 
 1. The crowd is on its first level ([how it gets there](#b23-npc-reactions-small-state-machines-req-028-2026-12-16)).
-2. A picture takes more than 20 ms on high quality, or more than 40 ms on low.
-3. The graphics card is the reason. It works for at least 70 % of that time and longer than the processor. Where the browser does not tell the time of the card, the processor works for less than 60 % of it.
+2. A picture takes more than 21 ms on high quality, or more than 42 ms on low. That is 20 and 40 ms, with 5 % for clocks that are not exact. Without them a display of 50 Hz would look like a slow card.
+3. The graphics card is the reason. It works for at least 70 % of that time and longer than the processor. Where the browser does not tell the time of the card, more than 5 % of the pictures are late or refused, and the processor works for less than 60 % of the time. Slow pictures in a steady rhythm come from the display, as for [the crowd](#b23-npc-reactions-small-state-machines-req-028-2026-12-16).
 4. The player moves, and has done so for a while.
 
-**Each new step is a trial.** The two readings after the change must show pictures in at most 92 % of the time before, or fast enough ones. If not, the card was not the reason: the size goes back. The next trial needs a full minute of slow pictures. After the second failure the step stays closed until the page closes.
+**Each new step is a trial.** The two readings after the change must show pictures in at most 92 % of the time before, or fast enough ones. If not, the card was not the reason: the size goes back. The time before is that of the step before, also when the player has stopped in between and seen the full size. The next trial needs a full minute of slow pictures. After the second failure the step stays closed until the page closes.
 
-**Back up.** The next larger size comes when the card would need at most 12 ms for it (24 ms on low), worked out from the number of pixels. If nobody knows the time of the card, fluid pictures count, or a processor that needs the time itself. The first way up takes 20 s of this, and each further one twice as long, up to 320 s. Until the size is full, no new people and cars come. So the crowd and the size never work against each other.
+**Back up.** The next larger size comes when the card would need at most 12 ms for it (24 ms on low), worked out from the number of pixels. This is the time for one picture, however many the display shows. If nobody knows the time of the card, one of three things counts: fluid pictures, at most 5 % late ones, or a processor that needs the time itself. The first way up takes 20 s of this, and each further one twice as long, up to 320 s. Until the size is full, no new people and cars come. So the crowd and the size never work against each other.
 
-**Standing still is sharp.** When the player and the camera have not moved for 0.5 s, the picture has its full size, however slow the card is. It gets smaller again after 4 s on the move, and only if the full size was too much in the last reading. After each way back up this wait doubles, up to 32 s. A size that held for a minute sets it back to 4 s. In a house the picture is always full.
+**Standing still is sharp.** When the player and the camera have not moved for 0.5 s, the picture has its full size, however slow the card is. It gets smaller again after 4 s on the move, and only if the full size was too much in the last reading. After each way back up this wait doubles, up to 32 s. A size that held for a minute sets it back to 4 s. Three readings (6 s) at the full size without too much load say that the load has gone: new people and cars may come again, also while the player stands. In a house the picture is always full.
 
 **When it changes.** A new size makes the canvas empty and costs new buffers. So `main.ts` sets it right before a picture that is certain to come (`full` in the loop), never when the card refuses one. The rule waits while the player is in the air, for 1 s after a crash or an explosion, and beside a picture that took twice as long as usual. A player who has stood still for 2 s waits for nothing: an airplane may stand on a roof for minutes.
 
 **What one change costs.** Measured on 2026-12-29 without a graphics card (SwiftShader, low quality, 960 x 540 pixels, a very busy machine): the command holds the page for 3 to 10 ms, and one picture comes 17 to 33 ms late. The cost on a graphics card is not measured yet.
 
+**The stars** keep their size on the screen at each step. So the weakest ones are 1.5 pixels wide at 70 % in a window of 720 lines or fewer, and not 2.2.
+
 **What never changes its size.** The rule runs only where the governor does. So the scenes of the tests, `?profile` and a browser that a test drives without `?crowd=auto` always have the full size. The same holds after an error in the governor, and with the option **Smooth picture** off ([B38](#b38-options-menu-req-052)).
 
 **Check it.**
 
-1. Run `npx vitest run tests/unit/look/pictureSize.test.ts tests/unit/look/fitPicture.test.ts tests/unit/npc/governor.test.ts`. All tests pass. The first file plays hours on made-up computers: a fast card, a slow card, a slow processor, a load that comes and goes, a hidden page and a lost card.
+1. Run `npx vitest run tests/unit/look/pictureSize.test.ts tests/unit/look/fitPicture.test.ts tests/unit/npc/governor.test.ts`. All tests pass. The first file plays hours on made-up computers: a fast card, a slow card, a slow processor, a load that comes and goes, a hidden page and a lost card. It also plays cards from 5 to 250 ms on displays from 50 to 240 Hz, with and without a known time of the card.
 2. Run `npm run build`, then `npx playwright test tests/e2e/picture_size.spec.ts`. The test passes.
 3. In the game, read `window.__game.pictureSize`: the share of now and the last 20 changes, each with its time and reason.
