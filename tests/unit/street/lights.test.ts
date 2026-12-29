@@ -23,15 +23,15 @@ describe("signal lenses", () => {
     expect(green).toEqual([0.1, 1, 0.45]);
     expect(red).toEqual([0.15, 0.015, 0.0075].map((v) => +v.toFixed(6)));
     expect(amber?.[0]).toBe(0.15);
-    // Red and amber together at 31 s.
-    const [red31, amber31, green31] = at(31);
-    expect([red31?.[0], amber31?.[0], green31?.[1]]).toEqual([1, 1, 0.15]);
+    // Red and amber together at 41 s.
+    const [red41, amber41, green41] = at(41);
+    expect([red41?.[0], amber41?.[0], green41?.[1]]).toEqual([1, 1, 0.15]);
   });
 
   it("lights the walk lens while the crossed road is red", () => {
-    expect(lensColor(lens("pedGreen"), lightState(20, []))).toEqual([0.2, 1, 0.5]);
-    expect(lensColor(lens("pedRed"), lightState(20, []))[0]).toBe(0.15);
-    expect(lensColor(lens("pedRed", 1), lightState(20, []))[0]).toBe(1);
+    expect(lensColor(lens("pedGreen"), lightState(30, []))).toEqual([0.2, 1, 0.5]);
+    expect(lensColor(lens("pedRed"), lightState(30, []))[0]).toBe(0.15);
+    expect(lensColor(lens("pedRed", 1), lightState(30, []))[0]).toBe(1);
   });
 
   it("keeps lamps warm and flashes the camera of the trap that fired", () => {

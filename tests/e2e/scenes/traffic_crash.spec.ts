@@ -321,7 +321,7 @@ test("REQ-041 a bent signal switches its junction off: the waiting car drives th
   expect(run.posts.knocked).toEqual([
     expect.objectContaining({ kind: "signal", ref: 0, stage: "bent", obstacle: true }),
   ]);
-  // It crossed the junction while its light still showed red (green comes about 5 s later).
+  // It crossed the junction while its light still showed red (green comes more than 10 s later).
   expect(run.car?.x).toBeGreaterThan(X0 + 1);
   expect(run.aspect).toBe("red");
   expect(run.ticks).toBeLessThan(300);

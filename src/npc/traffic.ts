@@ -47,6 +47,8 @@ export interface TrafficCar {
    * where it can still stop, and cleared once it has left the junction (REQ-026 (5), (6)).
    */
   reserved?: number | undefined;
+  /** REQ-026: the junction it has claimed has lights: cars whose ways do not meet share it. */
+  byLight?: boolean;
   /** The number of the car this one stands and waits for, and the seconds that it has stood so. */
   waitsFor?: number | undefined;
   stood: number;
@@ -150,6 +152,14 @@ const WAITING_REACH = 8;
 const LANE_HALF_WIDTH = 1.3;
 /** After this many seconds at a stop line a car gives up waiting for its turn (deadlock). */
 const PATIENCE = 4;
+/** At green, cars pass each other when the middles of their ways stay their widths and this (m) apart. */
+const PASSING_ROOM = 0.6;
+/** The middles of two ways are compared in steps of this length (m). */
+const WAY_STEP = 0.5;
+/** A way that bends by more than this (rad) to the left is a left turn. */
+const LEFT_TURN = Math.PI / 6;
+/** Traffic comes towards a car when their ways differ from opposite ones by less than 45 degrees. */
+const OPPOSITE = -Math.SQRT1_2;
 /** Braking used to decide whether a car can still stop for a light, in m/s². */
 const STOP_BRAKING = 4;
 /** Bumper gap (m) that a car keeps to the car or the stop line ahead when it stands. */
@@ -449,6 +459,84 @@ function drivesAhead(graph: RoadGraph, car: TrafficCar, other: TrafficCar, index
   return way.indexOf(other.lane) > Math.max(0, last);
 }
 
+/** Per graph, the least distance (m) between the middles of two links, by the numbers of both. */
+const linkGaps = new WeakMap<RoadGraph, Map<number, number>>();
+
+function linkGap(graph: RoadGraph, one: number, two: number): number {
+  let gaps = linkGaps.get(graph);
+  if (!gaps) linkGaps.set(graph, (gaps = new Map<number, number>()));
+  const [a, b] = one < two ? [one, two] : [two, one];
+  const key = a * graph.lanes.length + b;
+  let gap = gaps.get(key);
+  if (gap === undefined) {
+    gap = Infinity;
+    const [first, second] = [laneAt(graph, a), laneAt(graph, b)];
+    for (let s = 0; s < first.length + WAY_STEP; s += WAY_STEP) {
+      const { x, z } = lanePose(first, s);
+      const near = lanePose(second, nearestOnLane(second, x, z).s);
+      gap = Math.min(gap, Math.hypot(x - near.x, z - near.z));
+    }
+    gaps.set(key, gap);
+  }
+  return gap;
+}
+
+/** The link that the car takes, or is on, over the junction `node`. */
+function linkOver(graph: RoadGraph, car: TrafficCar, node: number) {
+  return [car.lane, ...car.route].find((at) => {
+    const lane = laneAt(graph, at);
+    return lane.junction && lane.node === node;
+  });
+}
+
+/**
+ * True when the ways of the two cars over the junction `node` come too close for both at once. One that
+ * is over it already, but not clear of it, counts too.
+ */
+function waysMeet(graph: RoadGraph, car: TrafficCar, other: TrafficCar, node: number) {
+  const own = linkOver(graph, car, node) as number;
+  const theirs = linkOver(graph, other, node);
+  if (theirs === undefined) return true;
+  return linkGap(graph, own, theirs) < halfWidth(car) + halfWidth(other) + PASSING_ROOM;
+}
+
+/** True when the car turns left over the junction after the approach `index`. */
+function turnsLeft(graph: RoadGraph, car: TrafficCar, index: number) {
+  const last = wayThrough(graph, car, index).at(-1) as number;
+  const lane = laneAt(graph, index);
+  const turn = lanePose(laneAt(graph, last), 0).heading - lanePose(lane, lane.length).heading;
+  return Math.atan2(Math.sin(turn), Math.cos(turn)) > LEFT_TURN;
+}
+
+/**
+ * REQ-026: at green, the car that comes towards one that turns left and crosses its way. One that
+ * stands for another car lets it pass, so the two never wait for each other.
+ */
+function oncoming(
+  graph: RoadGraph,
+  cars: readonly TrafficCar[],
+  car: TrafficCar,
+  index: number,
+  lights: TrafficLightState,
+) {
+  if (!turnsLeft(graph, car, index)) return undefined;
+  const lane = laneAt(graph, index);
+  const own = lanePose(lane, lane.length).heading;
+  const nodes = [index, ...wayThrough(graph, car, index)].map((at) => laneAt(graph, at).node);
+  return cars.find((other) => {
+    const at = laneAt(graph, other.lane);
+    if (at.junction || !nodes.includes(at.node) || at.length - other.s > YIELD_REACH) return false;
+    const { heading } = lanePose(at, at.length);
+    if (Math.cos(heading - own) > OPPOSITE) return false;
+    if (other.speed < STANDING && other.waitsFor !== undefined) return false;
+    return (
+      lights(graph.nodeIds[at.node] ?? -1, heading) === "green" &&
+      !turnsLeft(graph, other, other.lane) &&
+      waysMeet(graph, car, other, at.node)
+    );
+  });
+}
+
 /**
  * The car that would make this one stand in a junction after the approach `index`: the last
  * one on a full link behind it, or one that holds the junction after a link too short to stand on.
@@ -458,6 +546,7 @@ function noWayOut(
   cars: readonly TrafficCar[],
   car: TrafficCar,
   index: number,
+  green: boolean,
 ): TrafficCar | undefined {
   for (const at of wayThrough(graph, car, index)) {
     const lane = laneAt(graph, at);
@@ -471,6 +560,7 @@ function noWayOut(
       if (!inside && !holds(graph, other, lane.node)) return false;
       if (drivesAhead(graph, car, other, index) || queuesBehind(graph, car, other, at))
         return false;
+      if (green && other.lane !== at && !waysMeet(graph, car, other, lane.node)) return false;
       return car.waited <= patienceOf(car) || !getsPast(graph, cars, car, other);
     });
     if (holder) return holder;
@@ -514,12 +604,16 @@ function queuesBehind(graph: RoadGraph, car: TrafficCar, other: TrafficCar, inde
   return lanes[end] === index && lanes.slice(0, end + 1).includes(car.lane);
 }
 
-/** The car that keeps this one out of the junction after `index`, whatever the right of way is. */
+/**
+ * The car that keeps this one out of the junction after `index`, whatever the right of way is. With a
+ * `green` light those whose ways do not meet drive at the same time (REQ-026).
+ */
 function heldBy(
   graph: RoadGraph,
   cars: readonly TrafficCar[],
   car: TrafficCar,
   index: number,
+  green: boolean,
 ): TrafficCar | undefined {
   const { node } = laneAt(graph, index);
   const patient = car.waited <= patienceOf(car);
@@ -536,9 +630,11 @@ function heldBy(
       (other.stalled === 0 || patient) &&
       !queuesBehind(graph, car, other, index) &&
       !drivesAhead(graph, car, other, index);
-    return (crosses || claims) && (patient || !getsPast(graph, cars, car, other));
+    if (!crosses && !claims) return false;
+    if (green && !waysMeet(graph, car, other, node)) return false;
+    return patient || !getsPast(graph, cars, car, other);
   });
-  return holder ?? noWayOut(graph, cars, car, index);
+  return holder ?? noWayOut(graph, cars, car, index, green);
 }
 
 /** True when the car touches no other one on its way through the junction after `index`. */
@@ -639,7 +735,11 @@ function mustStop(
   const inside = holds(graph, car, lane.node);
   const light = inside ? "off" : lightFor(graph, car, index, lights);
   if (light === "red" || light === "amber") return {};
-  const holder = heldBy(graph, cars, car, index);
+  // Those who drive in together at green also share the inner nodes of the junction.
+  const green = inside ? car.byLight === true : light === "green";
+  const holder =
+    heldBy(graph, cars, car, index, green) ??
+    (green ? oncoming(graph, cars, car, index, lights) : undefined);
   if (holder) return { by: holder };
   if (inside || car.waited > patienceOf(car)) return undefined;
   const first = cars.find((other) => {
@@ -674,6 +774,8 @@ function stopLine(
       // checking the give-way rules; a car that comes later sees the claim while it can stop.
       const late = !canStop(car, end - halfLength(car) - car.speed * dt * CLAIM_STEPS);
       if (goes || (first && late)) {
+        // The inner nodes of a junction have no light of their own: the mark stays until it is out.
+        car.byLight ||= lightFor(graph, car, index, lights) !== "off";
         car.reserved = lane.node;
       }
     }
@@ -1419,7 +1521,10 @@ export function stepTraffic(
       lane = laneAt(graph, next);
       // Out of the junction: the claim ends, unless the car cannot stand clear of it here.
       const clear = !lane.junction && lane.length >= standLength(car);
-      if (clear && lane.node !== car.reserved) car.reserved = undefined;
+      if (clear && lane.node !== car.reserved) {
+        car.reserved = undefined;
+        car.byLight = false;
+      }
     }
     if (gone) continue;
     extendRoute(graph, car, input.pick);

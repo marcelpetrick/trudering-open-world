@@ -20,6 +20,8 @@ export interface LensRecord {
   kind: LensKind;
   /** The signal group, or the index of the speed trap for a flash. */
   group: number;
+  /** Seconds that its junction is behind the clock (REQ-021). */
+  offset?: number;
   /** The breakable post that carries the lens, such as "signal:3" (REQ-041). */
   post?: string;
 }

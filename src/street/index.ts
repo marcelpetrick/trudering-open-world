@@ -35,7 +35,7 @@ import { signalGroups } from "./approaches";
 import { instanceFurniture } from "./instances";
 import { createPacking, type StreetVisibility } from "./packing";
 import { instanceParkedCars } from "./parkedCars";
-import { lensColor, lensMatrix, lightState } from "./lights";
+import { lensColor, lensMatrix, lightState, type LightState } from "./lights";
 import { groundHeight, markingGeometry, markingMesh } from "./markings";
 import type { StreetGround } from "./markings";
 import { drawSignAtlas, SIGN_ATLAS_SIZE } from "./signFaces";
@@ -43,7 +43,7 @@ import type { Painter } from "./signFaces";
 import type { PostKind } from "./posts";
 import type { Knock } from "./shoved";
 import { createShovedCars } from "./shovedCars";
-import type { CarAspect } from "./signals";
+import { pedAspect, type CarAspect, type PedAspect } from "./signals";
 import { createSpeedTrapWatch, flashOpacity } from "./speedTrap";
 import type { Point2, SpeedTrapHit } from "./speedTrap";
 
@@ -65,6 +65,14 @@ export interface CanvasLike {
 const LENS_SIDES = 6;
 const VIEW_CELL = 16;
 const PROP_VIEW_DISTANCE = 400;
+
+/** What each light shows and when, worked out with the road graph (src/npc/lights.ts). */
+export interface SignalTimes {
+  readonly approaches: StreetLifeData["signalApproaches"];
+  /** Seconds that the lights at a node are behind the clock. */
+  readonly offsets: ReadonlyMap<number, number>;
+  readonly signals: readonly { readonly group: number; readonly offset: number }[];
+}
 
 /** What is left out at bus stops of the world data, found by position (REQ-059, A-60). */
 const STOP_REPAIRS: readonly Partial<BusStopRecord>[] = [
@@ -93,6 +101,23 @@ export function parseStreetLife(json: unknown, fixedCameras = true): StreetLifeD
     ...STOP_REPAIRS.find(({ x, z }) => x === stop.x && z === stop.z),
   }));
   return { ...data, busStops, speedTraps: fixedCameras ? data.speedTraps : [] };
+}
+
+/**
+ * REQ-021: a lit lens of a traffic light gets larger from 35 m on, up to 2.5 times, so that its colour
+ * can be seen from far away. In the picture it then keeps its size. The lit lenses are known by their
+ * colour: a dark one has no strong part, and only the street lamps have much blue.
+ */
+function growFarSignals(shader: { vertexShader: string }) {
+  shader.vertexShader = shader.vertexShader.replace(
+    "#include <begin_vertex>",
+    `#include <begin_vertex>
+    if ( max( instanceColor.r, instanceColor.g ) > 0.5 && instanceColor.b < 0.55 ) {
+      float away = length( ( modelViewMatrix * instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 ) ).xyz );
+      transformed.xy *= clamp( away / 35.0, 1.0, 2.5 );
+      transformed.z += 0.1;
+    }`,
+  );
 }
 
 function named(name: string, part: Mesh): Mesh {
@@ -181,11 +206,9 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
   type Lens = (typeof lenses)[number];
   const dark = new Set<string>();
   const lamps = lenses.filter(({ lens }) => lens.kind === "lamp");
-  const lights = new InstancedMesh(
-    new CircleGeometry(1, LENS_SIDES),
-    new MeshBasicMaterial({ toneMapped: false }),
-    lenses.length,
-  );
+  const glow = new MeshBasicMaterial({ toneMapped: false });
+  glow.onBeforeCompile = growFarSignals;
+  const lights = new InstancedMesh(new CircleGeometry(1, LENS_SIDES), glow, lenses.length);
   lights.name = "Lights";
   lights.frustumCulled = false;
   const colors = new InstancedBufferAttribute(new Float32Array(lenses.length * 3), 3);
@@ -197,11 +220,16 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
   if (parked) group.add(parked.mesh);
 
   const watch = createSpeedTrapWatch(data.speedTraps);
-  const groupOf = signalGroups(data.signalApproaches);
+  let groupOf = signalGroups(data.signalApproaches);
+  /** Without a road graph all lights follow the clock itself. */
+  let times: SignalTimes = { approaches: [], offsets: new Map(), signals: [] };
   const flashedAt = data.speedTraps.map(() => -Infinity);
   const color = new Color();
   const flashes = (now: number) => flashedAt.map((time) => flashOpacity(now - time));
-  let state = lightState(0, flashes(0));
+  let clock = 0;
+  let states = new Map([[0, lightState(0, flashes(0))]]);
+  /** What the junctions that are `offset` seconds behind the clock show. */
+  const stateAt = (offset = 0) => states.get(offset) as LightState;
   let cellX = Infinity;
   let cellZ = Infinity;
   const frustum = new Frustum();
@@ -213,7 +241,7 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
 
   const paintLens = ({ lens }: Lens, slot: number) => {
     const isDark = lens.post !== undefined && dark.has(lens.post);
-    lights.setColorAt(slot, color.setRGB(...lensColor(lens, state, isDark)));
+    lights.setColorAt(slot, color.setRGB(...lensColor(lens, stateAt(lens.offset), isDark)));
   };
   const lensPacking = createPacking(
     lights,
@@ -291,22 +319,47 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
         if (!dark.has(lens.post as string)) visit(center.x, center.y, center.z);
     },
     /** The car aspect of signal group 0 and group 1. */
+    /** The car aspect of signal group 0 and group 1 where the lights follow the clock itself. */
     get aspect() {
-      return state.car;
+      return stateAt().car;
+    },
+    /** REQ-021: gives each junction its main road and its place in the cycle. */
+    followTimes(next: SignalTimes) {
+      times = next;
+      groupOf = signalGroups(next.approaches);
+      const phases = new Map(next.signals.map((phase, i) => [`signal:${i}`, phase]));
+      for (const { lens } of lenses) Object.assign(lens, phases.get(lens.post ?? ""));
+      const offsets = new Set([
+        0,
+        ...next.offsets.values(),
+        ...next.signals.map((one) => one.offset),
+      ]);
+      states = new Map([...offsets].map((offset) => [offset, lightState(clock - offset, [])]));
+      recolor();
+    },
+    /** What the signal for people with this place in the list shows (REQ-026). */
+    walkLight(signal: number): PedAspect {
+      const { group, offset } = times.signals[signal] ?? { group: 0, offset: 0 };
+      return pedAspect(clock - offset, group);
     },
     /** The light for a traffic lane that ends at `node` with `heading` (REQ-026). */
     trafficLightState(node: number, heading: number): NpcLightState {
       const group = groupOf(node, heading);
       if (group === undefined) return "off";
-      const aspect = state.car[group] as CarAspect;
+      const aspect = stateAt(times.offsets.get(node)).car[group] as CarAspect;
       return aspect === "redAmber" ? "red" : aspect;
     },
     /** Runs the light cycle (`seconds` of game time) and the camera flashes (`now` in ms). */
     update(seconds: number, now: number) {
-      const next = lightState(seconds, flashes(now));
-      if (next.key === state.key) return;
-      state = next;
-      recolor();
+      clock = seconds;
+      let changed = false;
+      for (const [offset, state] of states) {
+        const next = lightState(seconds - offset, flashes(now));
+        if (next.key === state.key) continue;
+        states.set(offset, next);
+        changed = true;
+      }
+      if (changed) recolor();
     },
     /**
      * Pack the nearby instances that can be seen, including when the view turns in place. So many

@@ -4,32 +4,38 @@ export type CarAspect = "red" | "redAmber" | "green" | "amber";
 export type PedAspect = "red" | "green";
 
 /**
- * The two-phase cycle of REQ-021 in seconds (A-15). Group 0 is the main road of a junction,
- * group 1 the road that crosses it, half a cycle later. Each group shows green 12 s, amber
- * 3 s, red and red-amber 1 s before green. The red-amber second of one group follows the
- * amber of the other, so for 1 s no group may drive.
+ * The two-phase cycle of REQ-021 in seconds (A-15, A-360). Group 0 is the main road of a junction,
+ * group 1 the road that crosses it. The main road shows green for 20 s and the crossing road for
+ * 12 s. After each green come 3 s of amber and 2 s in which no group may drive; in the last of
+ * these seconds the group that is next shows red and amber.
  */
-export const CYCLE_SECONDS = 32;
-const GREEN_END = 12;
-const AMBER_END = 15;
-const RED_END = 31;
-const WALK_START = 16;
-const WALK_END = 27;
+export const CYCLE_SECONDS = 42;
+const GREEN = [20, 12] as const;
+const START = [0, 25] as const;
+const AMBER = 3;
+/** Nobody starts to cross a road in the last seconds before its cars drive: time to get over. */
+const CLEARANCE = 8;
 
+/** Seconds since `group` last turned green. */
 function phase(seconds: number, group: number): number {
-  const shifted = (seconds - group * (CYCLE_SECONDS / 2)) % CYCLE_SECONDS;
+  const shifted = (seconds - (START[group] as number)) % CYCLE_SECONDS;
   return shifted < 0 ? shifted + CYCLE_SECONDS : shifted;
 }
 
 export function carAspect(seconds: number, group: number): CarAspect {
   const time = phase(seconds, group);
-  if (time < GREEN_END) return "green";
-  if (time < AMBER_END) return "amber";
-  return time < RED_END ? "red" : "redAmber";
+  const green = GREEN[group] as number;
+  if (time < green) return "green";
+  if (time < green + AMBER) return "amber";
+  return time < CYCLE_SECONDS - 1 ? "red" : "redAmber";
 }
 
-/** Pedestrians crossing a road of `group` walk while its cars stand at red. */
+/**
+ * Pedestrians cross a road of `group` from the green of the other road on, until there is no more
+ * time to get over before the cars drive.
+ */
 export function pedAspect(seconds: number, group: number): PedAspect {
-  const time = phase(seconds, group);
-  return time >= WALK_START && time < WALK_END ? "green" : "red";
+  const other = 1 - group;
+  const walk = phase(START[group] as number, other) - CLEARANCE;
+  return phase(seconds, other) < walk ? "green" : "red";
 }

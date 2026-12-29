@@ -16,6 +16,8 @@ export interface SignalRecord {
   readonly heading: number;
   readonly kind: "car" | "ped";
   readonly group: number;
+  /** A second head hangs over the road, on an arm of the mast that reaches so far (m). */
+  readonly arm?: number;
 }
 
 export interface BusStopRecord {
@@ -127,6 +129,8 @@ const HOUSING: Rgb = [0.05, 0.05, 0.05];
 const WHITE_EDGE: Rgb = [0.85, 0.86, 0.86];
 /** The height of a signal post in metres. */
 export const SIGNAL_HEIGHT = { car: 3.9, ped: 2.9 } as const;
+/** A mast with an arm: its height and the middle of the head on the arm. */
+const MAST = { height: 6.1, middle: 5.4 };
 const BUTTON: Rgb = [0.95, 0.75, 0.1];
 const FRAME: Rgb = [0.25, 0.27, 0.3];
 const GLASS: Rgb = [0.62, 0.72, 0.78];
@@ -214,15 +218,13 @@ class Furniture {
     );
   }
 
-  signal({ x, z, heading, kind, group }: SignalRecord) {
-    const y = this.heightAt(x, z);
-    const car = kind === "car";
+  /** The housing and the lenses around `at`. */
+  private signalHead([x, middle, z]: Vec3, heading: number, car: boolean, group: number) {
     // The lenses are 30 cm (cars) and 24 cm (walkers) wide, as on German main roads.
-    const [middle, size, pitch, radius] = car
-      ? [3.25, [0.42, 1.2, 0.22] as Vec3, 0.37, 0.15]
-      : [2.45, [0.32, 0.68, 0.2] as Vec3, 0.16, 0.12];
+    const [size, pitch, radius] = car
+      ? [[0.42, 1.2, 0.22] as Vec3, 0.37, 0.15]
+      : [[0.32, 0.68, 0.2] as Vec3, 0.16, 0.12];
     const forward = car ? 0.19 : 0.16;
-    this.solid.cylinder([x, y, z], 0.06, SIGNAL_HEIGHT[kind], SIGNAL_POLE);
     if (car) {
       // The contrast board: black, with a white edge towards the traffic.
       for (const [offset, width, tall, colour] of [
@@ -231,19 +233,38 @@ class Furniture {
         [0.12, 0.6, 1.4, HOUSING],
       ] as const)
         this.solid.box(
-          ahead(x, z, heading, offset, y + middle),
+          ahead(x, z, heading, offset, middle),
           [width, tall, 0.02],
           yawFor(heading),
           colour,
         );
     }
-    this.solid.box(ahead(x, z, heading, forward, y + middle), size, yawFor(heading), HOUSING);
+    this.solid.box(ahead(x, z, heading, forward, middle), size, yawFor(heading), HOUSING);
     const front = forward + size[2] / 2 + 0.005;
     const kinds: LensKind[] = car ? ["red", "amber", "green"] : ["pedRed", "pedGreen"];
     kinds.forEach((lens, i) => {
       const offset = car ? (1 - i) * pitch : (0.5 - i) * 2 * pitch;
-      this.lens(ahead(x, z, heading, front, y + middle + offset), heading, radius, lens, group);
+      this.lens(ahead(x, z, heading, front, middle + offset), heading, radius, lens, group);
     });
+  }
+
+  signal({ x, z, heading, kind, group, arm = 0 }: SignalRecord) {
+    const y = this.heightAt(x, z);
+    const car = kind === "car";
+    this.solid.cylinder([x, y, z], 0.06, arm ? MAST.height : SIGNAL_HEIGHT[kind], SIGNAL_POLE);
+    this.signalHead([x, y + (car ? 3.25 : 2.45), z], heading, car, group);
+    if (arm) {
+      // The mast stands on the right of the lane, so its arm reaches to the left of the traffic.
+      const side = heading + Math.PI / 2;
+      this.solid.box(
+        ahead(x, z, side, arm / 2, y + MAST.height - 0.05),
+        [0.1, 0.1, arm],
+        yawFor(side),
+        SIGNAL_POLE,
+      );
+      const over = ahead(x, z, side, arm, y + MAST.middle);
+      this.signalHead(over, heading, car, group);
+    }
     if (!car)
       this.solid.box(
         ahead(x, z, heading, 0.08, y + 1.1),

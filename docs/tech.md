@@ -555,7 +555,7 @@ The [look scene](../tests/e2e/scenes/look.spec.ts) rendered 160 calls and 1,263,
 - Watch a broken post fall along the car's travel. It turns about its foot under gravity, slides on with 30 % of the hit speed, bounces at 30 % of its turn rate and then lies still. A lamp arm or a signal head turns across the fall and a sign face along it, so they lie flat. Sparks fly at the hit and where the top strikes the ground, and dust rises there.
 - The car keeps 60 % of its speed at a post. A broken post leaves the car grid, so the car rolls on over it.
 - Posts less than 0.25 m apart stand on one pole, such as a traffic sign mapped 4 cm from a name post or a lamp on a signal mast. A hit bends or breaks all of them together.
-- A bent or broken signal or lamp goes dark. Traffic then treats its whole junction as one without lights ([lights.ts](../src/npc/lights.ts)). A junction is a group of nodes with lights whose centres are less than 30 m apart. A node's centre is the mean end of the lanes that reach it. On the shipped slice this gives 12 junctions for any reach from 28 m to 31 m, and each of the 167 signals belongs to one.
+- A bent or broken signal or lamp goes dark. Traffic then treats its whole junction as one without lights ([lights.ts](../src/npc/lights.ts)). A junction is a group of nodes with lights whose centres are less than 30 m apart. A node's centre is the mean end of the lanes that reach it. On the shipped map this gives 29 junctions, and each of the 372 signals belongs to one. A dark junction is dark for people on foot too.
 - A thrown traffic car knocks posts over by the same rules ([B31](#b31-thrown-traffic-cars-req-039)).
 - Reload the page to stand every post up again. Nothing is saved.
 - One matrix per post moves all of its parts. Lamps, signals, bollards and name posts stay instanced: only the matrix of that instance and its lenses change. Traffic signs are batched in two meshes, so the vertices of that sign move. Bending and falling add no draw call; the sparks and dust use the existing spark and particle draws while they live.
@@ -1731,24 +1731,41 @@ lists each controlled approach as the OSM node, the travel heading (radians from
 toward +z) and the signal group of its light. An upstream crossing head can cover a
 junction approach only if it serves the same group.
 
-The lights run a two-phase cycle of 32 s ([signals.ts](../src/street/signals.ts),
-A-15). Group 0 is the main road of a junction and the road that continues it. Group 1
+The lights run a two-phase cycle of 42 s ([signals.ts](../src/street/signals.ts),
+A-15, A-360). Group 0 is the main road of a junction and the road that continues it. Group 1
 is every other arm. A signalled crossing takes the group of its street's arm at the
 nearest signalled junction within 25 m along the way. Where OSM splits the street
 between the crossing and the junction, the arm with the same street name (NFC) counts.
-Each group shows green 12 s, amber 3 s, then red, with red-amber
-1 s before green. Group 1 runs half a cycle after group 0. So crossing directions are
-never green together, and in the red-amber second of one group the other group is
-already red: for 1 s no group may drive. A pedestrian light takes the group of the
-road it crosses and shows walk only while that group is red.
+Group 0 has green from 0 s to 20 s and group 1 from 25 s to 37 s, each with amber for 3 s
+after it and red-amber for 1 s before it. So crossing directions are never green together,
+and for 2 s after each amber no group may drive. A pedestrian light takes the group of the
+road it crosses. It shows walk from the green of the other group on and ends 8 s before its
+own cars may drive.
+
+[planSignals](../src/npc/lights.ts) gives each light its place when the game loads (A-361):
+
+- **Group.** At each junction it takes the mean direction of the lights of group 0. A light
+  or an approach within 45° of it is group 0, any other group 1. The world data had 5 lights
+  of the crossing road in group 0, at 3 junctions; there both roads drove at once.
+- **Clock.** Each junction is some whole seconds behind the clock: a green wave of 50 km/h
+  along Wasserburger Landstraße out of the city. Nodes less than 50 m apart share one place.
+- **Crossing.** A crossing of the walking graph takes the pedestrian light that is at most
+  4 m away and looks along it. People obey the light they see (A-364).
+
+The last light in the row of an approach has a second head on an arm over the road
+(`armOf` in [instances.ts](../src/street/instances.ts), A-362). The street layer lets a lit
+lens grow from 35 m on, up to 2.5 times (`growFarSignals` in
+[index.ts](../src/street/index.ts)).
 
 The drawn lenses and the traffic simulator read the same clock. A traffic lane that
 ends at a signal node takes the group of the approach whose travel heading is within
 30° of its own ([approaches.ts](../src/street/approaches.ts)). A lane with no such
 approach has no light and follows the junction rules. Traffic sees red-amber as red. A
 car that can no longer stop before the stop line drives on at amber and at red; the
-all-red second clears the junction. Cross-traffic still follows the junction
-reservation rules.
+all-red time clears the junction. At green, cars claim the junction together as long as
+their ways over it stay clear of each other. A car that turns left waits for the cars that
+come towards it (`oncoming` in [traffic.ts](../src/npc/traffic.ts), A-363). Junctions
+without lights let one car through at a time.
 
 [The street layer](../src/street/index.ts) samples the drawn road height for both edges
 of each marking. Paint sits 2 cm above the surface and uses a depth bias. It fades with

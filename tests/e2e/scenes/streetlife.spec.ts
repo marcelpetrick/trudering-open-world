@@ -50,7 +50,7 @@ test("REQ-021 the mapped traffic lights change and the road markings are visible
   );
   if (!signal) throw new Error("Missing mapped signal head.");
   expect(data.signalNodes).toContain(7212785584);
-  // The head serves the crossing road (group 1): red from 0 s to 15 s, green from 16 s.
+  // The head serves the crossing road (group 1): red from 0 s to 24 s, green from 25 s to 37 s.
   expect(signal.group).toBe(1);
   const lamp = data.lamps.find(([x, z]) => x === 108.53 && z === -272.07);
   if (!lamp) throw new Error("Missing mapped street lamp.");
@@ -104,14 +104,21 @@ test("REQ-021 the mapped traffic lights change and the road markings are visible
   expect(paintPixels, "white stop line on the asphalt").toBeGreaterThan(0.35);
   expect(lampPixels, "the glowing lamp head").toBeGreaterThan(0.08);
 
-  const green = await page.evaluate(async (camera) => {
+  const { green, cycle } = await page.evaluate(async (camera) => {
     const game = window.__game;
     if (!game?.capture) throw new Error("Missing capture hook.");
-    // 20 s: 4 s into the green phase of group 1.
-    for (let tick = 1; tick < 1200; tick++) game.capture.tick([]);
+    // 30 s: 5 s into the green phase of group 1.
+    const cycle: string[] = [];
+    for (let tick = 1; tick < 1800; tick++) {
+      game.capture.tick([]);
+      const pair = game.streetLife?.aspect.join(" ") ?? "";
+      if (cycle.at(-1) !== pair) cycle.push(pair);
+    }
     await game.capture.frame({ camera });
-    return game.streetLife?.aspect;
+    return { green: game.streetLife?.aspect, cycle };
   }, view);
+  // One road drives, then both stand, then the other road drives.
+  expect(cycle).toEqual(["green red", "amber red", "red red", "red redAmber", "red green"]);
   expect(green).toEqual(["red", "green"]);
   const [greenLens] = await pixelRatios(page, await page.screenshot(), [
     {
@@ -217,12 +224,12 @@ test("REQ-021 a traffic car waits at the displayed red and passes on green", asy
     await game.runScene({ ...spec, mode: "fly", returnTo: "walk", camera, ticks: 300 });
     if (!game.capture) throw new Error("Missing capture hook.");
     for (let tick = 300; tick < 600; tick++) game.capture.tick([]);
-    // Group 1 is red from 0 s to 15 s, so the car arrives at red and can stop.
+    // Group 1 is red from 0 s to 24 s, so the car arrives at red and can stop.
     const readAspect = () => game.streetLife?.aspect[1];
     const red = readAspect();
     const waiting = game.npc?.states.cars[0];
-    // 20 s: 4 s after group 1 turned green.
-    for (let tick = 600; tick < 1200; tick++) game.capture.tick([]);
+    // 30 s: 5 s after group 1 turned green.
+    for (let tick = 600; tick < 1800; tick++) game.capture.tick([]);
     return {
       red,
       green: readAspect(),

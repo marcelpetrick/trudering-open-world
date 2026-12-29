@@ -141,10 +141,15 @@ export interface Threat extends MovingCar {
 /** Something people keep out of; without a speed it stands still. */
 export type Solid = Box & Partial<Velocity>;
 
+/** The light for people at the start of a crossing; "off" where there is none, or a dark one. */
+export type WalkLight = (edge: number) => "red" | "green" | "off";
+
 export interface PedestrianWorld {
   /** A number in [0, 1), from the seeded random numbers. */
   random: () => number;
   insideFootprint(x: number, z: number): boolean;
+  /** REQ-026: the lights for people at crossings. */
+  readonly walkLight?: WalkLight | undefined;
   /** How busy each path is (A-59): people choose between paths in this proportion. */
   readonly busy?: ArrayLike<number> | undefined;
   /** The cars of the traffic. With a size, people keep out of them. */
@@ -730,10 +735,20 @@ function speedNow(walk: WalkGraph, person: Pedestrian): number {
   return person.jogging ? JOG_SPEED : person.speed * pace(person);
 }
 
+/**
+ * REQ-026: true when somebody who has waited so long (s) before a crossing stays at the kerb: at red,
+ * and where no light helps while a car is near.
+ */
+function staysAtKerb(walk: WalkGraph, edge: number, waited: number, world: PedestrianWorld) {
+  const light = world.walkLight?.(edge) ?? "off";
+  if (light !== "off") return light === "red";
+  return waited < MAX_WAIT && carsNear(walk, edge, world);
+}
+
 function walkOn(walk: WalkGraph, person: Pedestrian, dt: number, world: PedestrianWorld) {
   if (rests(walk, person, dt)) return;
   if (person.waited > 0) {
-    if (person.waited < MAX_WAIT && carsNear(walk, person.edge, world)) {
+    if (staysAtKerb(walk, person.edge, person.waited, world)) {
       person.waited += dt;
       return;
     }
@@ -751,6 +766,8 @@ function walkOn(walk: WalkGraph, person: Pedestrian, dt: number, world: Pedestri
     const vertex = endVertex(walk, person, true);
     const edge = mateEdge(walk, person, vertex) ?? nextEdge(walk, vertex, person, world);
     const rest = person.t - length;
+    // Whoever is on the road already goes on over the second half of a crossing, also at red.
+    const onRoad = walk.edges[person.edge]?.crossing === true && world.walkLight?.(edge) === "red";
     person.t = length;
     changePath(walk, person, () => {
       person.t = 0;
@@ -759,7 +776,7 @@ function walkOn(walk: WalkGraph, person: Pedestrian, dt: number, world: Pedestri
     });
     person.t = rest;
     length = walk.edges[edge]?.length ?? 0;
-    if (walk.edges[edge]?.crossing && carsNear(walk, edge, world)) {
+    if (walk.edges[edge]?.crossing && !onRoad && staysAtKerb(walk, edge, 0, world)) {
       person.t = 0;
       person.waited = dt;
       break;

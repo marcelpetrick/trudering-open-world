@@ -127,7 +127,7 @@ import type { Computer } from "./npc/governor";
 import { createLayerPlace } from "./npc/layerPlace";
 import { createPeopleScene, type People } from "./npc/scene";
 import { travelOf } from "./cars/collision";
-import { createJunctionLights } from "./npc/lights";
+import { createJunctionLights, planSignals } from "./npc/lights";
 import { withPosts } from "./car/collision";
 import { createRng } from "./rng";
 import { gateShouts } from "./npc/street/startRules";
@@ -704,6 +704,8 @@ async function start() {
   const roadGraph = npcWanted ? lanes : undefined;
   // REQ-041: a bent or broken signal switches its junction off for traffic. The map marks the same
   // junctions (REQ-021), also without traffic.
+  const signalPlan = lanes && streetData && planSignals(lanes, streetData);
+  if (signalPlan) streetLife?.followTimes(signalPlan);
   const junctions =
     lanes &&
     createJunctionLights(
@@ -711,6 +713,11 @@ async function start() {
       (streetData?.signalApproaches ?? []).map(([node]) => node),
       streetData?.signals ?? [],
       (node, heading) => streetLife?.trafficLightState(node, heading) ?? "off",
+      signalPlan &&
+        streetLife && {
+          crossings: signalPlan.crossings,
+          light: (head) => streetLife.walkLight(head),
+        },
     );
   const postScene = createPostScene({
     ...{ posts, heightAt: world.heightAt, streets, streetLife, junctions, breakables },
@@ -730,6 +737,7 @@ async function start() {
       // REQ-077: the parked cars draw the traffic in their meshes.
       carHost: streetLife?.carHost,
       trafficLightState: (junctions as NonNullable<typeof junctions>).lights,
+      walkLight: junctions?.walkLight,
       profile,
       // Traffic sends the relative impact speed to the damage model.
       onCrash: (crash) => window.dispatchEvent(new CustomEvent("traffic-crash", { detail: crash })),

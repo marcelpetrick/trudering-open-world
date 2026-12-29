@@ -480,6 +480,117 @@ describe("traffic", () => {
     expect(gone?.lane).toBe(4);
   });
 
+  /** A road from west to east with a street to the north; lane 0 comes from the west, lane 1 from the east. */
+  const crossroads = () =>
+    graphOf([
+      ...[
+        lane(
+          [
+            [-100, 1.5],
+            [-8, 1.5],
+          ],
+          50,
+          [2, 3],
+          { to: 0 },
+        ),
+        lane(
+          [
+            [100, -1.5],
+            [8, -1.5],
+          ],
+          50,
+          [4],
+          { to: 0 },
+        ),
+        lane(
+          [
+            [-8, 1.5],
+            [8, 1.5],
+          ],
+          50,
+          [5],
+          { j: 0 },
+        ),
+        lane(
+          [
+            [-8, 1.5],
+            [0, 0],
+            [1.5, -8],
+          ],
+          30,
+          [6],
+          { j: 0 },
+        ),
+        lane(
+          [
+            [8, -1.5],
+            [-8, -1.5],
+          ],
+          50,
+          [7],
+          { j: 0 },
+        ),
+        lane(
+          [
+            [8, 1.5],
+            [100, 1.5],
+          ],
+          50,
+          [],
+          { to: 1 },
+        ),
+        lane(
+          [
+            [1.5, -8],
+            [1.5, -100],
+          ],
+          50,
+          [],
+          { to: 2 },
+        ),
+        lane(
+          [
+            [-8, -1.5],
+            [-100, -1.5],
+          ],
+          50,
+          [],
+          { to: 1 },
+        ),
+      ],
+    ]);
+  /** The lanes of a car from each side, at each step; the one from the west goes `turn`. */
+  function meet(turn: 0 | 1, state: LightState, behind = 0) {
+    const graph = crossroads();
+    const pick = (count: number) => (count === 2 ? turn : 0);
+    const start = (id: number, at: number, s: number) =>
+      createCar(graph, { id, lane: at, s, speed: 0, variant: 0, paint: 0 }, pick);
+    const seen: (number | undefined)[][] = [];
+    let live = [start(1, 0, 88), start(2, 1, 88 - behind)];
+    for (let i = 0; i < 15 * 30; i++) {
+      live = stepTraffic(graph, live, DT, input({ pick, trafficLightState: () => state }));
+      seen.push([1, 2].map((id) => live.find((one) => one.id === id)?.lane));
+    }
+    return seen;
+  }
+
+  it("REQ-026 at green both sides of a road drive at the same time; without a light one waits", () => {
+    const together = (state: LightState) =>
+      meet(0, state).some(([west, east]) => west === 2 && east === 4);
+    expect([together("green"), together("off")]).toEqual([true, false]);
+  });
+
+  it("REQ-026 a left turn at green lets the cars that come towards it pass, then it goes", () => {
+    for (const behind of [0, 15]) {
+      const seen = meet(1, "green", behind);
+      const turns = seen.findIndex(([west]) => west === 3);
+      const passed = seen.findIndex(([, east]) => east === 7);
+      expect(passed).toBeGreaterThan(0);
+      expect(turns).toBeGreaterThanOrEqual(passed);
+      expect(seen.at(-1)?.[0]).toBe(6);
+    }
+  });
+
   it("drives on at red when it is too close to stop", () => {
     const graph = junction({ yieldTo: [] });
     const red = input({ trafficLightState: () => "red" });

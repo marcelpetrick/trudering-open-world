@@ -95,7 +95,7 @@ describe("REQ-041 knocked posts in the street life", () => {
     );
     // The other car signal of the same group still shows green.
     expect(colour(6)).toEqual([0.1, 1, 0.45].map(Math.fround));
-    life.update(14, 0);
+    life.update(21, 0);
     expect(colour(2)).toEqual([0.15, 0.09, 0.0075].map(Math.fround));
     life.setPostPose("lamp", 0, new Matrix4(), true);
     expect(colour(0)).toEqual([0.15, 0.129, 0.093].map(Math.fround));

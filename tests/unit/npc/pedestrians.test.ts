@@ -84,6 +84,40 @@ describe("pedestrians", () => {
     expect(walker.t).toBeGreaterThan(1);
   });
 
+  it("REQ-026 wait at the red light however long it lasts, and cross at green", () => {
+    let light: "red" | "green" = "red";
+    const asked = new Set<number>();
+    const walkLight = (edge: number) => {
+      asked.add(edge);
+      return light;
+    };
+    const walker = person(0, 39.5, true);
+    // The car keeps rolling beside the crossing: at green it is its turn to wait.
+    const near = world({ random: () => 0.1, walkLight, cars: [{ x: 40, z: -5, speed: 5 }] });
+    run([walker], 30, near);
+    expect([walker.edge, walker.t, [...asked]]).toEqual([4, 0, [4]]);
+    light = "green";
+    run([walker], 1, near);
+    expect([walker.edge, walker.waited]).toEqual([4, 0]);
+    expect(walker.t).toBeGreaterThan(1);
+    // Red again: whoever is on the road goes on.
+    light = "red";
+    run([walker], 1, near);
+    expect(walker.t).toBeGreaterThan(2);
+  });
+
+  it("REQ-026 do not stop in the middle of a crossing in two halves when the light turns red", () => {
+    const { walk: halves } = graphOf([], {
+      xz: [0, 0, 100, 0, 150, 0, 200, 0],
+      e: [0, 1, 0, 1, 2, 1, 2, 3, 1],
+    });
+    const walker = person(1, 4.9, true);
+    for (let i = 0; i < 30; i++)
+      stepPedestrians(halves, [walker], DT, world({ walkLight: () => "red" }));
+    expect([walker.edge, walker.waited]).toEqual([2, 0]);
+    expect(walker.t).toBeGreaterThan(1);
+  });
+
   it("cross anyway after waiting too long", () => {
     const walker = person(4, 0, true, { waited: 0.01 });
     run([walker], 9, world({ cars: [{ x: 40, z: -5, speed: 5 }] }));

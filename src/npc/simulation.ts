@@ -86,6 +86,7 @@ import {
   writePose,
   type Pedestrian,
   type PedestrianEvent,
+  type WalkLight,
 } from "./pedestrians";
 import {
   CLEARS_CARS,
@@ -127,6 +128,8 @@ export interface NpcOptions {
   /** True inside a building footprint (the walker's collider). */
   readonly insideFootprint?: (x: number, z: number) => boolean;
   readonly trafficLightState?: TrafficLightState;
+  /** The lights for people at crossings; without them people only look out for cars. */
+  readonly walkLight?: WalkLight | undefined;
   readonly carRing?: Ring;
   /** Its target is the most people at once; quiet places hold fewer (A-59). */
   readonly pedestrianRing?: Ring;
@@ -1044,6 +1047,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
       profile?.begin("people");
       stepPedestrians(graph.walk, people, dt, {
         random: crowdRng.next,
+        walkLight: options.walkLight,
         busy,
         insideFootprint: inside,
         closed,

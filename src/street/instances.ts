@@ -12,6 +12,7 @@ import {
   buildFurniture,
   emptyStreetLife,
   type OrientedSite,
+  type SignalRecord,
   type StreetLifeData,
 } from "./furniture";
 import type { LensRecord } from "./lights";
@@ -39,6 +40,52 @@ interface Template {
   readonly lenses: readonly LensRecord[];
 }
 const POINT = new Vector3();
+
+/** Lights for the same traffic this near (m) behind each other and beside each other are one row. */
+const ROW = { length: 15, width: 5 };
+/** A stop line is this wide (m); that of a light is this near, and at right angles to the traffic. */
+const STOP_LINE = { width: 0.5, reach: 9, across: 0.4 };
+/** The arm over one lane, and over a road with more: to the middle, clear of the trees at the kerb. */
+const ARM = { short: 2.4, long: 5.5, wide: 6.5 };
+
+/**
+ * REQ-021: how far the arm of a light reaches over the road; 0 without an arm (A-362). The last light
+ * of each row has one: the head on it is seen from far away, and by those who wait at the first line.
+ */
+export function armOf(
+  signal: SignalRecord,
+  { signals, markings }: Pick<StreetLifeData, "signals" | "markings">,
+): number {
+  if (signal.kind !== "car") return 0;
+  // The lenses look towards the traffic, which drives the other way.
+  const [ux, uz] = [-Math.cos(signal.heading), -Math.sin(signal.heading)];
+  /** How far a place is ahead of the light and to the left of it, as the traffic sees it. */
+  const from = (x: number, z: number) => {
+    const [dx, dz] = [x - signal.x, z - signal.z];
+    return { ahead: dx * ux + dz * uz, left: dx * uz - dz * ux };
+  };
+  const hasNext = signals.some(({ x, z, kind, heading }) => {
+    const { ahead, left } = from(x, z);
+    const inRow = ahead > 0 && ahead < ROW.length && Math.abs(left) < ROW.width;
+    return kind === "car" && inRow && Math.cos(heading - signal.heading) > 0.85;
+  });
+  if (hasNext) return 0;
+  let nearest = STOP_LINE.reach;
+  let arm = 0;
+  for (const { w, p } of markings) {
+    const [a, b] = p;
+    if (w !== STOP_LINE.width || p.length !== 2 || !a || !b) continue;
+    const [one, two] = [from(...a), from(...b)];
+    const gap = Math.hypot(one.ahead + two.ahead, one.left + two.left) / 2;
+    const slant = Math.abs(one.ahead - two.ahead);
+    if (gap >= nearest || slant > STOP_LINE.across * Math.hypot(a[0] - b[0], a[1] - b[1])) continue;
+    nearest = gap;
+    const far = Math.max(one.left, two.left);
+    // Some posts stand on the left of their lane: there is no road for an arm on their other side.
+    arm = far < 0 ? 0 : far < ARM.wide ? ARM.short : ARM.long;
+  }
+  return arm;
+}
 
 /** Draw repeated furniture from a single geometry per shape, using the authored dimensions. */
 export function instanceFurniture(
@@ -101,13 +148,20 @@ export function instanceFurniture(
     { lamps: [[0, 0, 0]] },
     data.lamps.map(([x, z, heading], i) => ({ x, z, heading, post: `lamp:${i}` })),
   );
-  for (const kind of ["car", "ped"] as const) {
+  const signals = data.signals.map((signal, i) => ({
+    ...{ ...signal, post: `signal:${i}` },
+    arm: armOf(signal, data),
+  }));
+  for (const [name, kind, arm] of [
+    ["car", "car", 0],
+    ["short arm", "car", ARM.short],
+    ["long arm", "car", ARM.long],
+    ["ped", "ped", 0],
+  ] as const) {
     add(
-      `Signals (${kind})`,
-      { signals: [{ x: 0, z: 0, heading: 0, kind, group: 0 }] },
-      data.signals
-        .map((signal, i) => ({ ...signal, post: `signal:${i}` }))
-        .filter((signal) => signal.kind === kind),
+      `Signals (${name})`,
+      { signals: [{ x: 0, z: 0, heading: 0, kind, group: 0, arm }] },
+      signals.filter((signal) => signal.kind === kind && signal.arm === arm),
     );
   }
   add(

@@ -5,10 +5,13 @@ import {
   Matrix4,
   Mesh,
   PerspectiveCamera,
+  ShaderLib,
   type BufferGeometry,
+  type Material,
   type MeshBasicMaterial,
   type MeshStandardMaterial,
   type Object3D,
+  type WebGLProgramParametersWithUniforms,
 } from "three";
 import { light } from "../../../src/look/light";
 import { createStreetLife, loadStreetLife, parseStreetLife } from "../../../src/street";
@@ -313,11 +316,46 @@ describe("street life", () => {
     expect(life.aspect).toEqual(["green", "red"]);
     life.update(0.5, 500);
     expect(colors?.version).toBe(version);
-    life.update(12, 12000);
+    life.update(20, 20000);
     expect(colors?.version).toBe(version + 1);
     expect(colors?.getX(2)).toBe(1); // amber
-    life.update(31.5, 31500);
+    life.update(41.5, 41500);
     expect([colors?.getX(1), colors?.getX(2)]).toEqual([1, 1]); // red and amber
+  });
+
+  it("REQ-021 gives each junction its own time, and lens, lane and walk light the same one", () => {
+    const life = createStreetLife(data, flat, fakeCanvas());
+    const colors = (life.group.getObjectByName("Lights") as InstancedMesh).instanceColor;
+    const show = () => [
+      life.trafficLightState(12, Math.PI / 2),
+      ...[1, 2, 3].map((slot) => Math.max(colors?.getX(slot) ?? 0, colors?.getY(slot) ?? 0) === 1),
+    ];
+    life.update(10, 10000);
+    expect(show()).toEqual(["green", false, false, true]);
+    expect(life.walkLight(0)).toBe("red");
+    // The road of the light is the crossing road now, and its junction is 5 s behind the clock.
+    life.followTimes({
+      approaches: [[12, 0, 1]],
+      offsets: new Map([[12, 5]]),
+      signals: [{ group: 1, offset: 5 }],
+    });
+    expect(show()).toEqual(["red", true, false, false]);
+    expect([life.walkLight(0), life.aspect]).toEqual(["green", ["green", "red"]]);
+    life.update(29.5, 29500);
+    expect([show(), life.aspect]).toEqual([
+      ["red", true, true, false],
+      ["red", "green"],
+    ]);
+    life.update(30, 30000);
+    expect([show(), life.walkLight(0)]).toEqual([["green", false, false, true], "red"]);
+  });
+
+  it("REQ-021 lets a lit lens of a light grow with the distance, on the way to the graphics card", () => {
+    const life = createStreetLife(data, flat, fakeCanvas());
+    const material = (life.group.getObjectByName("Lights") as InstancedMesh).material as Material;
+    const shader = { vertexShader: ShaderLib.basic.vertexShader };
+    material.onBeforeCompile(shader as WebGLProgramParametersWithUniforms, undefined as never);
+    expect(shader.vertexShader).toContain("transformed.xy *= clamp( away / 35.0, 1.0, 2.5 );");
   });
 
   it("gives each traffic lane the group of the approach it drives", () => {
@@ -336,15 +374,15 @@ describe("street life", () => {
     expect(life.trafficLightState(12, alongX + 0.6)).toBe("off");
     expect(life.trafficLightState(12, -alongX)).toBe("off");
     expect(life.trafficLightState(99, alongX)).toBe("off");
-    life.update(12.5, 12500);
+    life.update(20.5, 20500);
     expect(life.trafficLightState(12, alongX)).toBe("amber");
-    // Red and amber counts as red: no group may drive from 15 s to 16 s.
-    life.update(15.5, 15500);
+    // Red and amber counts as red: no group may drive from 23 s to 25 s.
+    life.update(24.5, 24500);
     expect([life.trafficLightState(12, alongX), life.trafficLightState(12, alongZ)]).toEqual([
       "red",
       "red",
     ]);
-    life.update(20, 20000);
+    life.update(30, 30000);
     expect([life.trafficLightState(12, alongX), life.trafficLightState(12, alongZ)]).toEqual([
       "red",
       "green",
