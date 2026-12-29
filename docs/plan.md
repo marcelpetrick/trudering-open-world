@@ -425,7 +425,7 @@ What was left open, for v0.40.0. A hard shutdown of the computer on 2026-12-29 a
 2. CI time (D-026): the touch devices run in a job of their own (0.17.2), since 0.29.15 with the driving and movement scenes. The scenes run in a sixth job since 0.22.8, because the longest job took 27 of its 30 minutes on 2026-12-22. The release ran every test in one job until 2026-12-24 (72 minutes for v0.25.0); now it runs the same jobs as CI. Since 2026-12-26 there are ten jobs; a next saving is `test_build.py`, whose builds each draw the same 26 ground pictures (about 4 minutes of the `checks` job).
 3. Car sound recordings (REQ-042): done (0.25.3), in v0.27.0.
 4. ALKIS streets phase 2: German markings by rule (centre lines, stop lines, turn arrows).
-5. TypeScript branch coverage towards 100 %: repository-wide 99.02 % with a 99 % gate since 0.14.14; 61 of 6,766 branch outcomes remained on 2026-12-24 ([testing.md](testing.md)).
+5. Done in 0.39.29: TypeScript branch coverage is 100 % (18,951 of 18,951 branch outcomes), and the gate stands there ([testing.md](testing.md#coverage-gates)).
 6. Drop the CI retry in `playwright.config.ts` once CI stays green.
 7. M11 streaming: load the world in tiles around the player.
 8. Questions for the owner: may fences and hedges also hold the player on foot (today only houses do; closed yards would then be out of reach)? Shall the people get finer models (they look blocky beside the new houses and cars)? Shall the `drive`, `touch` and `scenes` jobs become required checks (D-026)? Today a red vehicle, police, touch, movement or picture test does not block a merge on GitHub; the coordinator merges only when every job is green. Which numbers in A-51 to A-60 need a change?

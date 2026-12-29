@@ -104,11 +104,11 @@ When a whole part is too long, move a file: change `DRIVE_TESTS` in [playwright.
 
 ## Coverage gates
 
-Every executable line of the project's own production code runs in a test ([REQ-045](requirements.md#requirements)). Tests, dependencies and generated files do not count. A tool outside the gates is `tools/capture_clip.ts`: it only drives a browser to record the teaser clips by hand, and its timeline `tools/clipTimeline.ts` is in the TypeScript gate. `tools/bench.ts` and `tools/bench_scenes.ts` only start the benchmarks. `tools/sbom_bundle.ts` is not measured either, because it runs in a Node process of its own: [test_sbom.py](../tests/tools/test_sbom.py) runs all of it on the real game.
+Every executable line and every branch of the project's own production code runs in a test ([REQ-045](requirements.md#requirements)). Tests, dependencies and generated files do not count. A tool outside the gates is `tools/capture_clip.ts`: it only drives a browser to record the teaser clips by hand, and its timeline `tools/clipTimeline.ts` is in the TypeScript gate. `tools/bench.ts` and `tools/bench_scenes.ts` only start the benchmarks. `tools/sbom_bundle.ts` is not measured either, because it runs in a Node process of its own: [test_sbom.py](../tests/tools/test_sbom.py) runs all of it on the real game.
 
 | Code | Tool and setting | Lines | Branches |
 |---|---|---|---|
-| TypeScript in `src/` and `tools/clipTimeline.ts` | Vitest, `thresholds` in [vitest.config.ts](../vitest.config.ts) | gate: 100 % | gate: 99 %, and 100 % for `src/cats/` |
+| TypeScript in `src/` and `tools/clipTimeline.ts` | Vitest, `thresholds` in [vitest.config.ts](../vitest.config.ts) | gate: 100 % | gate: 100 % |
 | `pipeline/*.mjs` | `node --test --test-coverage-lines=100 --test-coverage-branches=100` | gate: 100 % | gate: 100 % |
 | Python in `tools/`, `pipeline/`, `scripts/` | `pytest --cov-branch --cov-fail-under=100` | gate: 100 % | gate: 100 % (lines and branches count together) |
 | All three together | [tools/coverage_total.py](../tools/coverage_total.py) adds covered and total counts (no averages, no rounding before the check) and writes the README badges | gate: 99 % | gate: 99 % |
@@ -117,7 +117,7 @@ To see what a gate misses:
 
 1. Run `npm test`. The table lists each file below 100 % with its uncovered lines in the last column.
 2. Run `.venv/bin/python -m pytest -q --cov=tools --cov=pipeline --cov=scripts --cov-branch --cov-report=term-missing`. The `Missing` column lists lines, and branches as `from->to`.
-3. Write a test that checks the result of the missing line or branch. Do not hide a line with a pragma.
+3. Write a test that checks the result of the missing line or branch. Do not hide a line with a pragma. Remove a guard only with proof that it cannot be reached. `npx vitest run --coverage --coverage.reporter=html` shows each branch in `coverage/index.html`.
 
 The step is done when the gate prints no missing line and `./localPipeline.sh` goes on to the next step.
 
@@ -268,5 +268,4 @@ Started by hand, so they prove no requirement:
 | REQ-001 load time of 15 s | depends on the hardware | check by hand at a release |
 | REQ-003 height of 20 sampled buildings | the shipped model has no building heights to compare with | add a small table of surveyed heights |
 | Look and sound | a person has to judge them | the owner checks each release on the Pages site |
-| TypeScript branch coverage | 23 of 18,625 branch outcomes stay uncovered (2026-12-29): 20 in `src/npc/` and 3 in `src/look/`; many are defaults such as `?? 0` | the gate keeps 99 % until they are closed (step 21 of the [plan](plan.md)), then it goes to 100 %; remove a guard only with proof that it cannot be reached. `npx vitest run --coverage --coverage.reporter=html` shows each one in `coverage/index.html` |
 | Mutation testing | not run, by owner decision ([D-030](decisions.md#decisions)): the game comes first | none; the StrykerJS setup stays unused until the owner lifts the rule |

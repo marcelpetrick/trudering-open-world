@@ -795,11 +795,11 @@ def test_lint_configuration_enables_the_best_practice_rule_sets():
 
 
 def test_coverage_gates_in_the_configuration_files():
-    """REQ-074: 100 % lines and at least 99 % branches, also outside localPipeline.sh."""
+    """REQ-074: 100 % lines and branches, also outside localPipeline.sh."""
     vitest = (ROOT / "vitest.config.ts").read_text(encoding="utf-8")
     gate = re.search(r"thresholds: \{\s*lines: (\d+),\s*branches: (\d+),", vitest)
     assert gate, "vitest.config.ts has no gate for lines and branches"
-    assert (int(gate[1]), int(gate[2])) == (100, 99)
+    assert (int(gate[1]), int(gate[2])) == (100, 100)
     coverage = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"][
         "coverage"
     ]
