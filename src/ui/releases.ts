@@ -19,6 +19,7 @@ export interface Release {
 export const RELEASES: readonly Release[] = [
   {
     version: "0.40.0",
+    released: "2026-12-29T18:54:29Z",
     changes: [
       "Every vehicle has its own engine sound: small car, sports car, van, bus and electric taxi.",
       "The driver who smokes after a crash now sounds like an old German man.",

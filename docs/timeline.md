@@ -4,6 +4,12 @@ The game's progress as screenshots. Each entry gives the version, the UTC timest
 
 Live: <https://marcelpetrick.github.io/trudering-open-world/>
 
+## v0.40.0 – 2026-12-29 18:54 UTC
+
+Each vehicle has a sound of its own, made from recordings: small car, sports car, van, bus and electric taxi. The driver who smokes after a crash has the voice of an old German man. Cars, people, fences and hedges cast shadows in the sun. With the new option "Smooth picture" the picture gets a little softer when the computer is too slow. At the edge of the map cars turn round. The graphics card needs at most 0.4 ms more for each picture than in v0.39.0. Next: what the owner says after playing it.
+
+![v0.40.0 at the junction of Turnerstraße and Wasserburger Landstraße: the player, two people on the pavement and a white car that turns the corner cast shadows on the ground; three cars wait at the red light, and the two cats sit beside the player](img/timeline/v0.40.0.png)
+
 ## v0.39.0 – 2026-12-29 10:12 UTC
 
 The main streets are busy. About twice as many cars drive near the player on Wasserburger Landstraße, in both directions, and they stay in view along the street. A car that has waited for 45 seconds before a full street gets the next place, so no side street stands for minutes any more. One browser test now plays through all new features in one go. Next: better sounds of the cars.
