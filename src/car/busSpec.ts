@@ -70,6 +70,7 @@ export const bus: VehicleSpec & { readonly exit: Exit } = {
   idleRpm: 650,
   redlineRpm: 2600,
   cylinders: 6,
+  sound: { kind: "bus", pitch: 1, bright: 1, rough: 0, lever: 0.7 },
   engineAt: { ahead: -4.6, height: 1 },
   // A diesel of about 150 kW (205 PS).
   torqueCurve: [

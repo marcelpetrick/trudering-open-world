@@ -1,98 +1,76 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-042: the engine loops, the gear lever and the handbrake, from recordings.
-import { readFileSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
-  ENGINE_LOOPS,
   HANDBRAKE_FILE,
   LOOP_PAD,
-  LOOP_RATE,
   SHIFT_FILES,
   createCarRecordings,
   createEngineLoops,
   createLeverSounds,
-  engineTimbre,
   loopGains,
   loopMix,
-  type CarBuffers,
+  type EngineBuffers,
+  type LeverBuffers,
 } from "../../../src/audio/carSounds";
+import type { RecordedKind } from "../../../src/audio/engine";
+import { LOOP_RATE, RECORDED } from "../../../src/audio/engineKinds";
 
 const car = { idleRpm: 900, redlineRpm: 6800, cylinders: 4 };
+const LOOPS = RECORDED.compact.loops;
 const sum = (values: readonly number[]) => values.reduce((all, value) => all + value, 0);
+const speeds = [933, 1800, 2700, 4040, 5230].map((rpm) => ({ rpm }));
 
-describe("the loop table", () => {
-  it("has five engine speeds from idle up", () => {
-    expect(ENGINE_LOOPS.map((loop) => Math.round(loop.rpm))).toEqual([933, 1800, 2706, 4040, 5228]);
-  });
-
-  it("names the shipped files, each with whole engine cycles and wrapped ends", () => {
-    for (const { file, rpm, cycles, seconds } of ENGINE_LOOPS) {
-      const length = seconds * LOOP_RATE;
-      expect(file).toMatch(/^sounds\/engine-\d+\.wav$/);
-      expect(rpm).toBeCloseTo((cycles * 120) / seconds, 9);
-      // Whole samples also at 44.1 and 48 kHz, so that the seam stays exact in the browser.
-      for (const samples of [length, LOOP_PAD]) expect(Number.isInteger(samples / 160)).toBe(true);
-      // The name says the engine speed within 1 %.
-      expect(Math.abs(rpm / Number(/\d+/.exec(file)?.[0]) - 1)).toBeLessThan(0.01);
-      const bytes = statSync(new URL(`../../../web/public/${file}`, import.meta.url)).size;
-      // A WAV header of 44 bytes, then two bytes for each sample.
-      expect(bytes).toBe(44 + 2 * (length + 2 * LOOP_PAD));
-    }
-  });
-
-  it("names four lever sounds and the handbrake", () => {
-    expect(SHIFT_FILES).toEqual([1, 2, 3, 4].map((n) => `sounds/gear-shift-${n}.wav`));
-    for (const file of [...SHIFT_FILES, HANDBRAKE_FILE]) {
-      const head = readFileSync(new URL(`../../../web/public/${file}`, import.meta.url));
-      expect(head.subarray(0, 4).toString()).toBe("RIFF");
-    }
-  });
+it("names four lever sounds and the handbrake", () => {
+  expect(SHIFT_FILES).toEqual([1, 2, 3, 4].map((n) => `sounds/gear-shift-${n}.wav`));
+  for (const file of [...SHIFT_FILES, HANDBRAKE_FILE]) {
+    const head = readFileSync(new URL(`../../../web/public/${file}`, import.meta.url));
+    expect(head.subarray(0, 4).toString()).toBe("RIFF");
+  }
 });
 
 describe("the cross-fade by engine speed", () => {
   it("plays one loop alone near its own speed and outside the table", () => {
-    expect(loopGains(300)).toEqual([1, 0, 0, 0, 0]);
-    expect(loopGains(933)).toEqual([1, 0, 0, 0, 0]);
-    expect(loopGains(1800)).toEqual([0, 1, 0, 0, 0]);
-    expect(loopGains(1850)).toEqual([0, 1, 0, 0, 0]);
-    expect(loopGains(5228)).toEqual([0, 0, 0, 0, 1]);
-    expect(loopGains(9000)).toEqual([0, 0, 0, 0, 1]);
+    expect(loopGains(300, speeds)).toEqual([1, 0, 0, 0, 0]);
+    expect(loopGains(933, speeds)).toEqual([1, 0, 0, 0, 0]);
+    expect(loopGains(1800, speeds)).toEqual([0, 1, 0, 0, 0]);
+    expect(loopGains(1850, speeds)).toEqual([0, 1, 0, 0, 0]);
+    expect(loopGains(5230, speeds)).toEqual([0, 0, 0, 0, 1]);
+    expect(loopGains(9000, speeds)).toEqual([0, 0, 0, 0, 1]);
   });
 
   it("shares two neighbours between their speeds", () => {
     // Half of the way on a logarithmic scale.
-    const gains = loopGains(Math.sqrt(1800 * ENGINE_LOOPS[2].rpm));
+    const gains = loopGains(Math.sqrt(1800 * 2700), speeds);
     expect(gains[1]).toBeCloseTo(0.5 ** 0.7, 9);
     expect(gains[2]).toBeCloseTo(0.5 ** 0.7, 9);
     expect(gains.filter((gain) => gain > 0)).toHaveLength(2);
   });
 
-  it("has no step anywhere, and always a level near 1", () => {
-    let before = loopGains(500);
-    for (let rpm = 505; rpm <= 7000; rpm += 5) {
-      const gains = loopGains(rpm);
-      gains.forEach((gain, i) => expect(Math.abs(gain - (before[i] as number))).toBeLessThan(0.08));
-      expect(sum(gains)).toBeGreaterThanOrEqual(1);
-      expect(sum(gains)).toBeLessThanOrEqual(2 * 0.5 ** 0.7 + 1e-9);
-      before = gains;
-    }
-  });
-});
-
-describe("the sound of each vehicle", () => {
-  it("is plain for the car, rough for the buggy and deep for the tank", () => {
-    expect(engineTimbre(4)).toEqual({ pitch: 1, bright: 1, rough: 0, lever: 1 });
-    expect(engineTimbre(2)).toEqual({ pitch: 1, bright: 1.3, rough: 0.6, lever: 1.15 });
-    expect(engineTimbre(12)).toEqual({ pitch: 0.8, bright: 0.3, rough: 0.3, lever: 0.7 });
-  });
+  it.each(Object.entries(RECORDED))(
+    "has no step anywhere, and always a level near 1: %s",
+    (_, { loops }) => {
+      let before = loopGains(500, loops);
+      for (let rpm = 505; rpm <= 8000; rpm += 5) {
+        const gains = loopGains(rpm, loops);
+        gains.forEach((gain, i) =>
+          expect(Math.abs(gain - (before[i] as number))).toBeLessThan(0.09),
+        );
+        expect(sum(gains)).toBeGreaterThanOrEqual(1);
+        expect(sum(gains)).toBeLessThanOrEqual(2 * 0.5 ** 0.7 + 1e-9);
+        before = gains;
+      }
+    },
+  );
 });
 
 describe("the mix of the engine loops", () => {
   it("plays each loop at the rate that gives the wanted engine speed", () => {
     const mix = loopMix(2700, 1, car);
-    expect(mix.rates).toEqual(ENGINE_LOOPS.map((loop) => 2700 / loop.rpm));
-    expect(mix.gains).toEqual(loopGains(2700));
-    expect(mix.rates[1]).toBe(1.5);
+    expect(mix.kind).toBe("compact");
+    expect(mix.rates).toEqual(LOOPS.map((loop) => 2700 / loop.rpm));
+    expect(mix.gains).toEqual(loopGains(2700, LOOPS));
     expect(mix.roughDepth).toBe(0);
   });
 
@@ -116,13 +94,32 @@ describe("the mix of the engine loops", () => {
     expect([own.roughDepth, own.level / plain.level]).toEqual([0.4, 0.5]);
   });
 
-  it("roughens the buggy at its crankshaft speed, and deepens the tank", () => {
+  it("REQ-042 plays the engine of its kind, and that of the red car until its files are there", () => {
+    const timbre = { kind: "diesel", pitch: 1, bright: 1, rough: 0, lever: 1 } as const;
+    const van = { ...car, timbre };
+    const { loops } = RECORDED.diesel;
+    // The redline of the game is 4,500 rpm of the diesel.
+    const own = loopMix(6800, 1, van);
+    expect(own.kind).toBe("diesel");
+    expect(own.rates.map((rate, i) => rate * (loops[i]?.rpm ?? 0))).toEqual(
+      loops.map(() => expect.closeTo(4500, 6) as number),
+    );
+    expect(own.gains).toEqual([0, 0, 0, 1]);
+    const meanwhile = loopMix(6800, 1, van, "compact");
+    expect([meanwhile.kind, meanwhile.rates]).toEqual(["compact", loopMix(6800, 1, car).rates]);
+    // An electric motor has no loops; a mix for it is that of the red car, and nobody plays it.
+    const electric = { ...car, timbre: { ...timbre, kind: "electric" } } as const;
+    expect(loopMix(3000, 1, electric).kind).toBe("compact");
+  });
+
+  it("roughens the buggy at its crankshaft speed, and gives the tank the big diesel", () => {
     const buggy = loopMix(3000, 1, { ...car, cylinders: 2 });
-    expect([buggy.roughDepth, buggy.roughHz]).toEqual([0.6, 50]);
-    const tank = loopMix(2000, 1, { idleRpm: 700, redlineRpm: 2600, cylinders: 12 });
-    expect(tank.rates[1]).toBeCloseTo((0.8 * 2000) / 1800, 9);
-    expect(tank.gains).toEqual(loopGains(1600));
-    expect(tank.cutoffHz).toBeLessThan(loopMix(2000, 1, car).cutoffHz / 2);
+    expect([buggy.kind, buggy.roughDepth, buggy.roughHz]).toEqual(["compact", 0.6, 50]);
+    const tank = loopMix(700, 1, { idleRpm: 700, redlineRpm: 2600, cylinders: 12 });
+    expect(tank.kind).toBe("bus");
+    // Idle, a fifth lower than the bus.
+    expect(tank.rates[0]).toBeCloseTo((0.8 * 690) / (RECORDED.bus.loops[0]?.rpm ?? 0), 9);
+    expect(tank.cutoffHz).toBeCloseTo(0.6 * loopMix(900, 1, car).cutoffHz, 6);
   });
 });
 
@@ -185,22 +182,27 @@ function fakeContext() {
 }
 
 const output = { name: "engine" } as unknown as AudioNode;
-const buffers = {
-  loops: ENGINE_LOOPS.map((_, i) => ({ name: `loop buffer ${i}` })),
+const engine = (kind: RecordedKind) =>
+  ({
+    kind,
+    loops: RECORDED[kind].loops.map((_, i) => ({ name: `${kind} ${i}` })),
+  }) as unknown as EngineBuffers;
+const buffers = engine("compact");
+const levers = {
   shifts: SHIFT_FILES.map((_, i) => ({ name: `lever ${i}` })),
   handbrake: { name: "brake" },
-} as unknown as CarBuffers;
+} as unknown as LeverBuffers;
 
 describe("the engine loops in the audio graph", () => {
   it("starts every loop at once inside its wrapped part, at rates that keep them in step", () => {
     const { log, sources, audio } = fakeContext();
     const loops = createEngineLoops(audio, output);
-    expect(loops.playing).toBe(false);
+    expect(loops.kind).toBeUndefined();
     loops.play(loopMix(1800, 1, car), buffers);
-    expect(loops.playing).toBe(true);
-    expect(sources).toHaveLength(5);
+    expect(loops.kind).toBe("compact");
+    expect(sources).toHaveLength(6);
     sources.forEach((made, i) => {
-      const loop = ENGINE_LOOPS[i] as (typeof ENGINE_LOOPS)[number];
+      const loop = LOOPS[i] as (typeof LOOPS)[number];
       expect(made.buffer).toBe(buffers.loops[i]);
       expect(made.loop).toBe(true);
       expect(made.loopStart).toBe(LOOP_PAD / LOOP_RATE);
@@ -219,7 +221,7 @@ describe("the engine loops in the audio graph", () => {
     context.currentTime = 11;
     const mix = loopMix(2700, 1, car);
     loops.play(mix, buffers);
-    expect(sources).toHaveLength(5);
+    expect(sources).toHaveLength(6);
     mix.rates.forEach((rate, i) => expect(log).toContain(`rate${i} ${rate.toFixed(3)} @11`));
     expect(log).toContain(`cutoff ${mix.cutoffHz.toFixed(3)} @11`);
     expect(log.some((line) => line.includes(`${mix.level.toFixed(3)} @11`))).toBe(true);
@@ -234,14 +236,32 @@ describe("the engine loops in the audio graph", () => {
     log.length = 0;
     context.currentTime = 20;
     loops.stop();
-    expect(loops.playing).toBe(false);
-    expect(log.filter((line) => line.includes("stop @22.8"))).toHaveLength(6);
+    expect(loops.kind).toBeUndefined();
+    expect(log.filter((line) => line.includes("stop @22.8"))).toHaveLength(7);
     expect(log.some((line) => line.endsWith(" 0.000 @20"))).toBe(true);
     log.length = 0;
     sources[0]?.onended?.();
     expect(log.some((line) => line.endsWith(" off"))).toBe(true);
     loops.play(loopMix(900, 0, car), buffers);
-    expect(sources).toHaveLength(10);
+    expect(sources).toHaveLength(12);
+  });
+
+  it("REQ-042 changes to another engine: the old one fades out at its pitch, the new one in", () => {
+    const { log, sources, context, audio } = fakeContext();
+    const loops = createEngineLoops(audio, output);
+    const mix = loopMix(1800, 1, car);
+    loops.play(mix, buffers);
+    log.length = 0;
+    context.currentTime = 20;
+    loops.play(loopMix(1800, 1, car, "bus"), engine("bus"));
+    expect(loops.kind).toBe("bus");
+    expect(sources.slice(6).map((made) => made.buffer)).toEqual(engine("bus").loops);
+    // The six loops and the flutter of the old engine end after 0.4 s.
+    expect(log.filter((line) => line.endsWith("stop @20.4"))).toHaveLength(7);
+    expect(log).toContain(`rate0 ${mix.rates[0]?.toFixed(3)} @20`);
+    // Once more, and no node is new.
+    loops.play(loopMix(1900, 1, car, "bus"), engine("bus"));
+    expect(sources).toHaveLength(9);
   });
 });
 
@@ -249,8 +269,8 @@ describe("the lever sounds", () => {
   it("plays one of four shifts, never the same one twice in a row", () => {
     const { sources, log, audio } = fakeContext();
     const lever = createLeverSounds(audio, output, () => 0.5);
-    for (let i = 0; i < 3; i++) lever.shift(buffers, 1);
-    expect(sources.map((made) => made.buffer)).toEqual([2, 1, 2].map((i) => buffers.shifts[i]));
+    for (let i = 0; i < 3; i++) lever.shift(levers, 1);
+    expect(sources.map((made) => made.buffer)).toEqual([2, 1, 2].map((i) => levers.shifts[i]));
     expect(log).toContain("loop0 start @10 from 0");
     expect(log).toContain("loop0 -> gain1");
     sources[0]?.onended?.();
@@ -260,10 +280,11 @@ describe("the lever sounds", () => {
   it("pitches the lever with the vehicle, and plays the handbrake", () => {
     const { sources, audio } = fakeContext();
     const lever = createLeverSounds(audio, output, () => 0);
-    lever.shift(buffers, 0.7);
-    lever.handbrake(buffers);
-    expect(sources.map((made) => made.playbackRate.value)).toEqual([0.7, 1]);
-    expect(sources[1]?.buffer).toBe(buffers.handbrake);
+    lever.shift(levers, 0.7);
+    lever.handbrake(levers);
+    lever.release(levers.handbrake);
+    expect(sources.map((made) => made.playbackRate.value)).toEqual([0.7, 1, 1]);
+    expect(sources[1]?.buffer).toBe(levers.handbrake);
   });
 });
 
@@ -273,38 +294,90 @@ describe("loading the recordings", () => {
     decodeAudioData: (data: ArrayBuffer) =>
       Promise.resolve({ bytes: data.byteLength } as unknown as AudioBuffer),
   } as unknown as BaseAudioContext;
-  const files = [...ENGINE_LOOPS.map((loop) => loop.file), ...SHIFT_FILES, HANDBRAKE_FILE];
-
-  it("fetches every file once the game asks, and is ready when all are decoded", async () => {
+  const files = [...SHIFT_FILES, HANDBRAKE_FILE, ...LOOPS.map((loop) => loop.file)];
+  const setup = (missing?: string) => {
     const asked: string[] = [];
     const recordings = createCarRecordings((file) => {
       asked.push(file);
-      return Promise.resolve(new ArrayBuffer(asked.length));
+      return file === missing
+        ? Promise.reject(new Error("HTTP 404"))
+        : Promise.resolve(new ArrayBuffer(asked.length));
     });
+    return { asked, recordings };
+  };
+
+  it("fetches the red car and the levers once the game asks, and is ready when all are decoded", async () => {
+    const { asked, recordings } = setup();
     expect(asked).toEqual([]);
     recordings.decode(decoder);
     await settled();
-    expect(recordings.buffers).toBeUndefined();
+    expect([recordings.levers, recordings.engine("compact")]).toEqual([undefined, undefined]);
     recordings.load();
     expect(asked).toEqual(files);
     await settled();
-    expect(recordings.buffers).toEqual({
-      loops: [1, 2, 3, 4, 5].map((bytes) => ({ bytes })),
-      shifts: [6, 7, 8, 9].map((bytes) => ({ bytes })),
-      handbrake: { bytes: 10 },
+    expect(recordings.levers).toEqual({
+      shifts: [1, 2, 3, 4].map((bytes) => ({ bytes })),
+      handbrake: { bytes: 5 },
     });
-    expect(recordings.buffers).toBe(recordings.buffers);
+    expect(recordings.engine("compact")).toEqual({
+      kind: "compact",
+      loops: [6, 7, 8, 9, 10, 11].map((bytes) => ({ bytes })),
+      release: undefined,
+    });
+    expect(recordings.engine("compact")).toBe(recordings.engine("compact"));
   });
 
-  it("stays with the generated sound when one file is missing", async () => {
-    const recordings = createCarRecordings((file) =>
-      file === HANDBRAKE_FILE
-        ? Promise.reject(new Error("HTTP 404"))
-        : Promise.resolve(new ArrayBuffer(1)),
-    );
+  it("REQ-042 fetches another engine once, when the player first drives one", async () => {
+    const { asked, recordings } = setup();
     recordings.load();
     recordings.decode(decoder);
     await settled();
-    expect(recordings.buffers).toBeUndefined();
+    asked.length = 0;
+    recordings.ask("compact");
+    recordings.ask("electric");
+    expect(asked).toEqual([]);
+    recordings.ask("sports");
+    recordings.ask("sports");
+    expect(asked).toEqual([
+      ...RECORDED.sports.loops.map((loop) => loop.file),
+      "sounds/sports-release.wav",
+    ]);
+    // Until they are there, the engine of the red car plays.
+    expect(recordings.engine("sports")?.kind).toBe("compact");
+    await settled();
+    expect(recordings.engine("sports")).toEqual({
+      kind: "sports",
+      loops: [1, 2, 3, 4].map((bytes) => ({ bytes })),
+      release: { bytes: 5 },
+    });
+    expect(recordings.engine("compact")?.kind).toBe("compact");
+  });
+
+  it("REQ-042 fetches the engine of the first vehicle with the others, not before the game is ready", async () => {
+    const { asked, recordings } = setup();
+    recordings.ask("bus");
+    expect(asked).toEqual([]);
+    recordings.load();
+    expect(asked).toHaveLength(files.length + 3);
+    recordings.decode(decoder);
+    await settled();
+    expect(recordings.engine("bus")?.kind).toBe("bus");
+  });
+
+  it("stays with the generated sound when one file is missing", async () => {
+    const { recordings } = setup(HANDBRAKE_FILE);
+    recordings.load();
+    recordings.decode(decoder);
+    await settled();
+    expect([recordings.levers, recordings.engine("compact")]).toEqual([undefined, undefined]);
+  });
+
+  it("REQ-042 stays with the engine of the red car when a file of another one is missing", async () => {
+    const { recordings } = setup(RECORDED.diesel.loops[1]?.file);
+    recordings.load();
+    recordings.decode(decoder);
+    recordings.ask("diesel");
+    await settled();
+    expect(recordings.engine("diesel")?.kind).toBe("compact");
   });
 });

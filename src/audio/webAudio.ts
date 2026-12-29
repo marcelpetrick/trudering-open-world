@@ -16,17 +16,12 @@ import {
   stopEngine,
   type AudioCarState,
 } from "./car";
-import {
-  createEngineLoops,
-  createLeverSounds,
-  engineTimbre,
-  loopMix,
-  type CarRecordings,
-} from "./carSounds";
+import { createEngineLoops, createLeverSounds, loopMix, type CarRecordings } from "./carSounds";
 import { crashSound } from "./crash";
 import { createCrowSounds, type CrowRecordings } from "./crows";
 import { createSqueal, skidShare } from "./drift";
 import { DEFAULT_ENGINE, type EngineSpec } from "./engine";
+import { engineKind, timbreOf } from "./engineKinds";
 import {
   createGameAudio,
   type AudioApi,
@@ -81,6 +76,10 @@ const SMOOTH = 0.03;
 const PITCH_SMOOTH = 0.04;
 /** The engine spins down with this time constant after the key is off, in seconds. */
 const SPIN_DOWN = 0.35;
+/** The generated engine: under load as loud as the recorded one. */
+const SYNTH_LEVEL = 0.24;
+/** The turbo lets off its air at a gear change with more gas than this. */
+const PULLS = 0.5;
 const NOISE_SECONDS = 2;
 /** Corner of the low-pass that rounds the edges of the square pulse LFOs (no clicks), in Hz. */
 const LFO_EDGE_HZ = 90;
@@ -185,7 +184,7 @@ export function createAudio(
   // The generated engine; the recorded one joins behind it, at the limiter.
   // Under load it is as loud as the recording, so the engine does not jump in volume when that
   // arrives while the car pulls.
-  const synth = gain(0.24, limiterMod);
+  const synth = gain(SYNTH_LEVEL, limiterMod);
   const post = gain(0.45, synth);
   const shaper = ctx.createWaveShaper();
   shaper.curve = driveCurve();
@@ -368,7 +367,7 @@ export function createAudio(
       const { createLateSounds } = await import("./lateSounds");
       return createLateSounds(
         {
-          ...{ ctx, output: master, noise, random, shots, ducked: ducked.gain },
+          ...{ ctx, output: master, engine: engineOut, noise, random, shots, ducked: ducked.gain },
           smokeLine: options.smokeLine,
         },
         pressed,
@@ -387,10 +386,11 @@ export function createAudio(
   // REQ-042: the loops make their nodes when the engine first runs with the recordings there.
   options.car?.decode(ctx);
   const loops = createEngineLoops(ctx, limiterMod);
-  const levers = createLeverSounds(ctx, master, random);
+  const leverSounds = createLeverSounds(ctx, master, random);
 
   const silenceCar = (fade: number) => {
     loops.stop(fade);
+    late.now?.motor.stop(fade);
     set(engineOut.gain, 0, fade);
     for (const voice of [growl, light, rumble]) set(voice.frequency, 0, fade);
     for (const node of [
@@ -414,11 +414,19 @@ export function createAudio(
       if (mode !== "car") return;
       const frame = stepCarSound(memory, state, dt, spec, random, brakeDecel, shiftSeconds);
       memory = frame.memory;
-      const recorded = options.car?.buffers;
+      const kind = engineKind(spec);
+      const electric = kind === "electric";
+      const recorded = electric ? undefined : options.car?.engine(kind);
       if (recorded && frame.engineLevel > 0) {
-        loops.play(loopMix(frame.rpm, frame.load, spec), recorded);
-        set(synth.gain, 0);
+        loops.play(loopMix(frame.rpm, frame.load, spec, recorded.kind), recorded);
       }
+      if (electric) {
+        loops.stop(SMOOTH);
+        // Without the later part the motor is silent (REQ-080).
+        play(({ motor }) => motor.play(state.speed, frame.load));
+      } else late.now?.motor.stop();
+      set(synth.gain, electric || recorded ? 0 : SYNTH_LEVEL);
+      const levers = options.car?.levers;
       const voice = frame.voice;
       const glide = frame.fresh ? 0 : PITCH_SMOOTH;
       set(growl.frequency, voice.fundamentalHz, glide);
@@ -453,11 +461,13 @@ export function createAudio(
       set(whine.frequency, frame.whine.hz, PITCH_SMOOTH);
       set(whineGain.gain, frame.whine.gain);
       if (frame.event) {
-        if (recorded) levers.shift(recorded, (spec.timbre ?? engineTimbre(spec.cylinders)).lever);
+        if (levers) leverSounds.shift(levers, timbreOf(spec).lever);
         else clutch(now(), frame.event === "reverse");
+        const pulls = frame.event === "up" && Math.abs(state.throttle) > PULLS;
+        if (pulls && recorded?.release) leverSounds.release(recorded.release);
       }
       if (frame.handbrake) {
-        if (recorded) levers.handbrake(recorded);
+        if (levers) leverSounds.handbrake(levers);
         else ratchet(now());
       }
       for (const offset of frame.crackles) pop(now() + offset);
@@ -569,6 +579,7 @@ export function createAudio(
     crows: (sound) => crows.play(sound),
     vehicle(sound) {
       spec = sound.engine;
+      options.car?.ask(engineKind(spec));
       brakeDecel = sound.brakeDecel;
       shiftSeconds = sound.shiftSeconds;
       // The new engine starts with its own starter and flare.
@@ -587,7 +598,8 @@ export function createAudio(
         engineLevel: engineOut.gain.value,
         windGain: windGain.gain.value,
         siren: siren.voice,
-        engine: loops.playing ? "recording" : "generated",
+        engine: loops.kind ? "recording" : "generated",
+        engineKind: loops.kind ?? (late.now?.motor.playing ? "electric" : undefined),
         horns: late.now?.horn.starts ?? {},
         smokeLine: late.now?.smokeLine.voice,
       };

@@ -2,16 +2,54 @@
 import type { SourceEntry } from "../ui/sources";
 
 /**
- * The engine loops in web/public/ (REQ-042), made by tools/cut_car_sounds.py from a recording in
- * the public domain. CC0 asks for nothing; we name the author anyway.
+ * The engine loops in web/public/ (REQ-042), made by tools/cut_car_sounds.py from recordings in the
+ * public domain. CC0 asks for nothing; we name the authors anyway. The names of the works hold
+ * brands: they stand only here and in the lists of sources.
  */
-export const engineCredit = {
-  what: "Engine sounds",
-  text: "Car Engine Contact Recording - Mini Cooper S 2019 Gunning it by TheLittleCrow, changed: cut to five loops at fixed engine speeds, mono, resampled, level evened",
-  licence: "CC0 1.0",
-  url: "https://freesound.org/people/TheLittleCrow/sounds/669622/",
-  licenceUrl: "https://creativecommons.org/publicdomain/zero/1.0/",
-} as const satisfies SourceEntry;
+export const engineCredits = [
+  {
+    what: "Engine sounds: red car, idling",
+    text: "Car Engine Contact Recording - Mini Cooper S 2019 Gunning it by TheLittleCrow, changed: cut to a loop, mono, resampled, level evened",
+    licence: "CC0 1.0",
+    url: "https://freesound.org/people/TheLittleCrow/sounds/669622/",
+  },
+  {
+    what: "Engine sounds: red car, driving",
+    text: "Car Engine Contact Recording-Mini Cooper S 2019_Gear Shift by TheLittleCrow, changed: cut to loops, mono, resampled, level evened",
+    licence: "CC0 1.0",
+    url: "https://freesound.org/s/669623/",
+  },
+  {
+    what: "Engine sounds: small cars",
+    text: "Renault 19 underhood acceleration by lovretta, changed: cut to loops, mono, resampled, level evened",
+    licence: "CC0 1.0",
+    url: "https://freesound.org/s/141240/",
+  },
+  {
+    what: "Engine sounds: sports cars, idling",
+    text: "Maserati GranTurismo Switch to Sport Mode and Launch by myeclecticself, changed: cut to a loop, mono, resampled, level evened",
+    licence: "CC0 1.0",
+    url: "https://freesound.org/s/585215/",
+  },
+  {
+    what: "Engine sounds: sports cars, driving",
+    text: "Import car revs on Chassis Dyno with Turbo by editboy23, changed: cut to loops and one short sound, mono, resampled, level evened",
+    licence: "CC0 1.0",
+    url: "https://freesound.org/s/496171/",
+  },
+  {
+    what: "Engine sounds: diesel vans",
+    text: "Ford 115 T350 - Engine under exhaust by Sadiquecat, changed: cut to loops, mono, resampled, level evened",
+    licence: "CC0 1.0",
+    url: "https://freesound.org/s/819018/",
+  },
+  {
+    what: "Engine sounds: bus",
+    text: "Diesel bus pulling away by pnwheeler, changed: cut to loops, mono, resampled, level evened",
+    licence: "CC0 1.0",
+    url: "https://freesound.org/s/831721/",
+  },
+] as const satisfies readonly SourceEntry[];
 
 /** The gear lever and handbrake sounds in web/public/ (REQ-042), cut by the same script. */
 export const leverCredit = {
@@ -38,12 +76,13 @@ export const sirenCredit = {
 
 /**
  * The line of the driver who smokes (REQ-088), made by tools/make_voice_line.py. Our own synthetic
- * speech, given away under CC0. Another recording needs its own author, address and licence here.
+ * speech, given away under CC0, from a voice whose recordings are CC0 too: we name their speaker
+ * anyway. Another recording needs its own author, address and licence here.
  */
 export const smokeCredit = {
   file: "sounds/driver-smoke.wav",
   what: "Voice of the driver who smokes",
-  text: "Synthetic speech made for this game with eSpeak NG, Rubber Band and FFmpeg",
+  text: "Synthetic speech made for this game with Piper and the voice Thorsten-Voice by Thorsten Müller, then made older with Rubber Band and FFmpeg",
   licence: "CC0 1.0",
   url: "https://github.com/marcelpetrick/trudering-open-world/blob/main/tools/make_voice_line.py",
   licenceUrl: "https://creativecommons.org/publicdomain/zero/1.0/",

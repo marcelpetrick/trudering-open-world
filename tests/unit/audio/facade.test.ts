@@ -49,6 +49,7 @@ function fakeApi() {
       windGain: 0,
       siren: "recording",
       engine: "recording",
+      engineKind: "compact",
       horns: { tank: 2 },
       smokeLine: undefined,
     }),
@@ -562,6 +563,7 @@ describe("createGameAudio", () => {
       windGain: 0,
       siren: "recording",
       engine: "recording",
+      engineKind: "compact",
       horns: { tank: 2 },
     });
   });

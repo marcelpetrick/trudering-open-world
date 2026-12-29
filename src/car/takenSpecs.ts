@@ -59,7 +59,7 @@ const FEELS: readonly Feel[] = [
     more: {
       ...{ suspension: TIGHT, gripLimit: 11, frontGrip: 0.94, steerAccel: 10.9 },
       ...{ brakeDecel: 9.9, steerSpeed: 2.8 },
-      sound: { pitch: 1.04, bright: 1.1, rough: 0, lever: 1, level: 1 },
+      sound: { kind: "small", pitch: 1, bright: 1, rough: 0, lever: 1, level: 1 },
     },
   },
   // Saloon: the highest top speed of the street, and calm there.
@@ -68,7 +68,7 @@ const FEELS: readonly Feel[] = [
     more: {
       ...{ ...REAR_DRIVE, dragArea: 0.6, stability: 6, brakeDecel: 9.6 },
       ...{ gripLimit: 9.3, steerAccel: 9.2, shiftPause: 0.22 },
-      sound: { pitch: 0.93, bright: 0.85, rough: 0, lever: 0.9, level: 0.9 },
+      sound: { kind: "sports", pitch: 0.92, bright: 0.8, rough: 0, lever: 0.9, level: 0.85 },
     },
   },
   // Estate: a bit of everything, and a tail that swings out wide.
@@ -86,7 +86,7 @@ const FEELS: readonly Feel[] = [
     more: {
       ...{ ...BOX, brakeDecel: 8.4, gripLimit: 7.8, steerAccel: 7.6, damageShare: 0.7 },
       ...{ shiftPause: 0.35 },
-      sound: { pitch: 0.84, bright: 0.55, rough: 0.2, lever: 0.8, level: 1.05 },
+      sound: { kind: "diesel", pitch: 0.95, bright: 1, rough: 0, lever: 0.8, level: 1.05 },
     },
   },
   // Small car: light and nimble, with the tightest turn.
@@ -95,7 +95,7 @@ const FEELS: readonly Feel[] = [
     more: {
       ...{ maxSteerAngle: 0.66, steerSpeed: 3.6, steerEase: 13, brakeDecel: 9.4 },
       ...{ gripLimit: 9.9, steerAccel: 10, stability: 4, shiftPause: 0.2 },
-      sound: { pitch: 1.18, bright: 1.35, rough: 0.1, lever: 1.15, level: 0.9 },
+      sound: { kind: "small", pitch: 1.12, bright: 1.25, rough: 0.1, lever: 1.15, level: 0.9 },
     },
   },
   // SUV: it drives on through grass and mud, and kerbs do not hurt it.
@@ -109,7 +109,7 @@ const FEELS: readonly Feel[] = [
         sidewalk: { drive: 1, grip: 0.92 },
         other: { drive: 0.92, grip: 0.82 },
       },
-      sound: { pitch: 0.88, bright: 0.75, rough: 0.1, lever: 0.9, level: 1 },
+      sound: { kind: "diesel", pitch: 1.06, bright: 1.1, rough: 0, lever: 0.9, level: 0.95 },
     },
   },
   // Delivery van: the slowest and the heaviest, which rams best.
@@ -118,7 +118,7 @@ const FEELS: readonly Feel[] = [
     more: {
       ...{ ...BOX, dragArea: 1.5, brakeDecel: 7.9, gripLimit: 7.3, steerAccel: 7.1 },
       ...{ damageShare: 0.55, shiftPause: 0.4, maxSteerAngle: 0.6 },
-      sound: { pitch: 0.78, bright: 0.45, rough: 0.3, lever: 0.75, level: 1.1 },
+      sound: { kind: "diesel", pitch: 0.85, bright: 0.85, rough: 0.15, lever: 0.75, level: 1.1 },
     },
   },
   // Taxi: always in a hurry. It starts faster than all others of the street.
@@ -127,7 +127,8 @@ const FEELS: readonly Feel[] = [
     more: {
       ...{ frontDriveShare: 0.4, brakeDecel: 9.5, gripLimit: 9, steerAccel: 8.9 },
       ...{ shiftPause: 0.12, launchRpmRise: 2200 },
-      sound: { pitch: 0.9, bright: 0.8, rough: 0.05, lever: 0.85, level: 0.95 },
+      // The electric car of the street: it starts at once and pauses the least between two gears.
+      sound: { kind: "electric", pitch: 1, bright: 1, rough: 0, lever: 1 },
     },
   },
 ];
@@ -140,7 +141,7 @@ const POLICE_FEEL: Feel = {
     ...{ brakeDecel: 10.6, gripLimit: 10.6, tractionLimit: 12, frontGrip: 0.92, steerAccel: 10.4 },
     ...{ shiftPause: 0.1, minGearTime: 0.5, launchRpmRise: 2600, reverseMaxSpeed: 6 },
     horn: "siren",
-    sound: { pitch: 1.1, bright: 1.45, rough: 0.12, lever: 1.1, level: 1.1 },
+    sound: { kind: "sports", pitch: 1, bright: 1.3, rough: 0, lever: 1.1, level: 1.1 },
   },
 };
 

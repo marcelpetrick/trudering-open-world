@@ -12,6 +12,7 @@ import {
   type EngineSpec,
   type EngineVoice,
 } from "./engine";
+import { engineKind, popsOffGas } from "./engineKinds";
 import { finite } from "./finite";
 import type { RoadSurface } from "../roads/height";
 import type { Random } from "./random";
@@ -264,8 +265,8 @@ function cleanState(state: AudioCarState, lastGear: number): AudioCarState {
  * A bad dt (NaN, infinite, negative) counts as 0 and a bad number in the state as 0, so
  * the output is always finite. maxBrakeDecel is the car's strongest braking in m/s².
  * A shift up or down closes the throttle for shiftSeconds, and the engine speed glides from the
- * old gear to the new one. No shift is named while the door closes and the engine starts, so the first frame in the
- * car only takes over the gear.
+ * old gear to the new one. An electric motor has no gears and no starter. No shift is named while
+ * the door closes and the engine starts, so the first frame in the car only takes over the gear.
  */
 export function stepCarSound(
   last: CarSoundMemory,
@@ -282,7 +283,9 @@ export function stepCarSound(
   // The levers, a brake and the exhaust sound only where the player heard the car before.
   const taken = { gear, speed: rolls, handbrake, shiftLeft: 0, overrun: CRACKLE_SECONDS };
   const memory = last.fresh ? { ...last, ...taken } : last;
-  const event = memory.engineTime < 0 ? undefined : shiftEvent(memory.gear, state.gear);
+  const kind = engineKind(spec);
+  const electric = kind === "electric";
+  const event = electric || memory.engineTime < 0 ? undefined : shiftEvent(memory.gear, state.gear);
   const shifts = event === "up" || event === "down";
   const left = shifts ? shiftSeconds : memory.shiftLeft - dt;
   // What rounding leaves of the last frame counts as done.
@@ -321,14 +324,17 @@ export function stepCarSound(
     rpm,
     load,
     voice: engineVoice(rpm, load, spec),
-    engineLevel: memory.running ? engineLevel(engineTime) : 0,
-    starter: memory.running ? starterLevel(engineTime) : 0,
+    engineLevel: memory.running ? engineLevel(engineTime + (electric ? CRANK_SECONDS : 0)) : 0,
+    starter: memory.running && !electric ? starterLevel(engineTime) : 0,
     brake: brakeSound(brakeLoad * maxBrakeDecel, speed, maxBrakeDecel),
     tyres: tyreSound(state),
     skid: skidGain(state.slip, speed),
     wind: wind(speed),
-    whine: reverseWhine(state.gear, rpm, speed),
+    whine: reverseWhine(electric ? 0 : state.gear, rpm, speed),
     // A shift closes the throttle too, but the lever must be heard, not the exhaust.
-    crackles: shiftLeft > 0 ? [] : scatter(crackleRate(rpm, load, overrun), dt, random),
+    crackles:
+      shiftLeft > 0 || !popsOffGas(kind)
+        ? []
+        : scatter(crackleRate(rpm, load, overrun), dt, random),
   };
 }

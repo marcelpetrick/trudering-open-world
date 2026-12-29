@@ -7,6 +7,7 @@ import type { VehicleSound } from "./bridge";
 import type { AudioCarState, ImpactSound, TyreSound } from "./car";
 import { louderHit, type CrashKind, type HitVoice } from "./crash";
 import type { CrowSound } from "./crowCalls";
+import type { EngineKind } from "./engine";
 import { squealLevel, type Slide } from "./drift";
 import type { Surface } from "./footsteps";
 import type { HonkingCar, HornEar, HornPlace } from "./horn";
@@ -109,6 +110,11 @@ export interface AudioProbe {
   readonly siren: SirenVoice | undefined;
   /** REQ-042: the engine that the car has now, from the recordings or generated. */
   readonly engine: "recording" | "generated";
+  /**
+   * REQ-042: the recorded engine or the electric motor that sounds now. It is that of the red car
+   * while the files of another one are on their way; undefined for the generated engine and none.
+   */
+  readonly engineKind: EngineKind | undefined;
   /** REQ-086: how often each horn of the player has begun to sound; `ownHorns` counts the presses. */
   readonly horns: HornStarts;
   /** REQ-088: how the last line of a driver who smokes sounded; undefined before the first one. */

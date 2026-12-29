@@ -21,7 +21,12 @@ import {
   type AudioCarState,
   type CarSoundMemory,
 } from "../../../src/audio/car";
-import { DEFAULT_ENGINE, engineVoice } from "../../../src/audio/engine";
+import {
+  DEFAULT_ENGINE,
+  engineVoice,
+  type EngineKind,
+  type EngineSpec,
+} from "../../../src/audio/engine";
 
 const still: AudioCarState = { rpm: 850, throttle: 0, brake: 0, gear: 1, speed: 0, slip: 0 };
 /** A random source that always returns the same value. */
@@ -486,4 +491,42 @@ it("scales crash, glass and debris separately from a light tap to a hard impact"
   expect(carSound.impactVoice("glass", 30)).toEqual({ gain: 0.22, hz: 6400, decay: 0.24 });
   expect(carSound.impactVoice("debris", 60)).toEqual({ gain: 0.38, hz: 1850, decay: 0.28 });
   expect(carSound.impactVoice("glass", Number.NaN).gain).toBe(0);
+});
+
+describe("the kinds of engine (REQ-042)", () => {
+  const as = (kind: EngineKind): EngineSpec => ({
+    ...DEFAULT_ENGINE,
+    timbre: { kind, pitch: 1, bright: 1, rough: 0, lever: 1 },
+  });
+  const pops = (kind: EngineKind) =>
+    stepCarSound(
+      { ...running, gear: 3, overrun: 0 },
+      { ...still, rpm: 5500, gear: 3, speed: 25 },
+      0.1,
+      as(kind),
+      fixed(0.5),
+    ).crackles.length;
+
+  it("only petrol engines pop when the driver lifts the foot", () => {
+    expect([pops("compact"), pops("small"), pops("sports")]).toEqual([2, 2, 2]);
+    expect([pops("diesel"), pops("bus"), pops("electric")]).toEqual([0, 0, 0]);
+  });
+
+  it("an electric motor has no gears: no lever, no pause and no whine of a reverse gear", () => {
+    const state = { ...still, rpm: 3000, throttle: 1, gear: 3, speed: 15 };
+    const shift = (kind: EngineKind, now = state) =>
+      stepCarSound({ ...running, gear: 2, rpm: 5000 }, now, 1 / 60, as(kind), fixed(0));
+    expect(shift("small")).toMatchObject({ event: "up", load: 0, rpm: 5000 });
+    expect(shift("electric")).toMatchObject({ event: undefined, load: 1, rpm: 3000 });
+    const back = { ...state, gear: -1, speed: -5 };
+    expect(shift("small", back).whine.gain).toBeCloseTo(0.06, 10);
+    expect(shift("electric", back).whine.gain).toBe(0);
+  });
+
+  it("an electric motor needs no starter", () => {
+    const starts = (kind: EngineKind) =>
+      stepCarSound({ ...running, engineTime: 0.1 }, still, 1 / 60, as(kind), fixed(0));
+    expect(starts("small")).toMatchObject({ starter: 1, engineLevel: 0.3 });
+    expect(starts("electric")).toMatchObject({ starter: 0, engineLevel: 1 });
+  });
 });

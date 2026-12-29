@@ -4,6 +4,7 @@
 They need none of the three programs: a stand-in writes what each of them would write.
 """
 
+import hashlib
 import math
 import runpy
 import subprocess
@@ -17,6 +18,7 @@ import pytest
 from tools import make_voice_line as line
 
 ROOT = Path(__file__).resolve().parents[2]
+PIPER = "/a/folder/bin/piper"
 
 
 def tone(hertz: float, seconds: float, loud: float = 0.5, rate: int = line.RATE) -> line.Samples:
@@ -31,6 +33,15 @@ def strength(samples: line.Samples, hertz: float) -> float:
     return 2 * math.hypot(one, two) / len(samples)
 
 
+@pytest.fixture
+def start(monkeypatch, tmp_path):
+    """The options that name Piper and a stand-in for its voice."""
+    model = tmp_path / "voice.onnx"
+    model.write_bytes(b"voice")
+    monkeypatch.setattr(line, "MODEL", hashlib.sha256(b"voice").hexdigest())
+    return ["--piper", PIPER, "--model", str(model)]
+
+
 def programs(monkeypatch, seconds: float = 1.6) -> list[list[str]]:
     """Stand-ins for the three programs. Returns the commands that the tool gives."""
     commands: list[list[str]] = []
@@ -38,10 +49,12 @@ def programs(monkeypatch, seconds: float = 1.6) -> list[list[str]]:
     def run(command, **options):
         commands.append(list(command))
         assert options == {"check": True, "capture_output": True, "text": True}
-        if command[0] == "espeak-ng":
+        if command[0] == PIPER:
+            text = Path(command[command.index("-i") + 1]).read_text(encoding="utf-8")
+            assert text == "[[ˈeːɾstmɑːl ˈeːnə rˈɔxən.]]\n"  # noqa: RUF001
             silence = [0.0] * 1000
-            samples = [*silence, *tone(100, seconds), *silence]
-            line.write_wav(Path(command[command.index("-w") + 1]), samples, line.RATE)
+            samples = [*silence, *tone(100, seconds / line.LARGER), *silence]
+            line.write_wav(Path(command[-1]), samples, line.RATE)
         elif command[0] == "rubberband":
             Path(command[-1]).write_bytes(Path(command[-2]).read_bytes())
         else:
@@ -54,13 +67,16 @@ def programs(monkeypatch, seconds: float = 1.6) -> list[list[str]]:
     return commands
 
 
-def test_the_tool_writes_a_sigh_and_the_words(monkeypatch, tmp_path, capsys):
+def test_the_tool_writes_a_sigh_and_the_words(monkeypatch, tmp_path, capsys, start):
     commands = programs(monkeypatch)
     output = tmp_path / "line.wav"
-    line.main(["--output", str(output)])
-    assert [command[0] for command in commands] == ["espeak-ng", "rubberband", "ffmpeg"]
-    assert commands[0][1:7] == ["-v", "de+klatt5", "-p", "36", "-s", "118"]
-    assert commands[0][-1] == "[['e:rstmA:l 'e:n@ r'Oxn:]]"
+    line.main([*start, "--output", str(output)])
+    assert [command[0] for command in commands] == [PIPER, "rubberband", "ffmpeg"]
+    assert commands[0][1:3] == ["-m", str(tmp_path / "voice.onnx")]
+    # No noise: chance has no part, and the same versions make the same file.
+    assert commands[0][5:11] == [
+        *("--length-scale", "1.9", "--noise-scale", "0", "--noise-w-scale", "0"),
+    ]
     with wave.open(str(output), "rb") as file:
         assert (file.getnchannels(), file.getsampwidth(), file.getframerate()) == (1, 2, 16000)
     samples = line.read_wav(output)
@@ -74,26 +90,28 @@ def test_the_tool_writes_a_sigh_and_the_words(monkeypatch, tmp_path, capsys):
     assert capsys.readouterr().out == f"{output}: 2.06 s, {output.stat().st_size} bytes\n"
 
 
-def test_another_voice_can_be_tried(monkeypatch, tmp_path):
-    commands = programs(monkeypatch)
-    line.main(["--voice", "m7", "--output", str(tmp_path / "line.wav")])
-    assert commands[0][2] == "de+m7"
+def test_another_voice_file_is_refused(tmp_path, start):
+    (tmp_path / "voice.onnx").write_bytes(b"another voice")
+    with pytest.raises(SystemExit, match=r"voice\.onnx is not the voice of this line$"):
+        line.main(start)
 
 
 @pytest.mark.parametrize(("seconds", "found"), [(1.0, "1.46"), (1.9, "2.36")])
-def test_a_line_that_does_not_fit_its_bubble_is_not_written(monkeypatch, tmp_path, seconds, found):
+def test_a_line_that_does_not_fit_its_bubble_is_not_written(
+    monkeypatch, tmp_path, start, seconds, found
+):
     programs(monkeypatch, seconds)
     output = tmp_path / "line.wav"
     with pytest.raises(SystemExit, match=f"^{found} s is not between 1.6 s and 2.24 s$"):
-        line.main(["--output", str(output)])
+        line.main([*start, "--output", str(output)])
     assert not output.exists()
 
 
-def test_a_file_that_is_too_big_is_refused(monkeypatch, tmp_path):
+def test_a_file_that_is_too_big_is_refused(monkeypatch, tmp_path, start):
     programs(monkeypatch)
     monkeypatch.setattr(line, "MOST_BYTES", 1000)
     with pytest.raises(SystemExit, match=r"^more than 1000 bytes$"):
-        line.main(["--output", str(tmp_path / "line.wav")])
+        line.main([*start, "--output", str(tmp_path / "line.wav")])
 
 
 def test_a_program_that_is_missing_or_fails_is_named(monkeypatch):
@@ -101,16 +119,24 @@ def test_a_program_that_is_missing_or_fails_is_named(monkeypatch):
         line.run("no-such-program-here")
 
     def fail(command, **_):
-        raise subprocess.CalledProcessError(1, command, stderr="no such voice\n")
+        raise subprocess.CalledProcessError(1, command, stderr="no such file\n")
 
     monkeypatch.setattr(subprocess, "run", fail)
-    with pytest.raises(SystemExit, match=r"^espeak-ng failed: no such voice$"):
-        line.run("espeak-ng")
+    with pytest.raises(SystemExit, match=r"^rubberband failed: no such file$"):
+        line.run("rubberband")
 
 
 def test_silence_has_nothing_to_trim():
     assert line.trim([0.0, 0.001, 0.0]) == []
     assert line.trim([0.0, 0.5, 0.0, -0.5, 0.0]) == [0.5, 0.0, -0.5]
+
+
+def test_a_larger_mouth_sounds_deeper_and_slower():
+    old = line.enlarge(tone(500, 0.5), 1.25)
+    assert len(old) == pytest.approx(0.625 * line.RATE, abs=2)
+    assert strength(old, 400) == pytest.approx(0.5, rel=0.02)
+    assert strength(old, 500) < 0.01
+    assert line.enlarge([0.0, 1.0, 0.0], 2) == [0.0, 0.5, 1.0, 0.5]
 
 
 def test_the_voice_gets_rough_and_breathy_to_its_end():
@@ -130,7 +156,7 @@ def test_the_pitch_falls_and_trembles_a_little():
     shifts = [float(shift) for _, shift in rows]
     assert sum(shifts[:20]) / 20 > sum(shifts[-20:]) / 20 + 0.5
     assert all(abs(one - two) < 0.2 for one, two in pairwise(shifts))
-    assert max(map(abs, shifts)) <= line.FALL + 2 * line.TREMBLE
+    assert max(abs(shift + line.LOWER) for shift in shifts) <= line.FALL + 2 * line.TREMBLE
 
 
 def test_a_note_of_the_mouth_rings_and_others_do_not():

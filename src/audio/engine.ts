@@ -4,11 +4,14 @@
  * glue (webAudio.ts) maps the numbers onto oscillators, filters and gains.
  */
 
-/**
- * How an engine differs from the recorded one (carSounds.ts). This is the one place for it: better
- * recordings of a type get their files here, and engineTimbre hands them on.
- */
+/** REQ-042: each kind has recordings of its own (engineKinds.ts); the electric motor is made in code. */
+export type RecordedKind = "compact" | "small" | "sports" | "diesel" | "bus";
+export type EngineKind = RecordedKind | "electric";
+
+/** Which engine a vehicle has, and how it differs from the recorded one. */
 export interface EngineTimbre {
+  /** "compact", the engine of the red car, without it. */
+  readonly kind?: EngineKind;
   /** Multiples of the recorded pitch and brightness. */
   readonly pitch: number;
   readonly bright: number;

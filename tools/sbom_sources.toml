@@ -307,10 +307,53 @@ supplier = "Organization: ambientCG"
 since = "2026-12-16"
 files = ["textures/trees/broadleaf.webp", "textures/trees/conifer.webp"]
 
-[source."Engine sounds"]
+[source."Engine sounds: red car, idling"]
 supplier = "Person: TheLittleCrow"
 since = "2026-12-24"
-files = ["sounds/engine-*.wav", "sounds/engine.LICENSE.txt"]
+files = ["sounds/engine-930.wav", "sounds/engine.LICENSE.txt"]
+
+[source."Engine sounds: red car, driving"]
+supplier = "Person: TheLittleCrow"
+since = "2026-12-29"
+files = [
+  "sounds/engine-1800.wav",
+  "sounds/engine-2700.wav",
+  "sounds/engine-4050.wav",
+  "sounds/engine-5250.wav",
+  "sounds/engine-6250.wav",
+  "sounds/engine.LICENSE.txt",
+]
+
+[source."Engine sounds: small cars"]
+supplier = "Person: lovretta"
+since = "2026-12-29"
+files = ["sounds/small-engine-*.wav", "sounds/small-engine.LICENSE.txt"]
+
+[source."Engine sounds: sports cars, idling"]
+supplier = "Person: myeclecticself"
+since = "2026-12-29"
+files = ["sounds/sports-engine-1140.wav", "sounds/sports-engine.LICENSE.txt"]
+
+[source."Engine sounds: sports cars, driving"]
+supplier = "Person: editboy23"
+since = "2026-12-29"
+files = [
+  "sounds/sports-engine-2800.wav",
+  "sounds/sports-engine-4000.wav",
+  "sounds/sports-engine-6900.wav",
+  "sounds/sports-release.wav",
+  "sounds/sports-engine.LICENSE.txt",
+]
+
+[source."Engine sounds: diesel vans"]
+supplier = "Person: Sadiquecat"
+since = "2026-12-29"
+files = ["sounds/diesel-engine-*.wav", "sounds/diesel-engine.LICENSE.txt"]
+
+[source."Engine sounds: bus"]
+supplier = "Person: pnwheeler"
+since = "2026-12-29"
+files = ["sounds/bus-engine-*.wav", "sounds/bus-engine.LICENSE.txt"]
 
 [source."Gear lever and handbrake sounds"]
 supplier = "Person: Ziph"

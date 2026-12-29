@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { crowCredits, engineCredit, leverCredit, sirenCredit, smokeCredit } from "../audio/credits";
+import {
+  crowCredits,
+  engineCredits,
+  leverCredit,
+  sirenCredit,
+  smokeCredit,
+} from "../audio/credits";
 import { starCredit } from "../night/credits";
 import { treeCredits } from "../trees/credits";
 import { inLanguage, say } from "../text/language";
@@ -26,7 +32,7 @@ const LICENCE_URLS: Readonly<Record<string, string>> = {
 
 const codeAndAssetCredits: readonly SourceEntry[] = [
   ...treeCredits,
-  engineCredit,
+  ...engineCredits,
   leverCredit,
   sirenCredit,
   ...crowCredits,

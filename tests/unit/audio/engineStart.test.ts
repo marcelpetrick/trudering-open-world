@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-019, REQ-042: every way to a running engine starts it without a click of the levers and without
 // a jump of its level or its pitch. Played on the real graph of webAudio.ts in a fake audio context.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { AudioCarState } from "../../../src/audio/car";
-import { ENGINE_LOOPS, type CarRecordings } from "../../../src/audio/carSounds";
-import { firingHz } from "../../../src/audio/engine";
+import type { CarRecordings } from "../../../src/audio/carSounds";
+import { firingHz, type EngineKind, type RecordedKind } from "../../../src/audio/engine";
+import { RECORDED } from "../../../src/audio/engineKinds";
 import { createGameAudio, type GameAudio } from "../../../src/audio/facade";
 import { createAudio } from "../../../src/audio/webAudio";
 import { fakeContext } from "./fakeContext";
@@ -42,6 +43,24 @@ function game() {
   return { audio, hear, created };
 }
 type Game = ReturnType<typeof game>;
+
+/** Every recording is there at once; each buffer says which one it is. */
+function recordings() {
+  const buffer = (name: string) => ({ name }) as unknown as AudioBuffer;
+  const asked: EngineKind[] = [];
+  const car: CarRecordings = {
+    load: () => undefined,
+    decode: () => undefined,
+    ask: (kind) => void asked.push(kind),
+    engine: (kind: RecordedKind) => ({
+      kind,
+      loops: RECORDED[kind].loops.map(({ file }) => buffer(file)),
+      release: RECORDED[kind].release === undefined ? undefined : buffer("release"),
+    }),
+    levers: { shifts: [buffer("lever"), buffer("lever")], handbrake: buffer("handbrake") },
+  };
+  return { car, asked };
+}
 
 const getsIn = ({ audio, hear }: Game) => {
   audio.unlock();
@@ -147,19 +166,16 @@ describe("an engine that ran before the player heard it", () => {
 
   it("does not sound twice when they got out and in again without it", () => {
     const { ctx, created } = fakeContext({ follows: true });
-    const none = {} as AudioBuffer;
-    const buffers = { loops: ENGINE_LOOPS.map(() => none), shifts: [none], handbrake: none };
-    const car: CarRecordings = { load: () => undefined, decode: () => undefined, buffers };
-    const audio = createAudio(ctx, { car });
+    const audio = createAudio(ctx, { car: recordings().car });
     audio.setMode("car");
     audio.mute(false);
     audio.update(DRIVES, DT);
     const loops = () => created.filter(({ loop, playbackRate }) => loop && playbackRate.value > 0);
-    expect(loops()).toHaveLength(5);
+    expect(loops()).toHaveLength(6);
     audio.mute(true);
     audio.setMode("walk", true);
     // The clock of the audio stands still, so what is left of the old engine is heard after it.
-    expect(loops().map(({ stop }) => stop.mock.calls)).toEqual(Array(5).fill([[1 + 8 * 0.03]]));
+    expect(loops().map(({ stop }) => stop.mock.calls)).toEqual(Array(6).fill([[1 + 8 * 0.03]]));
   });
 
   it("is there at once when the first key comes while they drive", () => {
@@ -167,5 +183,76 @@ describe("an engine that ran before the player heard it", () => {
     audio.setMode("car");
     audio.unlock();
     expect(hear(DRIVES, 1)).toEqual({ levels: [1], pitches: [firingHz(4000, 4)], clicks: 0 });
+  });
+});
+
+describe("REQ-042 the engine of each vehicle", () => {
+  const like = (kind: EngineKind) => ({
+    engine: {
+      ...{ idleRpm: 900, redlineRpm: 6800, cylinders: 4 },
+      timbre: { kind, pitch: 1, bright: 1, rough: 0, lever: 1 },
+    },
+    brakeDecel: 9,
+    shiftSeconds: 0.2,
+  });
+  async function drive() {
+    const { ctx, created } = fakeContext({ follows: true });
+    const { car, asked } = recordings();
+    const audio = createAudio(ctx, { car });
+    await vi.dynamicImportSettled();
+    audio.setMode("car", true);
+    audio.update(DRIVES, DT);
+    /** The recordings that began to sound since the last call. */
+    let seen = 0;
+    const begun = () => {
+      const names = created
+        .slice(seen)
+        .map(({ buffer }) => (buffer as { name?: string } | undefined)?.name);
+      seen = created.length;
+      return names.filter((name) => name !== undefined);
+    };
+    begun();
+    return { audio, asked, begun };
+  }
+  const files = (kind: RecordedKind) => RECORDED[kind].loops.map(({ file }) => file);
+
+  it("asks for its files and plays them in place of the engine before", async () => {
+    const { audio, asked, begun } = await drive();
+    expect(audio.probe().engineKind).toBe("compact");
+    audio.vehicle(like("bus"));
+    expect(asked).toEqual(["bus"]);
+    for (let i = 0; i < 90; i++) audio.update(DRIVES, DT);
+    expect(begun()).toEqual(files("bus"));
+    expect(audio.probe()).toMatchObject({ engine: "recording", engineKind: "bus" });
+  });
+
+  it("lets off the air of the turbo at a gear change up under load only", async () => {
+    const { audio, begun } = await drive();
+    audio.vehicle(like("sports"));
+    for (let i = 0; i < 90; i++) audio.update({ ...DRIVES, throttle: 1 }, DT);
+    expect(begun()).toEqual(files("sports"));
+    audio.update({ ...DRIVES, throttle: 1, gear: 5 }, DT);
+    expect(begun()).toEqual(["lever", "release"]);
+    audio.update({ ...DRIVES, throttle: 1, gear: 4 }, DT);
+    expect(begun()).toEqual(["lever"]);
+    audio.update({ ...DRIVES, throttle: 0.2, gear: 5 }, DT);
+    expect(begun()).toEqual(["lever"]);
+  });
+
+  it("plays the motor for an electric car, without a recording and without a lever", async () => {
+    const { audio, begun } = await drive();
+    audio.vehicle(like("electric"));
+    for (let i = 0; i < 90; i++) audio.update(DRIVES, DT);
+    audio.update({ ...DRIVES, gear: 5 }, DT);
+    expect(begun()).toEqual([]);
+    expect(audio.probe()).toMatchObject({ engine: "generated", engineKind: "electric" });
+    // A car with an engine again, and nobody in it at last.
+    audio.vehicle(like("small"));
+    for (let i = 0; i < 90; i++) audio.update(DRIVES, DT);
+    expect([begun(), audio.probe().engineKind]).toEqual([files("small"), "small"]);
+    audio.vehicle(like("electric"));
+    audio.update(DRIVES, DT);
+    audio.setMode("walk");
+    expect(audio.probe().engineKind).toBeUndefined();
   });
 });

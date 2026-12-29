@@ -17,6 +17,9 @@ SOUNDS = ROOT / cut.OUTPUT
 START_HZ, RISE = 40.0, 8.0
 #: It reaches the target of the test loop, 1,800 rpm = 60 Hz, at 2.5 s.
 RIDGE = ((0.0, START_HZ), (10.0, START_HZ + 10 * RISE))
+LOOP = cut.Loop(1800, 18, "669622", 2.0)
+#: Every shipped loop: the first part of its name, the cylinders of the engine, and the cut.
+SHIPPED = [(name, *engine[:1], loop) for name, engine in cut.ENGINES.items() for loop in engine[1]]
 
 
 def engine(seconds=10.0, noise=0.01):
@@ -114,7 +117,7 @@ def test_weighs_the_level_as_the_ear_hears_it():
 def test_loops_and_their_wrapped_ends_are_whole_samples_in_the_browser(rate):
     """The browser resamples to its own rate; only then is the seam exact there too."""
     assert cut.PAD * rate % cut.LOOP_RATE == 0
-    for rpm, cycles, _ in cut.LOOPS:
+    for _, _, (rpm, cycles, *_) in SHIPPED:
         length = cut.loop_length(rpm, cycles)
         assert length * rate % cut.LOOP_RATE == 0
         # Still the wanted engine speed, within 1 %.
@@ -122,7 +125,7 @@ def test_loops_and_their_wrapped_ends_are_whole_samples_in_the_browser(rate):
 
 
 def test_a_loop_holds_whole_engine_cycles_at_its_speed():
-    loop = cut.make_loop(engine(), cut.RATE, 1800, 18, 2.0, RIDGE)
+    loop = cut.make_loop(engine(), cut.RATE, LOOP, RIDGE)
     # 18 engine cycles at 1,800 rpm are 1.2 s: two crankshaft turns each.
     assert len(loop) == 19200
     assert cut.a_level(loop, cut.LOOP_RATE) == pytest.approx(cut.LOOP_LEVEL, rel=1e-6)
@@ -133,19 +136,119 @@ def test_a_loop_holds_whole_engine_cycles_at_its_speed():
     assert cut.line_phase(loop, cut.LOOP_RATE, 60) == pytest.approx(0, abs=0.02)
 
 
+def test_a_six_cylinder_engine_fires_six_times_in_a_cycle():
+    # 1,200 rpm = 60 Hz with six cylinders: 12 cycles of 0.1 s.
+    loop = cut.make_loop(engine(), cut.RATE, cut.Loop(1200, 12, "", 2.0), RIDGE, cylinders=6)
+    assert len(loop) == 19200
+    assert cut.pitch(loop, cut.LOOP_RATE, 60) == pytest.approx(60, abs=0.1)
+
+
+def test_a_loop_can_leave_out_a_whistle_above_its_engine():
+    whistle = engine(noise=0) + tone(6000, 10, cut.RATE)
+    loops = [
+        cut.make_loop(whistle, cut.RATE, LOOP._replace(top=top), RIDGE) for top in (7600, 4500)
+    ]
+    high = [np.abs(np.fft.rfft(loop))[int(5000 * 1.2) :].max() for loop in loops]
+    assert high[1] < 1e-6 * high[0]
+
+
+def test_a_loop_can_have_less_bass():
+    plain, thin = (
+        cut.make_loop(engine(noise=0), cut.RATE, LOOP._replace(bass=bass), RIDGE)
+        for bass in (0, 300)
+    )
+    # The firing line at 60 Hz falls by 14 dB against the line at 720 Hz, which falls by 0.7 dB.
+    low, high = (
+        cut.tone_level(thin, cut.LOOP_RATE, hz) / cut.tone_level(plain, cut.LOOP_RATE, hz)
+        for hz in (60, 720)
+    )
+    assert decibel(low / high) == pytest.approx(-14.15 + 0.7, abs=0.1)
+
+
+def test_follows_a_multiple_where_the_firing_line_itself_is_weak():
+    """The idle of the small car: the fourth multiple is 20 dB above the firing line."""
+    time = np.arange(4 * cut.RATE) / cut.RATE
+    phase = 2 * np.pi * np.cumsum(26 + 1.0 * np.sin(2 * np.pi * 0.7 * time)) / cut.RATE
+    # A hum beside the firing line leads the reading of the line astray.
+    hum = 0.1 * np.sin(2 * np.pi * 27.5 * time)
+    idle = 0.02 * np.sin(phase) + 0.3 * np.sin(4 * phase) + 0.1 * np.sin(40 * phase) + hum
+    ridge = ((0, 26), (4, 26))
+
+    def steady(line):
+        loop = cut.make_loop(idle, cut.RATE, cut.Loop(780, 6, "", 1.0, line=line), ridge)
+        quarters = [cut.line_hz(part, cut.LOOP_RATE, 104.3) for part in np.array_split(loop, 4)]
+        return max(quarters) - min(quarters)
+
+    assert steady(4) < 0.5
+    assert steady(1) > 2
+
+
 def test_a_loop_keeps_one_level_so_that_its_repeats_do_not_pulse():
     swell = 1 + 0.6 * np.sin(2 * np.pi * np.arange(10 * cut.RATE) / cut.RATE)
-    loop = cut.make_loop(engine() * swell, cut.RATE, 1800, 18, 2.0, RIDGE)
+    loop = cut.make_loop(engine() * swell, cut.RATE, LOOP, RIDGE)
     short = [rms(part) for part in np.array_split(loop, 12)]
     # The recording swells by 12 dB; the loop by less than 1.5 dB.
     assert decibel(max(short) / min(short)) < 1.5
+
+
+def swell(loop):
+    """How far the loudness swings in a loop, in dB: the ear's level of each quarter second."""
+    heard = cut.for_the_ear(loop, cut.LOOP_RATE) ** 2
+    size = cut.LOOP_RATE // 4
+    kernel = np.zeros(len(loop))
+    kernel[:size] = np.hanning(size) / np.hanning(size).sum()
+    power = np.fft.irfft(np.fft.rfft(heard) * np.fft.rfft(kernel), len(loop))
+    return decibel(power.max() / power.min()) / 2
+
+
+def test_a_loop_keeps_one_loudness_when_only_its_high_notes_swell():
+    time = np.arange(10 * cut.RATE) / cut.RATE
+    high = 0.1 * (1 + 0.6 * np.sin(2 * np.pi * time)) * np.sin(2 * np.pi * 2000 * time)
+    # The bass is five times as strong, but the ear hears mostly the high note.
+    loop = cut.make_loop(engine() + high, cut.RATE, LOOP, RIDGE)
+    assert swell(loop) < 1.5
+
+
+def test_no_note_comes_and_goes_in_a_loop_of_even_loudness():
+    time = np.arange(cut.LOOP_RATE) / cut.LOOP_RATE
+    low, high = np.sin(2 * np.pi * 400 * time), np.sin(2 * np.pi * 3000 * time)
+    slow = 0.5 * np.sin(2 * np.pi * time)
+    loop = 0.3 * (1 + slow) * low + 0.3 * (1 - slow) * high
+    quarters = np.array_split(cut.even_bands(loop, cut.LOOP_RATE), 4)
+    for hz in (400, 3000):
+        levels = [cut.tone_level(part, cut.LOOP_RATE, hz) for part in quarters]
+        # Before, each note swelled by 6 dB or more.
+        assert decibel(max(levels) / min(levels)) < 1.5
+
+
+def test_leaves_out_a_note_that_stays_while_the_engine_speed_changes():
+    ring = tone(2000, 10, cut.RATE)
+    sound = cut.still(engine() + 0.1 * ring, cut.RATE, (1.0, 9.0))
+    assert decibel(cut.tone_level(sound, cut.RATE, 2000) / 0.05) < -20
+    # The engine is as before.
+    middle = slice(3 * cut.RATE, 7 * cut.RATE)
+    assert rms(sound[middle] - engine()[middle]) < 0.1 * rms(engine()[middle])
+
+
+def test_turns_a_loop_until_its_engine_cycle_agrees_with_the_one_below():
+    def cycles(count, length, late):
+        turns = 2 * np.pi * (count * np.arange(length) / length - late)
+        return 0.3 * np.sin(4 * turns) + 0.2 * np.sin(6 * turns) + 0.2 * np.sin(40 * turns)
+
+    below, loop = cycles(6, 9600, 0), cycles(10, 12800, 0.3)
+    lined = cut.line_up(loop, 10, below, 6)
+    assert np.sort(lined).tolist() == np.sort(loop).tolist()
+    # One cycle has 1600 samples below and 1280 in the loop: compare every fifth and every fourth.
+    agree = np.corrcoef(below[:1600:5], lined[:1280:4])[0, 1]
+    assert np.corrcoef(below[:1600:5], loop[:1280:4])[0, 1] < 0.5
+    assert agree > 0.99
 
 
 def test_a_loop_that_would_clip_is_refused():
     spikes = engine()
     spikes[::4001] = 40
     with pytest.raises(ValueError, match="clips"):
-        cut.make_loop(spikes, cut.RATE, 1800, 18, 2.0, RIDGE)
+        cut.make_loop(spikes, cut.RATE, LOOP, RIDGE)
 
 
 def test_wraps_a_loop_with_its_own_ends():
@@ -172,6 +275,20 @@ def test_refuses_a_lever_sound_that_is_too_short_or_silent():
         cut.cut_shot(np.zeros((4410, 2)), 0.0, 0.3)
     with pytest.raises(ValueError, match="silent"):
         cut.cut_shot(np.zeros((44100, 2)), 0.0, 0.3)
+
+
+def test_cuts_the_release_of_the_turbo_from_above_the_engine():
+    samples = tone(400, 1, cut.RATE) + 0.2 * tone(7000, 1, cut.RATE)
+    shot = cut.cut_release(samples, 0.1, 0.3, 5000)
+    assert len(shot) == round(0.3 * cut.SHOT_RATE)
+    assert (shot[0], shot[-1]) == (0, 0)
+    assert np.abs(shot).max() == pytest.approx(cut.SHOT_PEAK)
+    # The engine is gone, the air keeps its pitch.
+    lines = np.abs(np.fft.rfft(shot))
+    assert lines[: int(4000 * 0.3)].max() < 0.01 * lines.max()
+    assert cut.line_hz(shot, cut.SHOT_RATE, 7000) == pytest.approx(7000, abs=2)
+    with pytest.raises(ValueError, match=r"shorter than 1\.2 s"):
+        cut.cut_release(samples, 0.9, 0.3, 5000)
 
 
 def write(path, samples, rate, channels=1, width=2):
@@ -205,42 +322,65 @@ def test_refuses_another_wav_format(tmp_path, shape):
 
 
 def inputs(tmp_path):
-    """A short made-up engine and four lever files, with cuts that fit them."""
-    write(tmp_path / "engine.wav", engine(), cut.RATE)
+    """A folder with a made-up engine, and one with two lever files."""
+    recordings = tmp_path / "recordings"
+    recordings.mkdir()
+    for name in ("1.wav", "2.wav"):
+        write(recordings / name, engine(), cut.RATE)
     folder = tmp_path / "ziph"
     folder.mkdir()
     knock = tone(300, 1, 44100) * np.exp(-np.arange(44100) / 4000)
     for name in ("gear01.wav", "handbrake.wav"):
         write(folder / name, np.repeat(knock, 2), 44100, channels=2)
-    return folder
+    return [str(recordings), str(folder)]
+
+
+def table(monkeypatch):
+    """Cuts that fit the made-up files."""
+    loops = LOOP._replace(recording="1"), cut.Loop(2400, 24, "2", 5.0)
+    engines = {"engine": cut.Engine(4, loops)}
+    monkeypatch.setattr(cut, "ENGINES", engines)
+    monkeypatch.setattr(
+        cut, "RECORDINGS", {"1": cut.Recording(4, RIDGE, (1.0, 9.0)), "2": cut.Recording(4, RIDGE)}
+    )
+    monkeypatch.setattr(cut, "RELEASE", ("release", "1", 5.0, 0.3, 1000.0))
+    shots = (("gear-shift-1", "gear01.wav", 0, 0.3), ("handbrake", "handbrake.wav", 0, 0.5))
+    monkeypatch.setattr(cut, "SHOTS", shots)
 
 
 def test_main_writes_every_sound_and_says_what_it_did(tmp_path, capsys, monkeypatch):
-    folder = inputs(tmp_path)
-    monkeypatch.setattr(cut, "LOOPS", ((1800, 18, 2.0),))
-    monkeypatch.setattr(cut, "RIDGE", RIDGE)
-    shots = (("gear-shift-1", "gear01.wav", 0, 0.3), ("handbrake", "handbrake.wav", 0, 0.5))
-    monkeypatch.setattr(cut, "SHOTS", shots)
+    folders = inputs(tmp_path)
+    table(monkeypatch)
     output = tmp_path / "out"
-    cut.main([str(tmp_path / "engine.wav"), str(folder), "--output", str(output)])
+    cut.main([*folders, "--output", str(output)])
     assert sorted(path.name for path in output.iterdir()) == [
         "engine-1800.wav",
+        "engine-2400.wav",
         "gear-shift-1.wav",
         "handbrake.wav",
+        "release.wav",
     ]
-    loop = cut.read_wav(output / "engine-1800.wav", cut.LOOP_RATE)
-    assert len(loop) == 19200 + 2 * cut.PAD
+    loop, above = (
+        cut.read_wav(output / f"engine-{rpm}.wav", cut.LOOP_RATE)[cut.PAD : -cut.PAD, 0]
+        for rpm in (1800, 2400)
+    )
+    assert len(loop) == 19200
+    # Nothing to turn: the second loop is in step with the first one.
+    turned = cut.line_up(above, 24, loop, 18)
+    assert np.abs(turned - above).max() < 0.01
     printed = capsys.readouterr().out
     assert "engine-1800.wav: 1.2000 s, 1800.0 rpm, firing 60.0" in printed
     total = sum(path.stat().st_size for path in output.iterdir())
-    assert f"3 files, {total} bytes" in printed
+    assert "release.wav: 0.300 s from 1 at 5.0 s" in printed
+    assert f"5 files, {total} bytes" in printed
 
 
-def test_main_stops_with_the_reason(tmp_path):
-    folder = inputs(tmp_path)
-    write(tmp_path / "engine.wav", engine(seconds=1), cut.RATE)
+def test_main_stops_with_the_reason(tmp_path, monkeypatch):
+    folders = inputs(tmp_path)
+    table(monkeypatch)
+    write(tmp_path / "recordings" / "1.wav", engine(seconds=1), cut.RATE)
     with pytest.raises(SystemExit, match="ends before"):
-        cut.main([str(tmp_path / "engine.wav"), str(folder), "--output", str(tmp_path / "out")])
+        cut.main([*folders, "--output", str(tmp_path / "out")])
 
 
 def test_script_help_says_how_to_decode_the_recording(monkeypatch, capsys):
@@ -251,24 +391,45 @@ def test_script_help_says_how_to_decode_the_recording(monkeypatch, capsys):
     assert "-ac 1 -ar 32000" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize(("rpm", "cycles"), [(rpm, cycles) for rpm, cycles, _ in cut.LOOPS])
-def test_a_shipped_loop_is_seamless_and_at_its_speed(rpm, cycles):
+def test_the_tables_fit_the_recordings():
+    for _, cylinders, loop in SHIPPED:
+        recording = cut.RECORDINGS[loop.recording]
+        # Whole cycles of the recorded engine too, so its uneven strokes meet at the seam.
+        assert cylinders * loop.cycles % recording.cylinders == 0
+        assert recording.ridge[0][0] <= loop.at < recording.ridge[-1][0]
+    used = {loop.recording for _, _, loop in SHIPPED}
+    assert used == set(cut.RECORDINGS)
+    assert cut.RELEASE[1] in used
+
+
+@pytest.mark.parametrize(("name", "cylinders", "loop"), SHIPPED)
+def test_a_shipped_loop_is_seamless_and_at_its_speed(name, cylinders, loop):
     """REQ-042: whole engine cycles, wrapped with their own ends, and no click at the seam."""
-    padded = cut.read_wav(SOUNDS / f"engine-{rpm}.wav", cut.LOOP_RATE)[:, 0]
+    padded = cut.read_wav(SOUNDS / f"{name}-{loop.rpm}.wav", cut.LOOP_RATE)[:, 0]
     inner = padded[cut.PAD : -cut.PAD]
-    assert len(inner) == cut.loop_length(rpm, cycles)
+    assert len(inner) == cut.loop_length(loop.rpm, loop.cycles)
     assert padded.tolist() == cut.wrap(inner, cut.PAD).tolist()
-    hz = 4 * cycles * cut.LOOP_RATE / len(inner)
+    hz = cylinders * loop.cycles * cut.LOOP_RATE / len(inner)
     assert cut.pitch(inner, cut.LOOP_RATE, hz) == pytest.approx(hz, rel=0.004)
     assert decibel(cut.a_level(inner, cut.LOOP_RATE) / cut.LOOP_LEVEL) == pytest.approx(0, abs=0.05)
+    # The loudness swings by less than the ear notices in an engine.
+    assert swell(inner) < 1
     steps = np.abs(np.diff(inner))
     assert abs(inner[0] - inner[-1]) <= np.quantile(steps, 0.999)
 
 
 def test_the_shipped_sounds_are_small():
-    """REQ-042: the recordings of the car are at most 400 kB together, with the siren too."""
-    names = [f"engine-{rpm}.wav" for rpm, _, _ in cut.LOOPS]
-    names += [f"{name}.wav" for name, _, _, _ in cut.SHOTS]
-    assert len(names) == 10
-    total = sum((SOUNDS / name).stat().st_size for name in names)
-    assert total + (SOUNDS / "police-siren.wav").stat().st_size <= 400_000
+    """REQ-042: the car of the start has at most 400 kB with the siren, all engines 700 kB."""
+    levers = [f"{name}.wav" for name, _, _, _ in cut.SHOTS]
+    engines = {
+        name: [f"{name}-{loop.rpm}.wav" for loop in loops]
+        for name, (_, loops) in cut.ENGINES.items()
+    }
+
+    def size(names):
+        return sum((SOUNDS / name).stat().st_size for name in names)
+
+    assert size([*engines["engine"], *levers, "police-siren.wav"]) <= 400_000
+    every = [name for names in engines.values() for name in names]
+    assert len(every) == 22
+    assert size([*every, "sports-release.wav"]) <= 700_000

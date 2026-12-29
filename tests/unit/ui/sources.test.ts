@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { expect, it } from "vitest";
-import { crowCredits } from "../../../src/audio/credits";
+import { crowCredits, engineCredits } from "../../../src/audio/credits";
 import { starCredit } from "../../../src/night/credits";
 import { collectSources, renderSources } from "../../../src/ui/sources";
 import manifest from "../../../web/public/world/turnerschule/manifest.json";
@@ -32,12 +32,8 @@ it("keeps one credit per dataset and sorts them with the code and asset credits"
   expect(collectSources({ attribution })).toEqual([
     { ...dgm, ...ccBy },
     { ...trees, ...ccBy },
-    {
-      ...cc0,
-      what: "Engine sounds",
-      text: "Car Engine Contact Recording - Mini Cooper S 2019 Gunning it by TheLittleCrow, changed: cut to five loops at fixed engine speeds, mono, resampled, level evened",
-      url: "https://freesound.org/people/TheLittleCrow/sounds/669622/",
-    },
+    // By their names: bus, diesel vans, red car driving and idling, small cars, sports cars.
+    ...[6, 5, 1, 0, 2, 4, 3].map((i) => ({ ...engineCredits[i], ...crowLicence })),
     { ...flock, ...crowLicence },
     {
       ...cc0,
@@ -93,7 +89,7 @@ it("keeps one credit per dataset and sorts them with the code and asset credits"
     {
       ...cc0,
       what: "Voice of the driver who smokes",
-      text: "Synthetic speech made for this game with eSpeak NG, Rubber Band and FFmpeg",
+      text: "Synthetic speech made for this game with Piper and the voice Thorsten-Voice by Thorsten Müller, then made older with Rubber Band and FFmpeg",
       url: "https://github.com/marcelpetrick/trudering-open-world/blob/main/tools/make_voice_line.py",
     },
   ]);
@@ -110,7 +106,7 @@ it("keeps the licence link of an entry and adds none for an unknown licence", ()
 
 it("credits each dataset in the shipped manifest exactly once", () => {
   const sources = collectSources(manifest);
-  expect(sources).toHaveLength(manifest.attribution.length + 14);
+  expect(sources).toHaveLength(manifest.attribution.length + 20);
   for (const { what, text, licence, url } of manifest.attribution) {
     expect(sources.filter((source) => source.what === what)).toEqual([
       { what, text, licence, url, licenceUrl: expect.stringMatching(/^https:/) as string },

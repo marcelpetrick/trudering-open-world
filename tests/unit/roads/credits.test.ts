@@ -40,11 +40,11 @@ describe("road textures", () => {
         url: "https://polyhaven.com/a/concrete_floor_02",
       },
     ]);
-    // Each texture is its own line next to the tree textures, the engine, lever and siren
-    // recordings, the three recordings of the crows, the voice of the driver, the stars, two
+    // Each texture is its own line next to the tree textures, the seven engine recordings, those of
+    // the levers and the siren, the three recordings of the crows, the voice of the driver, the stars, two
     // libraries and the game itself.
     const lines = collectSources({ attribution: TEXTURE_CREDITS }).map((entry) => entry.what);
-    expect(lines).toHaveLength(TEXTURE_CREDITS.length + treeCredits.length + 11);
+    expect(lines).toHaveLength(TEXTURE_CREDITS.length + treeCredits.length + 17);
     expect(lines).toContain("Concrete Pavement texture");
   });
 });

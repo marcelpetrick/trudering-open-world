@@ -100,35 +100,68 @@ To make them again, put the 1K JPG files of Poly Haven (colour and `nor_gl`) in 
 
 | Sound | Source | Licence |
 |---|---|---|
-| tyres, brakes, wind, propeller, tank tracks, footsteps, crashes, pogo stick, picnic, horn, voices, and a second engine, gear shift, handbrake, siren and caw for while a recording is not loaded | made in the browser with the Web Audio API ([src/audio/](../src/audio/)); no recordings | GPL-3.0-or-later (own work) |
+| tyres, brakes, wind, propeller, tank tracks, footsteps, crashes, pogo stick, picnic, horn, voices, the motor of the electric car, and a second engine, gear shift, handbrake, siren and caw for while a recording is not loaded | made in the browser with the Web Audio API ([src/audio/](../src/audio/)); no recordings | GPL-3.0-or-later (own work) |
 
-The engine, the gear lever, the handbrake, the siren and the crows are recordings, and one line of a driver is synthetic speech. They are in [web/public/sounds/](../web/public/sounds/), about 600 kB together. The crows load when the player comes near them, the others after the game has started.
+The engines, the gear lever, the handbrake, the siren and the crows are recordings, and one line of a driver is synthetic speech. They are in [web/public/sounds/](../web/public/sounds/), about 1.1 MB together. The crows load when the player comes near them. The small car, the sports car, the diesel and the bus load when the player first drives a vehicle with that engine (87 to 149 kB each). The others load after the game has started.
 
 | File | Source | Author | Licence | What was changed |
 |---|---|---|---|---|
-| `sounds/engine-930.wav`, `sounds/engine-1800.wav`, `sounds/engine-2700.wav`, `sounds/engine-4050.wav`, `sounds/engine-5250.wav` | [Car Engine Contact Recording - Mini Cooper S 2019 Gunning it](https://freesound.org/people/TheLittleCrow/sounds/669622/) | TheLittleCrow | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | cut to five loops at fixed engine speeds, mono, resampled, level evened: whole engine cycles, cross-faded at the seam, 16,000 Hz, 16-bit, by [our script](../tools/cut_car_sounds.py) |
+| `sounds/engine-930.wav` (red car, idling) | [Car Engine Contact Recording - Mini Cooper S 2019 Gunning it](https://freesound.org/people/TheLittleCrow/sounds/669622/) | TheLittleCrow | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | cut to a loop, mono, resampled, level evened: whole engine cycles, cross-faded at the seam, 16,000 Hz, 16-bit, by [our script](../tools/cut_car_sounds.py) |
+| `sounds/engine-1800.wav`, `sounds/engine-2700.wav`, `sounds/engine-4050.wav`, `sounds/engine-5250.wav`, `sounds/engine-6250.wav` (red car, driving) | [Car Engine Contact Recording-Mini Cooper S 2019_Gear Shift](https://freesound.org/s/669623/) | TheLittleCrow | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | cut to loops, mono, resampled, level evened, as above |
+| `sounds/small-engine-780.wav`, `sounds/small-engine-1450.wav`, `sounds/small-engine-2450.wav`, `sounds/small-engine-4000.wav`, `sounds/small-engine-5700.wav` | [Renault 19 underhood acceleration](https://freesound.org/s/141240/) | lovretta | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | cut to loops, mono, resampled, level evened, as above |
+| `sounds/sports-engine-1140.wav` (idling) | [Maserati GranTurismo Switch to Sport Mode and Launch](https://freesound.org/s/585215/) | myeclecticself | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | cut to a loop, mono, resampled, level evened, as above |
+| `sounds/sports-engine-2800.wav`, `sounds/sports-engine-4000.wav`, `sounds/sports-engine-6900.wav`, `sounds/sports-release.wav` | [Import car revs on Chassis Dyno with Turbo](https://freesound.org/s/496171/) | editboy23 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | cut to loops and one short sound of 0.35 s, mono, resampled, level evened, as above |
+| `sounds/diesel-engine-850.wav`, `sounds/diesel-engine-1450.wav`, `sounds/diesel-engine-2200.wav`, `sounds/diesel-engine-4200.wav` | [Ford 115 T350 - Engine under exhaust](https://freesound.org/s/819018/) | Sadiquecat | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | cut to loops, mono, resampled, level evened, as above |
+| `sounds/bus-engine-690.wav`, `sounds/bus-engine-1080.wav`, `sounds/bus-engine-1800.wav` | [Diesel bus pulling away](https://freesound.org/s/831721/) | pnwheeler | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | cut to loops, mono, resampled, level evened, as above |
 | `sounds/gear-shift-1.wav`, `sounds/gear-shift-2.wav`, `sounds/gear-shift-3.wav`, `sounds/gear-shift-4.wav`, `sounds/handbrake.wav` | [Some sounds](https://opengameart.org/content/some-sounds-0) (`gear01`, `gear07`, `gear10`, `gear11`, `handbrake`) | Ziph | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | cut short, mono, resampled: 0.32 s for a shift and 0.48 s for the handbrake, 22,050 Hz, 16-bit, by [our script](../tools/cut_car_sounds.py) |
 | `sounds/police-siren.wav` | [WWS Policecarsiren](https://commons.wikimedia.org/wiki/File:WWS_Policecarsiren.ogg), the siren of a police car of the city of Essen | Work With Sounds / Konrad Gutkowski | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | cut to a loop, mono, resampled: one two-tone period of 1.46 s, cross-faded at the seam, 22,050 Hz, 16-bit, by [our script](../tools/cut_siren_loop.py) |
 | `sounds/crow-calls.wav` (calls 1 to 5) | [Raven 2](https://freesound.org/s/67356/) | Bidone | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | cut to single calls, less noise, mono, resampled: 16,000 Hz, 16-bit, by [our script](../tools/cut_crow_calls.py) |
 | `sounds/crow-calls.wav` (calls 6 and 7) | [Raven Squawks](https://freesound.org/s/476693/), ravens (*Corvus corax*) in Alaska | mycompasstv | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | the same; the traffic below 900 Hz is cut away |
 | `sounds/crow-flock.wav` | [flock of crows](https://freesound.org/s/565911/), carrion crows (*Corvus corone*) in Lübeck | Fenodyrie | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | cut to a loop of 3.6 s, less noise, mono, resampled: 11,025 Hz, 16-bit, by the same script |
-| `sounds/driver-smoke.wav` | [Synthetic speech made for this game](https://github.com/marcelpetrick/trudering-open-world/blob/main/tools/make_voice_line.py): the driver who smokes says "erstmal eene rochn" | made for this game, no recording of a person | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | made with eSpeak NG, Rubber Band and FFmpeg: 2.07 s, mono, 16,000 Hz, 16-bit, by [our script](../tools/make_voice_line.py) |
+| `sounds/driver-smoke.wav` | [Synthetic speech made for this game](https://github.com/marcelpetrick/trudering-open-world/blob/main/tools/make_voice_line.py): the driver who smokes says "erstmal eene rochn" | made for this game with the voice [Thorsten-Voice](https://github.com/thorstenMueller/Thorsten-Voice) by Thorsten Müller (CC0); no recording of a person | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | made with Piper, Rubber Band and FFmpeg: 2.02 s, mono, 16,000 Hz, 16-bit, by [our script](../tools/make_voice_line.py) |
 
-Each credit is also in a file beside the sounds (`sounds/engine.LICENSE.txt`, `sounds/levers.LICENSE.txt`, `sounds/police-siren.LICENSE.txt`, `sounds/crow-calls.LICENSE.txt`, `sounds/crow-flock.LICENSE.txt` and `sounds/driver-smoke.LICENSE.txt`), in the game under **Sources** and in the [README](../README.md#controls).
+Each credit is also in a file beside the sounds (`sounds/engine.LICENSE.txt`, `sounds/small-engine.LICENSE.txt`, `sounds/sports-engine.LICENSE.txt`, `sounds/diesel-engine.LICENSE.txt`, `sounds/bus-engine.LICENSE.txt`, `sounds/levers.LICENSE.txt`, `sounds/police-siren.LICENSE.txt`, `sounds/crow-calls.LICENSE.txt`, `sounds/crow-flock.LICENSE.txt` and `sounds/driver-smoke.LICENSE.txt`), in the game under **Sources** and in the [README](../README.md#controls).
 
 To cut the engine and lever sounds again:
 
-1. Download the two recordings from the pages above. Put each in its own new, empty folder outside the repository.
-2. Decode the engine: `ffmpeg -i 669622_5672786-hq.mp3 -ac 1 -ar 32000 -c:a pcm_s16le engine.wav`.
+1. Download the seven engine recordings and the lever sounds from the pages above, each into its own new, empty folder outside the repository. The number of a recording is the last number in its address.
+2. Make a folder `recordings`. Decode each engine recording into it under its number, for example `ffmpeg -i 669622.mp3 -ac 1 -ar 32000 -c:a pcm_s16le recordings/669622.wav`.
 3. Unpack the lever sounds: `unzip all-in-one_0.zip -d ziph`.
-4. Run `python3 tools/cut_car_sounds.py engine.wav ziph` in the repository root.
+4. Run `python3 tools/cut_car_sounds.py recordings ziph` in the repository root.
 
-It is done when the script prints one line for each of the ten files and their total size, and `python3 -m pytest tests/tools/test_cut_car_sounds.py` passes.
+It is done when the script prints one line for each of the 28 files and their total size, and `python3 -m pytest tests/tools/test_cut_car_sounds.py` passes.
+
+### Which engine recordings were taken
+
+Ten recordings were compared on 2026-12-29, all CC0 1.0. Each was judged by its spectrogram and by numbers, not by ear. The engine speed follows from the distance of the lines: a car with four cylinders fires twice in a turn of the crankshaft.
+
+| Recording | What it has | Used for |
+|---|---|---|
+| [669623](https://freesound.org/s/669623/) | one pull from 930 to 6,420 rpm | the red car from 1,800 rpm up. The share of the energy in the notes of the engine cycle, new and before: 43 and 18 % at 1,800 rpm, 25 and 8 % at 2,700 rpm, 52 and 26 % at 5,250 rpm. At 4,050 rpm it is lower (26 and 41 %); the loop still comes from here, so that one pull gives the whole range |
+| [141240](https://freesound.org/s/141240/) | four cylinders, 773 to 5,880 rpm | the small car |
+| [496171](https://freesound.org/s/496171/) | six cylinders with a turbo, up to 7,642 rpm | the sports car; its loops at 2,800 and 4,000 rpm end at 4.5 kHz, because the turbo whistles above that |
+| [585215](https://freesound.org/s/585215/) | eight cylinders, idling at 842 rpm | only the idle of the sports car: a steady hum and birds cover the start, which ends at 3,200 rpm |
+| [819018](https://freesound.org/s/819018/) | the diesel of a van, 847 to 4,294 rpm | the vans and the SUV. 98 % of its energy is below 300 Hz, so the script makes the bass quieter |
+| [831721](https://freesound.org/s/831721/) | the diesel of a bus, 690 to 1,880 rpm | the bus and the tank; the birds after 13 s are not used |
+| [152661](https://freesound.org/s/152661/) | a car from inside | **left out:** mostly the noise of the road, little above 2 kHz, and a bang at 5.7 s |
+| [141266](https://freesound.org/s/141266/) | a car with an automatic gearbox | **left out:** dull, with road noise below 70 Hz and clicks |
+| [488956](https://freesound.org/s/488956/) | an old sports car at the exhaust | **left out:** it ends at about 3,750 rpm, but the buggy turns up to 6,200 rpm. The buggy keeps the engine of the red car with a rough flutter |
+| [324119](https://freesound.org/s/324119/) | an electric car | **left out:** its motor is at most 21 dB above the noise, for 2 s, and beeps lie over the rest. The generated motor takes over how its notes stand to each other: 612 to 1,233 Hz and 812 to 1,218 Hz, so 1 : 1.5 : 2 |
+
+The script evens the loudness of each loop as the ear hears it, in bands a quarter octave wide. It takes out the notes that keep their pitch while the engine speed changes, because they would glide and jump back at each repeat. And it turns each loop until its engine cycle agrees with the loop below it. So the loudness in a loop swings by at most 0.2 dB (before: up to 2.2 dB).
 
 To make the line of the driver again:
 
-1. Install `espeak-ng`, `rubberband` and `ffmpeg`. The pipeline does not need them.
-2. Run `python3 -m tools.make_voice_line` in the repository root. `--voice m7` tries another voice, and `--output <file>` writes it elsewhere.
+1. Install `rubberband` and `ffmpeg`. The pipeline does not need them.
+2. Make a new, empty folder outside the repository. Install [Piper](https://github.com/OHF-Voice/piper1-gpl) (GPL-3.0-or-later) into it: `python3 -m venv piper` and `piper/bin/pip install piper-tts==1.9.3`.
+3. Download `de_DE-thorsten-medium.onnx` and `de_DE-thorsten-medium.onnx.json` from [rhasspy/piper-voices](https://huggingface.co/rhasspy/piper-voices) into a folder `model`. The script stops when the first file does not have the SHA-256 checksum `fd270eb3d1ebf91d763f8a0f949b1b1bebdfefaea18c3aaf8577dd34536e064f`.
+4. Run `python3 -m tools.make_voice_line --piper <folder>/piper/bin/piper --model <folder>/model/de_DE-thorsten-medium.onnx` in the repository root. `--output <file>` writes it elsewhere.
+
+The shipped file was made on 2026-12-29 with Piper 1.9.3, onnxruntime 1.32.0, Rubber Band 4.0.0 and FFmpeg 9.1. Two runs gave the same file. The script gives Piper this command, and the line as `[[ˈeːɾstmɑːl ˈeːnə rˈɔxən.]]`:
+
+```sh
+piper -m de_DE-thorsten-medium.onnx -i line.txt --length-scale 1.9 --noise-scale 0 --noise-w-scale 0 -f voice.wav
+```
 
 It is done when the script prints the length and the size of the file, and `python3 -m pytest tests/tools/test_make_voice_line.py` passes.
 

@@ -2,18 +2,21 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Make the spoken line of the driver who smokes: "erstmal eene rochn" (REQ-088, CR-08).
 
-An older, tired man sighs and says the line. eSpeak NG speaks the sounds, and the script makes them
-rough and breathy. Rubber Band lets the pitch fall and tremble, and FFmpeg takes the rumble and the
-sharp edge away. The three programs must be installed; nothing is downloaded:
+An old, tired man sighs and says the line. Piper speaks the sounds with the German voice "thorsten",
+which is younger. The script makes the mouth larger and the voice rough and breathy. Rubber Band
+lowers the pitch and lets it fall and tremble, and FFmpeg takes the rumble and the sharp edge away.
+Rubber Band and FFmpeg must be installed. Piper and its voice are no part of the repository;
+docs/assets.md says where they come from. Nothing is downloaded:
 
-    python3 -m tools.make_voice_line
+    python3 -m tools.make_voice_line --piper <piper program> --model <voice file>
 
-It is done when it prints the length and the size of web/public/sounds/driver-smoke.wav. The
-pipeline does not need these programs: it only tests the file. docs/assets.md says how to put
-another recording in its place.
+It is done when it prints the length and the size of web/public/sounds/driver-smoke.wav. The same
+versions make the same file. The pipeline does not need these programs: it only tests the file.
+docs/assets.md says how to put another recording in its place.
 """
 
 import argparse
+import hashlib
 import math
 import random
 import subprocess
@@ -26,18 +29,23 @@ from pathlib import Path
 type Samples = list[float]
 
 OUTPUT = Path("web/public/sounds/driver-smoke.wav")
-#: The sounds in the notation of eSpeak NG: a long closed e in "eene", o as in "noch" and ch as in
-#: "Bach" in "rochn", and no e before its long n.
-PHONEMES = "[['e:rstmA:l 'e:n@ r'Oxn:]]"
-#: The voice, its pitch (0 to 99) and its speed (words per minute): deep and slow.
-VOICE, PITCH, SPEED = "klatt5", 36, 118
-#: Samples per second of eSpeak NG and of the shipped file.
+#: The voice "de_DE-thorsten-medium", by the SHA-256 checksum of its file.
+MODEL = "fd270eb3d1ebf91d763f8a0f949b1b1bebdfefaea18c3aaf8577dd34536e064f"
+#: The sounds in the International Phonetic Alphabet: a long closed e in "eene", o as in "noch" and
+#: ch as in "Bach" in "rochn", and only a hint of an e before its n.
+PHONEMES = "[[ˈeːɾstmɑːl ˈeːnə rˈɔxən.]]"  # noqa: RUF001 - phonetic letters
+#: How long Piper holds each sound against its normal speech.
+SLOW = 1.9
+#: Samples per second of Piper and of the shipped file.
 RATE, SHIPPED_RATE = 22050, 16000
-#: The pitch in semitones: it falls by this much over the line and trembles so often in a second.
-FALL, TREMBLE, TREMBLES = 1.0, 0.25, 4.7
+#: The mouth and throat are larger by this much, so every sound is deeper and slower.
+LARGER = 1.06
+#: The pitch in semitones: so much lower, then it falls by this much over the line and trembles so
+#: often in a second.
+LOWER, FALL, TREMBLE, TREMBLES = 3.5, 1.0, 0.25, 4.7
 #: How unsteady the voice is, at the start and at the end of the line. Slow jumps of the level sound
 #: rough. Fast ones smear the notes into the noise of breath, with the vowels still in it.
-ROUGH, BREATH = (0.12, 0.3), (0.3, 0.6)
+ROUGH, BREATH = (0.25, 0.5), (0.35, 0.7)
 ROUGH_HERTZ, BREATH_HERTZ = 70, 900
 #: The sigh: its seconds, its level against the voice, and the notes of the open mouth (Hz).
 SIGH, SIGH_LEVEL, MOUTH = 0.46, 0.1, ((560, 1.0), (1450, 0.6), (2500, 0.35))
@@ -84,6 +92,18 @@ def level(samples: Samples) -> float:
     return math.sqrt(sum(value * value for value in samples) / len(samples))
 
 
+def enlarge(samples: Samples, times: float) -> Samples:
+    """The sound of a mouth that is so many times larger: the same wave, stretched."""
+    last = len(samples) - 1
+    result = []
+    for number in range(int(last * times)):
+        at = number / times
+        before = int(at)
+        after = samples[min(before + 1, last)]
+        result.append(samples[before] + (after - samples[before]) * (at - before))
+    return result
+
+
 def wander(count: int, hertz: float, seed: int) -> Samples:
     """A smooth random line from -1 to 1 that turns about `hertz` times in a second."""
     dice = random.Random(seed)  # noqa: S311 - a fixed seed for a repeatable sound
@@ -118,7 +138,8 @@ def pitch_map(count: int) -> str:
     lines = []
     for at in range(0, count, RATE // 100):
         tremble = TREMBLE * math.sin(2 * math.pi * TREMBLES * at / RATE)
-        lines.append(f"{at} {tremble + TREMBLE * drift[at] - FALL * at / count:.3f}")
+        shift = tremble + TREMBLE * drift[at] - FALL * at / count - LOWER
+        lines.append(f"{at} {shift:.3f}")
     return "\n".join(lines) + "\n"
 
 
@@ -161,13 +182,16 @@ def level_to(samples: Samples, peak: float) -> Samples:
     return [value * peak / most for value in samples]
 
 
-def make(voice: str, folder: Path) -> Samples:
+def make(piper: Path, model: Path, folder: Path) -> Samples:
     """The whole line at SHIPPED_RATE. `folder` takes the files in between."""
+    (folder / "line.txt").write_text(PHONEMES + "\n", encoding="utf-8")
+    # Without noise Piper has no chance in it, and makes the same sound each time.
     run(
-        *("espeak-ng", "-v", f"de+{voice}", "-p", str(PITCH), "-s", str(SPEED)),
-        *("-w", str(folder / "voice.wav"), PHONEMES),
+        *(str(piper), "-m", str(model), "-i", str(folder / "line.txt")),
+        *("--length-scale", str(SLOW), "--noise-scale", "0", "--noise-w-scale", "0"),
+        *("-f", str(folder / "voice.wav")),
     )
-    line = weather(trim(read_wav(folder / "voice.wav")))
+    line = weather(enlarge(trim(read_wav(folder / "voice.wav")), LARGER))
     # Rubber Band needs a little more than the line, or it swallows the end.
     write_wav(folder / "line.wav", level_to(line, 0.7) + [0.0] * (RATE // 5), RATE)
     (folder / "pitch.txt").write_text(pitch_map(len(line)), encoding="utf-8")
@@ -182,7 +206,7 @@ def make(voice: str, folder: Path) -> Samples:
     write_wav(folder / "all.wav", [share * value for value in air] + words, RATE)
     # The compressor lifts the quiet sounds, above all the ch, towards the loud vowels.
     even = "acompressor=threshold=0.02:ratio=2:attack=4:release=50:makeup=4"
-    clean = f"highpass=f=70,treble=g=-4:f=3500,lowpass=f=7000,{even}"
+    clean = f"highpass=f=90,equalizer=f=1700:t=q:w=0.7:g=6,treble=g=-2:f=3500,lowpass=f=7000,{even}"
     run(
         *("ffmpeg", "-y", "-i", str(folder / "all.wav"), "-af", clean),
         *("-ac", "1", "-ar", str(SHIPPED_RATE), "-c:a", "pcm_s16le", str(folder / "clean.wav")),
@@ -196,11 +220,14 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("--voice", default=VOICE, help="a voice of espeak-ng --voices=variant")
+    parser.add_argument("--piper", type=Path, required=True, help="the program of Piper 1.9.3")
+    parser.add_argument("--model", type=Path, required=True, help="de_DE-thorsten-medium.onnx")
     parser.add_argument("--output", type=Path, default=OUTPUT)
     options = parser.parse_args(argv)
+    if hashlib.sha256(options.model.read_bytes()).hexdigest() != MODEL:
+        sys.exit(f"{options.model} is not the voice of this line")
     with tempfile.TemporaryDirectory() as folder:
-        samples = make(options.voice, Path(folder))
+        samples = make(options.piper, options.model, Path(folder))
     seconds = len(samples) / SHIPPED_RATE
     if not SHORTEST <= seconds <= LONGEST:
         sys.exit(f"{seconds:.2f} s is not between {SHORTEST} s and {LONGEST} s")

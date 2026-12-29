@@ -1,12 +1,23 @@
-engine-930.wav, engine-1800.wav, engine-2700.wav, engine-4050.wav, engine-5250.wav
+engine-930.wav, engine-1800.wav, engine-2700.wav, engine-4050.wav,
+engine-5250.wav, engine-6250.wav
 
+engine-930.wav:
 Title:    Car Engine Contact Recording - Mini Cooper S 2019 Gunning it
 Author:   TheLittleCrow
 Source:   https://freesound.org/people/TheLittleCrow/sounds/669622/
 Licence:  CC0 1.0 (public domain dedication)
           https://creativecommons.org/publicdomain/zero/1.0/
-Changes:  cut to five loops at fixed engine speeds, mono, resampled, level evened
-          (each loop holds whole engine cycles, cross-faded at the seam and wrapped with
-          its own ends, 16,000 Hz, 16-bit WAV), by tools/cut_car_sounds.py
+Changes:  cut to a loop, mono, resampled, level evened
 
-This licence is for these five files only. The game itself is GPL-3.0-or-later.
+The other five:
+Title:    Car Engine Contact Recording-Mini Cooper S 2019_Gear Shift
+Author:   TheLittleCrow
+Source:   https://freesound.org/s/669623/
+Licence:  CC0 1.0 (public domain dedication)
+          https://creativecommons.org/publicdomain/zero/1.0/
+Changes:  cut to loops, mono, resampled, level evened
+
+Every loop holds whole engine cycles, cross-faded at the seam and wrapped with its own ends,
+16,000 Hz, 16-bit WAV, made by tools/cut_car_sounds.py.
+
+This licence is for these six files only. The game itself is GPL-3.0-or-later.

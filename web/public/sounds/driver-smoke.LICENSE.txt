@@ -5,7 +5,9 @@ Author:   made for this game; synthetic speech, no recording of a person
 Source:   https://github.com/marcelpetrick/trudering-open-world/blob/main/tools/make_voice_line.py
 Licence:  Creative Commons Zero 1.0 Universal (CC0 1.0)
           https://creativecommons.org/publicdomain/zero/1.0/
-Made by:  tools/make_voice_line.py with eSpeak NG, Rubber Band and FFmpeg
+Made by:  tools/make_voice_line.py with Piper, Rubber Band and FFmpeg
           (16,000 Hz, 16-bit WAV)
+Voice:    de_DE-thorsten-medium for Piper, trained with Thorsten-Voice by Thorsten Müller, CC0
+          https://github.com/thorstenMueller/Thorsten-Voice
 
 This licence is for driver-smoke.wav only. The game itself is GPL-3.0-or-later.

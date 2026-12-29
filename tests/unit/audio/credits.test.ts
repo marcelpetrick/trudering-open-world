@@ -5,11 +5,12 @@ import { describe, expect, it } from "vitest";
 import {
   crowCredits,
   crowSounds,
-  engineCredit,
+  engineCredits,
   leverCredit,
   sirenCredit,
   smokeCredit,
 } from "../../../src/audio/credits";
+import { RECORDED } from "../../../src/audio/engineKinds";
 import { collectSources } from "../../../src/ui/sources";
 
 const read = (path: string) => readFileSync(new URL(`../../../${path}`, import.meta.url), "utf8");
@@ -55,47 +56,64 @@ describe("the credit of the recorded siren (REQ-009, REQ-051)", () => {
   });
 });
 
-describe("the credits of the recorded engine and levers (REQ-009, REQ-042)", () => {
+describe("the credits of the recorded engines and levers (REQ-009, REQ-042)", () => {
   const CC0 = "https://creativecommons.org/publicdomain/zero/1.0/";
+  /** The files and the page of each credit, in the order of the credits. */
+  const engines = [
+    ["engine", "669622", ["engine-930"]],
+    [
+      "engine",
+      "669623",
+      ["engine-1800", "engine-2700", "engine-4050", "engine-5250", "engine-6250"],
+    ],
+    ["small-engine", "141240", ["small-engine-780", "small-engine-5700"]],
+    ["sports-engine", "585215", ["sports-engine-1140"]],
+    ["sports-engine", "496171", ["sports-engine-2800", "sports-engine-6900", "sports-release"]],
+    ["diesel-engine", "819018", ["diesel-engine-850", "diesel-engine-4200"]],
+    ["bus-engine", "831721", ["bus-engine-690", "bus-engine-1800"]],
+  ] as const;
   const credits = [
-    {
-      credit: engineCredit,
-      note: "web/public/sounds/engine.LICENSE.txt",
-      author: "TheLittleCrow",
-      url: "https://freesound.org/people/TheLittleCrow/sounds/669622/",
-      changes: "cut to five loops at fixed engine speeds, mono, resampled, level evened",
-      files: ["engine-930", "engine-1800", "engine-2700", "engine-4050", "engine-5250"],
-    },
+    ...engineCredits.map((credit, i) => ({ credit, of: engines[i] })),
     {
       credit: leverCredit,
-      note: "web/public/sounds/levers.LICENSE.txt",
-      author: "Ziph",
-      url: "https://opengameart.org/content/some-sounds-0",
-      changes: "cut short, mono, resampled",
-      files: ["gear-shift-1", "gear-shift-4", "handbrake"],
+      of: ["levers", "opengameart", ["gear-shift-1", "gear-shift-4", "handbrake"]] as const,
     },
-  ];
+  ].map(({ credit, of }) => ({ credit, note: of?.[0], page: of?.[1], files: of?.[2] ?? [] }));
 
-  it("name the author, the work, the licence and the changes in the Sources dialog", () => {
-    for (const { credit, author, url, changes } of credits) {
-      expect(credit.text).toContain(`by ${author}, changed: ${changes}`);
-      expect([credit.licence, credit.url, credit.licenceUrl]).toEqual(["CC0 1.0", url, CC0]);
-      expect(collectSources({ attribution: [] })).toContainEqual(credit);
-    }
-  });
-
-  it("ship with a licence file and a README line that say the same", () => {
-    for (const { credit, note, author, changes, files } of credits) {
-      const licence = read(note);
-      for (const part of [author, credit.url, "CC0 1.0", CC0, changes, ...files]) {
-        expect(licence, note).toContain(part);
+  it.each(credits)(
+    "$credit.what: Sources, licence file, README and docs say the same",
+    ({ credit, note, page, files }) => {
+      const [work, rest] = credit.text.split(" by ") as [string, string];
+      const [author, changes] = rest.split(", changed: ") as [string, string];
+      expect(credit.licence).toBe("CC0 1.0");
+      expect(credit.url).toContain(page);
+      expect(changes).toMatch(/^cut .*mono, resampled/);
+      expect(collectSources({ attribution: [] })).toContainEqual({ ...credit, licenceUrl: CC0 });
+      const licence = read(`web/public/sounds/${note}.LICENSE.txt`);
+      for (const part of [work, author, credit.url, "CC0 1.0", CC0, changes, ...files]) {
+        expect(licence).toContain(part);
       }
-      const line = read("README.md")
-        .split("\n")
-        .find((text) => text.includes(`(${credit.url})`));
-      expect(line).toContain(author);
-      expect(line).toContain(`[CC0 1.0](${CC0})`);
-    }
+      for (const name of ["README.md", "docs/assets.md"]) {
+        const line = read(name)
+          .split("\n")
+          .find((text) => text.includes(`(${credit.url})`));
+        expect(line, name).toContain(author);
+        expect(line, name).toMatch(/CC0 1\.0/);
+      }
+    },
+  );
+
+  it("cover every engine file that the game ships", () => {
+    expect(engineCredits).toHaveLength(engines.length);
+    const notes = [...new Set(engines.map(([note]) => note))]
+      .map((note) => read(`web/public/sounds/${note}.LICENSE.txt`))
+      .join("\n");
+    const shipped = Object.values(RECORDED).flatMap(({ loops, release }) => [
+      ...loops.map(({ file }) => file),
+      ...(release === undefined ? [] : [release]),
+    ]);
+    expect(shipped).toHaveLength(23);
+    for (const file of shipped) expect(notes).toContain(file.replace("sounds/", ""));
   });
 });
 
@@ -111,7 +129,8 @@ describe("the credit of the driver who smokes (REQ-009, REQ-088)", () => {
     const note = read("web/public/sounds/driver-smoke.LICENSE.txt");
     for (const text of [note, line("README.md"), line("docs/assets.md")]) {
       expect(text).toContain(credit.url);
-      expect(text).toContain("eSpeak NG");
+      expect(text).toContain("Piper");
+      expect(text).toContain("Thorsten Müller");
       expect(text).toMatch(/synthetic speech/i);
       expect(text).toContain("CC0 1.0");
       expect(text).toContain(credit.licenceUrl);

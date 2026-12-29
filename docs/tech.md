@@ -533,7 +533,7 @@ The engine brakes the driven wheels, and at the rear alone that takes their side
 - **Shadow.** All taken cars share one shadow material that is never freed. The first picture of the game draws it once out of sight. So taking a car compiles no shader ([REQ-073](requirements.md#requirements)); [car_taken.spec.ts](../tests/e2e/car_taken.spec.ts) checks it.
 - **Decals.** The shader of the traffic draws none, so a taken car has none.
 - **Horn and siren.** **B** sounds the horn of the type. In the police car it switches the siren and the blue lights on and off. The siren ends when the player gets out, is arrested or wrecks the car.
-- **Engine.** `sound` in the spec sets pitch, level and shift time for the recordings of the engine. Better recordings go into `EngineTimbre` in [engine.ts](../src/audio/engine.ts).
+- **Engine.** `sound` in the spec names the kind of engine and sets its pitch, brightness and level ([table](#b20-sound-procedural-web-audio-2026-12-15)). The taxi is the electric car of the street. Its driving is as before, so the dial still shows gears.
 
 **Check it.** Open the game with `?teleport` and run `__game.takeCar("police")` in the console of the browser, or a number from 0 to 7. The player sits in that car.
 
@@ -1360,11 +1360,25 @@ The owner asked for engine sounds when you speed up, brake and shift gears, and 
   - `drift.ts` (REQ-066): the squeal of a drift. Two tones, 6 % apart, beat against each other over a hiss. Level and pitch follow the slip of the rear axle and the speed. On soft ground there is only a rustle. While it sounds, the plain skid sound of `car.ts` goes down to 20 %, so both are one sound.
   - `buffers.ts`, `settings.ts` and `facade.ts`: sample data, page settings, the stored mute choice and the start on the first user gesture.
   - `bridge.ts`: what the game tells the sound. The road surface under the landed foot picks the footstep (carriageway: asphalt, sidewalk: paving, anything else: grass). A footfall is a foot of the gait that was swinging and is planted now; its spot is turned from the figure frame into the world. A honk is at full level up to 5 m, falls with 1 / distance beyond, and is silent from 250 m ([B56](#b56-horns-with-a-reason-req-078)). The engine idle (900 rpm) and redline (6,800 rpm) come from the car spec.
-- Since 2026-12-23 (REQ-042) the car plays recordings (`carSounds.ts`, cut by [tools/cut_car_sounds.py](../tools/cut_car_sounds.py)):
-  - Five engine loops of 0.9 to 1.02 s at 933, 1,800, 2,706, 4,040 and 5,228 rpm. Each holds whole engine cycles. Its length is a multiple of 160 samples at 16 kHz, so it is a whole number of samples at 44.1 and 48 kHz too.
-  - All five run at once, each at the rate `wanted rpm / loop rpm`. So their firing strokes stay in step, and two neighbours cross-fade without beating. The level and a low-pass follow the load.
+- Since 2026-12-23 (REQ-042) the car plays recordings (`carSounds.ts`, cut by [tools/cut_car_sounds.py](../tools/cut_car_sounds.py)), and since 2026-12-29 each kind of engine has its own ([D-055](decisions.md#decisions)):
+  - [engineKinds.ts](../src/audio/engineKinds.ts) has the table of the kinds, their files and their engine speeds:
+
+    | Kind | Loops at rpm | Vehicles |
+    |---|---|---|
+    | `compact` | 933, 1,793, 2,697, 4,045, 5,275, 6,273 | red car, estate; the buggy with a rough flutter |
+    | `small` | 783, 1,446, 2,455, 4,000, 5,727 | hatchback, small car |
+    | `sports` | 1,143, 2,791, 4,000, 6,897, and the air of the turbo at a change up under load | saloon, police car |
+    | `diesel` | 847, 1,446, 2,207, 4,186 | van, delivery van, SUV |
+    | `bus` | 690, 1,077, 1,793 | bus; the tank lower and duller |
+    | `electric` | none: [electricMotor.ts](../src/audio/electricMotor.ts) makes the motor in code | taxi |
+
+  - A loop lasts 0.78 to 0.92 s and holds whole engine cycles. Its length is a multiple of 160 samples at 16 kHz, so it is a whole number of samples at 44.1 and 48 kHz too.
+  - All loops of the engine run at once, each at the rate `wanted rpm / loop rpm`. So their engine cycles stay in step, and two neighbours cross-fade without beating. The level and a low-pass follow the load.
+  - In the game all cars of the street turn up to 6,800 rpm, but a real diesel does not. So the engine speed of the game goes to the range of the recording (`recordedRpm`): idle meets idle, the redline meets the redline, and a gear change stays the same share of the way.
+  - An electric motor has no gears, no starter and no lever, and nothing pops. Its whine follows the speed of the car. Below 30 km/h the car hums. A diesel does not pop either.
   - A shift closes the throttle for the car's `shiftPause`, glides the engine speed to the new gear and plays one of four lever recordings, never the same twice in a row. The handbrake clicks once when it is pulled.
-  - The files load after the first drawn frame. The generated engine, shift and handbrake sound until every file is decoded, and for good when one fails.
+  - The engine of the red car and the levers load after the first drawn frame. The generated engine, shift and handbrake sound until every file is decoded, and for good when one fails. The files of another engine load when the player first has a vehicle with it. Until then, and when one fails, the engine of the red car plays at the engine speed of the game.
+  - Measured on 2026-12-29 in an `OfflineAudioContext` with the code of the game, for an even rise from idle to the redline: the loudness (A-weighted, 0.25 s long) changes by at most 1.3 dB in 0.25 s for the red car, 0.9 dB for the sports car, 0.7 dB for the diesel and the bus and 0.6 dB for the small car. In a drive with full throttle the engines are between -22.8 dB (police car) and -28.3 dB (buggy), the red car at -25.2 dB and the electric car at -29.4 dB. The change from 1st to 2nd gear of the red car lets the engine speed fall from 6,387 to 4,264 rpm. The highest peak is 0.48 of full scale, so the limiter does nothing.
 - `webAudio.ts` is the glue. It maps those numbers onto oscillators, filters and gains, and loads the horns ([B56](#b56-horns-with-a-reason-req-078)) and [the later sounds](#the-later-sounds-req-086). It is excluded from unit coverage by name (see `vitest.config.ts`), because it needs a real audio context. The browser test [audio.spec.ts](../tests/e2e/audio.spec.ts) runs it in the real page.
 - `src/main.ts` wires it (REQ-019). Before that, the module was built and unit-tested but never imported, so the game made no sound. The wiring:
   1. The audio is created when the page starts, before the world loads, so an early key press counts.
@@ -1598,8 +1612,18 @@ Who speaks about what the player does. The rules are pure; `life.ts` puts them t
 - **Witness.** They see 35 m far and 100° to each side, with no house between. At most eight people are tested, the nearest first. There are 6 s between two witnesses, and somebody who spoke in the last 20 s comes last.
 - **Voices.** The order is: a yell; a witness; the dent and the cigarette; the afterthought; other complaints. A yell waits 6 s and cuts a lower voice off. The line of the cigarette waits without limit, a witness 6 s, the dent 3 s, the afterthought 4 s, other complaints 2 s; then the line is dropped. A witness who is cut off says the same line once more after the yell. When that is cut off too, they give up, so a row of yells does not hold them in the street. A line lasts 2 to 5 s by its length, then there is 0.5 s of silence. No line comes again before all lines of its list were used. One speaker in six is Polish; the line of the cigarette is always German.
 - **Sound.** A long line sounds as talk, the afterthought as muttering ([the later sounds](#the-later-sounds-req-086)).
-- **The spoken line.** "erstmal eene rochn" is a file, `web/public/sounds/driver-smoke.wav` (66 kB). [main.ts](../src/main.ts) loads it once, in the queue after the first picture. [smokeLine.ts](../src/audio/smokeLine.ts) plays it at the level of its distance. A yell that cuts the line off, the police, a mute and a hidden page end it within 30 ms. Without the file the driver talks without words. `window.__game.audio.probe.smokeLine` says which of the two sounded last. The file is 2.07 s long and its bubble stays for 2.28 s; a [test](../tests/unit/audio/smokeLine.test.ts) compares them.
-- **How the line is made.** [make_voice_line.py](../tools/make_voice_line.py) gives [eSpeak NG](https://github.com/espeak-ng/espeak-ng) the sounds as phonemes, because it reads "eene" wrongly as a word. The voice `klatt5` has the fullest spectrum of the 12 voices whose spectrograms were compared; the usual ones have gaps between the formants. The script makes the voice rough and breathy and puts a sigh before it. [Rubber Band](https://breakfastquay.com/rubberband/) lets the pitch fall and tremble and keeps the vowels. [FFmpeg](https://ffmpeg.org/) lifts the quiet "ch" and writes 16,000 Hz. All three are open source and run only on the computer of who makes the file. The same versions give the same file. [How to make or replace it](assets.md#sounds).
+- **The spoken line.** "erstmal eene rochn" is a file, `web/public/sounds/driver-smoke.wav` (65 kB). [main.ts](../src/main.ts) loads it once, in the queue after the first picture. [smokeLine.ts](../src/audio/smokeLine.ts) plays it at the level of its distance. A yell that cuts the line off, the police, a mute and a hidden page end it within 30 ms. Without the file the driver talks without words. `window.__game.audio.probe.smokeLine` says which of the two sounded last. The file is 2.02 s long and its bubble stays for 2.28 s; a [test](../tests/unit/audio/smokeLine.test.ts) compares them.
+- **How the line is made.** Since 2026-12-29 [make_voice_line.py](../tools/make_voice_line.py) gives [Piper](https://github.com/OHF-Voice/piper1-gpl) the sounds as phonemes, because it reads "eene" wrongly as a word ([D-056](decisions.md#decisions)). Its voice `de_DE-thorsten-medium` is a younger man. The script makes the mouth 6 % larger, so every note of the vowels is lower, makes the voice rough and breathy, and puts a sigh before it. [Rubber Band](https://breakfastquay.com/rubberband/) lowers the pitch by 3.5 semitones, lets it fall and tremble, and keeps the vowels. [FFmpeg](https://ffmpeg.org/) lifts the quiet "ch" and writes 16,000 Hz. All of them are open source and run only on the computer of who makes the file. The same versions give the same file. [How to make or replace it](assets.md#sounds).
+
+  | Measured | v0.39.0 (eSpeak NG) | Piper, not made older | Now |
+  |---|---|---|---|
+  | pitch, median, and range (5 to 95 %) | 85 Hz, 58 to 103 | 124 Hz, 86 to 158 | 93 Hz, 65 to 115 |
+  | change of the pitch in 10 ms (median): 0 is a machine | 0.10 semitones | 0.25 | 0.25 |
+  | tone against noise: lower is rougher | 9.7 dB | 9.2 dB | 7.3 dB |
+  | "e" in "eene": first two notes of the mouth (formants) | 411 and 2,104 Hz | 274 and 2,084 Hz | 340 and 2,029 Hz |
+  | "o" in "rochn": first and third formant | 558 and 2,817 Hz | 592 and 2,437 Hz | 558 and 2,347 Hz |
+
+  The new voice is a little higher than the old line, but lower than Piper alone. The spectrogram of the old line shows flat, evenly spaced bands, as a machine makes them. The new one has the moving bands of a voice. Nobody has listened to it yet.
 - **Bicycle.** It moves no car. When it runs into one at 5 km/h or more, the driver gets out as after a crash (`simulation.bump`, [test](../tests/unit/npc/softTouch.test.ts)).
 
 **Check it.** Run `npx vitest run tests/unit/npc/street`. All tests pass. To see the cigarette after each crash, add `?smoke=1` to the address.
