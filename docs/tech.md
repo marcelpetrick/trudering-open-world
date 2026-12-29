@@ -2203,7 +2203,7 @@ The owner asked for best-practice linters for every language, in the local pipel
 | ShellCheck | from the system (0.12.0 local, the Ubuntu 24.04 package in CI), GPL-3.0 | Shell scripts, every optional check on ([.shellcheckrc](../.shellcheckrc)) | Already used. |
 | shfmt | 3.15.0 binary in the shfmt-py 4.3.0 wheel, MIT and BSD-3-Clause | Shell formatting, `--indent 2 --case-indent` | The standard shell formatter. The wheel installs it with pip, so no system package is needed. |
 | typos | 1.53.0, MIT or Apache-2.0 | Common misspellings in code, names and documents | Fast, few false hits, reads its accepted words from [pyproject.toml](../pyproject.toml). It replaced codespell, whose GPL-2.0-only licence is not compatible with GPL-3.0-or-later ([D-027](decisions.md#d-027-best-practice-linters-and-audits)). |
-| zizmor | 1.33.1, MIT | GitHub Actions workflows: credentials, caches, injections | The common security linter for workflows. |
+| zizmor | 1.34.0, MIT | GitHub Actions workflows: credentials, caches, injections | The common security linter for workflows. |
 | pip-audit | 2.10.1, Apache-2.0 | Known vulnerabilities in the pinned Python requirements | The PyPA audit tool; reads the requirement files without installing. |
 | npm audit | part of npm | Known vulnerabilities of level high or critical in `package-lock.json` | Built into npm. |
 
