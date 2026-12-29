@@ -5,7 +5,8 @@
 ## Run the profile
 
 1. Run `npm ci` and `npx playwright install chromium` from the repository root.
-2. From the repository root, run `PW_PORT=48771 PERF_OUT=/path/to/results npm run perf`.
+2. From the repository root, run `PW_PORT=48771 PERF_OUT=/path/to/results npm run perf -- profile.spec.ts`.
+   Without the file name the command also runs the benchmark and the typical scenes.
    Use an empty results directory for each build. Leave `PERF_OUT` unset to use `test-results/perf`.
 3. Wait for `4 passed`. Open each pose's `.json` for the camera, frame counts, timings, heap,
    layer probes and 15 largest sampled self times. Open each `.cpuprofile` in Chrome DevTools
@@ -45,7 +46,7 @@ sed '/world\.layers\.terrain\.updateVisibility(camera);/d' src/main.ts > "$perf_
 cp src/env.d.ts src/world.ts "$perf_baseline/src/"
 cp src/signs/wire.ts "$perf_baseline/src/signs/"
 cp -r src/perf "$perf_baseline/src/"
-PW_PORT=48771 PERF_APP="$perf_baseline" PERF_OUT="$perf_baseline/results" npm run perf
+PW_PORT=48771 PERF_APP="$perf_baseline" PERF_OUT="$perf_baseline/results" npm run perf -- profile.spec.ts
 ```
 
 ## Results
@@ -708,8 +709,9 @@ Compare only runs from the same machine. To compare two builds on a busy machine
 |---|---|
 | start | The player stands at the start. |
 | drive50, drive120 | The red car drives a fixed route at 50 and 120 km/h. |
-| junction | A junction with full traffic and 200 people. |
+| junction | A junction with full traffic and up to 200 people. |
 | police | A police chase. |
+| tenCars | A chase at 40 km/h with up to ten police cars. New with the change requests, so the tables below do not have it. |
 | planeLow, planeHigh | The airplane flies low and high. |
 | forest | The player stands and then walks in the densest forest. |
 | crash | Six runs at 60 to 70 km/h: at a fence, a hedge, a tree, a lamp, a parked car and a sign. |
@@ -1158,7 +1160,7 @@ Beyond 600 m a picture draws about 80,000 triangles of houses, and on the ground
 
 ### Review of the architecture
 
-- **One owner of the frame.** `start()` in [main.ts](../src/main.ts) is one function of about 2,800 lines. The order of the parts is in [frame.ts](../src/game/frame.ts) since step 36 of the [plan](plan.md); `start()` still owns the input, the vehicles, the overlays and the camera. All state is in its closures. No part can run alone in a page, so the benchmark measures the parts with probes ([frameProfile.ts](../src/perf/frameProfile.ts)).
+- **One owner of the frame.** `start()` in [main.ts](../src/main.ts) is one function of about 2,050 lines (2,800 at the time of the review). The order of the parts is in [frame.ts](../src/game/frame.ts) since step 36 of the [plan](plan.md); the [input](../src/game/input.ts), the [driving](../src/game/driving.ts), the [change of the vehicle](../src/car/change.ts) and the [overlays](../src/ui/menus.ts) have modules of their own. `start()` still connects them and moves the camera. All state is in its closures. No part can run alone in a page, so the benchmark measures the parts with probes ([frameProfile.ts](../src/perf/frameProfile.ts)).
 - **Catch-up steps.** The game moves in steps of 1/60 s. After a slow frame up to 30 steps run in one frame (`MAX_FRAME`, [main.ts](../src/main.ts)). Traffic, people and police run in every step. So one slow frame made the next one slow too, until the steps got a [limit](#fewer-steps-to-catch-up-req-073).
 - **Work by event, but in one frame.** Crossing a border (a map cell, 12 m for the shadows, 16 m for lamps) starts all its work in that frame. Before iteration 1 nothing spread it over frames.
 - **What is not measured alone.** The time of the graphics card, the memory of the graphics card, and the road worker, which runs beside the page.
@@ -1558,7 +1560,7 @@ call each.
 [REQ-026](requirements.md#requirements) · [A-59](requirements.md#assumptions-to-confirm) ·
 [How it works](tech.md#b23-npc-reactions-small-state-machines-req-028-2026-12-16)
 
-Up to 100 people walk around the player on low quality and 200 on high (400 [since 0.32.31](#twice-the-people-and-the-cars-on-high-quality-req-091)). Before this change there
+Up to 100 people walk around the player on low quality and 200 on high (400 [since 0.32.31](#twice-the-people-and-the-cars-on-high-quality-req-091), 125 and 500 [today](#main-streets-full-of-life-req-026-req-091)). Before this change there
 were 16. The table shows the time of the traffic and people per frame in ms (median): one simulation
 step and the packing for the picture. It reads 0.21.0 → the same version with this change, with 10 cars.
 
@@ -1705,7 +1707,8 @@ How the traffic flows, in the simulation of 4 minutes at three places around the
 | 600, 30 | 395 to 436 | 16 to 24 % | 33 s |
 
 So high quality has 400 people and 20 cars since 0.32.31. Low quality keeps 100 and 10: no phone was
-measured. The larger numbers wait for the part that watches the time of a picture (CR-20.3). The
+measured. Since 0.33.7 a part watches the time of a picture and chooses larger numbers (CR-20.3,
+[governor.ts](../src/npc/governor.ts)); the numbers of today are in [the next sections](#main-streets-full-of-life-req-026-req-091). The
 triangles stay within their limits (start 558,219 of 611,393). To measure other numbers, add
 `?profile&people=600&cars=30` to the address.
 
@@ -1802,7 +1805,7 @@ Cars pass people beside the lane slowly, use gaps at crossings and ask for their
 | 1x, 20 | 16.3 → 12.5 % | 14.9 → 16.7 | not measured |
 | 1x, 30 | 22.7 → 21.5 % | 13.4 → 14.2 | not measured |
 | 2x, 10 | 18.1 → 8.2 % | 13.2 → 17.0 | not measured |
-| 2x, 20 (the game on high) | 21.8 → 12.5 % | 12.6 → 15.4 | 0.82 / 0.57 / 0.74 |
+| 2x, 20 (the game on high at that time) | 21.8 → 12.5 % | 12.6 → 15.4 | 0.82 / 0.57 / 0.74 |
 | 2x, 30 | 27.8 → 22.1 % | 11.0 → 12.9 | not measured |
 | 3x, 10 | 21.7 → 9.8 % | 11.9 → 15.0 | not measured |
 | 3x, 20 | 24.3 → 15.4 % | 11.2 → 13.7 | not measured |
@@ -1876,8 +1879,8 @@ work running (load average 10 to 11 on 20 threads):
 | local server, no limit | 12.1 | 12.1 |
 
 About 36 MB arrive before the scene is ready. The goal of 15 s (REQ-001) is missed by about 2 s on
-this busy laptop. Still to do: repeat it on an idle machine, then load less before the first
-picture, for example the far area after the start.
+this busy laptop. Since then the first load is 7.8 MB [smaller](#smaller-world-files-req-073). Still to
+do: repeat it on an idle machine, then load the far area after the start.
 
 ### Third circle (REQ-069)
 

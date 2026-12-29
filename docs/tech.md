@@ -84,7 +84,7 @@ These are general, well-known techniques. We observed them in the public game an
 | Physics | **Own arcade physics** (bicycle model + 2D collision), no engine | Proven in Kudowa; deterministic and testable |
 | Tests | **Vitest** for TypeScript unit tests, `tsc --noEmit` for types, `pytest` for the pipeline and **Playwright** for browser smoke tests and screenshots (headless Chromium + SwiftShader). | Runs in GitHub Actions. |
 | Lint / format | Python: **Ruff** (lint) + **Black** (format) + mypy (types). TypeScript: ESLint (lint) + Prettier (format). Markdown: markdownlint-cli2. YAML: yamllint. Shell: ShellCheck (lint) + shfmt (format). Workflows: actionlint and zizmor. Spelling: typos. Known weak spots in dependencies: pip-audit and `npm audit`. | One formatter per language, as [AGENTS.md](../AGENTS.md) requires. The Python-based tools are pinned in a requirements file; the TypeScript tools in `package-lock.json`. |
-| Charts | **Matplotlib 3.11.2** draws the history chart in the README (`scripts/history_chart.py`). See [B22](#b22-history-chart-matplotlib-2026-12-15). | Writes a static PNG without a browser. Pinned in `requirements-pipeline.txt`. |
+| Charts | **Matplotlib 3.11.2** draws the history chart that the README links to (`scripts/history_chart.py`). See [B22](#b22-history-chart-matplotlib-2026-12-15). | Writes a static PNG without a browser. Pinned in `requirements-pipeline.txt`. |
 | Containers | **None.** No Docker image. | Static site; nothing needs a server runtime (visions W-06) |
 
 **Licence compatibility with GPL-3.0-or-later** (checked before adding any dependency):
@@ -118,7 +118,7 @@ WebGPU is not needed for v1. Three.js's WebGPURenderer remains an option later.
 - Game frame: `x = E − 698000`, `y = N − 5332000` (metres). Height is `h` = DHHN2016 − 520 m, so the ground sits near h ≈ 9–23 m (measured 528.9–542.7 m in the slice).
 - Three.js mapping: `(x, h, −y)` (Y-up, north = −z).
 - OSM (WGS84) is projected to EPSG:25832 **in the pipeline** with `rasterio.warp.transform`.
-- Constants live in one shared `world.json` that both the pipeline and the runtime read.
+- Constants live in one shared `world.json` that both the pipeline and the runtime read. *Today:* the pipeline writes the origin of the world (E 700606, N 5332274, 523 m) into `manifest.json`, and there is no `world.json`.
 
 ### B4. Repository layout (proposal)
 
@@ -770,6 +770,8 @@ Pages sets a short cache lifetime and allows no custom headers. Mitigations:
 - a small **service worker** that caches world cells in Cache Storage for repeat visits;
 - keep the initial download small.
 
+*Today:* the address of each world file ends with the start of its hash (`signs.json?v=0123abcd`, [worldFetch.ts](../src/guard/worldFetch.ts)). There is no service worker and no `/world/<hash>/` folder.
+
 **Budget:**
 
 - total site under 400 MB (target);
@@ -1010,6 +1012,8 @@ Decode with `createImageBitmap`. Upload at most one texture per frame. Run `comp
 
 ### B14. Roadmap
 
+This is the plan of phase 1. What is done and what is next is in [plan.md](plan.md).
+
 | Phase | Scope | Exit criteria |
 |---|---|---|
 | **1. Investigation** (done) | [research.md](research.md), tech.md, OSM inventory | docs reviewed and accepted |
@@ -1095,6 +1099,8 @@ Decode with `createImageBitmap`. Upload at most one texture per frame. Run `comp
 3. Cat companions. Should the cats ride in the car's back seat?
 4. Languages. Start with German and English?
 
+*Answered since:* the area is a circle of 1 km around each of three schools ([REQ-049](requirements.md#requirements), [REQ-069](requirements.md#requirements)), the first car is a red hatchback, the cats show only while the player walks ([src/cats/index.ts](../src/cats/index.ts)), and the game has English, Croatian, Chinese and German ([REQ-084](requirements.md#requirements)).
+
 **Decided**
 
 1. D-001. Use TypeScript, Three.js and Vite. Test with Vitest and Playwright. See [B19](#b19-runtime-technology-decision-d-001-w-12).
@@ -1162,7 +1168,7 @@ On 2026-12-14, the project’s GitHub Pages homepage returned `Content-Encoding:
 curl -fsSI -H 'Accept-Encoding: br, gzip' https://marcelpetrick.github.io/trudering-open-world/
 ```
 
-Use a service worker (Workbox, MIT) with cache-first for versioned world files.
+Use a service worker (Workbox, MIT) with cache-first for versioned world files. *Today* there is none: the hash in the address keeps the files of two releases apart ([B11](#b11-hosting-and-cicd-github)).
 
 #### Touch controls
 
@@ -1181,8 +1187,8 @@ How the controls behave:
 - **Who sees them.** A device with a coarse pointer (touch screen) shows the controls. The last input wins: a mouse click or a game key hides them, a touch shows them again. A tapped button keeps the focus and only the keys that work it: Space and Enter on a button, Space on a box, the arrow keys on a slider. All other game keys reach the game. On a desktop with a mouse nothing changes.
 - **Stick.** A touch on the left 45 % of the screen places a floating stick (radius 56 CSS px). The stick centre is moved into a zone below the HUD text, inside the safe area and left of the buttons. Walking is analog: the walker speed scales with the stick length. Past 90 % of the radius the player runs. In the car the stick steers only (left and right, linear).
 - **Look and zoom.** A drag on the right side turns the camera with the same signs and rate as the mouse (0.005 rad per CSS px). A second finger turns the drag into a pinch; the camera distance scales with the finger distance.
-- **Buttons.** Walk: Car (gets in within 3 m, as F), Fly, Picnic and Pogo. Call car, Door and Feed show only when they do something: Door takes the place of Picnic, Feed that of Pogo. Pogo stick: Jump, Walk and Fly. In a house: Door. Car: Fix (hold to repair), Paint at a workshop, Exit, Handbrake, Brake and Gas. Fly: Walk, ▲ and ▼. The Brake pedal brakes while rolling and reverses at a standstill, as S does.
-- **Top row.** Help (?), an Errand button while there is one, settings behind ⚙ (look sensitivity, button opacity, sound, vibration, Vehicles and Game options) and Fullscreen where the browser supports it. In fullscreen, Android locks the screen to landscape; other browsers ignore the request.
+- **Buttons.** Walk: Car (gets in within 4 m, as F), Fly, Picnic and Pogo. Call car, Door and Feed show only when they do something: Door takes the place of Picnic, Feed that of Pogo. Pogo stick: Jump, Walk, Fly and Horn. In a house: Door. Car: Fix (hold to repair), Horn, Boost, Exit, Handbrake, Brake and Gas; Paint at a workshop and Fire in the tank share one place. Fly: Walk, Horn, Drop, a button for water or paint, ▲ and ▼. The Brake pedal brakes while rolling and reverses at a standstill, as S does.
+- **Top row.** Help (?), an Errand button while there is one (the Race button at a race takes its place), settings behind ⚙ (look sensitivity, button opacity, sound, vibration, Vehicles and Game options) and Fullscreen where the browser supports it. In fullscreen, Android locks the screen to landscape; other browsers ignore the request.
 - **Sound box.** Phones have no U key, so the settings have a Sound box. It is checked while the sound is on and shows the same state as U: U updates the box, and the box updates the label in the HUD ("Muted (U)" or "Sound on (U)", for screen readers on a touch screen) and the stored choice. The tap on the box also starts the audio. `createMuteViews` in [soundLabel.ts](../src/ui/soundLabel.ts) keeps the label and the box in sync. Sound and Vibration share one row, so the panel stays short in landscape. The open panel lies over the buttons and the landscape hint.
 - **Layout.** On every resize, rotation or HUD size change, the overlay measures the HUD and the safe area and places the top row below any HUD box above it. A street name with a long word breaks inside the word, so it never runs under the map. In touch mode the key help is hidden, and the credit is a strip at the foot of the screen. `layoutTouch` lifts the stick and the buttons above it (`foot` and `lift` in [core.ts](../src/touch/core.ts), `--touch-lift` in the style). No button reaches into the middle third of the screen ([B57](#b57-the-calm-display-req-079)): on a phone held sideways (landscape, at most 480 CSS px high) and on an upright one of at most 752 CSS px, Fix stands left of Exit, so the car buttons need two rows; small phones held sideways have narrower columns, and upright ones of at most 656 CSS px have lower buttons. On longer upright phones and on tablets Fix spans a row of its own above Exit and Handbrake. The canvas is fixed to the viewport and is resized in the first frame after the viewport changes, even if the browser sends no resize event.
 - **Page.** `viewport-fit=cover`, `touch-action: none` and `overflow: hidden` stop page scroll, pull-to-refresh and double-tap zoom. On an iPhone held upright, a short hint suggests landscape; it lets touches through and hides 8 s after the first touch.
@@ -1412,7 +1418,7 @@ npx playwright test --project=scenes --update-snapshots=all
 
 ### B22. History chart: Matplotlib (2026-12-15)
 
-The owner asked for a "History" chart in the README, in the style of the owner's AlliumAssault project. `scripts/history_chart.py` draws it as `docs/img/history.png`. A static PNG is needed, so the library must write PNG files without a browser.
+The owner asked for a "History" chart in the README, in the style of the owner's AlliumAssault project. Today the README links to it here. `scripts/history_chart.py` draws it as `docs/img/history.png`. A static PNG is needed, so the library must write PNG files without a browser.
 
 | Option | Version and licence (PyPI, checked 2026-12-15) | Fit |
 |---|---|---|
@@ -1668,7 +1674,7 @@ show a residential junction.
 [The mesh tests](../tests/pipeline/test_alkis.py) check for overlapping asphalt triangles
 in a 40 m square at each of those two junctions and at Kästlenstraße and Scheibenwiesenweg.
 [The browser budget test](../tests/e2e/smoke.spec.ts) checks high-quality startup and driving
-through a static shadow update. The shipped world is 38,147,369 bytes.
+through a static shadow update. The files of the shipped world are 38,198,953 bytes together, with the manifest (0.39.4).
 See [the width and sidewalk measurements](research.md#street-width-and-sidewalk-check).
 
 [The surface query](../src/roads/height.ts) returns `carriageway` on vehicle asphalt and
@@ -1782,7 +1788,7 @@ To check it, run `npx vitest related --run src/look/groundMaterial.ts src/look/g
 
 **Contact with the ground** (REQ-079). Two instanced meshes hold the patches within 60 m of the camera, one for what stands and one for what moves: two draw calls and no texture. What stands is chosen again after 8 m; the ground below it is worked out once. What moves writes its slots for each picture (the part `contact` in [frame.ts](../src/game/frame.ts)); people farther away take no slot. There are 192 slots, three times the most that were near and in view with 600 people; when more are near, the nearest get them and the last ones fade (REQ-091). The patches of what moves lie 3 pixels nearer in depth than the ground, because the streets come up to 2 pixels nearer and hid them from about 20 m on. The shade of the player's vehicle follows the ground: where that bends more than 3 cm, the shade is cut into slices of about 1 m, at most 24 slots besides the 192. A slice ends at the edge of a ramp, and the next one lies on the ground below. Each end is as dark as the bottom of the vehicle is near to the ground there: on the ground the vehicle lies on its wheels, in the air it is level ([test](../tests/unit/look/contact.test.ts)). The shader is built while the game loads, with those of the rest of the scene. The mesh is drawn after the streets and their paint and before the tyre marks (`renderOrder` -1.5). The patch of a felled tree or of an opening in a hedge goes. The parked cars and the traffic have their own dark ground ([B54](#b54-bodies-of-the-traffic-cars-req-077)). The code is a part of its own that only high loads.
 
-The world keeps the 4096 px overview of format 1 (`GROUND_SIZE` in [rasters.py](../pipeline/rasters.py)), so far ground stays at 0.54 m per pixel. The pipeline builds that file byte for byte as it is shipped. The world data with the street life of B26 and the ALKIS street shapes of B24 is 38,147,369 bytes, below the 50 MB limit of [D-019](decisions.md). The 1280 px orthophoto tiles retain the source resolution near the camera.
+The world keeps the 4096 px overview of format 1 (`GROUND_SIZE` in [rasters.py](../pipeline/rasters.py)), so far ground stays at 0.54 m per pixel. The pipeline builds that file byte for byte as it is shipped. The world data with the street life of B26 and the ALKIS street shapes of B24 is 38,198,953 bytes with the manifest (0.39.4), below the 50 MB limit of [D-019](decisions.md). The 1280 px orthophoto tiles retain the source resolution near the camera.
 
 **Draw calls and triangles.** The look sets `renderer.info.autoReset = false` and resets the counters at the start of each frame, so they cover every pass of the frame: shadow maps, the sky and one-off texture work such as the PMREM conversion of the car's reflection map on the first frame. The game resets them again after the setup renders (sky light, tree impostors). [perf.md](perf.md#look-d-023) has the numbers.
 
@@ -2187,7 +2193,7 @@ Open the screenshot checks for the [bicycle stands](../tests/e2e/golden/richcity
 
 The start view took 153 draw calls in the budget test of 2026-12-25,
 on quality low ([perf.md](perf.md#before-and-now-iteration-2)). The REQ-018 target is 150 calls. The
-browser check allows 193 calls and 1,529,308 triangles (D-025).
+browser check allows 206 calls and 1,689,036 triangles (D-025, D-040).
 When the street objects were new, the close-ups used 94 calls and
 1,546,394 triangles for the stands, 93 calls and 1,484,898 triangles for
 the post box, and 115 calls and 1,566,869 triangles for the parked car.
@@ -2399,7 +2405,7 @@ The minimap shows the streets within about 300 m of the player ([REQ-054](requir
 | File | Job |
 |---|---|
 | [src/ui/minimap.ts](../src/ui/minimap.ts) | The map: street tiles, markers, the turn, the N key rule, the Map button and the start rule. |
-| [src/ui/mapInk.ts](../src/ui/mapInk.ts) | The colours and marks that the minimap and the [big map](#b44-big-map-and-route-req-063) share. |
+| [src/ui/mapInk.ts](../src/ui/mapInk.ts) | The colours, the streets and the route that the minimap and the [big map](#b44-big-map-and-route-req-063) share. [markPen.ts](../src/map/markPen.ts) has the marks. |
 | [src/roads/load.ts](../src/roads/load.ts) | Hands out the parsed road surfaces, so the file is not fetched and read a second time. |
 | [src/ui/menus.ts](../src/ui/menus.ts) | Creates the map, shows and hides it. |
 | [src/main.ts](../src/main.ts) | Routes N, and says which heading is up: that of the vehicle, of the airplane, or the view on foot. |
@@ -2430,7 +2436,7 @@ How it works:
 
 ### B38. Options menu (REQ-052)
 
-The options turn car damage, police chases, the arrest scene, the turn of the minimap and the [speedometer](#b45-speedometer-req-064) on and off ([REQ-052](requirements.md#requirements), [REQ-061](requirements.md#requirements), [REQ-062](requirements.md#requirements), [REQ-064](requirements.md#requirements), [A-49](requirements.md#assumptions-to-confirm)). All are on by default. The menu is an HTML `<dialog>` like Help and About. It adds no library.
+The options turn car damage, police chases, the arrest scene, the turn of the minimap and the [speedometer](#b45-speedometer-req-064) on and off ([REQ-052](requirements.md#requirements), [REQ-061](requirements.md#requirements), [REQ-062](requirements.md#requirements), [REQ-064](requirements.md#requirements), [A-49](requirements.md#assumptions-to-confirm)). All are on by default. The language, day or night, the text size and the FPS box have rows of their own there. The menu is an HTML `<dialog>` like Help and About. It adds no library.
 
 | File | Job |
 |---|---|
@@ -2928,7 +2934,7 @@ How it works:
 - **Next street.** The name is read every 10 m along the route with the [street lookup](../src/signs/streetLookup.ts) of the HUD. A street that the route follows for less than 25 m is only crossed and has no name.
 - **Pictures.** One coarse picture shows the whole world, 1,400 pixels on its longer side, and a sharp one the window with a quarter more on each side. While a sharp one is drawn, the coarse one shows. The big map makes them when it opens for the first time. The houses are the outlines that the collisions use.
 - **Names.** Each scale has fixed places for the names, so no name jumps while the map moves. Long streets have their name more than once. The names of the shops show from 0.8 pixels per metre on, and they get their room first: below, above, right or left of the mark. A street name that has no room slides along its street by up to 120 pixels. No name covers a shop or a bus stop.
-- **Marks.** Each role has a form of its own, with a light and a dark edge; a traffic light has the dark one alone. The marks have their base size up to 0.25 pixels per metre and grow by at most 30 % above that. The minimap still draws its smaller marks with [mapInk.ts](../src/ui/mapInk.ts), so the police and the own goal have other colours there.
+- **Marks.** Each role has a form of its own, with a light and a dark edge; a traffic light has the dark one alone. The marks have their base size up to 0.25 pixels per metre and grow by at most 30 % above that. The minimap draws them with the same [pen](../src/map/markPen.ts), so the police and the own goal have the same colours there; `markSize` in [minimap.ts](../src/ui/minimap.ts) sets their size.
 - **Room.** Shops that lie close together push each other apart, but not over the edge of the world. From 4 pixels on a line shows the true place. Below 0.5 pixels per metre, traffic lights closer than 10 pixels share one mark. The places depend only on the scale, so no mark moves while the map is dragged; after a zoom the marks glide to their new places.
 - **Bus stops.** The map gets the 80 bus stops of the world and shows them at their true place. It leaves out one without room. [main.ts](../src/main.ts) passes them in `stops`.
 - **Tap.** A tap on a shop sets the goal at its door, and a second one takes it away.
