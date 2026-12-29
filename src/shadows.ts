@@ -36,6 +36,13 @@ export const NEAR_SHADOW_LAYER = 4;
 /** The strength of the sun by day, until the quality sets its own. */
 const STRENGTH = 2.1;
 
+/**
+ * Which cached maps are drawn again: `near` is the one round the player, which has the finest pixels.
+ * `thin` is for fences and hedges, which only the near map of high has. Low does nothing for both.
+ * Without a word: all.
+ */
+export type Renewal = "near" | "thin";
+
 /** What a map covers. */
 interface Cover {
   /** Half the edge of its square (m). */
@@ -270,9 +277,14 @@ export function createSun() {
       widest = MOVERS.half;
       far.visible = steady = true;
     },
-    /** Something fell: `follow` has the cached maps drawn again, one in each picture. */
-    renew: () => {
-      for (const map of cached) map.old = true;
+    /**
+     * Something fell or broke: `follow` has the cached maps drawn again, one in each picture. However
+     * often it is called between two pictures, each map is drawn once.
+     */
+    renew: (what?: Renewal) => {
+      // Low has one map, with nothing thin in it. It waits until a tree lies: phones have no time for more.
+      if (what && !steady) return;
+      for (const map of what ? cached.slice(0, 1) : cached) map.old = true;
     },
     /** Draws all cached maps again with the next picture: the card has lost them. */
     refresh: () => {

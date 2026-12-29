@@ -441,6 +441,17 @@ describe("REQ-079 the contact with the ground", () => {
         expect(below.at(-1)?.front).toBeCloseTo(14.95, 2);
       });
 
+      it("lies on no ground that is a metre or more above the vehicle, as in the rehearsal", () => {
+        const { contact, drawn } = shade({ heightAt: () => 1 });
+        const shades = (y: number) => {
+          contact.begin(EYE);
+          contact.vehicle({ x: 1, y, z: 8 }, 0, CAR);
+          contact.update();
+          return drawn().length;
+        };
+        expect([shades(0.01), shades(0), shades(-500)]).toEqual([1, 0, 0]);
+      });
+
       describe.each([bus, tank, redHatchback])("of a ramp, below the vehicle $id", (spec) => {
         const vehicle = createAnyVehicle(spec.id);
         /** The shade along the middle of the vehicle, every 5 cm of its way over the ramp. */

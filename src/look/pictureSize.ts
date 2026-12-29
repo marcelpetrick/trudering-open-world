@@ -27,11 +27,16 @@ const LIMITS: Readonly<Record<QualitySetting, Limits>> = {
   high: { slow: 21, fluid: 17.5, room: 12 },
   low: { slow: 42, fluid: 35, room: 24 },
 };
+/** For clocks that are not exact. */
+const EXACT = 1.05;
 /** The card is the reason when it works for this share of the time of a picture. */
 const CARD = 0.7;
 /** Where nobody knows the time of the card: the processor is the reason from this share on. */
 const PROCESSOR = 0.6;
-/** And a card that is behind makes more than this share of the pictures late. Else the display is slow. */
+/**
+ * And a card that is behind makes more than this share of the pictures late. Else they come in a steady
+ * rhythm: the display is slow, or the browser waits for the card before it asks for the next picture.
+ */
 const BEHIND = 0.05;
 /** The governor tells the work of the card for this time (ms) when there are more pictures. */
 const MOMENT = 1000 / 60;
@@ -88,10 +93,10 @@ export interface Sight {
 }
 
 /** A smaller picture helps the card only, so the card has to be the reason for the slow pictures. */
-const isCardBusy = ({ busy, card, late, pace }: Reading) =>
-  card === undefined
-    ? late > BEHIND && busy < PROCESSOR * pace
-    : card >= CARD * pace && card > busy;
+const isCardBusy = ({ busy, card, pace }: Reading) =>
+  card === undefined ? busy < PROCESSOR * pace : card >= CARD * pace && card > busy;
+/** Nobody can tell whether the display or the card is slow: only a smaller picture shows it. */
+const isRiddle = ({ card, late }: Reading) => card === undefined && late <= BEHIND;
 
 /** The rule. Its clock is that of the governor. */
 export function createPictureSize(quality: QualitySetting) {
@@ -109,6 +114,10 @@ export function createPictureSize(quality: QualitySetting) {
   let proven: Step = 0;
   let last = SMALLEST;
   let failed = 0;
+  /** One of the slow windows in a row was a riddle, and the step on trial was chosen after such a one. */
+  let [riddle, guess] = [false, false];
+  /** A guess was right: this browser waits for the card. */
+  let waits = false;
   /** The pace at the step before, and that of each window of a new step on trial. */
   let before = 0;
   let trial: number[] | undefined;
@@ -133,8 +142,11 @@ export function createPictureSize(quality: QualitySetting) {
 
   /** Whether the next larger size leaves time, or something else than the card needs it all. */
   function hasRoom({ busy, card, late, pace }: Reading) {
-    if (card === undefined) return pace <= fluid || late <= BEHIND || busy >= PROCESSOR * pace;
     const larger = SHARES[(step - 1) as Step] / SHARES[step];
+    // A card for which the browser waits needs no longer than from one picture to the next.
+    if (card === undefined && waits) return pace * larger ** 2 <= EXACT * room;
+    if (card === undefined)
+      return pace <= fluid || (late <= BEHIND && pace <= tooSlow) || busy >= PROCESSOR * pace;
     // The time for one picture, also on a display that shows more than 60 per second.
     return card * Math.min(1, pace / MOMENT) * larger ** 2 <= room;
   }
@@ -146,9 +158,11 @@ export function createPictureSize(quality: QualitySetting) {
     if (pace <= tooSlow || pace <= GAIN * before) {
       proven = step;
       failed = 0;
+      waits ||= guess;
       return true;
     }
-    failed += 1;
+    // A guess has one trial, so a slow display sees two changes and then none.
+    failed = guess ? CLOSED : failed + 1;
     ask(step - 1, "no gain");
     if (failed === CLOSED) last = step;
     return false;
@@ -197,10 +211,12 @@ export function createPictureSize(quality: QualitySetting) {
         if (trial.length < TRIAL || !helps(trial)) return;
       }
       slow = isHeavy && level === 0 ? slow + 1 : 0;
+      riddle = slow > 0 && (isRiddle(reading) || (slow > 1 && riddle));
       spare = step > 0 && hasRoom(reading) ? spare + 1 : 0;
       const needed = step === proven && failed > 0 ? DOWN_AGAIN : DOWN;
       if (slow >= needed && step < last) {
         before = pace;
+        guess = riddle;
         ask(step + 1, "load");
       } else if (spare >= up) {
         up = Math.min(2 * up, UP_MOST);

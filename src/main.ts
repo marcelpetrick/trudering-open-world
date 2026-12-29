@@ -1964,6 +1964,8 @@ async function start() {
     contact.herds(scene.children);
     // REQ-079: the cars have their dark ground themselves; here they get their shadow.
     contact.herds(streetCars);
+    // The parked cars that were hit have a mesh each beside the others.
+    if (streetLife) contact.herds(streetLife.group.children);
     if (policeModel?.group.visible) contact.herds(policeModel.group.children);
     contact.update();
   }

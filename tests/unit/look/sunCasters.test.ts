@@ -8,14 +8,24 @@ import {
   InstancedMesh,
   Layers,
   MeshDepthMaterial,
+  Object3D,
+  Vector3,
   type Mesh,
 } from "three";
-import { describe, expect, it } from "vitest";
-import { CAR_SHAPES } from "../../../src/cars/carShapes";
+import { describe, expect, it, vi } from "vitest";
+import { createFleet, freeMesh } from "../../../src/cars/carFleet";
+import { CAR_SHAPES, type CarShape } from "../../../src/cars/carShapes";
+import { createBody } from "../../../src/cars/flight";
+import { newPress } from "../../../src/cars/press";
+import { createWrecks } from "../../../src/cars/wrecks";
 import { EXTRAS } from "../../../src/look/extras";
 import { createSunCasters } from "../../../src/look/sunCasters";
+import { createPoliceModel } from "../../../src/police/model";
 import { MOVER_SHADOW_LAYER, NEAR_SHADOW_LAYER } from "../../../src/shadows";
 import type { BarrierPiece } from "../../../src/street/barriers";
+import { instanceParkedCars } from "../../../src/street/parkedCars";
+import { createShovedCars } from "../../../src/street/shovedCars";
+import { takeAway } from "../../../src/takeAway";
 
 const onLayer = (layer: number) => {
   const layers = new Layers();
@@ -190,6 +200,216 @@ describe("REQ-079 what moves casts a shadow", () => {
       ...[1.9 / 2 - 0.03, 4.9 / 2 - 0.03, van?.belt, (van?.height ?? 0) - 0.03],
     ]);
     expect(uniforms.carCabin?.value[3]?.toArray()).toEqual([-2.4, 1.3, -2.4, 0.85]);
+  });
+});
+
+const meshesOf = (things: readonly Object3D[]) =>
+  things.filter((thing): thing is InstancedMesh => thing instanceof InstancedMesh);
+/** Where every shadow of what moves lies as the renderer sees it, and its share of the height. */
+function placesOf(group: Group) {
+  group.updateMatrixWorld();
+  return shown(group).flatMap((mesh) =>
+    Array.from({ length: mesh.count }, (_, slot) => {
+      const matrix = new Matrix4();
+      mesh.getMatrixAt(slot, matrix);
+      matrix.premultiply(mesh.matrixWorld);
+      const at = new Vector3().setFromMatrixPosition(matrix).toArray();
+      return at.map((metres) => Math.round(metres * 1000) / 1000);
+    }),
+  );
+}
+const wreckAt = (id: number, x: number, z: number, variant = 0, y = 0) => ({
+  ...{ id, variant, paint: 0xff0000, startX: x, startZ: z, unseen: 0, hitAt: 0 },
+  body: createBody({ x, z, heading: 1, speed: 0 }, CAR_SHAPES[variant] as CarShape, y),
+});
+/** The wrecks of the traffic as src/npc/index.ts has them, below a group that has moved. */
+function traffic() {
+  const parent = new Group();
+  parent.position.set(1000, 0, 0);
+  return { parent, wrecks: createWrecks(parent, new Object3D()) };
+}
+
+describe("REQ-079 a car that was hit keeps one shadow, where it is", () => {
+  const castAll = (casters: ReturnType<typeof make>, things: readonly Object3D[]) => {
+    casters.begin(0, 0);
+    meshesOf(things).forEach(casters.cast);
+    return placesOf(casters.group);
+  };
+
+  it("a thrown car of the traffic, in the picture of its move", () => {
+    const { parent, wrecks } = traffic();
+    const casters = make();
+    wrecks.sync([wreckAt(1, 100, -40)]);
+    expect(castAll(casters, parent.children)).toEqual([[1100, 0, -40]]);
+    // It flies on, and nothing has worked out its place in the scene yet.
+    wrecks.sync([wreckAt(1, 104, -41, 0, 2.5), wreckAt(2, 7, 8, 3)]);
+    expect(castAll(casters, parent.children)).toEqual([
+      [1104, 2.5, -41],
+      [1007, 0, 8],
+    ]);
+    const [shadow] = shown(casters.group) as [InstancedMesh];
+    const types = shadow.geometry.getAttribute("instanceVariant");
+    expect([types.getX(0), types.getX(1)]).toEqual([0, 3]);
+    expect(shadow.layers.mask).toBe(onLayer(MOVER_SHADOW_LAYER).mask);
+    // The next picture has none of them.
+    expect(castAll(casters, [])).toEqual([]);
+  });
+
+  it("turns over with the car", () => {
+    const { parent, wrecks } = traffic();
+    const casters = make();
+    const wreck = wreckAt(1, 0, 0);
+    // On its roof: the wheels are up.
+    Object.assign(wreck.body, { qx: 0, qy: 0, qz: 1, qw: 0 });
+    wrecks.sync([wreck]);
+    castAll(casters, parent.children);
+    const [shadow] = shown(casters.group) as [InstancedMesh];
+    const matrix = new Matrix4();
+    shadow.getMatrixAt(0, matrix);
+    const roof = new Vector3(0, 1.46, 0).applyMatrix4(matrix.premultiply(shadow.matrixWorld));
+    expect(roof.y).toBeCloseTo(0, 4);
+  });
+
+  it("a police car with a dent, beside the whole ones", () => {
+    const police = createPoliceModel();
+    const eye = { x: 100, y: 2, z: -45 };
+    const poses = [100, 110].map((x) => ({ x, y: 0, z: -40, heading: 0, speed: 0 }));
+    police.update(poses, eye, false, 0);
+    police.dent(0, { x: 100, y: 0.6, z: -38, dent: [0, 0, -1], speed: 10 });
+    police.update(poses, eye, false, 0.1);
+    const places = castAll(make(), police.group.children);
+    expect(places.toSorted(([a = 0], [b = 0]) => a - b)).toEqual([
+      [100, 0, -40],
+      [110, 0, -40],
+    ]);
+  });
+
+  it("a parked car that was shoved", () => {
+    const street = new Group();
+    const parked = instanceParkedCars(
+      [
+        [80, 0, 0],
+        [90, 0, 0],
+      ],
+      () => 0,
+    );
+    if (!parked) throw new Error("no parked cars");
+    street.add(parked.mesh);
+    const shoved = createShovedCars(street, parked);
+    const casters = make();
+    const all = () => [...parked.host.meshes.map(({ mesh }) => mesh), ...street.children];
+    const before = castAll(casters, all()).map(([x]) => x);
+    expect(before.toSorted()).toEqual([80, 90]);
+    shoved.show([wreckAt(0, 83, 2)], { x: 80, z: 0 }, 0);
+    const after = castAll(casters, all()).map(([x]) => x);
+    expect(after.toSorted()).toEqual([83, 90]);
+  });
+
+  it("is as low as a car that a tank has pressed flat", () => {
+    const { parent, wrecks } = traffic();
+    const casters = make();
+    const height = () => {
+      castAll(casters, parent.children);
+      const matrix = new Matrix4();
+      (shown(casters.group)[0] as InstancedMesh).getMatrixAt(0, matrix);
+      return new Vector3().setFromMatrixScale(matrix);
+    };
+    const press = newPress(0);
+    const wreck = { ...wreckAt(1, 0, 0), press };
+    wrecks.sync([wreck]);
+    expect(height().y).toBeCloseTo(1, 2);
+    press.low.fill(0.3);
+    press.version += 1;
+    // The mesh of a pressed car follows after eight pictures at most.
+    for (let picture = 0; picture < 9; picture++) wrecks.refresh();
+    const { x, y, z } = height();
+    expect([x, z]).toEqual([expect.closeTo(1, 6), expect.closeTo(1, 6)]);
+    expect(y).toBeGreaterThan(0.1);
+    expect(y).toBeLessThan(0.4);
+  });
+
+  it("has none from here when the mesh casts its own, as the car that the player drives", () => {
+    const own = carsOf(1, 1);
+    own.castShadow = true;
+    expect(castAll(make(), [own])).toEqual([]);
+  });
+
+  it("holds twice as many as there can be, and drops the rest", () => {
+    const many = Array.from({ length: 20 }, () => carsOf(1, 1));
+    expect(castAll(make(), many)).toHaveLength(16);
+  });
+});
+
+describe("REQ-080 a stand-in goes with its owner", () => {
+  /** Counts what is freed of a mesh: its own buffers and its form. */
+  const watch = (mesh: InstancedMesh) => {
+    const freed = vi.fn<(what: string) => void>();
+    mesh.addEventListener("dispose", () => freed("places"));
+    mesh.geometry.addEventListener("dispose", () => freed("form"));
+    return freed;
+  };
+
+  it("keeps nothing of 100 wrecks that have gone", () => {
+    const { parent, wrecks } = traffic();
+    const casters = make();
+    const before = casters.group.children.length;
+    for (let id = 0; id < 100; id++) {
+      wrecks.sync([wreckAt(id, id, 0)]);
+      casters.begin(0, 0);
+      meshesOf(parent.children).forEach(casters.cast);
+      expect(placesOf(casters.group)).toEqual([[1000 + id, 0, 0]]);
+    }
+    wrecks.sync([]);
+    casters.begin(0, 0);
+    expect(casters.group.children).toHaveLength(before);
+    expect(placesOf(casters.group)).toEqual([]);
+  });
+
+  it.each([
+    // The people of a layer that starts again after an error (src/npc/index.ts).
+    ["people", () => peopleOf(2), freeMesh],
+    ["cars", () => createFleet("Cars", 4).meshes[0] as InstancedMesh, freeMesh],
+    [
+      "a whole group",
+      () => peopleOf(1),
+      (mesh: InstancedMesh) => {
+        takeAway(new Group().add(mesh));
+      },
+    ],
+  ] as const)(
+    "%s that are freed take theirs along, and new ones get a new one",
+    (_, build, free) => {
+      const casters = make();
+      const before = casters.group.children.length;
+      const cast = (herd: InstancedMesh) => {
+        herd.visible = true;
+        casters.begin(0, 0);
+        casters.cast(herd);
+        return shown(casters.group)[0] as InstancedMesh;
+      };
+      const [old, other] = [build(), build()];
+      const stays = watch(cast(other));
+      const freed = watch(cast(old));
+      free(old as Parameters<typeof freeMesh>[0] & InstancedMesh);
+      expect(freed.mock.calls.flat().toSorted()).toEqual(["form", "places"]);
+      expect(stays).not.toHaveBeenCalled();
+      expect(casters.group.children).toHaveLength(before + 1);
+      for (let restart = 0; restart < 20; restart++) {
+        const next = build();
+        cast(next);
+        free(next as Parameters<typeof freeMesh>[0] & InstancedMesh);
+      }
+      expect(casters.group.children).toHaveLength(before + 1);
+    },
+  );
+
+  it("shares no buffer with the shadows of other cars, whose buffers three.js would free", () => {
+    const casters = make();
+    casters.begin(0, 0);
+    for (const cars of [carsOf(1), carsOf(1)]) casters.cast(cars);
+    const [one, two] = shown(casters.group) as [InstancedMesh, InstancedMesh];
+    expect(one.geometry.getAttribute("position")).not.toBe(two.geometry.getAttribute("position"));
+    expect(one.geometry.getIndex()).not.toBe(two.geometry.getIndex());
   });
 });
 

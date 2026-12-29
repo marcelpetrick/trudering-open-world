@@ -11,6 +11,7 @@ import type { Breaks } from "../car/breakThrough";
 import type { Break, Breakables, Fallen, Wounded } from "./breakables";
 import { BREAK_RULES } from "./breakRules";
 import type { HurtTree } from "./breakTrees";
+import type { Renewal } from "../shadows";
 import type { Stretch } from "./barriers";
 import type { Pieces } from "./pieces";
 import { fallMatrix, type Standing } from "./postPose";
@@ -34,8 +35,11 @@ export interface BreakSceneOptions {
   /** Draws the shoved cars where they are, and dents one of them. */
   showShoved(cars: ReturnType<Breakables["shoved"]>): void;
   dentShoved(knock: Knock): void;
-  /** Draws the cached shadows again, once a tree or a shoved car lies still. */
-  refreshShadows(): void;
+  /**
+   * Draws the cached shadows again, with the next picture: all of them once a tree or a shoved car lies
+   * still, those near the player while a tree falls, and the thin ones when a fence or a hedge breaks.
+   */
+  refreshShadows(what?: Renewal): void;
   /** True where the camera sees a place: nothing is cleared away there. */
   canSee(x: number, z: number): boolean;
 }
@@ -46,6 +50,11 @@ const QUIET = 0.25;
 const SOFT_LANDING = 1.5;
 /** Pieces fly from a fence or hedge up to this height, and from the foot of other things (m). */
 const PIECE_HEIGHT = 1.2;
+/**
+ * The shadow of a falling tree is drawn again after each turn of this much (rad), about 17 times in a
+ * fall of 2.5 s: the top of a tree of 14 m is never more than 1.4 m ahead of its shadow.
+ */
+const TURNED = 0.1;
 /** The pose of a tree that was cleared away: it has no size. */
 const GONE = new Matrix4().makeScale(0, 0, 0);
 /** Moves a tree about its foot to its lean; `share` is what is left of it. */
@@ -66,6 +75,8 @@ export function createBreakScene(options: BreakSceneOptions) {
   const { breakables, pieces, heightAt } = options;
   const pose = new Matrix4();
   const lean = new Matrix4();
+  /** How far each felled tree had turned (rad) when its shadow was drawn last. */
+  const drawnTilt = new WeakMap<Fallen, number>();
   /** True while a trunk or a shoved car moves. */
   let stirred = false;
   const level = (speed: number) => QUIET + (1 - QUIET) * crashLevel(speed, 0);
@@ -77,7 +88,10 @@ export function createBreakScene(options: BreakSceneOptions) {
     pieces.burst(kind, source, barrier?.ref ?? fallen?.tree);
     options.dust(ground(...point), Math.min(12, Math.round(3 + speed / 3)));
     options.sound(BREAK_RULES[kind].sound, level(speed));
-    if (barrier) options.setBarrier(barrier.ref, barrier.standing);
+    if (barrier) {
+      options.setBarrier(barrier.ref, barrier.standing);
+      options.refreshShadows("thin");
+    }
     if (fallen?.tree !== undefined) options.removeTrunk(fallen.x, fallen.z);
     if (knock) dent(knock);
   }
@@ -94,14 +108,24 @@ export function createBreakScene(options: BreakSceneOptions) {
     options.refreshShadows();
   }
 
+  /** Asks for the shadow of a felled tree as it stands now. The first time its old one goes. */
+  function castAgain(fallen: Fallen) {
+    const { tilt } = fallen.state;
+    if (Math.abs(tilt - (drawnTilt.get(fallen) ?? Infinity)) < TURNED) return;
+    drawnTilt.set(fallen, tilt);
+    options.refreshShadows("near");
+  }
+
   function place(fallen: Fallen) {
     fallMatrix(fallen, fallen.state, heightAt, pose);
     if (fallen.lean) {
       const left = 1 - Math.min(1, fallen.state.tilt / LYING);
       pose.multiply(leanMatrix(fallen, fallen.lean, left, heightAt, lean));
     }
-    if (fallen.tree !== undefined) options.setTreePose(fallen.tree, pose);
-    else if (fallen.show) fallen.show(pose);
+    if (fallen.tree !== undefined) {
+      options.setTreePose(fallen.tree, pose);
+      castAgain(fallen);
+    } else if (fallen.show) fallen.show(pose);
     else options.setThingPose(fallen.name as string, pose);
   }
 

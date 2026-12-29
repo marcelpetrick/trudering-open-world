@@ -234,7 +234,9 @@ describe("REQ-073 the size of the picture", () => {
     ["the processor works as long as the card", { card: 25, busy: 25 }, false],
     ["nobody knows the card, and the processor rests", { ...UNKNOWN, pace: 30, busy: 17.9 }, true],
     ["nobody knows the card, and the processor works", { ...UNKNOWN, pace: 30, busy: 18 }, false],
-    ["nobody knows the card, and it keeps up", { ...UNKNOWN, pace: 30, late: 0.05 }, false],
+    ["nobody knows the card, and the rhythm is steady", { ...UNKNOWN, pace: 30, late: 0 }, true],
+    ["the same, and the processor works", { ...UNKNOWN, pace: 30, late: 0, busy: 18 }, false],
+    ["the card is known to rest in a steady rhythm", { card: 20, late: 0 }, false],
     ["the card refuses most of the pictures", { card: 160, late: 0.9, pace: 160 }, true],
   ])("pictures of 30 ms, and %s: does it get smaller?", (_, reading, smaller) => {
     const size = createPictureSize("high");
@@ -435,8 +437,15 @@ describe("REQ-073 it never swings", () => {
 /**
  * The same rule behind the real meter and the real limit of pictures on their way: a browser that calls
  * `hz` times per second, and a card that needs `full` ms for the full size, 15 % of it for no pixel.
+ * With `waiting` the browser calls again only when fewer pictures than that wait for the card.
  */
-function onDisplay(hz: number, full: number, tells = true, quality: QualitySetting = "high") {
+function onDisplay(
+  hz: number,
+  full: number,
+  tells = true,
+  quality: QualitySetting = "high",
+  waiting = Infinity,
+) {
   const now = {
     ...{ full, moves: true },
     cost: (share: number) => now.full * (0.15 + 0.85 * share ** 2),
@@ -455,8 +464,13 @@ function onDisplay(hz: number, full: number, tells = true, quality: QualitySetti
     deleteSync: () => undefined,
     isContextLost: () => false,
   });
+  /** When the pictures on their way are done. */
+  let ends: number[] = [];
   function call() {
-    const gap = now.gap();
+    let gap = now.gap();
+    const left = () => ends.filter((end) => end > ms + gap + 1e-6);
+    while (left().length >= waiting) gap += now.gap();
+    ends = left();
     ms += gap;
     load.intervals[calls++ % 120] = gap;
     load.busy += 1;
@@ -472,6 +486,7 @@ function onDisplay(hz: number, full: number, tells = true, quality: QualitySetti
       return;
     }
     free = Math.max(free, ms) + now.cost(size.share);
+    ends.push(free);
     flight.sent(ms);
     load.drawn += 1;
   }
@@ -561,6 +576,107 @@ describe("REQ-073 the same on each display", () => {
       expect(g.steps).toEqual([]);
     },
   );
+
+  /** Pictures in a steady rhythm: the browser waits for the card and calls at the next beat after it. */
+  const beat = (hz: number, full: number, share: number) =>
+    (Math.ceil((full * (0.15 + 0.85 * share ** 2) * hz) / 1000 - 1e-6) * 1000) / hz;
+  const held = (hz: number, full: number, tells = false) => onDisplay(hz, full, tells, "high", 1);
+  const steady = [60, 120].flatMap((hz) =>
+    [24, 26, 28, 30, 32, 34, 36, 38, 40].map((full) => ({ hz, full })),
+  );
+
+  it.each(steady)(
+    "a browser that waits for a card of $full ms at $hz Hz tries each smaller size once",
+    ({ hz, full }) => {
+      const [whole, less, least] = SHARES.map((share) => beat(hz, full, share)) as [
+        ...[number, number, number],
+      ];
+      const helps = (pace: number, before: number) => pace <= 21 || pace <= 0.92 * before;
+      const steps: unknown[] = [[1, 0.85, "load"]];
+      let share = 0.85;
+      if (!helps(less, whole)) {
+        steps.push([0.85, 1, "no gain"]);
+        share = 1;
+      } else if (less > 21) {
+        steps.push([0.85, 0.7, "load"]);
+        share = 0.7;
+        if (!helps(least, less)) {
+          steps.push([0.7, 0.85, "no gain"]);
+          share = 0.85;
+        }
+      }
+      const g = held(hz, full);
+      g.seconds(60);
+      // On a fast display the time between two pictures tells that there is room again.
+      expect(g.steps.slice(0, steps.length)).toEqual(steps);
+      expect(g.seconds(3540)).toBe(share);
+      expect(g.steps).toEqual(steps);
+    },
+  );
+
+  it.each([24, 25, 30, 40])(
+    "a slow display of %d Hz sees one trial in an hour, and no more",
+    (hz) => {
+      const g = onDisplay(hz, 5, false);
+      expect(g.seconds(60)).toBe(1);
+      const trial = [
+        [1, 0.85, "load"],
+        [0.85, 1, "no gain"],
+      ];
+      expect(g.steps).toEqual(trial);
+      g.seconds(3540);
+      expect(g.steps).toEqual(trial);
+      // Also after a stop, and when the card is really behind later: the size is closed for this page.
+      g.seconds(60, { moves: false });
+      g.seconds(600, { moves: true, full: 60 });
+      expect(g.steps).toEqual(trial);
+      expect(g.size.small).toBe(false);
+    },
+  );
+
+  it("a slow display has no trial where the time of the card is known, or on low quality", () => {
+    const known = onDisplay(30, 5, true);
+    known.seconds(600);
+    const low = onDisplay(30, 5, false, "low");
+    low.seconds(600);
+    expect([known.steps, low.steps]).toEqual([[], []]);
+  });
+
+  it("one slow window in a steady rhythm is enough for a single trial", () => {
+    const size = createPictureSize("high");
+    let now = 0;
+    const window = (late: number) => {
+      size.window({ busy: 5, card: undefined, late, median: 33, pace: 33 }, 0);
+      for (let i = 0; i < 4; i++)
+        size.picture((now += 0.5), { view: [now], indoors: false, calm: true });
+    };
+    // The display is slow, and its clock is not exact: every fourth window looks late.
+    for (let i = 0; i < 400; i++) window(i % 4 === 0 ? 0.2 : 0);
+    expect(size.changes.map(({ to, reason }) => [to, reason])).toEqual([
+      [0.85, "load"],
+      [1, "no gain"],
+    ]);
+  });
+
+  it("the size that helped a browser that waits stays also after a stop, until the load has gone", () => {
+    const g = held(60, 36);
+    expect(g.seconds(60)).toBe(0.85);
+    expect(g.seconds(20, { moves: false })).toBe(1);
+    // The full size is too much still, in the same steady rhythm.
+    expect(g.size.small).toBe(true);
+    expect(g.seconds(40, { moves: true })).toBe(0.85);
+    // At 85 % nobody can see that the load has gone; at the next stop it shows.
+    expect(g.seconds(600, { full: 8 })).toBe(0.85);
+    expect(g.seconds(12, { moves: false })).toBe(1);
+    expect(g.size.small).toBe(false);
+    expect(g.seconds(600, { moves: true })).toBe(1);
+  });
+
+  it("on a fast display the picture gets its full size back also on the move", () => {
+    const g = held(120, 36);
+    expect(g.seconds(60)).toBeLessThan(1);
+    expect(g.seconds(200, { full: 5 })).toBe(1);
+  });
 
   it("a stop in the trial of a step does not hide that it is no gain", () => {
     for (const stops of [false, true]) {

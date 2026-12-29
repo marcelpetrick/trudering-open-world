@@ -272,6 +272,25 @@ describe("createSun", () => {
     }
   });
 
+  it("REQ-079 on high each cached map stands on its own pixels, on low where the player is", () => {
+    const { x, y, z } = DAY.toSun;
+    const toSun = new Vector3(x, y, z);
+    const focus = new Vector3(812.37, 14.2, -403.9);
+    const placed = (high: boolean) => {
+      const { sun, far, movers, split, follow } = createSun();
+      if (high) split();
+      follow(focus.x, focus.y, focus.z);
+      follow(focus.x, focus.y, focus.z);
+      return [sun, movers, far].map(({ target }) => target.position.toArray());
+    };
+    // 80 m on 2048 pixels, and 320 m on as many. What moves goes with the near map.
+    const [near, far] = [80 / 2048, 320 / 2048].map((pixel) => onPixels(focus, toSun, pixel));
+    expect(near?.distanceTo(focus)).toBeGreaterThan(0.001);
+    expect(far?.distanceTo(near as Vector3)).toBeGreaterThan(0.001);
+    expect(placed(true)).toEqual([near, near, far].map((place) => place?.toArray()));
+    expect(placed(false).slice(0, 2)).toEqual([focus.toArray(), focus.toArray()]);
+  });
+
   it("lists the sun first and what moves last, as the shader expects", () => {
     const { sun, far, movers, objects } = createSun();
     expect(objects).toEqual([sun, sun.target, far, far.target, movers, movers.target]);
@@ -463,6 +482,71 @@ describe("createSun", () => {
     expect(next()).toEqual([true, false]);
     expect(next()).toEqual([false, true]);
     expect(next()).toEqual([false, false]);
+  });
+
+  /** Plays pictures on high after the start; tells how often each cached map was drawn in each. */
+  function pictures(quality: "high" | "low") {
+    const shadows = createSun();
+    if (quality === "high") shadows.split();
+    const maps = [shadows.sun, shadows.far].map(({ shadow }) => shadow);
+    const next = (x = 5) => {
+      for (const map of maps) map.needsUpdate = false;
+      shadows.follow(x, 0, 0);
+      return maps.map(({ needsUpdate }) => +needsUpdate);
+    };
+    next();
+    next();
+    expect(next()).toEqual([0, 0]);
+    return { ...shadows, next };
+  }
+
+  it("REQ-079 a broken fence is out of the near map with the next picture; the far one has none", () => {
+    const { next, renew } = pictures("high");
+    renew("thin");
+    expect(next()).toEqual([1, 0]);
+    expect(next()).toEqual([0, 0]);
+    // On low no map has fences.
+    const low = pictures("low");
+    low.renew("thin");
+    expect(low.next()).toEqual([0, 0]);
+  });
+
+  it.each(["high", "low"] as const)(
+    "REQ-079 a falling tree draws the map round the player on high, and none on low until it lies: %s",
+    (quality) => {
+      const { next, renew } = pictures(quality);
+      renew("near");
+      expect(next()).toEqual([quality === "high" ? 1 : 0, 0]);
+      expect(next()).toEqual([0, 0]);
+      renew();
+      expect(next()).toEqual([1, 0]);
+      expect(next()).toEqual([0, quality === "high" ? 1 : 0]);
+    },
+  );
+
+  it("REQ-073 draws the near map once in a picture at most, also when 20 pieces break in a second", () => {
+    const { next, renew } = pictures("high");
+    let [near, far] = [0, 0];
+    const count = ([a = 0, b = 0]: number[]) => {
+      expect(a + b).toBeLessThanOrEqual(1);
+      near += a;
+      far += b;
+    };
+    for (let picture = 0; picture < 60; picture++) {
+      if (picture % 3 === 0) renew("thin");
+      count(next());
+    }
+    expect([near, far]).toEqual([20, 0]);
+    // All in one picture: one map.
+    for (let piece = 0; piece < 20; piece++) renew("thin");
+    count(next());
+    count(next());
+    expect([near, far]).toEqual([21, 0]);
+    // The far map still comes when the player has moved on meanwhile.
+    renew("thin");
+    count(next(30));
+    count(next(30));
+    expect([near, far]).toEqual([22, 1]);
   });
 
   it("REQ-080 draws all static maps at once when the card has lost them", () => {

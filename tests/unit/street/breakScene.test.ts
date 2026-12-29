@@ -12,6 +12,7 @@ import { emptyStreetLife, type OrientedSite } from "../../../src/street/furnitur
 import { withParkedCars } from "../../../src/street/parkedCars";
 import type { Knock } from "../../../src/street/shoved";
 import type { Wreck } from "../../../src/cars/pileup";
+import type { Renewal } from "../../../src/shadows";
 
 function setup() {
   const trees = [{ x: 0, z: 0, height: 12 }];
@@ -38,6 +39,17 @@ function setup() {
           h: 1.2,
         },
       ],
+      // The gate at x = 140 is open: its one leaf stands across the way.
+      fences: [
+        {
+          p: [
+            [139, -5],
+            [139, 5],
+          ],
+          h: 1.2,
+          gates: [[5, 2, 1]],
+        },
+      ],
       bins: [[40, 0]],
       play: [[120, 0, 0, "matBlue"]],
       parkedCars,
@@ -54,7 +66,7 @@ function setup() {
     removeTrunk: vi.fn(),
     dust: vi.fn(),
     sound: vi.fn(),
-    refreshShadows: vi.fn(),
+    refreshShadows: vi.fn<(what?: Renewal) => void>(),
     showShoved: vi.fn<(cars: readonly Wreck[]) => void>(),
     dentShoved: vi.fn<(knock: Knock) => void>(),
     canSee: vi.fn(() => true),
@@ -97,6 +109,22 @@ it("tears a hedge: leaves fly along the opening, it rustles, and the drawn hedge
   expect(removeTrunk).not.toHaveBeenCalled();
 });
 
+it.each([
+  ["hedge", 25],
+  // A leaf of an open gate is a piece of its fence (barriers.ts).
+  ["leaf of a gate", 140],
+])("a broken %s asks for a new map of the thin shadows at once, and only once", (_, x) => {
+  const { hit, settle, refreshShadows, setBarrier } = setup();
+  expect(hit(x, 50)).toBeDefined();
+  expect(refreshShadows.mock.calls).toEqual([["thin"]]);
+  // The map is drawn from what stands now.
+  expect(setBarrier.mock.invocationCallOrder[0]).toBeLessThan(
+    refreshShadows.mock.invocationCallOrder[0] as number,
+  );
+  settle();
+  expect(refreshShadows).toHaveBeenCalledTimes(1);
+});
+
 it("fells a tree: the walker may pass, it falls and lies, and the shadows follow", () => {
   const {
     hit,
@@ -112,7 +140,6 @@ it("fells a tree: the walker may pass, it falls and lies, and the shadows follow
   hit(0, 80);
   expect(removeTrunk).toHaveBeenCalledWith(0, 0);
   expect(pieces.burst).toHaveBeenCalledWith("bigTree", expect.anything(), 0);
-  expect(refreshShadows).not.toHaveBeenCalled();
   settle();
   const pose = setTreePose.mock.calls.at(-1)?.[1] as Matrix4;
   const top = new Vector3(0, 14, 0).applyMatrix4(pose);
@@ -121,12 +148,38 @@ it("fells a tree: the walker may pass, it falls and lies, and the shadows follow
   expect(top.x).toBeGreaterThan(9);
   expect(top.y).toBeGreaterThan(2.5);
   expect(top.y).toBeLessThan(4);
-  expect(refreshShadows.mock.calls.length).toBeGreaterThan(0);
-  expect(refreshShadows.mock.calls.length).toBeLessThan(6);
+  const drawn = refreshShadows.mock.calls.filter(([what]) => what === undefined);
+  expect(drawn.length).toBeGreaterThan(0);
+  expect(drawn.length).toBeLessThan(6);
   expect(sound.mock.calls[0]?.[0]).toBe("wood");
   expect(sound.mock.calls[1]?.[0]).toBe("leaves");
   expect(dust.mock.calls.length).toBe(sound.mock.calls.length);
   expect(setThingPose).not.toHaveBeenCalled();
+});
+
+it("REQ-079 the shadow of a felled tree follows its fall, with few new maps", () => {
+  const { hit, scene, setTreePose, refreshShadows } = setup();
+  hit(0, 80);
+  const top = () => new Vector3(0, 14, 0).applyMatrix4(poseOf(setTreePose));
+  let [shown, steps] = [new Vector3(), 0];
+  /** How far the top of the shadow is from that of the tree (m), at most. */
+  let behind = 0;
+  for (; steps < 300; steps++) {
+    const [asked, poses] = [refreshShadows.mock.calls.length, setTreePose.mock.calls.length];
+    scene.step(1 / 60);
+    if (setTreePose.mock.calls.length === poses) break;
+    // The first step takes the tree out of the place where it stood.
+    if (steps === 0) expect(refreshShadows.mock.calls).toEqual([["near"]]);
+    if (refreshShadows.mock.calls.length > asked) shown = top();
+    behind = Math.max(behind, shown.distanceTo(top()));
+  }
+  expect(steps).toBeGreaterThan(100);
+  expect(behind).toBeLessThan(1.4);
+  const near = refreshShadows.mock.calls.filter(([what]) => what === "near");
+  expect(near.length).toBeGreaterThan(10);
+  expect(near.length).toBeLessThanOrEqual(20);
+  // When it lies, all maps are drawn.
+  expect(refreshShadows.mock.calls.at(-1)).toEqual([]);
 });
 
 it("pushes a lying tree out of the way of the car, and draws the shadows once after it", () => {
