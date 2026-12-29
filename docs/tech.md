@@ -1474,7 +1474,7 @@ The owner asked for a "History" chart in the README, in the style of the owner's
 - Coverage comes from `docs/img/history-coverage.json`. `--measure` exports each sampled commit with `git archive` into a temporary folder and runs pytest and Vitest there with coverage. It reuses `.venv` and `node_modules`, so old commits run with today's packages.
 - The dashed line is the enforced minimum, read from `vitest.config.ts` (Vitest) and `localPipeline.sh` (`--cov-fail-under`, pytest).
 
-The chart covers the commits on `main` up to v0.14; the measured coverage points end at v0.5.
+The chart covers the commits on `main` up to 0.39.32, the last one before v0.40.0; the measured coverage points end at v0.5.
 
 ![Lines per area and line coverage over the commits on main, with release flags](img/history.png)
 
@@ -1487,7 +1487,7 @@ The chart covers the commits on `main` up to v0.14; the measured coverage points
 - **The dark line** is the total. Its label shows the newest count.
 - **Coverage** is line coverage: Python from pytest-cov (`tools/`, `pipeline/` and `scripts/`), TypeScript from Vitest (`src/`). The points are dated measurements, cached in [docs/img/history-coverage.json](img/history-coverage.json). For each point, the commit was exported with `git archive` and its own tests were run with the packages pinned today. A gap means that the test run failed at that commit.
 - **The dashed line** is the enforced minimum. It is read from `vitest.config.ts` and `localPipeline.sh`.
-- **The orange flags** mark the release tags.
+- **The orange lines** mark the release tags. A release has its name there only when it does not cover a newer one.
 
 Redraw the chart from git and the cache (`./localPipeline.sh` installs `.venv` first):
 

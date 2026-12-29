@@ -191,10 +191,10 @@ def test_samples(every, expected):
     assert picked == [commits[index] for index in expected]
 
 
-def test_flag_levels():
+def test_a_release_has_a_label_only_where_there_is_room_and_the_newest_has_one():
     flags = [(0, "a"), (50, "b"), (52, "c"), (53, "d"), (90, "e")]
-    assert hc.flag_levels(flags, 100) == [0, 0, 1, 0, 0]
-    assert hc.flag_levels([], 100) == []
+    assert hc.labelled(flags, 100) == [(90, "e"), (53, "d"), (0, "a")]
+    assert hc.labelled([], 100) == []
 
 
 class FakeRun:

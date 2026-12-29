@@ -343,25 +343,26 @@ def draw_coverage(
         ax.legend(loc="center left", fontsize=12, frameon=False)
 
 
-def flag_levels(flags: Sequence[tuple[int, str]], span: int) -> list[int]:
-    """0 or 1 for each flag: a flag close to the one before it moves up a row."""
-    levels: list[int] = []
-    for number, (index, _) in enumerate(flags):
-        close = number and index - flags[number - 1][0] < span * 0.08
-        levels.append(1 - levels[-1] if close else 0)
-    return levels
+def labelled(flags: Sequence[tuple[int, str]], span: int) -> list[tuple[int, str]]:
+    """The releases with a name, newest first. One too close to a newer name has only a pole."""
+    names: list[tuple[int, str]] = []
+    for flag in reversed(flags):
+        if not names or names[-1][0] - flag[0] >= span * 0.085:
+            names.append(flag)
+    return names
 
 
 def draw_releases(top: Axes, bottom: Axes, flags: Sequence[tuple[int, str]], span: int) -> None:
-    """A dotted pole and a flag on the x axis for each release."""
-    for (index, name), level in zip(flags, flag_levels(flags, span), strict=True):
+    """A dotted pole for each release, and a flag on the x axis where there is room for one."""
+    for index, _ in flags:
         for ax in (top, bottom):
             ax.axvline(index, color=FLAG, linewidth=2, linestyle=(0, (1, 2.5)), zorder=3)
+    for index, name in labelled(flags, span):
         bottom.annotate(
             name,
             xy=(index, 0),
             xycoords=("data", "axes fraction"),
-            xytext=(0, 8 + 26 * level),
+            xytext=(0, 8),
             textcoords="offset points",
             ha="center",
             va="bottom",
