@@ -201,7 +201,7 @@ def miter(point: Vec, e1: Vec, o1: Vec, s1: float, e2: Vec, o2: Vec, s2: float) 
     if abs(denominator) < 1e-6:
         return point + o1 * (s1 if abs(s1) >= abs(s2) else s2)
     t = (s2 - s1 * (o1 @ o2)) / denominator
-    corner = point + s1 * o1 + t * e1
+    corner: Vec = point + s1 * o1 + t * e1
     if np.linalg.norm(corner - point) > MITER_LIMIT * max(abs(s1), abs(s2)):
         return point + s1 * o1 + s2 * o2
     return corner

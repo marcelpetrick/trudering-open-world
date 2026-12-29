@@ -86,7 +86,7 @@ export function driveRound(
     const angle = wrap(Math.atan2(goal.x - car.x, goal.z - car.z) - car.heading);
     const grip = spec.gripLimit * spec.ground[world.surfaceAt(car.x, car.z)].grip;
     // As fast as each bend before it allows, with the way to brake.
-    let most: number = spec.maxSpeed;
+    let most = spec.maxSpeed;
     for (let k = 0; k < 120; k++) {
       const side = Math.sqrt((0.6 * grip) / Math.max(1e-4, bend[(index + k) % length] as number));
       most = Math.min(most, Math.sqrt(side ** 2 + 2 * 4 * k));

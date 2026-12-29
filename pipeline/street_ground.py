@@ -10,7 +10,7 @@ recorded are filled.
 import math
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import shapely
@@ -59,7 +59,7 @@ class Deck:
 
 
 def flat_band(line: LineString, half: float) -> Polygon:
-    return line.buffer(half, cap_style="flat", join_style="mitre")
+    return cast("Polygon", line.buffer(half, cap_style="flat", join_style="mitre"))
 
 
 def extended(line: LineString, length: float) -> LineString:

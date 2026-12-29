@@ -36,7 +36,7 @@ export function pieceForms(): BufferGeometry {
   const box = new BoxGeometry(1, 1, 1).toNonIndexed();
   const positions = Array.from(box.getAttribute("position").array);
   const corners = positions.length / 3;
-  const colours: number[] = new Array<number>(3 * corners).fill(1);
+  const colours = new Array<number>(3 * corners).fill(1);
   const parts: number[] = new Array<number>(corners).fill(FORM.box);
 
   function triangle(part: number, { r, g, b }: Color, ...three: [Corner, Corner, Corner]) {

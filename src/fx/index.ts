@@ -39,7 +39,6 @@ import {
   stepParticles,
   writeParticles,
   type Particle,
-  type ParticlePool,
 } from "./particles";
 import { createRandom } from "./random";
 import { cameraShake, crashShake } from "./shake";
@@ -146,7 +145,7 @@ function createDebrisMesh(): InstancedMesh {
 
 export function createCarEffects(seed = 1): CarEffects {
   const random = createRandom(seed);
-  const pool: ParticlePool = createParticlePool(PARTICLE_CAPACITY);
+  const pool = createParticlePool(PARTICLE_CAPACITY);
   /** Pixels per metre at 1 m from the camera. */
   const scale = { value: 1 };
   const points = createPoints(scale);

@@ -177,7 +177,7 @@ describe("the start line", () => {
     const { play, desk, picture, sounds, notes, view } = await setup({ spec: bus });
     const damage = { ...play.session.damage, health: 40 };
     play.session = { ...play.session, damage };
-    play.chase = {} as never;
+    play.chase = {} as NonNullable<typeof play.chase>;
     expect([desk().running, desk().holds]).toEqual([false, false]);
     desk().press();
     const { x, z, heading, speed } = play.car;

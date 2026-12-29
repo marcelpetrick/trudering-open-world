@@ -421,7 +421,7 @@ describe("the pose on the bicycle (REQ-093)", () => {
       [0, 1.5, gas],
       [3, 0.7, gas],
     ];
-    let pedal: Pedal = restingPedal;
+    let pedal = restingPedal;
     let before = 0;
     let feet = structuredClone(ridePose(pedal, 0, 0).feet);
     for (const [speed, seconds, input] of rides) {

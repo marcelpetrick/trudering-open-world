@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-094: the rules of a speed check, on straight test streets.
 import { describe, expect, it, vi } from "vitest";
-import { createCarCollisionGrid, type CarCollisionGrid } from "../../../../src/car/collision";
+import { createCarCollisionGrid } from "../../../../src/car/collision";
 import type { ChasePhase } from "../../../../src/police/chase";
 import {
   CHECK,
@@ -155,7 +155,7 @@ describe("when a speed check opens (REQ-094)", () => {
     step(now);
     expect(checks.live?.state).toBe("open");
     // A wall that came after the choice of the places.
-    let grid: CarCollisionGrid = open;
+    let grid = open;
     const walled = game({ changes: { grid: () => grid } });
     const { z } = walled.site;
     grid = createCarCollisionGrid([wall(-3, -2, z - 1, z + 1)]);

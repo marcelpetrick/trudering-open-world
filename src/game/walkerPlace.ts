@@ -6,7 +6,7 @@
 import { circleExits } from "../cars/collision";
 import { LANDING_RANGE, landingSpot } from "../plane/landing";
 import type { PogoWorld } from "../pogo/physics";
-import type { Breakables, FenceBox } from "../street/breakables";
+import type { Breakables } from "../street/breakables";
 import {
   clearOfBodies,
   outOfBodies,
@@ -110,7 +110,7 @@ export function createWalkerWorld(places: WalkerPlaces): PogoWorld {
   /** The fences that reach higher than `above` (m), as things in the way. */
   const fencesAt = ({ x, z }: Point, reach: number, above: number) =>
     fencesNear(x, z, reach)
-      .filter(({ height }: FenceBox) => height > above)
+      .filter(({ height }) => height > above)
       .map((fence): Body => ({ ...fence, speed: 0 }));
   let last: { of: OwnVehicle; resolve: WalkerWorld["resolve"] } | undefined;
 

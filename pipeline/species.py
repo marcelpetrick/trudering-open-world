@@ -196,7 +196,7 @@ def assign_species(
                 height[index],
                 forest=in_forest[index],
                 edge=in_edge[index],
-                street=near_road[index],
+                street=bool(near_road[index]),
             )
             name = choose(MIXES[place], chance(int(tree["x"]), int(tree["z"])), conifer)
         codes.append(FIRST_CODE + SPECIES.index(name))

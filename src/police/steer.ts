@@ -39,7 +39,7 @@ export function brakeSpeed(distance: number, endSpeed = 0): number {
 export function bendSpeed(headingAt: (distance: number) => number, speed: number): number {
   const piece = 2 * POLICE.bendStep;
   const reach = piece + speed ** 2 / (2 * PLANNED * POLICE.braking);
-  let allowed: number = POLICE.maxSpeed;
+  let allowed = POLICE.maxSpeed;
   for (let at = 0; at < reach; at += POLICE.bendStep) {
     const turn = Math.abs(wrapAngle(headingAt(at + piece) - headingAt(at)));
     const inBend = Math.sqrt((POLICE.cornering * piece) / Math.max(turn, 1e-6));

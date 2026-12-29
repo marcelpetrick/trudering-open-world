@@ -28,14 +28,7 @@ import {
   type Figure,
 } from "./guests";
 import { findPlaces, pathsAround, PLACES, type PathSpot, type PlaceWorld } from "./places";
-import {
-  newService,
-  SERVICE,
-  stepService,
-  type Rider,
-  type Service,
-  type ServiceEvent,
-} from "./service";
+import { newService, SERVICE, stepService, type Rider, type ServiceEvent } from "./service";
 import { besidePose, doorSpot, outside, split, ZONE, zoneAt, type Door, type Stop } from "./stops";
 import { coverOf, findWalk, lineCost, type Price } from "./walk";
 import { createWaves, WAIT } from "./waves";
@@ -209,7 +202,7 @@ export function createCrew(world: CrewWorld) {
   let search: Steps<void> | undefined;
   let turn = false;
 
-  let service: Service = newService();
+  let service = newService();
   /** Who sits where; nobody moves to another seat. */
   let seats: (Rider | undefined)[] = Array<undefined>(SERVICE.seats).fill(undefined);
   const people = new Map<number, Person>();

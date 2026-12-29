@@ -8,7 +8,7 @@ import type { Box } from "../../../src/cars/collision";
 import { lanePose, type Lane, type Pose } from "../../../src/npc/graph";
 import type { Spot } from "../../../src/police/footpath";
 import { clearOfWalls } from "../../../src/police/space";
-import { berthAt, besidePose, type Stop } from "../../../src/riders/stops";
+import { berthAt, besidePose } from "../../../src/riders/stops";
 import { loadRealWorld } from "../police/realWorld";
 import { loadRealStops } from "./realStops";
 import { createRide, type Ride } from "./ride";
@@ -95,7 +95,7 @@ function putOut(leave: (ride: Ride, pose: Pose) => void) {
   const ride = newRide();
   const found: string[] = [];
   let riders = 0;
-  stops.forEach((stop: Stop, index) => {
+  stops.forEach((stop, index) => {
     if (!stop.berth || !arrive(ride, berthAt(stop.berth))) return;
     ride.until(() => ride.crew.state.stage === "served", 120);
     ride.run(1);

@@ -92,7 +92,7 @@ describe("REQ-080 the guard of the game", () => {
     const { document, guard, pass, send, state } = setup();
     guard.drawn();
     const graphics = guard.watchGraphics({
-      canvas: { addEventListener: (_: string, work: never) => (canvas[_] = work) },
+      canvas: { addEventListener: (_: string, work: (event: Event) => void) => (canvas[_] = work) },
       pause: () => undefined,
       restore: () => {
         throw new Error("no memory");

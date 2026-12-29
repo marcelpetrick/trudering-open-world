@@ -2132,7 +2132,7 @@ The owner asked for best-practice linters for every language, in the local pipel
 
 | Tool | Version and licence | What it checks | Why this tool |
 |---|---|---|---|
-| typescript-eslint, type-aware | 8.77.0, MIT | `src/` and `tests/` with `strictTypeChecked` and `stylisticTypeChecked`, using the TypeScript project service | Finds unsafe `any`, floating promises and needless conditions that rules without types cannot see. Already a dependency. |
+| typescript-eslint, type-aware | 8.79.0, MIT | `src/` and `tests/` with `strictTypeChecked` and `stylisticTypeChecked`, using the TypeScript project service | Finds unsafe `any`, floating promises and needless conditions that rules without types cannot see. Already a dependency. |
 | Ruff | 0.17.8, MIT | Python: also SIM, C4, PTH, RUF, PT, N, PL and S rules | One fast tool for style, simplification, pytest, naming, Pylint and Bandit rules. Already the project linter. |
 | mypy | 2.5.0, MIT | `pipeline/`, `tools/` and `scripts/` in `--strict` mode | The reference type checker for Python. Stubs: types-requests 2.33.0.20261030, types-shapely 2.2.0.20261224, types-rasterio 1.5.2.20261224 (all Apache-2.0). NumPy, Pillow and Matplotlib ship their own types. |
 | ShellCheck | from the system (0.12.0 local, the Ubuntu 24.04 package in CI), GPL-3.0 | Shell scripts, every optional check on ([.shellcheckrc](../.shellcheckrc)) | Already used. |

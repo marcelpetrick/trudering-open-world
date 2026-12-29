@@ -21,7 +21,9 @@ describe("REQ-058 track voice", () => {
     expect([full.bandHz, full.gain]).toEqual([1800, 0.16]);
   });
   it("counts the faster track, also when the tank turns on the spot", () => {
-    const tyres = { yawRate: -0.5 } as never;
+    const tyres = { yawRate: -0.5 } as unknown as NonNullable<
+      Parameters<typeof trackSpeed>[1]["tyres"]
+    >;
     expect(trackSpeed(tank, { speed: 0, tyres })).toBeCloseTo(0.7, 9);
     expect(trackSpeed(tank, { speed: -3 })).toBe(3);
     expect(trackSpeed(redHatchback, { speed: 9 })).toBeUndefined();

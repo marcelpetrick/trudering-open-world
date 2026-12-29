@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { expect, test } from "vitest";
 import { Mesh, Vector3 } from "three";
-import { FULL_HEALTH, stepDamage, type DamageState } from "../../../src/car/damage";
+import { FULL_HEALTH, stepDamage } from "../../../src/car/damage";
 import {
   createCarModel,
   groundCarModel,
@@ -80,7 +80,7 @@ test("REQ-038 a loose bumper drags its low corner; torn off or repaired, it stop
   ]);
   const torn = hit(front, 44, stepDamage(loose, undefined, 1).state);
   expect(scrapeSources(torn, moving, asphalt)).toEqual([]);
-  let repaired: DamageState = loose;
+  let repaired = loose;
   for (let step = 0; step < 6 && scrapeSources(repaired, moving, asphalt).length; step++) {
     repaired = stepRepair(repaired, 0, 0.1, true).damage;
   }

@@ -17,7 +17,7 @@ from collections import defaultdict
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from itertools import pairwise
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, cast
 
 import numpy as np
 import shapely
@@ -261,7 +261,7 @@ def handball_lines(length: float, width: float) -> BaseGeometry:
         end = side * length / 2
         goal = LineString([(end, -1.5), (end, 1.5)])
         parts.append(goal.buffer(6 + COURT_LINE / 2) - goal.buffer(6 - COURT_LINE / 2))
-        throw = goal.buffer(9).exterior
+        throw = cast("Polygon", goal.buffer(9)).exterior
         steps = np.arange(0, throw.length, 0.3)
         parts += [substring(throw, at, at + 0.15).buffer(COURT_LINE / 2) for at in steps]
         mark = end - side * 7

@@ -10,7 +10,6 @@ import {
   spawnWalker,
   STEP,
   stepWalker,
-  type WalkerState,
   type WalkerWorld,
 } from "../game/walker";
 import { OFFICER_RADIUS, placeOn, type ArrestSetting } from "./arrest";
@@ -71,7 +70,7 @@ export function createOnFoot(
   let place: Spot = { x: start.x, z: start.z };
   // The walker's own step turns the body and sets the feet; `place` says where they are.
   const world: WalkerWorld = { resolve: () => place, heightAt };
-  let walker: WalkerState = spawnWalker(start.x, start.z, start.heading, world);
+  let walker = spawnWalker(start.x, start.z, start.heading, world);
   let before = walker;
   let way: readonly Spot[] | undefined;
   let along = 0;

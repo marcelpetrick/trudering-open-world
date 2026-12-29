@@ -231,7 +231,7 @@ describe("a mark on a tree or a post", () => {
   });
 
   it("is smaller on a lamp, and leaves out what would be above its top", () => {
-    const street = { lamps: [[0, 0, 0]] } as never;
+    const street = { lamps: [[0, 0, 0]] } as unknown as NonNullable<Yard["street"]>;
     const wide = ({ y }: { y: number }) => {
       const { marks, points, triangles } = setup({ street });
       marks.add(burst({ on: "thing", x: -0.07, y, nx: -1, ny: 0 }), 2.4, 4);

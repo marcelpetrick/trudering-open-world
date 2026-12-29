@@ -92,7 +92,11 @@ describe("REQ-075 the points of the stars", () => {
       };
       const nothing = undefined as never;
       points.onBeforeRender(
-        ...([renderer as unknown as WebGLRenderer, nothing as Scene, nothing as Camera] as const),
+        ...([
+          renderer as unknown as WebGLRenderer,
+          undefined as unknown as Scene,
+          undefined as unknown as Camera,
+        ] as const),
         ...([points.geometry, points.material, nothing] as const),
       );
       return points.material.uniforms.scale?.value as number;

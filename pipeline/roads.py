@@ -487,8 +487,11 @@ def bars(piece: LineString, across: float) -> list[Polygon]:
     count = math.floor((piece.length + STRIPE) / (2 * STRIPE))
     start = (piece.length - (2 * count - 1) * STRIPE) / 2
     return [
-        substring(piece, start + 2 * k * STRIPE, start + (2 * k + 1) * STRIPE).buffer(
-            across / 2, cap_style="flat"
+        cast(
+            "Polygon",
+            substring(piece, start + 2 * k * STRIPE, start + (2 * k + 1) * STRIPE).buffer(
+                across / 2, cap_style="flat"
+            ),
         )
         for k in range(count)
     ]
@@ -604,8 +607,11 @@ def kerb_node_zones(
 
 
 def buffer(line: BaseGeometry, distance: float, **options: bool) -> Polygon:
-    return line.buffer(
-        distance, cap_style="flat", join_style="mitre", mitre_limit=MITRE_LIMIT, **options
+    return cast(
+        "Polygon",
+        line.buffer(
+            distance, cap_style="flat", join_style="mitre", mitre_limit=MITRE_LIMIT, **options
+        ),
     )
 
 
@@ -715,7 +721,7 @@ def parcel_junctions(car: Iterable[Way]) -> defaultdict[int, list[Polygon]]:
     for arms in nodes.values():
         if len(arms) >= 3:
             radius = max(radius for _, radius in arms)
-            zones[radius].append(Point(arms[0][0]).buffer(3 * radius))
+            zones[radius].append(cast("Polygon", Point(arms[0][0]).buffer(3 * radius)))
     return zones
 
 

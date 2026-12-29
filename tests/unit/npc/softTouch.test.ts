@@ -99,7 +99,9 @@ describe("the soft touch of the bicycle", () => {
     session = { ...session, car: { ...session.car, speed: 3 } };
     const input = { throttle: -1, steer: 0, brake: false, handbrake: false };
     for (let i = 0; i < 180; i++) {
-      const grid = { cells: new Map(), cellSize: 12 } as never;
+      const grid = { cells: new Map(), cellSize: 12 } as unknown as Parameters<
+        typeof stepCarSession
+      >[2];
       session = stepCarSession(session, input, grid, { spawn: at, spec: bicycle }).session;
       session = { ...session, car: layer.collideCar(session.car, bicycle) };
       update();
