@@ -68,6 +68,30 @@ export function cornering(spec: VehicleSpec, kmh: number, surface?: RoadSurface)
   return ((turned / seconds) * (way / seconds)) / GRAVITY;
 }
 
+/**
+ * Full steering for 1 s, on the handbrake or not, then nobody touches the wheel for 24 s. The result
+ * is what the car turns by itself (degrees): the most from there on, and the rest after 2 s.
+ */
+export function leftAlone(
+  spec: VehicleSpec,
+  kmh: number,
+  { handbrake = false, throttle = 0, surface }: Partial<CarInput> & { surface?: RoadSurface } = {},
+) {
+  const step = drive(spec, surface);
+  let car = at(Math.min(spec.maxSpeed, kmh / 3.6));
+  for (let i = 0; i < 60; i++) car = step(car, input({ steer: 1, handbrake }));
+  const released = car.heading;
+  let later = NaN;
+  let most = 0;
+  for (let i = 1; i <= 1440; i++) {
+    car = step(car, input({ throttle }));
+    if (i === 120) later = car.heading;
+    most = Math.max(most, Math.abs(car.heading - released));
+  }
+  const degrees = 180 / Math.PI;
+  return { most: most * degrees, rest: Math.abs(car.heading - later) * degrees };
+}
+
 /** Tapping A and D at a speed, as at the keyboard: the largest slip angle (degrees), and the end. */
 export function laneChange(spec: VehicleSpec, kmh: number) {
   const step = drive(spec);

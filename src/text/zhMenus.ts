@@ -72,7 +72,7 @@ export const zhMenus: MenuTexts = {
       load: { keys: "X", fly: "气球里装水或颜料" },
       enter: {
         keys: "F 或回车",
-        walk: "上车（离车 4 m 以内，在弹跳杆上也可以）；开走停着的车",
+        walk: "上车（离车 4 m 以内，在弹跳杆上也可以）；开走停着的车；想借自行车，走到它旁边就行",
         car: "下车",
       },
       vehicles: { keys: "G", ...everywhere(vehicles) },
@@ -111,7 +111,7 @@ export const zhMenus: MenuTexts = {
       pinch: { gesture: "双指捏合", effect: "缩放" },
       walk: {
         gesture: "步行按钮",
-        effect: "上车、叫车（车离你超过 8 m 时）、飞行、野餐、弹跳杆",
+        effect: "上车、开走（在停着的车旁）、叫车（车离你超过 8 m 时）、飞行、野餐、弹跳杆",
       },
       pogo: { gesture: "弹跳杆按钮", effect: "跳跃（按住可以大跳）、喇叭、步行（下来）" },
       car: {

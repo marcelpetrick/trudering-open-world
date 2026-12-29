@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-061: after a catch officers get out of the police car and beat the player up as in a cartoon.
 // Then the player is free beside the vehicle.
+import type { WebGLRenderer } from "three";
 import { expect, test, type Page } from "./helpers/test";
 import { POLICE } from "../../src/police/rules";
 import { MAX_CALLS, MAX_TRIANGLES } from "./helpers/budget";
@@ -164,6 +165,63 @@ test("REQ-061 two police cars come, officers beat up the driver, no key disturbs
   expect(await programsOf(page)).toBe(programs);
   // The player can get in again at once.
   await drive(page);
+  expect(errors).toEqual([]);
+});
+
+test("REQ-061, REQ-075 at night the headlamps go out once the driver is out of the car", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  await page.setViewportSize({ width: 640, height: 360 });
+  await withoutDamage(page);
+  // three.js shows its renderer to this object, so the test reads what the graphics card gets.
+  await page.addInitScript(() => {
+    const tools = new EventTarget();
+    tools.addEventListener("observe", (event) => {
+      const { detail } = event as CustomEvent<{ isWebGLRenderer?: boolean }>;
+      if (detail.isWebGLRenderer) Object.assign(window, { seenRenderer: detail });
+    });
+    Object.assign(window, { __THREE_DEVTOOLS__: tools });
+  });
+  const errors = await load(page, "&time=night");
+  await drive(page);
+  await allLoaded(page);
+  /** Notes for each picture whether the driver is out, and how strong the headlamps are. */
+  await page.evaluate(() => {
+    const { seenRenderer } = window as unknown as { seenRenderer: WebGLRenderer };
+    const gl = seenRenderer.getContext();
+    const pictures: { out: boolean; strength: number }[] = [];
+    Object.assign(window, { pictures });
+    let last = -1;
+    const look = () => {
+      const game = window.__game;
+      if (game && game.drawn.frames !== last) {
+        last = game.drawn.frames;
+        const strengths = (seenRenderer.info.programs ?? []).flatMap(({ program }) => {
+          const place = gl.getUniformLocation(program as WebGLProgram, "lampLight[1]");
+          return place
+            ? [(gl.getUniform(program as WebGLProgram, place) as Float32Array)[3] ?? 0]
+            : [];
+        });
+        const out = game.police?.arrest?.figure.shown ?? false;
+        pictures.push({ out, strength: Math.max(...strengths) });
+      }
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  await startChase(page);
+  await act(page, "beat");
+  await phase(page, "leaving", 20);
+  const pictures = await page.evaluate(
+    () =>
+      (window as unknown as { pictures: unknown }).pictures as { out: boolean; strength: number }[],
+  );
+  const strengths = (out: boolean) =>
+    pictures.filter((picture) => picture.out === out).map(({ strength }) => strength);
+  expect(Math.max(...strengths(false))).toBeGreaterThan(10);
+  expect(strengths(true).length).toBeGreaterThan(0);
+  expect(Math.max(...strengths(true))).toBe(0);
   expect(errors).toEqual([]);
 });
 

@@ -33,8 +33,8 @@ const AHEAD = 0.3;
 /** Lamps within a map of 1 km, and the cars. */
 export const MOST_PATCHES = 1200;
 
-/** The strongest light in a map of bytes. */
-const BYTE_SCALE = 10;
+/** The strongest light in a map of bytes: the beam of a driver who flashes has 46 at its brightest. */
+const BYTE_SCALE = 50;
 /** Length and greatest width (m) of the light of a car. */
 const BEAM = { length: 27, width: 12 } as const;
 /** So much lower (m) than the street a beam counts: dipped light stays low on walls. */

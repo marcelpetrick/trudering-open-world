@@ -102,10 +102,10 @@ describe("REQ-075 the map", () => {
     expect(steps).toEqual(["map", "clear 000000 0", "screen", "clear 123456 1"]);
   });
 
-  it("holds a tenth of the light in bytes, which end at 1", () => {
+  it("holds a fiftieth of the light in bytes, which end at 1", () => {
     for (const [floats, scale] of [
       [true, 1],
-      [false, 10],
+      [false, 50],
     ] as const) {
       const map = createLampMap(fakeRenderer(floats).renderer);
       expect(map.scale).toBe(scale);

@@ -114,7 +114,26 @@ describe("REQ-075 one picture of the night", () => {
       ...{ police: () => [], drawn: () => [], player: () => undefined, left: () => [] },
     }));
     lamps.light(renderer, lookNorth());
-    expect(lampLight.numbers[0]).toBe(10);
+    expect(lampLight.numbers[0]).toBe(50);
+    lamps.rest();
+  });
+
+  it("has room in a map of bytes for a driver who flashes (REQ-078)", () => {
+    const { renderer, render } = fakeRenderer();
+    Object.assign(renderer, { extensions: { has: () => false } });
+    const lamps = createLamps(renderer, () => ({
+      ...{ street: undefined, heightAt: () => GROUND, left: () => [] },
+      traffic: () => trafficOf([at(0, -30)], { flash: [0] }),
+      ...{ police: () => [], drawn: () => [], player: () => undefined },
+    }));
+    lamps.light(renderer, lookNorth());
+    const scene = render.mock.lastCall?.[0] as Object3D;
+    const [beam] = read(scene.children[0] as Mesh, ["tint"]);
+    // The shape of a beam (lampMap.ts) is brightest at a tenth of its length: 0.9 ** 1.4.
+    const peak = (brightness(beam) * 0.9 ** 1.4) / (lampLight.numbers[0] as number);
+    // A byte ends at 1; a value far below it would show steps instead of a soft edge.
+    expect(peak).toBeLessThan(1);
+    expect(peak).toBeGreaterThan(0.8);
     lamps.rest();
   });
 

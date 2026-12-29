@@ -666,7 +666,7 @@ On 2026-12-23 the houses got image finishes, deeper windows and calmer colours (
 
 - **Download:** 928 kB for 14 images on high, 468 kB for 7 images on low. It starts with the first frame. Two older house images (220 kB) are gone.
 - **Graphics memory:** about 28 MB on high and 14 MB on low (calculated: RGBA with mipmaps).
-- **Texture units:** 6 for walls and plinths, 7 for roofs, of 16.
+- **Texture units:** 6 for walls and plinths, 7 for roofs, of 16. Since then the lamps of the night and a table of three.js came: 8 and 9, counted in the linked programs on 2026-12-29.
 - **Frame time:** walls that fill the picture cost more per pixel. The table shows the fastest of 9 alternating frames in SwiftShader at 960 × 540. The machine was busy and single frames varied by a factor of up to twelve, so read it as a hint. On the laptop's Intel Iris Xe v0.22.0 needs 10 ms per frame on average at three places with houses in view ([more pedestrians](#more-pedestrians-req-026)). A phone is not measured.
 
 | View | High before | High after | Low before | Low after |

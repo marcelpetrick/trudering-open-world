@@ -71,8 +71,8 @@ export const TRACKS: readonly Track[] = [
     [-9.5, 185.7, -112],
     [-152.5, 85.3, -140],
   ]),
-  // Off the road, past two wooden ramps.
-  track("field", 840, 12, [
+  // Off the road, 8 m past the low end of a wooden ramp.
+  track("field", 830, 12, [
     [-840.9, 374.3, 54],
     [-757.6, 432.9, 53],
     [-717.9, 513.2, -8],
@@ -80,7 +80,7 @@ export const TRACKS: readonly Track[] = [
     [-837.4, 661.3, -71],
     [-905.2, 635.3, -133],
     [-940.2, 588.7, -169],
-    [-948.3, 527.2, 177],
-    [-946.4, 439.8, 180],
+    [-937.4, 513.4, 159],
+    [-924.8, 453.5, 167],
   ]),
 ];

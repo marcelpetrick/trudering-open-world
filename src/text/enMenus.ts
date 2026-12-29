@@ -99,7 +99,7 @@ export const enMenus = {
       load: { keys: "X", fly: "water or paint in the balloons" },
       enter: {
         keys: "F or Enter",
-        walk: "get in (within 4 m of the car, also from the pogo stick); take a car that stands",
+        walk: "get in (within 4 m of the car, also from the pogo stick); take a car that stands; to borrow a bicycle, walk up to it",
         car: "get out",
       },
       vehicles: { keys: "G", ...everywhere(vehicles) },
@@ -148,7 +148,8 @@ export const enMenus = {
       pinch: { gesture: "Pinch", effect: "zoom" },
       walk: {
         gesture: "Walk buttons",
-        effect: "Car (get in), Call car (when the car is farther than 8 m), Fly, Picnic, Pogo",
+        effect:
+          "Car (get in), Take car (beside a car that stands), Call car (when the car is farther than 8 m), Fly, Picnic, Pogo",
       },
       pogo: { gesture: "Pogo buttons", effect: "Jump (hold for a big jump), Horn, Walk (get off)" },
       car: {

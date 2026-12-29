@@ -5,6 +5,8 @@ import { Group, InstancedMesh, type MeshStandardMaterial } from "three";
 import { describe, expect, it, vi } from "vitest";
 import { pressSiren } from "../../../src/car/ownSiren";
 import { newCarSession, WRECK_SECONDS } from "../../../src/car/session";
+import type { VehicleModel } from "../../../src/car/vehicleModel";
+import { plateOf } from "../../../src/cars/carFleet";
 import type { Box } from "../../../src/cars/collision";
 import { createTakeCar, type TakeGame, type TakeOptions } from "../../../src/game/takeCar";
 import { createDoorIndex } from "../../../src/inside/doors";
@@ -16,6 +18,11 @@ import { asVehicle, fakeVehicle, flatGame } from "./flatGame";
 const boxAt = (x: number, z = 0): Box => ({ x, z, heading: 0, halfLength: 2, halfWidth: 1 });
 /** Somebody or something in the air at the edge of the map (REQ-102). */
 const THROWN = { height: 9, x: 0, y: 9, z: 0, heading: 0, step: vi.fn(), pose: vi.fn() };
+/** The number on the plate of a drawn car. */
+function plateOn({ root }: VehicleModel): number | undefined {
+  const mesh = root.getObjectByName("NPC wreck") as InstancedMesh | undefined;
+  return mesh?.geometry.getAttribute("instancePlate").getX(0);
+}
 /** The player stands at x = 20 (flatGame), 1 m beside this car; their own is far away at x = 0. */
 const NEXT = 22;
 const SPAWN = { x: 60, z: 60, heading: 0 };
@@ -129,8 +136,9 @@ describe("REQ-098 a car of the traffic", () => {
     expect(play.mode.ground).toBe("car");
     expect(play.car).toMatchObject({ x: NEXT, z: 0, heading: 0, speed: 0 });
     expect(play.session.damage.health).toBe(60);
-    // An estate; its paint and its plate are tested in taken.test.ts.
+    // An estate; its paint is tested in taken.test.ts.
     expect(play.vehicle.spec.taken).toBe(2);
+    expect(plateOn(play.vehicle)).toBeCloseTo(plateOf(7), 6);
     expect(take.state.left).toEqual([
       { x: 0, z: 0, heading: 0, vehicle: "hatchback", health: 100 },
     ]);
@@ -232,12 +240,14 @@ describe("REQ-098 what F does not take", () => {
 describe("REQ-098 parked cars and police cars", () => {
   it("a parked car has no driver: the player gets in at once, and its place is free", () => {
     const { take, play, street, hideParked, showShoved, police } = setup();
-    street.parked = [boxAt(NEXT)];
+    street.parked = [boxAt(400), boxAt(NEXT)];
     street.officers = [{ x: NEXT, z: 10 }];
     street.house = (_x, z) => z > 4 && z < 6;
     expect(take.press()).toBe(true);
     expect([play.car.x, play.mode.ground]).toEqual([NEXT, "car"]);
-    expect([hideParked.mock.calls, showShoved.mock.calls]).toEqual([[[0]], [[[], 0]]]);
+    expect([hideParked.mock.calls, showShoved.mock.calls]).toEqual([[[1]], [[[], 0]]]);
+    // The same number plate as at the kerb.
+    expect(plateOn(play.vehicle)).toBeCloseTo(plateOf(1), 6);
     // It was hit before, and a house hides the player from the officer.
     expect(play.session.damage.health).toBe(80);
     expect(police.alarm).not.toHaveBeenCalled();

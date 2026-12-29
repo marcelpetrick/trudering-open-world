@@ -9,9 +9,9 @@ import { CAR_DESIGNS } from "../../../src/cars/carDesigns";
 import { CAR_SHAPES, POLICE_VARIANT } from "../../../src/cars/carShapes";
 import { actionOf } from "../../../src/game/actionTable";
 import { seatOf } from "../../../src/game/play";
-import { braking, cornering, laneChange, sprint, topSpeed } from "./takenDrive";
+import { braking, cornering, laneChange, leftAlone, sprint, topSpeed } from "./takenDrive";
 
-const [HATCHBACK, SALOON, VAN, SMALL, SUV, DELIVERY, TAXI] = [0, 1, 3, 4, 5, 6, 7];
+const [HATCHBACK, SALOON, ESTATE, VAN, SMALL, SUV, DELIVERY, TAXI] = [0, 1, 2, 3, 4, 5, 6, 7];
 const STREET = TAKEN_TYPES.filter((type) => type !== "police");
 const round = (value: number, digits = 1) => Number(value.toFixed(digits));
 
@@ -79,6 +79,29 @@ describe("REQ-098 how the cars of the street drive", () => {
       expect(slip).toBeLessThan(6);
       expect(heading).toBeLessThan(8);
     }
+  });
+
+  /** From town speed to the top speed of each type. */
+  const SPEEDS = [60, 100, 140, Infinity];
+
+  it.each([SALOON, ESTATE, VAN, DELIVERY])(
+    "type %s drives straight on, on every ground, once the player lets go of the wheel",
+    (type) => {
+      for (const surface of ["carriageway", "other"] as const)
+        for (const handbrake of [false, true])
+          for (const kmh of SPEEDS) {
+            const { rest } = leftAlone(takenSpec(type), kmh, { surface, handbrake });
+            expect(rest, `${surface}, ${kmh} km/h, handbrake ${handbrake}`).toBeLessThan(14);
+          }
+    },
+  );
+
+  it.each([VAN, DELIVERY])("type %s catches itself after the handbrake", (type) => {
+    for (const throttle of [0, 1])
+      for (const kmh of SPEEDS) {
+        const { most } = leftAlone(takenSpec(type), kmh, { handbrake: true, throttle });
+        expect(most, `${kmh} km/h, gas ${throttle}`).toBeLessThan(35);
+      }
   });
 });
 

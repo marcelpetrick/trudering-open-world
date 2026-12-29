@@ -33,10 +33,22 @@ const TIGHT: VehicleSpec["suspension"] = {
   ...redHatchback.suspension,
   ...{ pitchPerAccel: 0.004, rollPerAccel: 0.005, frequency: 1.8 },
 };
-/** A big box on small wheels, which shoves other cars aside and hardly minds. */
+/**
+ * Off the gas the engine brakes the driven wheels. At the rear alone that takes their side grip, and
+ * on grass such a car went on turning by itself. So its engine brakes only this much of the red car's.
+ */
+const REAR_DRIVE: Partial<VehicleSpec> = {
+  frontDriveShare: 0,
+  engineBrakeTorquePerRpm: 0.3 * redHatchback.engineBrakeTorquePerRpm,
+};
+/**
+ * A big box on small wheels, which shoves other cars aside and hardly minds. Its slide is short and
+ * shallow, and it catches itself; without numbers for it the handbrake would spin the van round.
+ */
 const BOX: Partial<VehicleSpec> = {
-  ...{ suspension: TALL, frontDriveShare: 0, dragArea: 1.15, reverseMaxSpeed: 4 },
-  ...{ steerSpeed: 2, steerSettle: 0.15, drift: undefined },
+  ...{ ...REAR_DRIVE, suspension: TALL, dragArea: 1.15, reverseMaxSpeed: 4 },
+  ...{ steerSpeed: 2, steerSettle: 0.15 },
+  drift: { grip: 0.85, deep: 0.42, shallow: 0.24, softer: 0.3, calm: 4 },
 };
 
 /** In the order of CAR_SHAPES. */
@@ -54,7 +66,7 @@ const FEELS: readonly Feel[] = [
   {
     ...{ top: 225, torque: 1.3 },
     more: {
-      ...{ dragArea: 0.6, stability: 6, frontDriveShare: 0, brakeDecel: 9.6 },
+      ...{ ...REAR_DRIVE, dragArea: 0.6, stability: 6, brakeDecel: 9.6 },
       ...{ gripLimit: 9.3, steerAccel: 9.2, shiftPause: 0.22 },
       sound: { pitch: 0.93, bright: 0.85, rough: 0, lever: 0.9, level: 0.9 },
     },
@@ -63,7 +75,7 @@ const FEELS: readonly Feel[] = [
   {
     ...{ top: 205, torque: 1.12 },
     more: {
-      ...{ dragArea: 0.68, frontDriveShare: 0, brakeDecel: 9.5, gripLimit: 9.1, steerAccel: 9 },
+      ...{ ...REAR_DRIVE, dragArea: 0.68, brakeDecel: 9.5, gripLimit: 9.1, steerAccel: 9 },
       drift: { grip: 0.78, deep: 0.8, shallow: 0.45, softer: 0.3, calm: 2.6 },
       sound: { pitch: 0.95, bright: 0.9, rough: 0, lever: 0.95, level: 0.95 },
     },

@@ -25,6 +25,9 @@
 ## What you can do
 
 - 🚗 **Drive five vehicles.** Press **G**: a car with six gears and 200 km/h (the blue one has white stripes), a buggy, a tank, a school bus, and a bicycle with a cat on its rack. Hold **Shift** for a boost of up to 5 s; it takes the bicycle from 22 to 35 km/h. Press **B** for the horn, or the bell.
+- 🚕 **Take another car.** Press **F** beside one that stands: the driver gets out, and it is yours. Each type drives differently; an empty police car is the fastest, with its siren on **B**.
+- 🚲 **Borrow a bicycle.** 41 stand around the town. Walk up to one, and you ride.
+- 🏁 **Race against the clock.** Drive a full round through the gates of [three tracks](docs/playing.md#races), with any vehicle.
 - 🚌 **Drive the school bus from stop to stop.** Stop beside the people who wait: they get on, ride along and walk home.
 - 💥 **Crash, and repair in 3 seconds.** Doors fly off, trees fall, hedges and fences break. Only houses hold. Hold **R** and all is whole again.
 - 🚓 **Run from the police.** Pass a [speed check](docs/playing.md#police) too fast, or hit four cars, signs or lamps, and they come. Ram them and up to ten cars chase you. An officer even pulls you out of a tank.
@@ -76,7 +79,7 @@ Press **H** in the game for this list. [How to play](docs/playing.md) explains t
 | B | on the pogo stick: honk | honk; on the bicycle: ring the bell | honk |
 | T | | in the tank: fire a paint shot | drop a balloon |
 | X | | | water or paint in the balloons |
-| F or Enter | get in (within 4 m of the car, also from the pogo stick); take a car that stands | get out | |
+| F or Enter | get in (within 4 m of the car, also from the pogo stick); take a car that stands; to borrow a bicycle, walk up to it | get out | |
 | G | choose the red car, the buggy, the tank, the school bus or the bicycle, and its colour (while it stands) | choose the red car, the buggy, the tank, the school bus or the bicycle, and its colour (while it stands) | choose the red car, the buggy, the tank, the school bus or the bicycle, and its colour (while it stands) |
 | J | get on or off the pogo stick | | |
 | P | set up or pack away a picnic (gets off the pogo stick first) | | |
@@ -96,7 +99,7 @@ Press **H** in the game for this list. [How to play](docs/playing.md) explains t
 | Stick on the left | walk, steer or fly; push it far to run or to fly faster |
 | Drag on the right | look around |
 | Pinch | zoom |
-| Walk buttons | Car (get in), Call car (when the car is farther than 8 m), Fly, Picnic, Pogo |
+| Walk buttons | Car (get in), Take car (beside a car that stands), Call car (when the car is farther than 8 m), Fly, Picnic, Pogo |
 | Pogo buttons | Jump (hold for a big jump), Horn, Walk (get off) |
 | Car buttons | Gas, Brake, Boost (hold), Handbrake, Exit, Horn (on the bicycle: Bell), Fix (hold to repair), Paint (at a car repair shop) |
 | Fly buttons | ▲ and ▼ fly up and down, Horn honks, Walk leaves the airplane on foot |

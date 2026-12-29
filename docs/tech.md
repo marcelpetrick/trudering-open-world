@@ -383,7 +383,7 @@ Drive faster than 25 km/h, steer a little and hold **Space**. The tail breaks lo
 - [physics.ts](../src/car/physics.ts) keeps one more number while the tail is loose: `loose`, from 1 (held) down to 0 (grip is back). A car that grips does not have it, so normal driving runs through the same code as before. The top speeds and the circles at 30, 50 and 100 km/h are the same to the last digit.
 - A loose rear axle has 80 % of its side grip. A torque turns the car towards a slip angle that depends on the steering: `deep` without and `shallow` with full steering against the slide. The front wheels follow the path, so the picture shows them turned against the slide.
 - Full steering with **Space** has no limit on the turn. After 1.5 to 3 s the car spins.
-- The numbers of each vehicle are in `drift` in [spec.ts](../src/car/spec.ts). A vehicle without them, like the tank, never drifts.
+- The numbers of each vehicle are in `drift` in [spec.ts](../src/car/spec.ts), those of the cars of the street in [takenSpecs.ts](../src/car/takenSpecs.ts). A vehicle without them, like the tank, never drifts.
 
 **Measured drift.** 90 km/h, 30 % steering, 1 s of **Space**, then full gas and half steering against the slide, on a flat plane in the 60 Hz simulation.
 
@@ -509,6 +509,17 @@ The player can drive each car of the traffic and the police car. A taken car is 
 | 7 Taxi | 5.1 s | 195 km/h | 40.6 m | 1,700 kg | The start |
 | Police car | 4.5 s | 250 km/h | 36.4 m | 1,500 kg | Start, top speed and brakes |
 | Red car, to compare | 7.7 s | 200 km/h | 39.8 m | 1,250 kg | – |
+
+**Hands off the wheel.** Full steering for 1 s, then neither steering nor gas for 24 s. The table shows how far the car still turns by itself from 2 s on: the most of 60, 100, 140 km/h and the top speed, on the street and on grass.
+
+| Type | Before 2026-12-29 | Now |
+|---|---:|---:|
+| 1 Saloon | 93° | 13° |
+| 2 Estate | 86° | 9° |
+| 3 Van | 69° | 5° |
+| 6 Delivery van | 65° | 10° |
+
+The engine brakes the driven wheels, and at the rear alone that takes their side grip. So these four brake with 30 % of the engine of the red car, and roll out farther. After 1 s of **Space** with full steering on the street, the two vans turn by at most 31° more without gas; before it was 121°. They now have `drift` numbers for a short, shallow slide.
 
 | File | Job |
 |---|---|
@@ -1662,7 +1673,7 @@ Set quality with `?quality=low` or `?quality=high`. The browser stores the choic
 - **The light of the moon.** [moonlight.ts](../src/night/moonlight.ts) has all numbers. The moon takes the place of the sun, so it casts the shadows. It stands lower, so the far shadow map gets more depth ([shadows.ts](../src/shadows.ts)). Low has no light from the dome, so its fill is twice as strong at night (`nightFill` in [atmosphere.ts](../src/look/atmosphere.ts)).
 - **The night sky.** [dome.ts](../src/night/dome.ts) draws the dark blue, the light above Munich and the moon with its phase. [starField.ts](../src/night/starField.ts) draws the stars in one draw call.
 - **The lamps.** No lamp is a light of three.js, because each of those would slow down every material. There are three parts, and [lamps.ts](../src/night/lamps.ts) fills them for each picture:
-  1. *A map of the light from above* ([lampMap.ts](../src/night/lampMap.ts)): 512 × 512 pixels for 256 m around the camera, and up to 1,024 m in flight. Each street lamp is a round pool in it, each driving car a beam, and all are one draw call. The colour holds the light. The alpha holds the height of the ground, so that roofs and tree tops stay dark. A card that cannot draw into half floats gets a map of bytes with a tenth of the light, and the shaders multiply it.
+  1. *A map of the light from above* ([lampMap.ts](../src/night/lampMap.ts)): 512 × 512 pixels for 256 m around the camera, and up to 1,024 m in flight. Each street lamp is a round pool in it, each driving car a beam, and all are one draw call. The colour holds the light. The alpha holds the height of the ground, so that roofs and tree tops stay dark. A card that cannot draw into half floats gets a map of bytes with a fiftieth of the light, and the shaders multiply it. So the beam of a driver who flashes still fits, and a street lamp has 23 steps from dark to bright.
   2. *The light in the shaders* ([lampLight.ts](../src/look/lampLight.ts)): each lit material reads this map once. The headlamps of the player are a cone that the same piece of shader works out. All materials share one list of numbers and one place for the map. three.js hands both on by reference; a [browser test](../tests/e2e/scenes/lamps.spec.ts) proves it, because an update of three.js could end that.
   3. *Cones and halos in the air* ([glow.ts](../src/night/glow.ts)): one draw call for all of them.
 - **The lamps shine only while the street is drawn.** `look.render` switches them on before its picture and off after it. By day, in the rooms and in the pictures of the far trees the strength is 0 and the shader skips the lamps. So the day looks exactly as before. An error in a lamp switches them off, and the game goes on.
@@ -1670,6 +1681,7 @@ Set quality with `?quality=low` or `?quality=high`. The browser stores the choic
 - **A taken car** ([REQ-098](requirements.md#requirements)) shines as the red car does, from its own lamps. `spec.taken` says which type it is. The glass in its paint glows while `seat(true)` holds, because the shader takes the driver from `instanceLamps`. A broken front is the uniform `carHeadlamps` of [carMaterial.ts](../src/cars/carMaterial.ts): the night sets it to 0 for its picture only, so the day does not see it and no shader is built.
 - **Blue lights.** While a blue light of the police is lit, it is one more pool in the map with a radius of 11 m. Its middle lies 2.5 m to the side of the lamp. The two lights take turns, so the shine swings from side to side. [lamps.ts](../src/night/lamps.ts) finds the lights by the name `blue light`, those of a chase and those of the player's police car. Give this name to a new one.
 - **Left vehicles.** The vehicles that the player has left are dark: `left` in the sources of [lamps.ts](../src/night/lamps.ts) lists them.
+- **Who shines.** Street lamps come from `eachLamp` in [street/index.ts](../src/street/index.ts), which leaves out bent and broken ones. The beams of the traffic come from the lanes, so a car behind the camera lights the street too. Halos and tail lamps come from the buffers that draw the cars: a car without a driver is dark. [vehicles.ts](../src/night/vehicles.ts) has the places of the lamps of the player's five vehicles. They shine only while the player sits inside: not in a vehicle left in the street, and not in the [arrest scene](#the-arrest-scene-req-061) once the player is out.
 - **Limits.** The light of a lamp passes through walls and cars. A dented car that is drawn on its own has the beam, but no halo. A car that is thrown off its lane has none.
 - **Things that no light falls on**, such as traffic signs, smoke, steam and the mark of an errand, follow one shared number, `unlit` ([unlit.ts](../src/look/unlit.ts)). Give it to each new thing of this kind.
 - **Lit windows.** [windowGlow.ts](../src/night/windowGlow.ts) is a part of the wall shader ([facadeMaterial.ts](../src/look/facadeMaterial.ts)). It is always there, and the uniform `lookNight` switches it on, so no shader is built at the switch and by day the walls stay the same to the pixel. The number of the house, the wall, the storey and the column decide if a window is lit and in which light. The walls of a house differ by the width of their bays. From 90 to 160 m the windows fade into the mean glow of their wall, or they would flicker. Schools, shops, offices and halls have few lit windows, in cold light. Those are the houses with wide windows and the 141 whose tag in OpenStreetMap says so (`PUBLIC_TAGS` in [houseRules.ts](../src/look/houseRules.ts)). The mark for the shader is a quarter that is added to the number of storeys, so it needs no number more for each point. A shop that only [shops.json](../web/public/world/turnerschule/shops.json) knows has no mark. It costs no draw call and reads no picture.
@@ -1950,7 +1962,7 @@ The [facade shader](../src/look/facadeMaterial.ts) draws frames, sashes, glass, 
 
 **Glass and downpipes on high (REQ-079).** Windows, glass doors and roof windows mirror the light of the sky, with some clouds and the dark line of the roofs across the street (`MIRROR` in the [facade shader](../src/look/facadeMaterial.ts)). The mirror takes its light from the sky of the scene, so it changes with the [light](../src/look/light.ts). That light is the dimmed sky of the day. So at night (`lookNight`) the mirror does not brighten it and has no clouds, or a dark pane would look lit. A wall of at least 4 m below a level eave has a downpipe 16 cm from one end (`downpipe` in [facadeGeometry.ts](../src/look/facadeGeometry.ts)). Walls with a door, gables, garages and sheds have none, and neither has a wall whose first window, sill, rail or shutter reaches the pipe. The place of the pipe is in the first value of `lookDoor`, which a wall without a door does not need. Low quality has neither of the two.
 
-The [house textures](../src/look/surfaces.ts) give brightness and relief; the colour comes from the data. One array texture holds the colours of the six wall finishes and one their relief, at 512 × 512 pixels per layer. So the wall and plinth materials need 6 texture units and the roof material 7, of the 16 that a phone has. The download starts with the first frame. A finish shows its drawn courses, boards or tiles until its image is there, and keeps them when the file is missing. Low quality loads no normal maps. The arrays and the roof images take about 28 MB of graphics memory on high and 14 MB on low.
+The [house textures](../src/look/surfaces.ts) give brightness and relief; the colour comes from the data. One array texture holds the colours of the six wall finishes and one their relief, at 512 × 512 pixels per layer. So the wall and plinth materials need 8 texture units and the roof material 9, of the 16 that a phone has. These include the sky, two shadow maps, the lamps and a table of three.js (counted in the linked programs on 2026-12-29). The download starts with the first frame. A finish shows its drawn courses, boards or tiles until its image is there, and keeps them when the file is missing. Low quality loads no normal maps. The arrays and the roof images take about 28 MB of graphics memory on high and 14 MB on low.
 
 The [building batch](../src/look/buildings.ts) joins the entrance steps to the plinth mesh. The [roof builder](../pipeline/details.py) adds gutters to the existing eaves and caps level ridges where pitched planes meet. The largest fitting roof face gets a dormer or roof window under A-31. A seeded subset of pitched residential roofs gets one chimney that fits near the ridge. The DOP40 samples still set the colour of the underlying roof surfaces.
 
@@ -3615,44 +3627,6 @@ Check: `npx vitest run tests/unit/riders`.
 2. Run `npm run build`, then `npx playwright test tests/e2e/car_take.spec.ts`. The test passes.
 3. Press **F** beside a car at a red light. The driver gets out, and you drive the car. `window.__game.take` lists the vehicle that you left.
 
-### B65. Races (REQ-099)
-
-**Purpose.** The player drives a full round through gates against the clock. **E** at a start line starts and stops a race; on touch screens it is the button **Race**. The choices are in [A-280 to A-284](requirements.md#assumptions-to-confirm).
-
-| File | Job |
-|---|---|
-| [tracks.ts](../src/race/tracks.ts) | The table of the tracks: each gate with its place and the way through it. |
-| [run.ts](../src/race/run.ts) | The rules of a round: countdown, clock, gates in order, missed gates. No page and no 3D. |
-| [best.ts](../src/race/best.ts) | The best time of each track with each vehicle, in the storage of the browser. A taken car has the `id` of the red car, so its key is `spec.taken`: `police`, or 0 to 7. |
-| [gates.ts](../src/race/gates.ts) | The gates, the start line and the arrow. |
-| [hud.ts](../src/race/hud.ts), [race.css](../src/race/race.css) | The box with the gate and the clock, and the result. |
-| [desk.ts](../src/race/desk.ts) | What the rest of the game may ask a race. |
-| [open.ts](../src/race/open.ts) | The races in the game. It loads after the first picture ([scene.ts](../src/race/scene.ts)). |
-
-**The tracks.** The times are from a simple robot driver that follows the way ([driver.ts](../tests/unit/race/driver.ts)), without boost and without traffic. It drives the tank without the trees, because the tank fells them in the game. [The test](../tests/unit/race/tracks.real.test.ts) lets every vehicle drive a full round of every track.
-
-| Track | Length | Gates | Red car | Buggy | Tank | Bus | Bicycle |
-|---|---|---|---|---|---|---|---|
-| Short round | 1,060 m | 8 | 63 s | 65 s | 108 s | 87 s | 190 s |
-| Long round | 3,330 m | 20 | 160 s | 170 s | 289 s | 227 s | 593 s |
-| Field round | 840 m | 9 | 68 s | 57 s | 87 s | 81 s | 154 s |
-
-**Why a table.** The places are few, and a person must like them. So they are fixed, and [a test on the shipped map](../tests/unit/race/tracks.real.test.ts) proves them again whenever the map changes: free ground for 3.7 m at each gate, no wall, fence, tree or water on the way, a start line with room for every vehicle, and a ramp beside the way of the field. The bends of the field are wide enough for the bus.
-
-**The way of a step.** `open.ts` gives a race the way of the vehicle since the last picture. `run.ts` counts a gate when this way goes between the posts, forwards. So a slow computer that plays many steps in a picture misses no gate. A way faster than 80 m/s is a jump and crosses nothing. The finish is a point on the way, so the time does not depend on the pictures.
-
-**Who asks.** `play.race` is the [desk](../src/race/desk.ts). [driving.ts](../src/game/driving.ts) asks `holds` and gives no gas in the countdown. `main.ts` asks `press` for E before the doors, the crows and the errands, and `running` before a step of the errand. The maps ask `map` for the flags and the way.
-
-**Drawing.** Three meshes with one material: the gates, the start line and the arrow. The arrow leans towards the camera, so a gate ahead shows as up and a gate behind as down. They are made at the start of a race and freed at its end. The shader is compiled when the part loads and is kept, so the first race starts smoothly. Without a race nothing is drawn.
-
-**Another vehicle or track.** A new vehicle works without a change: the race reads its `id`, `taken`, `length` and `height` from its `VehicleSpec`. It must be lower than 4.7 m. For a new track, add a row to `TRACKS`, its corners to [ways.ts](../tests/unit/race/ways.ts) and its name to the four languages. Then run the check.
-
-**Check it.**
-
-1. Run `npx vitest run tests/unit/race`. All tests pass.
-2. Run `npm run build`, then `npx playwright test tests/e2e/race.spec.ts --workers 1`. Both tests pass.
-3. Open the game with `?teleport`, get in the car, and run `__teleport("car", 57, -28, 0.66, 0)` in the console of the browser. The box shows "Short round". Press **E**.
-
 ### B64. Bicycles to borrow (REQ-101)
 
 **Purpose.** Bicycles stand in the streets. Who walks up to one rides it, F gets off, and it stays there ([REQ-101](requirements.md#requirements), [A-270 to A-278](requirements.md#assumptions-to-confirm)).
@@ -3679,6 +3653,44 @@ Check: `npx vitest run tests/unit/riders`.
 1. Run `npx vitest run tests/unit/street/bikes.test.ts tests/unit/street/bikes.real.test.ts tests/unit/game/borrowRules.test.ts tests/unit/game/borrowBike.test.ts`. All tests pass.
 2. Run `npm run build`, then `npx playwright test tests/e2e/borrow.spec.ts`. The test passes.
 3. Walk up to a bicycle. `window.__game.bikes` lists all of them with their places, and `riding` is the number of yours.
+
+### B65. Races (REQ-099)
+
+**Purpose.** The player drives a full round through gates against the clock. **E** at a start line starts and stops a race; on touch screens it is the button **Race**. The choices are in [A-280 to A-284](requirements.md#assumptions-to-confirm).
+
+| File | Job |
+|---|---|
+| [tracks.ts](../src/race/tracks.ts) | The table of the tracks: each gate with its place and the way through it. |
+| [run.ts](../src/race/run.ts) | The rules of a round: countdown, clock, gates in order, missed gates. No page and no 3D. |
+| [best.ts](../src/race/best.ts) | The best time of each track with each vehicle, in the storage of the browser. A taken car has the `id` of the red car, so its key is `spec.taken`: `police`, or 0 to 7. |
+| [gates.ts](../src/race/gates.ts) | The gates, the start line and the arrow. |
+| [hud.ts](../src/race/hud.ts), [race.css](../src/race/race.css) | The box with the gate and the clock, and the result. |
+| [desk.ts](../src/race/desk.ts) | What the rest of the game may ask a race. |
+| [open.ts](../src/race/open.ts) | The races in the game. It loads after the first picture ([scene.ts](../src/race/scene.ts)). |
+
+**The tracks.** The times are from a simple robot driver that follows the way ([driver.ts](../tests/unit/race/driver.ts)), without boost and without traffic. It drives the tank without the trees, because the tank fells them in the game. [The test](../tests/unit/race/tracks.real.test.ts) lets every vehicle drive a full round of every track.
+
+| Track | Length | Gates | Red car | Buggy | Tank | Bus | Bicycle |
+|---|---|---|---|---|---|---|---|
+| Short round | 1,060 m | 8 | 63 s | 65 s | 108 s | 87 s | 190 s |
+| Long round | 3,330 m | 20 | 160 s | 170 s | 289 s | 227 s | 593 s |
+| Field round | 830 m | 9 | 66 s | 56 s | 86 s | 79 s | 152 s |
+
+**Why a table.** The places are few, and a person must like them. So they are fixed, and [a test on the shipped map](../tests/unit/race/tracks.real.test.ts) proves them again whenever the map changes: free ground for 3.7 m at each gate, no wall, fence, tree or water on the way, a start line with room for every vehicle, and a ramp beside the way of the field. The bends of the field are wide enough for the bus. The field round passes 8 m beside the low end of a ramp. It does not lead over it: the ramp points out of the round, and a jump from it lands far outside.
+
+**The way of a step.** `open.ts` gives a race the way of the vehicle since the last picture. `run.ts` counts a gate when this way goes between the posts, forwards. So a slow computer that plays many steps in a picture misses no gate. A way faster than 80 m/s is a jump and crosses nothing. The finish is a point on the way, so the time does not depend on the pictures.
+
+**Who asks.** `play.race` is the [desk](../src/race/desk.ts). [driving.ts](../src/game/driving.ts) asks `holds` and gives no gas in the countdown. `main.ts` asks `press` for E before the doors, the crows and the errands, and `running` before a step of the errand. The maps ask `map` for the flags and the way.
+
+**Drawing.** Three meshes with one material: the gates, the start line and the arrow. The arrow leans towards the camera, so a gate ahead shows as up and a gate behind as down. They are made at the start of a race and freed at its end. The shader is compiled when the part loads and is kept, so the first race starts smoothly. Without a race nothing is drawn.
+
+**Another vehicle or track.** A new vehicle works without a change: the race reads its `id`, `taken`, `length` and `height` from its `VehicleSpec`. It must be lower than 4.7 m. For a new track, add a row to `TRACKS`, its corners to [ways.ts](../tests/unit/race/ways.ts) and its name to the four languages. Then run the check.
+
+**Check it.**
+
+1. Run `npx vitest run tests/unit/race`. All tests pass.
+2. Run `npm run build`, then `npx playwright test tests/e2e/race.spec.ts --workers 1`. Both tests pass.
+3. Open the game with `?teleport`, get in the car, and run `__teleport("car", 57, -28, 0.66, 0)` in the console of the browser. The box shows "Short round". Press **E**.
 
 ### B66. The edge of the map (REQ-102)
 

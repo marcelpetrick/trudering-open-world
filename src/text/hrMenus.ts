@@ -85,7 +85,7 @@ export const hrMenus: MenuTexts = {
       load: { keys: "X", fly: "voda ili boja u balonima" },
       enter: {
         keys: "F ili Enter",
-        walk: "uđi u auto (najviše 4 m od njega, i s pogo štapa); uzmi auto koji stoji",
+        walk: "uđi u auto (najviše 4 m od njega, i s pogo štapa); uzmi auto koji stoji; za posudbu bicikla samo mu priđi",
         car: "izađi",
       },
       vehicles: { keys: "G", ...everywhere(vehicles) },
@@ -130,7 +130,8 @@ export const hrMenus: MenuTexts = {
       pinch: { gesture: "Dva prsta", effect: "zumiraj" },
       walk: {
         gesture: "Gumbi pješice",
-        effect: "Auto (uđi), Zovi auto (kad je auto dalje od 8 m), Leti, Piknik, Pogo",
+        effect:
+          "Auto (uđi), Uzmi (kraj auta koji stoji), Zovi auto (kad je auto dalje od 8 m), Leti, Piknik, Pogo",
       },
       pogo: {
         gesture: "Gumbi na pogo štapu",

@@ -13,7 +13,6 @@ import { newCarSession, WRECK_SECONDS, type CarPose, type CarSession } from "../
 import { keepDamage } from "../car/swap";
 import { createTakenModel, type TakenCar } from "../car/taken";
 import type { VehicleModel } from "../car/vehicleModel";
-import { plateOf } from "../cars/carFleet";
 import { paintOf, POLICE_VARIANT } from "../cars/carShapes";
 import { boxContact, type Box, type CarBox } from "../cars/collision";
 import type { createGuard } from "../guard";
@@ -154,7 +153,7 @@ export function createTakeCar(game: TakeGame, options: TakeOptions) {
         (npcs.now?.simulation.takeable(x, z, NEAR) ?? []).map(
           ({ id, box, variant, paint, health }) => ({
             ...{ kind: "traffic", id, box },
-            car: { type: variant, colour: paint, plate: plateOf(id), health },
+            car: { type: variant, colour: paint, plate: id, health },
           }),
         ),
       detach: (id) => npcs.now?.simulation.takeCar(id),
@@ -166,7 +165,7 @@ export function createTakeCar(game: TakeGame, options: TakeOptions) {
           if (!breakables.parkedWhole(id)) return [];
           const type = variantAt(id);
           const health = Math.max(1, breakables.parkedHealth(id));
-          const car = { type, colour: paintOf(type, id), plate: plateOf(id), health };
+          const car = { type, colour: paintOf(type, id), plate: id, health };
           return [{ kind: "parked", id, box, car }];
         }),
       detach(id) {
