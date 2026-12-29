@@ -6,7 +6,10 @@ import { carAspect, pedAspect } from "../../../src/street/signals";
 import type { RealWorld } from "./crashWorld";
 
 /** The lights of the map; `now` tells the seconds since the start. */
-export function lightsOf({ graph, street }: RealWorld, now: () => number) {
+export function lightsOf(
+  { graph, street }: Pick<RealWorld, "graph" | "street">,
+  now: () => number,
+) {
   const plan = planSignals(graph, street);
   const groupOf = signalGroups(plan.approaches);
   return createJunctionLights(

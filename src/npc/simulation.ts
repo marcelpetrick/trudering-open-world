@@ -358,7 +358,7 @@ const OUTLINE = {
   halfLength: Math.max(...CAR_SHAPES.map(({ length }) => length)) / 2,
   halfWidth: Math.max(...CAR_SHAPES.map(({ width }) => width)) / 2,
 };
-/** A new person keeps so much room (m) between their body and what stands there. */
+/** A new person, and their dog, keeps so much room (m) between their body and what stands there. */
 const START_ROOM = 0.1;
 /** REQ-091: above the numbers of the start so many come at most in a spawn check ... */
 const NEWCOMERS = { people: 4, cars: 1 };
@@ -665,12 +665,18 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     }
   }
 
-  /** REQ-026: true when a car at this place would stand on somebody. */
+  /** REQ-026, REQ-087: true when a car at this place would stand on somebody or on a dog. */
   function isOnSomebody({ x, z, heading }: CarSlot) {
     const box = { x, z, heading, ...OUTLINE };
-    const isIn = (at: Pick<Pose, "x" | "z">) =>
-      circleOutOfBox(at.x, at.z, PERSON_RADIUS + PEOPLE_ROOM, box) !== undefined;
-    return people.some((person) => isIn(writePose(graph.walk, person, spot))) || guests.some(isIn);
+    const isIn = (at: Pick<Pose, "x" | "z">, radius = PERSON_RADIUS) =>
+      circleOutOfBox(at.x, at.z, radius + PEOPLE_ROOM, box) !== undefined;
+    const isOn = (person: Pedestrian) => {
+      if (isIn(writePose(graph.walk, person, spot))) return true;
+      if (person.dog === 0) return false;
+      writeDogHome(graph.walk, person, spot);
+      return isIn(spot, DOG_RADIUS);
+    };
+    return people.some(isOn) || guests.some((guest) => isIn(guest));
   }
 
   function startCar(slot: Slot) {
@@ -728,21 +734,23 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
         first = person;
       }
       nextId++;
-      giveDog(person, alone);
+      giveDog(person, alone, taken);
       people.push(person);
     }
   }
 
   /**
-   * REQ-087: some new people have a dog. It takes no number of the crowd, so the same seed starts the
-   * same people as without dogs.
+   * REQ-087: some new people have a dog, where it stands in nothing. It takes no number of the crowd, so
+   * the same seed starts the same people as without dogs.
    */
-  function giveDog(person: Pedestrian, alone: boolean) {
+  function giveDog(person: Pedestrian, alone: boolean, taken: readonly Box[]) {
     if (!closed) return;
     const living = people.flatMap(({ dog }) => (dog > 0 ? [dog] : []));
     if (living.length >= dogPlaces(personRing.target)) return;
     const dog = dogOf(person.look, alone, living);
     if (dog === 0 || closed(person.edge, true)) return;
+    writeDogHome(graph.walk, person, spot);
+    if (taken.some((box) => circleOutOfBox(spot.x, spot.z, DOG_RADIUS + START_ROOM, box))) return;
     person.dog = dog;
     person.cycle = cycleOf(person.look);
   }

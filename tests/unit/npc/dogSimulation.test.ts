@@ -3,7 +3,7 @@
 // the traffic sees of a dog.
 import { describe, expect, it } from "vitest";
 import { dogOf, dogPlaces } from "../../../src/npc/dogWalkers";
-import { pedestrianPose, type Pedestrian } from "../../../src/npc/pedestrians";
+import { pedestrianPose, writeDogHome, type Pedestrian } from "../../../src/npc/pedestrians";
 import { createNpcSimulation, type NpcOptions, type NpcView } from "../../../src/npc/simulation";
 import { PEDESTRIAN_RING } from "../../../src/npc/spawn";
 import type { FenceBetween } from "../../../src/street/fenceBetween";
@@ -81,6 +81,34 @@ describe("dogs in the crowd (REQ-087)", () => {
     npc.step(0, view());
     expect(withDogs(npc.pedestrians)).toEqual([]);
     expect(new Set(asked)).toEqual(new Set(["built"]));
+  });
+
+  it("starts no dog in a car or a thing beside its walker, and the walker without it", () => {
+    // One path to the north. Whoever walks south has the dog 5 to 15 cm left or right of its middle.
+    const path = graphOf([], { xz: [0, 0, 0, -8000], e: [0, 1, 0] });
+    // A long thing with its near side 40 cm to the east of the middle.
+    const thing = { x: 0.45, z: -400, heading: 0, halfLength: 400, halfWidth: 0.05 };
+    /** The people with a dog who walk south, and how far to the east their dogs are. */
+    const southwards = (lying: NpcView["lying"]) => {
+      const found = Array.from({ length: 40 }, (_, seed) => {
+        const npc = createNpcSimulation(path, {
+          ...{ seed, fenceBetween: noFence },
+          pedestrianRing: { ...PEDESTRIAN_RING, target: 60 },
+        });
+        npc.step(0, view(100, -400, { lying }));
+        return npc.pedestrians.filter(({ forward }) => !forward);
+      }).flat();
+      const at = { x: 0, z: 0 };
+      const dogs = withDogs(found).map((one) => (writeDogHome(path.walk, one, at), at.x));
+      return { people: found.length, dogs };
+    };
+    const [free, beside] = [southwards([]), southwards([thing])];
+    // The body of a dog is 25 cm, and it keeps 10 cm.
+    const near = (dogs: readonly number[]) => dogs.filter((x) => x > 0.4 - 0.25 - 0.1);
+    expect(near(free.dogs).length).toBeGreaterThan(0);
+    expect(near(beside.dogs)).toEqual([]);
+    expect(beside.dogs.length).toBeGreaterThan(0);
+    expect(beside.people).toBeGreaterThan(100);
   });
 
   it("never has more dogs than places, also after a long time", () => {

@@ -24,6 +24,13 @@ const LEADS_BACK = Math.cos((155 * Math.PI) / 180);
 const LEAST_LANE = 1;
 /** Where the cars turn right before a stop line, it lies so much (m) farther back: the length of a car. */
 const HOLD_BACK = 5;
+/**
+ * A lane behind a turn gets metres of the turn up to this length (m): room for two of the longest cars with 2 m behind
+ * each. With room for one the queue before the turn grows. With none a car ignores the light at the end,
+ * as it would still stand in the junction before it (standLength in traffic.ts). From 15 m on, new cars
+ * would appear on the turn.
+ */
+const WAIT_ROOM = 14;
 
 /** So much (m) of a piece can a lane give up. */
 const spare = ({ length }: Lane, piece: number) =>
@@ -74,6 +81,12 @@ function curve(from: Pose, to: Pose, gap: number) {
   return lineOf(bend(from.x, ax, bx, to.x), bend(from.z, az, bz, to.z));
 }
 
+/** The lane with this piece before its start, where the piece ends. */
+const startWith = (piece: Pick<Lane, "xs" | "zs">, lane: Lane): Lane => ({
+  ...lane,
+  ...lineOf([...piece.xs.slice(0, -1), ...lane.xs], [...piece.zs.slice(0, -1), ...lane.zs]),
+});
+
 /**
  * Moves the end of a lane back: the last piece goes to its links. Else a car that waits there stands in
  * the way of those who turn.
@@ -81,21 +94,17 @@ function curve(from: Pose, to: Pose, gap: number) {
 function holdBack(lanes: Lane[], index: number) {
   const lane = lanes[index] as Lane;
   const end = lane.length - spare(lane, HOLD_BACK);
-  const { xs, zs } = stretchOf(lane, end, lane.length);
+  const piece = stretchOf(lane, end, lane.length);
   lanes[index] = stretchOf(lane, 0, end);
-  for (const turn of lane.next) {
-    const link = lanes[turn] as Lane;
-    // The link starts where the lane ended.
-    const line = lineOf([...xs.slice(0, -1), ...link.xs], [...zs.slice(0, -1), ...link.zs]);
-    lanes[turn] = { ...link, ...line };
-  }
+  for (const turn of lane.next) lanes[turn] = startWith(piece, lanes[turn] as Lane);
 }
 
 /**
  * The graph for the traffic. The lanes keep their numbers, and the turns come after them. Both sides
  * of a street give up a piece for the turn, as the edge of the map is right behind them. A start to which
- * other lanes lead stays where it is, and those lanes end a little earlier. No way leads into a street
- * that ends for good, unless there is no other one.
+ * other lanes lead stays where it is, and those lanes end a little earlier. Any other lane that is too
+ * short to wait on starts on the turn. No way leads into a street that ends for good, unless there is no
+ * other one.
  */
 export function joinCutEnds(graph: RoadGraph): RoadGraph {
   const lanes = [...graph.lanes];
@@ -109,21 +118,31 @@ export function joinCutEnds(graph: RoadGraph): RoadGraph {
       blind.add(index);
       return;
     }
-    const start = lanes[back.index] as Lane;
     const leadsThere = ({ junction, next }: Lane) =>
       !junction && next.some((turn) => (lanes[turn] as Lane).next.includes(back.index));
     for (const [at, other] of [...lanes.entries()]) if (leadsThere(other)) holdBack(lanes, at);
     const piece = DEPTH * back.gap;
     const out = stretchOf(lane, 0, lane.length - spare(lane, piece));
-    const on = fed.has(back.index) ? start : stretchOf(start, spare(start, piece), start.length);
-    fed.add(back.index);
     lanes[index] = { ...out, next: [lanes.length] };
-    lanes[back.index] = on;
-    lanes.push({
+    // A loop leads back to its own start, so this is the lane without its last piece.
+    const start = lanes[back.index] as Lane;
+    const isFed = fed.has(back.index);
+    fed.add(back.index);
+    const on = isFed ? start : stretchOf(start, spare(start, piece), start.length);
+    const turn: Lane = {
       ...curve(lanePose(out, out.length), lanePose(on, 0), back.gap),
       speed: Math.min(speed, Math.sqrt((LATERAL * back.gap) / 2)),
       ...{ next: [back.index], node, junction: true, yieldTo: [], from: index },
-    });
+    };
+    if (isFed || on.length >= WAIT_ROOM) {
+      lanes[back.index] = on;
+      lanes.push(turn);
+      return;
+    }
+    const joint = turn.length - spare(turn, WAIT_ROOM - on.length);
+    const longer = startWith(stretchOf(turn, joint, turn.length), on);
+    lanes[back.index] = { ...longer, speed: Math.min(on.speed, turn.speed) };
+    lanes.push(stretchOf(turn, 0, joint));
   });
   const isOpen = (turn: number) => !(lanes[turn] as Lane).next.every((on) => blind.has(on));
   return {

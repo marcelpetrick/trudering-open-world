@@ -10,9 +10,11 @@ import { createNpcSimulation } from "../../../src/npc/simulation";
 import { CAR_RING, PEDESTRIAN_RING } from "../../../src/npc/spawn";
 import { carPose } from "../../../src/npc/traffic";
 import { loadRealWorld } from "../realWorld";
+import { lightsOf } from "./realLights";
 
 const DT = 1 / 30;
-const { graph: streets, surfaceAt, groundAt, isFree } = loadRealWorld();
+const world = loadRealWorld();
+const { graph: streets, surfaceAt, groundAt, isFree } = world;
 const graph = joinCutEnds(streets);
 const { lanes } = graph;
 const [START, , MOST] = LEVELS.high;
@@ -34,9 +36,15 @@ it("five of the six ends have a way back; the last one is a lane without another
   expect(lanes.filter(({ next }) => next.some((turn) => into.includes(turn)))).toEqual([]);
 });
 
+/** The way of a car that turns round: the turn, and the lane behind it as far as the turn may reach. */
+const wayOf = (turn: Lane) => {
+  const behind = lanes[turn.next[0] as number] as Lane;
+  return [...along(turn), ...along(behind).slice(1, 29)];
+};
+
 it("the turns are free of trees, posts and walls, and climb no more than a kerb", () => {
   for (const turn of turns) {
-    const places = along(turn);
+    const places = wayOf(turn);
     expect(places.filter(({ x, z, heading }) => !isFree(x, z, heading, 4.9, 1.9))).toEqual([]);
     const heights = places.map(({ x, z }) => groundAt(x, z));
     const steps = heights.slice(1).map((height, i) => Math.abs(height - (heights[i] as number)));
@@ -46,9 +54,8 @@ it("the turns are free of trees, posts and walls, and climb no more than a kerb"
 
 it("four turns leave the carriageway only for the verge between the two sides", () => {
   const verge = turns.map((turn) => {
-    const places = along(turn);
-    const off = places.filter(({ x, z }) => surfaceAt(x, z) !== "carriageway");
-    return [turn.from, (off.length / places.length) * turn.length] as const;
+    const off = wayOf(turn).filter(({ x, z }) => surfaceAt(x, z) !== "carriageway");
+    return [turn.from, off.length / 2] as const;
   });
   // The street at (-2809, -1200) ends 3.6 m behind its last junction, so its turn starts at the edge.
   const [atEdge, others] = [1665, new Map(verge)];
@@ -81,6 +88,52 @@ it("where a one-way street comes towards the end, no car turns through one that 
   }
   expect(turned.size).toBeGreaterThan(5);
   expect(deepest).toBeLessThan(0.1);
+}, 60_000);
+
+it("whoever turned round stops at the light behind the turn, at (-2809, -1200) too", () => {
+  let now = 0;
+  const { lights, walkLight } = lightsOf(world, () => now);
+  const lightOf = (lane: Lane) =>
+    lights(graph.nodeIds[lane.node] ?? -1, lanePose(lane, lane.length).heading);
+  const behind = turns.map(({ next }) => next[0] as number);
+  // Of the lanes behind the turns only this one ends at a light.
+  const lit = behind.filter((lane) => lightOf(lanes[lane] as Lane) !== "off");
+  expect(lit).toEqual([1671]);
+  const npc = createNpcSimulation(graph, {
+    seed: 1,
+    trafficLightState: lights,
+    walkLight,
+    carRing: { ...CAR_RING, target: START.cars },
+    pedestrianRing: { ...PEDESTRIAN_RING, target: 0 },
+  });
+  const before = new Map<number, number>();
+  const stood = new Map<number, number>();
+  let [atRed, behindTurn, longest] = [0, 0, 0];
+  // Five rounds of the light.
+  for (let i = 0; i < 210 / DT; i++) {
+    now = i * DT;
+    npc.step(DT, { x: -2752, z: -1172 });
+    const boxes = npc.carBoxes();
+    for (const [k, { id, lane, speed }] of npc.cars.entries()) {
+      const { x, z } = boxes[k] as (typeof boxes)[number];
+      const last = before.get(id) ?? lane;
+      const left = lanes[last] as Lane;
+      // Each line with a light near the end counts, also the one on the way to the turn.
+      if (last !== lane && !left.junction && Math.hypot(x + 2809, z + 1200) < 80) {
+        if (lightOf(left) === "red") atRed += 1;
+        if (last === 1671) behindTurn += 1;
+      }
+      before.set(id, lane);
+      const waits = speed < 0.1 && (lane === 1671 || lane >= inFile);
+      stood.set(id, waits ? (stood.get(id) ?? 0) + DT : 0);
+      longest = Math.max(longest, stood.get(id) ?? 0);
+    }
+  }
+  expect(atRed).toBe(0);
+  // Two cars wait behind the turn. With room for one only 9 cars pass, and one stands for 17 s.
+  expect(behindTurn).toBeGreaterThan(12);
+  expect(longest).toBeGreaterThan(5);
+  expect(longest).toBeLessThan(16);
 }, 60_000);
 
 describe("a player who looks at an end for two minutes", () => {

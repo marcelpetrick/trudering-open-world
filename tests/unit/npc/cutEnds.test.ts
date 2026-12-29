@@ -74,13 +74,73 @@ describe("the turn at a cut end", () => {
     ];
     expect(turn.speed).toBeCloseTo(YARD / 3.6, 9);
     expect(ends(out)).toEqual([196, 0, 197, 0]);
-    expect(ends(back)).toEqual([200, -16, 199.5, -16]);
+    // The other side is only half a metre long: a car waits on the last metres of the turn.
+    expect(ends(back).slice(2)).toEqual([199.5, -16]);
+    expect(back.length).toBeCloseTo(14, 9);
   });
 
   it("needs the other side within 20 m and in the opposite direction", () => {
     expect(nexts(joinCutEnds(cut(20)).lanes)).toEqual([[2], [], [1]]);
     expect(nexts(joinCutEnds(cut(20.1)).lanes)).toEqual([[], []]);
     expect(nexts(joinCutEnds(cut(16, { to: 400 })).lanes)).toEqual([[], []]);
+  });
+
+  it("leads a loop back to its own start", () => {
+    const loop = lane(
+      [
+        [0, 0],
+        [300, 0],
+        [300, -16],
+        [0, -16],
+      ],
+      STREET,
+      [],
+      { to: 0 },
+    );
+    const { lanes } = joinCutEnds(graphOf([loop]));
+    const [street, turn] = lanes as [Lane, Lane];
+    expect(nexts(lanes)).toEqual([[1], [0]]);
+    // It gives up 6 m at both ends.
+    expect(ends(street)).toEqual([6, 0, 6, -16]);
+    expect(street.length).toBe(604);
+    expect(ends(turn)).toEqual([6, -16, 6, 0]);
+    expect(turn.from).toBe(0);
+  });
+
+  it("gives its last metres to a lane behind it that is too short for a car to wait on", () => {
+    // 13 m are left of the first lane behind a turn, and 14 m of the second one.
+    const short = joinCutEnds(cut(16, { to: 181 })).lanes as [Lane, Lane, Lane];
+    const enough = joinCutEnds(cut(16, { to: 180 })).lanes as [Lane, Lane, Lane];
+    expect(ends(enough[1])).toEqual([194, -16, 180, -16]);
+    expect([enough[1].length, enough[1].speed]).toEqual([14, STREET / 3.6]);
+    expect(short[1].length).toBeCloseTo(14, 9);
+    expect(short[2].length).toBeCloseTo(enough[2].length - 1, 9);
+    // The way is the same, and nobody drives faster on it than in the rest of the turn.
+    expect(ends(short[2]).slice(0, 2)).toEqual([194, 0]);
+    expect(ends(short[2]).slice(2)).toEqual(ends(short[1]).slice(0, 2));
+    expect(ends(short[1]).slice(2)).toEqual([181, -16]);
+    const [joint, same] = [lanePose(short[1], 0), lanePose(enough[2], enough[2].length - 1)];
+    expect([joint.x, joint.z]).toEqual(
+      [same.x, same.z].map((at) => expect.closeTo(at, 9) as number),
+    );
+    expect(lanePose(short[1], 1)).toMatchObject({
+      x: expect.closeTo(194, 9) as number,
+      z: expect.closeTo(-16, 9) as number,
+    });
+    expect([short[1].speed, short[2].speed]).toEqual([short[2].speed, enough[2].speed]);
+  });
+
+  it("leaves a short lane to which other lanes lead as it is", () => {
+    const { lanes } = joinCutEnds(
+      graphOf([
+        flat(100, 200, 0, [], { to: 1 }),
+        flat(200, 195, -8, [], { to: 2 }),
+        flat(205, 200, -8, [1], { j: 1 }),
+      ]),
+    );
+    expect(ends(lanes[1] as Lane)).toEqual([200, -8, 195, -8]);
+    expect(lanes[1]?.speed).toBe(STREET / 3.6);
+    expect(ends(lanes[3] as Lane)).toEqual([197, 0, 200, -8]);
   });
 
   it("takes the nearest side, and does not move a start to which other lanes lead", () => {

@@ -2,6 +2,7 @@
 // REQ-026: a new car stands on nobody. Where somebody is in its place it comes a few metres before or
 // behind them on the same lane, so the street stays as full.
 import { describe, expect, it } from "vitest";
+import type { Dog } from "../../../src/npc/dogWalkers";
 import { createNpcSimulation, type Guest } from "../../../src/npc/simulation";
 import { SLOT_METRES, type Ring } from "../../../src/npc/spawn";
 import { graphOf, lane, straight } from "./fixtures";
@@ -108,7 +109,11 @@ describe("a new car and somebody in its place (REQ-026)", () => {
     expect(Math.min(...came.values())).toBeGreaterThan(8);
   });
 
-  it("minds the people of the crowd, too", () => {
+  /**
+   * Where new cars come when people of the crowd are at the places for cars, so far (m) beside the middle
+   * of the lane, with a dog or not.
+   */
+  const besideCrowd = (side: number, dog: Dog) => {
     const street = lane(
       [
         [0, 0],
@@ -125,8 +130,21 @@ describe("a new car and somebody in its place (REQ-026)", () => {
       pedestrianRing: NOBODY,
     });
     for (let at = 330; at <= 480; at += SLOT_METRES) npc.adopt(standing(at), 0, at, true);
+    for (const person of npc.pedestrians) Object.assign(person, { side, dog, pushX: 0, pushZ: 0 });
     npc.step(MOMENT, ASIDE);
     expect(npc.cars.length).toBeGreaterThan(1);
-    expect(offSlots(npc.cars.map(({ s }) => Math.round(s * 100) / 100))).toEqual([3]);
+    return offSlots(npc.cars.map(({ s }) => Math.round(s * 100) / 100));
+  };
+
+  it("minds the people of the crowd, too", () => {
+    expect(besideCrowd(0.45, 0)).toEqual([3]);
+  });
+
+  it("minds a dog whose walker stands beside its place (REQ-087)", () => {
+    // The dog is 0.45 m to the left of the walker, on the side of the lane. Its body is 0.25 m, so with
+    // the 20 cm it needs 1.4 m to the middle of the lane, and the walker needs 1.45 m.
+    expect(besideCrowd(1.84, 0)).toEqual([0]);
+    expect(besideCrowd(1.84, 2)).toEqual([3]);
+    expect(besideCrowd(1.86, 2)).toEqual([0]);
   });
 });

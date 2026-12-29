@@ -1858,12 +1858,23 @@ Measured on 2026-12-29 in the simulation on the shipped map, with the lights of 
 | --- | --- | --- | --- | --- |
 | (−1050, −705) | 115, 121, 131, 113, 133, 122 | 0 in each run | 4 → 4 | 12 s → 11 s |
 | (999, 32) | 117, 121, 120, 114, 115, 118 | 0 in each run | 4 → 3 | 28 s → 18 s |
-| (−2809, −1200) | 99, 98, 99, 97, 99, 99 | 0 in each run | 10 → 12 | 27 s → 26 s |
+| (−2809, −1200) | 99, 98, 99, 97, 99, 99 | 0 in each run | 10 → 12 | 28 s → 27 s |
 | (−749, −661) | 93, 97, 107, 101, 115, 113 | 0 in each run | 4 → 8 | 19 s → 25 s |
 | (−2102, −1443), one-way street | 48, 50, 48, 50, 45, 49 | 0 in each run | 12 → 16 | 23 s → 31 s |
 | (−624, −782), no other side | 3, 4, 3, 4, 6, 3 | 1, 0, 0, 0, 1, 2 | 9 → 12 | 30 s → 32 s |
 
-At (−2102, −1443) the cars that wait on the one-way street stop 5 m farther back than the map says. Without that, turning cars drove through the first of them in all six runs, up to 1.7 m deep. Now there is no overlap in six runs. Hits by driving cars there went from 8 to 3.
+At (−2102, −1443) the cars that wait on the one-way street stop 5 m farther back than the map says. Without that, turning cars drove through the first of them in all six runs, up to 1.7 m deep. With it, two pairs of cars overlap by more than 0.1 m in 12 runs of 10 minutes, by 0.31 m and 0.11 m (seeds 1 to 6, with and without people on foot). On the graph of the map, without turns, it was 67 pairs, up to 1.3 m. Hits by driving cars there went from 8 to 3.
+
+At (−2809, −1200) a light stands right behind the turn. In 0.39.21 only 1 m of lane was left before it, so a car could not stand there and drove on at red. Now this lane starts on the turn and is 14 m long. Version 0.39.23 against that, and shorter lanes for comparison, seeds 1 to 6, 10 minutes each:
+
+| Lane behind the turn | Passed at red, per run | Cars that turned, per run | Longest queue | Longest stop, s |
+| --- | --- | --- | --- | --- |
+| 1 m, as in 0.39.23 | 32 to 36 | 51 to 53 | 10 to 13 | 24 to 35 |
+| 8 m, room for one car | 0 | 29 | 17 to 19 | 25 to 33 |
+| 12 m, room for one car | 0 | 29 to 34 | 17 to 20 | 26 to 33 |
+| 14 m, room for two cars, **in the game** | 0 | 53 to 56 | 10 to 12 | 21 to 27 |
+
+"Passed at red" counts each car within 80 m of the end that leaves a lane while the light of that lane is red. In 0.39.23 that was 23 to 25 cars behind the turn, and 9 to 11 on the way to it that had driven in at green and crossed the second line of the junction too late. At the other four turns no car passed at red, before or after (seeds 1 to 3).
 
 **Cars on top of people.** Out of view, 360 pairs of a new car and somebody below it came in 76 runs at the start point. Now a new car comes 3 or 6 m before or behind them on its lane, and there were none. Seeds 1 to 76, except the rule of 4 m:
 
@@ -1873,6 +1884,8 @@ At (−2102, −1443) the cars that wait on the one-way street stop 5 m farther 
 | Another place on the lane, **in the game** | 0 | 113.5 | 19 of 76 | 8 of 76 | 0.61 | 13.7 |
 | Another place anywhere | 0 | 115.5 | 21 of 76 | 10 of 76 | 0.58 | 13.8 |
 | 4 m to everybody | 0 | 127.5 | 10 of 38 | 4 of 38 | 0.37 | 13.7 |
+
+**Dogs** (REQ-087). A new car also keeps off dogs, and nobody gets a dog that would start in a car or in another thing. At the start point one dog stood in a new car in 6 runs of 5 minutes (574 new cars). Now there is none (583 new cars).
 
 The median moves by chance: without a rule it is 108 s for seeds 1 to 38 and 115.5 s for seeds 39 to 76. So the 114 s and 129 s that once spoke against the rule of 4 m differ hardly more than chance. The rule in the game does not change the median (permutation test, p = 1.0).
 
