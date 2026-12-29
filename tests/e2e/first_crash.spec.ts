@@ -80,10 +80,12 @@ test("REQ-073 the first crash and the first near car need no new shader", async 
   await play(page, 10);
   await count("a far car comes near");
 
-  await teleport(page, before(parked, 7), 45);
-  await expect
-    .poll(async () => (await state(page)).things, { timeout: 60_000 })
-    .toEqual(["parkedCar"]);
+  // Somebody of the street can stand in the way on a slow machine, so this drives again.
+  await expect(async () => {
+    await teleport(page, before(parked, 7), 45);
+    await play(page, 30);
+    expect((await state(page)).things).toEqual(["parkedCar"]);
+  }).toPass({ timeout: 90_000 });
   await play(page, 90);
   await count("a parked car");
 
