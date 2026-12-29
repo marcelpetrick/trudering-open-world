@@ -3,8 +3,10 @@
 import {
   BoxGeometry,
   Group,
+  InstancedBufferAttribute,
   InstancedMesh,
   Matrix4,
+  MeshDepthMaterial,
   type InstancedBufferGeometry,
   type InterleavedBufferAttribute,
 } from "three";
@@ -14,6 +16,7 @@ import { createDogMesh } from "../../../src/npc/street/dogModel";
 import type { DogView } from "../../../src/npc/street/dogs";
 import { createCheckModel } from "../../../src/police/checks/cameraModel";
 import { ROAD_MATERIALS } from "../../../src/roads/materials";
+import type { BarrierPiece } from "../../../src/street/barriers";
 import { RAMP_SIZES, withRamps } from "../../../src/street/ramps";
 import { createAnimalMesh } from "../../../src/wildlife/model";
 import { bus } from "../../../src/car/busSpec";
@@ -637,5 +640,57 @@ describe("REQ-079 the contact with the ground", () => {
       expect(drawn()).toEqual([]);
       expect(buffer.updateRanges).toEqual([]);
     });
+  });
+});
+
+describe("REQ-079 the shadows of the sun beside the contact", () => {
+  const FENCE: BarrierPiece = {
+    ...{ kind: "fence", a: [2, 0], b: [8, 0], length: 6, height: 1, seed: 0.1, line: 0 },
+    halfWidth: 0.025,
+  };
+  const shadowsIn = ({ contact }: ReturnType<typeof shade>) =>
+    contact.casters.children.filter(({ visible }) => visible);
+
+  it("casts those of the people and the cars that it is told of, in this picture only", () => {
+    const made = shade();
+    const people = herd("NPC people", [[1, 0, 1]]);
+    people.customDepthMaterial = new MeshDepthMaterial();
+    people.geometry.setAttribute(
+      "instanceWalk",
+      new InstancedBufferAttribute(new Float32Array(4 * people.instanceMatrix.count), 4),
+    );
+    const cars = herd("Cars 0", [[4, 0, 1]]);
+    cars.geometry.setAttribute(
+      "instanceVariant",
+      new InstancedBufferAttribute(new Float32Array(2), 1),
+    );
+    const gone = new Group();
+    gone.visible = false;
+    made.contact.begin(EYE);
+    made.contact.herds([people, cars, gone]);
+    made.contact.update();
+    expect(shadowsIn(made)).toHaveLength(2);
+    // The cars have their own dark ground: only the person gets a patch.
+    expect(made.drawn()).toHaveLength(1);
+    made.contact.begin(EYE);
+    expect(shadowsIn(made)).toHaveLength(0);
+  });
+
+  it("knows fences and hedges by the same numbers as the street", () => {
+    const hedge: BarrierPiece = { ...FENCE, kind: "hedge", a: [2, 5], b: [8, 5] };
+    const made = shade({ hedges: [hedge], barriers: [hedge, FENCE] });
+    const casts = () => {
+      made.contact.begin(EYE);
+      const [mesh] = shadowsIn(made) as unknown as [{ geometry: { instanceCount: number } }];
+      return mesh.geometry.instanceCount;
+    };
+    expect(casts()).toBe(2);
+    // The fence has no dark contact, but it loses its shadow.
+    made.contact.open(1, []);
+    expect(casts()).toBe(1);
+    expect(made.still()).toHaveLength(2);
+    made.contact.open(0, []);
+    expect(casts()).toBe(0);
+    expect(made.still()).toHaveLength(0);
   });
 });

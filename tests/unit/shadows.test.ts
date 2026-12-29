@@ -9,6 +9,7 @@ import {
   Mesh,
   Object3D,
   ShaderChunk,
+  Vector3,
   type DirectionalLight,
 } from "three";
 import { afterEach, describe, expect, it } from "vitest";
@@ -17,10 +18,15 @@ import { NIGHT, TRUDERING } from "../../src/night/directions";
 import { moonOf } from "../../src/night/moon";
 import { moonlight } from "../../src/night/moonlight";
 import { SHADOW_DISTANCE } from "../../src/trees/lod";
+import { EXTRAS } from "../../src/look/extras";
 import {
   MOVER_LAYER,
+  MOVER_SHADOW_LAYER,
+  NEAR_SHADOW_LAYER,
   STATIC_SHADOW_LAYER,
   SUN_LIT,
+  sunLit,
+  onPixels,
   createSun,
   installShadowPatch,
   markMovers,
@@ -119,8 +125,31 @@ describe("the shader of the sun", () => {
     expect(code(2)).not.toContain("sunInside( vDirectionalShadowCoord[ 0 ] )");
     expect(code(3)).toContain("lit = mix( lit, SUN_MAP( 0 ), near );");
     expect(code(3)).toContain("directionalShadowMap[ 1 ]");
-    expect(code(3)).toContain("lit *= SUN_MAP( 2 );");
+    expect(code(3)).toContain("lit *= mix( 1.0, SUN_MAP( 2 ), inMovers );");
     expect(kept(SUN_LIT, 1).trim()).toBe("");
+  });
+
+  it("REQ-079 fades the map of what moves at its rim on high, so no shadow of a car is cut", () => {
+    expect(kept(SUN_LIT, 3)).toContain(
+      "float inMovers = sunInside( vDirectionalShadowCoord[ NUM_DIR_LIGHT_SHADOWS - 1 ] );",
+    );
+    expect(kept(SUN_LIT, 3)).toContain("if ( lit > 0.0 && inMovers > 0.0 )");
+    expect(kept(SUN_LIT, 2)).not.toContain("inMovers");
+  });
+
+  it("REQ-079 smooths the far map with four fixed reads, or takes one; none beyond its rim", () => {
+    const far = (reads: 1 | 4) =>
+      count(kept(sunLit(reads), 3), "texture( directionalShadowMap[ 1 ]");
+    expect([far(1), far(4)]).toEqual([1, 4]);
+    expect(SUN_LIT).toBe(sunLit(EXTRAS.farReads));
+    for (const reads of [1, 4] as const) {
+      // Fixed places: a pattern that turns with the pixel would swim when the camera moves.
+      expect(kept(sunLit(reads), 3)).not.toContain("gl_FragCoord");
+      expect(kept(sunLit(reads), 3)).toContain("if ( inFar > 0.0 )");
+      // Low has two maps and none of this.
+      expect(kept(sunLit(reads), 2)).toBe(kept(sunLit(1), 2));
+      expect(kept(sunLit(reads), 2)).not.toContain("directionalShadowMap[ 1 ]");
+    }
   });
 
   it("refuses chunks that three.js has changed, so an update fails loudly", () => {
@@ -201,9 +230,46 @@ describe("createSun", () => {
     const centimetres = ({ shadow }: DirectionalLight) =>
       (200 * shadow.camera.right) / shadow.mapSize.x;
     expect(centimetres(sun)).toBeCloseTo(3.9, 1);
-    expect(centimetres(movers)).toBeCloseTo(7.8, 1);
+    expect(centimetres(far)).toBeCloseTo(15.6, 1);
+    expect(centimetres(movers)).toBeCloseTo(3.9, 1);
     // Trees cast shadows within 160 m (src/trees/lod.ts), so the far map ends there too.
     expect(far.shadow.camera.right).toBe(SHADOW_DISTANCE);
+  });
+
+  it("REQ-079 has the finer maps and the added shadows only on high, each with a switch", () => {
+    const seen = ({ shadow: { camera } }: DirectionalLight, layer: number) =>
+      camera.layers.test(onLayer(layer));
+    const added = (sun: ReturnType<typeof createSun>) =>
+      [sun.sun, sun.far, sun.movers].map((lamp) =>
+        [NEAR_SHADOW_LAYER, MOVER_SHADOW_LAYER].map((layer) => seen(lamp, layer)),
+      );
+    const none = [false, false];
+    const shadows = createSun();
+    expect(added(shadows)).toEqual([none, none, none]);
+    shadows.split({ ...EXTRAS, farPixels: 1536, moverPixels: 1024 });
+    // What is thin comes into the sharp map only; in the far one it would break up into dots.
+    expect(added(shadows)).toEqual([[true, false], none, [false, true]]);
+    expect(
+      [shadows.sun, shadows.far, shadows.movers].map(({ shadow }) => shadow.mapSize.x),
+    ).toEqual([2048, 1536, 1024]);
+  });
+
+  it("REQ-079 keeps the pixels of a map in place when it moves on, so no edge jumps", () => {
+    for (const toLight of [DAY.toSun, { x: 30, y: 100, z: -40 }]) {
+      const pixel = 0.15625;
+      const lamp = new Object3D();
+      const inPixels = (x: number, y: number, z: number) => {
+        const place = onPixels(new Vector3(x, y, z), toLight, pixel);
+        expect(place.distanceTo(new Vector3(x, y, z))).toBeLessThan(pixel);
+        // As a light looks: from the place along its own z axis, with y up.
+        lamp.matrix.lookAt(new Vector3().copy(toLight), new Vector3(), new Vector3(0, 1, 0));
+        const seen = place.applyMatrix4(lamp.matrix.clone().transpose());
+        return [seen.x / pixel, seen.y / pixel];
+      };
+      for (const at of [inPixels(0, 0, 0), inPixels(812.37, 14.2, -403.9)]) {
+        for (const share of at) expect(share).toBeCloseTo(Math.round(share), 6);
+      }
+    }
   });
 
   it("lists the sun first and what moves last, as the shader expects", () => {
@@ -251,7 +317,7 @@ describe("createSun", () => {
     expect(drawn()).toEqual([false, false]);
     expect(follow(10.1, 0, 0)).toBe(true);
     expect(drawn()).toEqual([true, false]);
-    expect(movers.target.position.x).toBe(10.1);
+    expect(Math.abs(movers.target.position.x - 10.1)).toBeLessThan(0.06);
     expect(far.target.position.x).toBe(0);
     follow(20.2, 0, 0);
     expect(drawn()).toEqual([true, false]);
@@ -260,8 +326,8 @@ describe("createSun", () => {
     expect(drawn()).toEqual([true, false]);
     expect(follow(30.8, 0, 0)).toBe(true);
     expect(drawn()).toEqual([false, true]);
-    expect(far.target.position.x).toBe(30.8);
-    expect(sun.target.position.x).toBe(30.3);
+    expect(Math.abs(far.target.position.x - 30.8)).toBeLessThan(0.16);
+    expect(Math.abs(sun.target.position.x - 30.3)).toBeLessThan(0.06);
     // After a jump the old maps show another place.
     follow(500, 0, 0);
     expect(drawn()).toEqual([true, true]);
@@ -323,8 +389,10 @@ describe("createSun", () => {
     expect(follow(10, 2, 20)).toBe(true);
     expect([sun, far].map(({ shadow }) => shadow.needsUpdate)).toEqual([true, true]);
     for (const { position, target, color } of [sun, far, movers]) {
-      expect(target.position.toArray()).toEqual([10, 2, 20]);
-      expect(position.toArray()).toEqual([40, 102, -20]);
+      // At most a pixel of the far map beside the player.
+      expect(target.position.distanceTo(new Vector3(10, 2, 20))).toBeLessThan(0.16);
+      const toLight = position.clone().sub(target.position).toArray();
+      expect(toLight.map((value) => Math.round(value * 1e6) / 1e6)).toEqual([30, 100, -40]);
       expect(color.getHex()).toBe(0x8899ff);
     }
     expect([sun, far, movers].map(({ intensity }) => intensity)).toEqual([1.05, 0, 0]);

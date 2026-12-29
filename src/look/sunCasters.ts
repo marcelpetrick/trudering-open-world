@@ -1,0 +1,357 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/**
+ * REQ-079: more of what casts a shadow of the sun on high: the cars of the traffic, the parked and
+ * the police cars and the people, for every picture, and the fences and hedges, only when the near
+ * map is drawn again. Nothing here is seen by the camera. The stand-ins of the cars use the buffers
+ * of the meshes that they stand for. Those of the people have a list of their own with who is near:
+ * a person has 280 triangles, and most people in the picture are too far for the map.
+ */
+import {
+  BackSide,
+  BoxGeometry,
+  BufferGeometry,
+  DynamicDrawUsage,
+  Float32BufferAttribute,
+  Group,
+  InstancedBufferGeometry,
+  InstancedBufferAttribute,
+  InstancedInterleavedBuffer,
+  InstancedMesh,
+  InterleavedBufferAttribute,
+  Mesh,
+  ShaderMaterial,
+  Vector4,
+  type Material,
+} from "three";
+import { CAR_SHAPES } from "../cars/carShapes";
+import { MOVER_SHADOW_LAYER, NEAR_SHADOW_LAYER } from "../shadows";
+import { barrierLook } from "../street/barrierLook";
+import { pointOn, type BarrierPiece, type Stretch } from "../street/barriers";
+import { uploadSlots } from "../uploadSlots";
+import { EXTRAS, type Extras } from "./extras";
+
+/** The stand-in lies so far (m) inside the car, and its lower edge so high above the road. */
+const INSIDE = 0.03;
+const SILL = 0.16;
+
+/**
+ * The rings of a car from the ground up, each as shares of its half width and half length. The
+ * number of the ring tells the shader the height: sill, belt, foot of the cabin, roof.
+ */
+const HULL = [
+  [0.72, 1],
+  [1, 0.84],
+  [1, -0.84],
+  [0.72, -1],
+  [-0.72, -1],
+  [-1, -0.84],
+  [-1, 0.84],
+  [-0.72, 1],
+] as const;
+const CABIN = (width: number) =>
+  [
+    [width, 1],
+    [width, -1],
+    [-width, -1],
+    [-width, 1],
+  ] as const;
+
+/** Two closed tubes, one on the other, with their outside to the outside. */
+function carForm(): BufferGeometry {
+  const positions: number[] = [];
+  const index: number[] = [];
+  const tube = (low: readonly (readonly [number, number])[], high: typeof low, ring: number) => {
+    const first = positions.length / 3;
+    const count = low.length;
+    for (const [x, z] of low) positions.push(x, ring, z);
+    for (const [x, z] of high) positions.push(x, ring + 1, z);
+    for (let i = 0; i < count; i++) {
+      const next = (i + 1) % count;
+      const [a, b] = [first + i, first + next];
+      index.push(a, a + count, b, b, a + count, b + count);
+    }
+    for (let i = 1; i < count - 1; i++) {
+      index.push(first, first + i, first + i + 1);
+      index.push(first + count, first + count + i + 1, first + count + i);
+    }
+  };
+  tube(HULL, HULL, 0);
+  tube(CABIN(0.94), CABIN(0.78), 2);
+  const geometry = new BufferGeometry();
+  geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
+  geometry.setIndex(index);
+  return geometry;
+}
+
+const CAR_VERTEX = `
+attribute float instanceVariant;
+uniform vec4 carHull[ ${CAR_SHAPES.length} ];
+uniform vec4 carCabin[ ${CAR_SHAPES.length} ];
+void main() {
+	int type = int( instanceVariant + 0.5 );
+	vec4 hull = carHull[ type ];
+	vec4 cabin = carCabin[ type ];
+	vec3 place = vec3( position.x * hull.x, ${SILL}, position.z * hull.y );
+	if ( position.y > 0.5 ) place.y = hull.z * ( 0.89 - 0.11 * position.z );
+	if ( position.y > 1.5 ) {
+		place.y = hull.z * 0.75;
+		place.z = position.z < 0.0 ? cabin.x : cabin.y;
+	}
+	if ( position.y > 2.5 ) place.yz = vec2( hull.w, position.z < 0.0 ? cabin.z : cabin.w );
+	gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4( place, 1.0 );
+}`;
+const PLAIN = "void main() { gl_FragColor = vec4( 1.0 ); }";
+
+/**
+ * Only depth counts. The far side of each form is drawn, as three.js does it for shadows: so the lit
+ * side of the car that it stands for has no shadow of itself.
+ */
+const depthOf = (vertexShader: string, fragmentShader: string, uniforms = {}) =>
+  new ShaderMaterial({
+    vertexShader,
+    fragmentShader,
+    uniforms,
+    side: BackSide,
+    shadowSide: BackSide,
+  });
+
+const carDepth = () =>
+  depthOf(CAR_VERTEX, PLAIN, {
+    carHull: {
+      value: CAR_SHAPES.map(
+        ({ width, length, belt, height }) =>
+          new Vector4(width / 2 - INSIDE, length / 2 - INSIDE, belt, height - INSIDE),
+      ),
+    },
+    carCabin: {
+      value: CAR_SHAPES.map(
+        ({ cabinRear, cabinFront, roofRear, roofFront }) =>
+          new Vector4(cabinRear, cabinFront, roofRear, roofFront),
+      ),
+    },
+  });
+
+/** A mesh that is drawn only into the shadow maps that see this layer. */
+function shadowOnly<T extends Mesh>(mesh: T, depth: Material, layer: number): T {
+  mesh.customDepthMaterial = depth;
+  mesh.castShadow = true;
+  // What it stands for moves, and the bounds of that are not known here.
+  mesh.frustumCulled = false;
+  mesh.layers.set(layer);
+  return mesh;
+}
+
+/** People beyond this (m) cast no shadow. Their dark contact ends there too (contact.ts). */
+const PEOPLE_REACH = 60;
+
+/** Fences and hedges within this of the camera can reach the near map: half of it to its corner, how
+ * far the focus is from its middle and from the camera, and MOVED (m). */
+const REACH = 85;
+const MOVED = 8;
+const SLOTS = 600;
+/** Half the thickness (m) in the shadow. A leaf stands over the edge of a hedge, so it is less there. */
+const HALF = { fence: 0.025, hedge: 0.34 } as const;
+/** The foot of a barrier is so far (m) in the ground, which is not straight between its ends. */
+const FOOT = 0.3;
+/** The numbers of the kinds in the shader. */
+const KIND = { hedge: 0, boards: 1, pickets: 2, mesh: 3 } as const;
+
+const BARRIER_VERTEX = `
+attribute vec4 ends;
+attribute vec4 form;
+attribute float from;
+varying vec2 vPlace;
+varying float vTall;
+varying float vKind;
+void main() {
+	vec2 way = ends.zw - ends.xy;
+	float size = max( length( way ), 0.001 );
+	float share = position.x + 0.5;
+	float half_ = form.w < 0.5 ? ${HALF.hedge.toFixed(3)} : ${HALF.fence.toFixed(3)};
+	vec2 at = mix( ends.xy, ends.zw, share ) + vec2( -way.y, way.x ) / size * ( 2.0 * half_ * position.z );
+	float up = position.y > 0.0 ? form.z : ${(-FOOT).toFixed(1)};
+	vPlace = vec2( from + share * size, up );
+	vTall = form.z;
+	vKind = form.w;
+	gl_Position = projectionMatrix * modelViewMatrix * vec4( at.x, mix( form.x, form.y, share ) + up, at.y, 1.0 );
+}`;
+/** The gaps of the drawn fence (src/street/barrierLook.ts): pickets, rails and posts. */
+const BARRIER_FRAGMENT = `
+varying vec2 vPlace;
+varying float vTall;
+varying float vKind;
+void main() {
+	if ( vKind > 2.5 ) {
+		if ( mod( vPlace.x + 0.03, 2.5 ) > 0.06 && vPlace.y < vTall - 0.04 ) discard;
+	} else if ( vKind > 1.5 ) {
+		bool rail = min( abs( vPlace.y - 0.22 * vTall ), abs( vPlace.y - 0.74 * vTall ) ) < 0.035;
+		if ( ! rail && abs( mod( vPlace.x, 0.13 ) - 0.065 ) > 0.035 ) discard;
+	}
+	gl_FragColor = vec4( 1.0 );
+}`;
+
+/** Casts the shadow of a mesh with cars or people. */
+interface StandIn {
+  readonly mesh: InstancedMesh;
+  /** Writes who casts in this picture; returns how many they are. */
+  readonly fill: () => number;
+}
+
+type HeightAt = (x: number, z: number) => number;
+
+/** One mesh with the fences and hedges near the camera. */
+function createBarriers(pieces: readonly BarrierPiece[], heightAt: HeightAt) {
+  const stride = 9;
+  const buffer = new InstancedInterleavedBuffer(new Float32Array(SLOTS * stride), stride);
+  const add = (size: number, offset: number) =>
+    new InterleavedBufferAttribute(buffer, size, offset);
+  const [ends, form, from] = [add(4, 0), add(4, 4), add(1, 8)];
+  const box = new BoxGeometry();
+  const geometry = new InstancedBufferGeometry();
+  geometry.setIndex(box.getIndex());
+  geometry.setAttribute("position", box.getAttribute("position"));
+  Object.entries({ ends, form, from }).forEach(([name, made]) => geometry.setAttribute(name, made));
+  geometry.instanceCount = 0;
+  const depth = depthOf(BARRIER_VERTEX, BARRIER_FRAGMENT);
+  const mesh = shadowOnly(new Mesh(geometry, depth), depth, NEAR_SHADOW_LAYER);
+  mesh.name = "barrier shadows";
+  const kinds = pieces.map((piece) => KIND[barrierLook(piece).kind]);
+  /** What stands of each piece. */
+  const standing = pieces.map(({ length }): readonly Stretch[] =>
+    length > 0 ? [[0, length]] : [],
+  );
+  const centre = { x: Infinity, z: Infinity };
+
+  /** How far the nearest point of a piece is. */
+  function away({ a, b, length }: BarrierPiece, x: number, z: number) {
+    const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
+    const along = ((x - a[0]) * dx + (z - a[1]) * dz) / (length * length);
+    const share = Math.min(1, Math.max(0, along));
+    return Math.hypot(a[0] + dx * share - x, a[1] + dz * share - z);
+  }
+
+  function choose() {
+    let slot = 0;
+    pieces.forEach((piece, ref) => {
+      if (away(piece, centre.x, centre.z) > REACH) return;
+      const [low, high] = [heightAt(...piece.a), heightAt(...piece.b)];
+      const groundAt = (along: number) => low + ((high - low) * along) / piece.length;
+      for (const [start, end] of standing[ref] as readonly Stretch[]) {
+        if (slot === SLOTS) return;
+        ends.setXYZW(slot, ...pointOn(piece, start), ...pointOn(piece, end));
+        form.setXYZW(slot, groundAt(start), groundAt(end), piece.height, kinds[ref] as number);
+        from.setX(slot, start);
+        slot += 1;
+      }
+    });
+    geometry.instanceCount = slot;
+    uploadSlots(buffer, 0, slot);
+  }
+
+  return {
+    mesh,
+    around(x: number, z: number) {
+      if (Math.hypot(x - centre.x, z - centre.z) <= MOVED) return;
+      Object.assign(centre, { x, z });
+      choose();
+    },
+    open(ref: number, rests: readonly Stretch[]) {
+      standing[ref] = rests;
+      // The next picture chooses again.
+      centre.x = Infinity;
+    },
+  };
+}
+
+export function createSunCasters(
+  pieces: readonly BarrierPiece[],
+  heightAt: HeightAt,
+  { crowdShadows, barrierShadows }: Extras = EXTRAS,
+) {
+  const group = new Group();
+  group.name = "shadows of the sun";
+  const barriers =
+    barrierShadows && pieces.length > 0 ? createBarriers(pieces, heightAt) : undefined;
+  if (barriers) group.add(barriers.mesh);
+  const depth = carDepth();
+  const form = carForm();
+  const eye = { x: 0, z: 0 };
+  const standIns = new Map<InstancedMesh, StandIn>();
+
+  function carsLike(herd: InstancedMesh): StandIn {
+    const geometry = new BufferGeometry();
+    geometry.setIndex(form.getIndex());
+    geometry.setAttribute("position", form.getAttribute("position"));
+    geometry.setAttribute("instanceVariant", herd.geometry.getAttribute("instanceVariant"));
+    const mesh = shadowOnly(new InstancedMesh(geometry, depth, 0), depth, MOVER_SHADOW_LAYER);
+    mesh.instanceMatrix = herd.instanceMatrix;
+    return { mesh, fill: () => herd.count };
+  }
+
+  function peopleLike(herd: InstancedMesh, legs: Material): StandIn {
+    const places = herd.instanceMatrix;
+    const walks = herd.geometry.getAttribute("instanceWalk") as InstancedBufferAttribute;
+    const geometry = new BufferGeometry().setIndex(herd.geometry.getIndex());
+    for (const [name, attribute] of Object.entries(herd.geometry.attributes)) {
+      geometry.setAttribute(name, attribute);
+    }
+    const near = new InstancedBufferAttribute(new Float32Array(walks.array.length), 4);
+    geometry.setAttribute("instanceWalk", near.setUsage(DynamicDrawUsage));
+    const made = new InstancedMesh(geometry, herd.material, places.count);
+    made.instanceMatrix.setUsage(DynamicDrawUsage);
+    const mesh = shadowOnly(made, legs, MOVER_SHADOW_LAYER);
+    function fill() {
+      let slot = 0;
+      for (let i = 0; i < herd.count; i++) {
+        const [x, z] = [places.getComponent(i, 12), places.getComponent(i, 14)];
+        if (Math.hypot(x - eye.x, z - eye.z) > PEOPLE_REACH) continue;
+        mesh.instanceMatrix.copyAt(slot, places, i);
+        near.copyAt(slot, walks, i);
+        slot += 1;
+      }
+      uploadSlots(mesh.instanceMatrix, 0, slot);
+      uploadSlots(near, 0, slot);
+      return slot;
+    }
+    return { mesh, fill };
+  }
+
+  /** What casts the shadow of these cars or people; undefined for other things. */
+  function standInFor(herd: InstancedMesh): StandIn | undefined {
+    const known = standIns.get(herd);
+    if (known) return known;
+    const { geometry, customDepthMaterial: legs } = herd;
+    let made: StandIn | undefined;
+    if (geometry.hasAttribute("instanceVariant")) made = carsLike(herd);
+    else if (legs && geometry.hasAttribute("instanceWalk")) made = peopleLike(herd, legs);
+    if (!made) return undefined;
+    standIns.set(herd, made);
+    group.add(made.mesh);
+    return made;
+  }
+
+  return {
+    group,
+    /**
+     * Call it first for each picture, with the place of the camera: what is not cast after it has no
+     * shadow. It chooses the fences and hedges that can be in the near map.
+     */
+    begin: (x: number, z: number) => {
+      Object.assign(eye, { x, z });
+      for (const { mesh } of standIns.values()) mesh.visible = false;
+      barriers?.around(x, z);
+    },
+    /** The cars and the people of a mesh, as they are in this picture. */
+    cast: (herd: InstancedMesh) => {
+      const made = standIns.size;
+      const shadow = crowdShadows && herd.visible ? standInFor(herd) : undefined;
+      if (!shadow) return;
+      shadow.mesh.count = shadow.fill();
+      // REQ-073: a new one goes through the shadow pass also with nobody in it. Nothing is drawn, but
+      // its shader is built while the game loads, not when the first person comes near.
+      shadow.mesh.visible = shadow.mesh.count > 0 || standIns.size > made;
+    },
+    /** REQ-059: only these stretches (m from the start) of a fence or a hedge still stand. */
+    open: (ref: number, rests: readonly Stretch[]) => barriers?.open(ref, rests),
+  };
+}

@@ -584,13 +584,16 @@ async function start() {
     guard.missing(`The torn bark does not load: ${messageOf(error)}`);
   };
   const contactPart = guard.part("contact shade", {
-    off: () => contact && (contact.mesh.visible = false),
+    off: () => contact && (contact.mesh.visible = contact.casters.visible = false),
   });
+  const barriers = barrierPieces(streetObjects);
   const contact = shade?.createContactShade({
     ...{ trees: world.trees, outlines: world.outlines, heightAt: world.heightAt },
-    hedges: barrierPieces({ hedges: streetObjects.hedges, fences: [] }),
+    ...{ barriers, hedges: barriers.filter(({ kind }) => kind === "hedge") },
   });
-  if (contact) scene.add(contact.mesh);
+  if (contact) scene.add(contact.mesh, contact.casters);
+  /** The meshes with the parked cars and the traffic (REQ-077). */
+  const streetCars = streetLife?.carHost?.meshes.map(({ mesh }) => mesh) ?? [];
   // REQ-079: the blades of grass and the flowers near the player. Low quality has only the ground.
   let meadow: Meadow | undefined;
   let meadowAsked: Promise<void> | undefined;
@@ -1959,6 +1962,9 @@ async function start() {
     const streets = npcs.now?.object3d;
     if (streets?.parent) contact.herds(streets.children);
     contact.herds(scene.children);
+    // REQ-079: the cars have their dark ground themselves; here they get their shadow.
+    contact.herds(streetCars);
+    if (policeModel?.group.visible) contact.herds(policeModel.group.children);
     contact.update();
   }
 

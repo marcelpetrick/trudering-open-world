@@ -479,6 +479,59 @@ The triangles before are from version 0.30.8; the roofs of the houses have a few
 - **Download:** the start code grew by 5,874 bytes to 1,427,934 (limit 1,462,099). The contact shade is a part of 4,008 bytes that only high loads.
 - **Low quality:** the same two maps, one light fewer for each pixel and the cheaper tone curve.
 
+### The time that the light may take (REQ-079)
+
+On 2026-12-29 the owner allowed the light up to 1.5 ms per picture on high at 1920 × 1080 on an Intel Iris Xe ([D-035](decisions.md#d-035-the-light-of-a-summer-day)). The aim is 1.0 ms. Each part has one switch in [extras.ts](../src/look/extras.ts). To take a part out, set it to its second value and build again. **The time on a graphics card is not measured yet.** Counted without and with all parts:
+
+| Part | Switch | Work for each picture |
+|---|---|---|
+| Shadows of cars and people | `crowdShadows`: `true` or `false` | one draw call for each mesh of cars or people in use, 44 triangles for each car, and 280 for each person within 60 m |
+| Shadows of fences and hedges | `barrierShadows`: `true` or `false` | none; one draw call and 12 triangles for each stretch, when the near map is drawn again |
+| Soft edges far away | `farReads`: 4 or 1 | 3 reads more for each pixel in the light from 38 m to 160 m |
+| Finer far map | `farPixels`: 2048 or 1536 | none; 4.2 million pixels in place of 2.4 million, when the far map is drawn again |
+| Finer map of what moves | `moverPixels`: 2048 or 1024 | 4.2 million pixels to clear in place of 1.0 million |
+
+| Reads of shadow maps for each pixel in the light | Before | Now |
+|---|---:|---:|
+| near the player | 5 or 10 | the same |
+| in the 4 m where the near map fades into the far one | 6 or 11 | 9 or 14 |
+| farther away | 1 or 6 | 4 or 9 |
+| beyond 160 m, where no map reaches | 1 | 0 |
+| on a side that the sun does not reach | 0 | 0 |
+
+| Scene | Draw calls, mean | Triangles, mean | Triangles, most in one picture |
+|---|---:|---:|---:|
+| start | 161 → 163 | 605,037 → 605,392 | 610,697 → 612,617 |
+| drive50 | 144 → 145 | 566,210 → 567,675 | 815,205 → 817,045 |
+| junction | 90 → 92 | 493,899 → 495,192 | 507,771 → 511,331 |
+| planeHigh | 63 → 63 | 384,448 → 384,526 | 756,902 → 756,902 |
+| forest | 52 → 52 | 423,896 → 423,675 | 539,398 → 539,398 |
+
+The last two rows are from a build in which all people of the picture were in the map, so they are the upper end.
+
+- **The night** has the same work, because the moon uses the same maps. **Low** draws the same pixels as before: the pictures of two places have the same colour in each pixel.
+- **People:** in the first try each person in the picture was drawn into the map. That was 27,000 triangles more at the start, most of them for people far outside the map. Now only those within 60 m are. Their list needs two small uploads for each picture with somebody near, and the fences one after each 8 m.
+- **Redraws:** how often the cached maps are drawn again did not change. Their middle now moves in whole pixels, so the edge of a standing shadow stays where it is. Two pictures of one view, before and after the player walks 4 m, differ in 1.7 % of the pixels in place of 3.8 %. A part of the rest is the seam where the near map fades into the far one, because it goes with the player.
+- **Graphics memory:** the shadow maps have 12.6 million pixels in place of 7.6 million, about 50 MB in place of 30 MB (calculated with 4 bytes for each).
+- **Shaders:** three more (38 → 41 at a crossing), one each for the cars, the people and the fences in the shadow maps. They are built while the game loads: a new stand-in goes through the shadow pass once with nobody in it. The [test of the first crash](../tests/e2e/first_crash.spec.ts) fails when play needs a new one.
+- **Download:** the start code grew by 245 bytes. The part with the contact shade and the shadows, which only high loads, grew from 6,939 to 12,356 bytes.
+
+**Measure it on the graphics card:**
+
+1. Build both versions, each from its own checkout: `npx vite build --outDir /tmp/light-before --emptyOutDir` and the same with `/tmp/light-now`.
+2. Run both in turn, four times each, on an idle machine. Change the names of the files with each turn:
+
+   ```sh
+   npm run bench:scenes -- --gpu --dist /tmp/light-before --scenes start,drive50,junction,forest,planeLow --out /tmp/before-1.json
+   npm run bench:scenes -- --gpu --dist /tmp/light-now --scenes start,drive50,junction,forest,planeLow --out /tmp/now-1.json
+   npm run bench:scenes -- --compare /tmp/before-1.json /tmp/now-1.json
+   ```
+
+3. Repeat step 2 with `--query "time=night"`. The mean at night must stay at or below 13 ms.
+4. Compare the lowest run of each build. The benchmark draws 1280 × 720 pixels, and 1920 × 1080 has 2.25 times as many. Take 2.25 times the difference as the upper end: the maps themselves do not grow with the picture. So a difference of 0.67 ms or less keeps the limit of 1.5 ms, and 0.44 ms or less meets the aim.
+
+The measurement is complete when the numbers stand here.
+
 ## The ground near the player (REQ-079)
 
 [REQ-079](requirements.md#requirements) · [How it works](tech.md#b25-look-world-format-2-client-sky-light-and-post-processing-d-023)
@@ -1123,7 +1176,7 @@ Mean per picture. "Turned" is the first picture after the camera has jumped by 6
 | the same, turned | 533,038 → 455,170 | 72,715 → 10,090 | 20,746 → 5,503 | 88.6 → 88.6 |
 
 - **The picture.** 416 of the 440 pictures are the same in every pixel. In the other 24, of which 20 are from the air, 1 to 73 of 921,600 pixels differ. There two trees or two fences are at the same depth, and the one that is drawn first wins. In nine of these views the new build also drew in the order of the old one: then no pixel differed. The old order was no rule either: it followed the way of the player.
-- **The shadows.** The triangles of every shadow pass are the same in all 440 pictures. Trees cast their shadows through meshes of their own, which are not touched. Fences and hedges cast none.
+- **The shadows.** The triangles of every shadow pass are the same in all 440 pictures. Trees cast their shadows through meshes of their own, which are not touched. Fences and hedges cast none; since 2026-12-29 they do on high ([numbers](#the-time-that-the-light-may-take-req-079)).
 - **Processor.** Both builds side by side in one browser, in short turns, 20 views, script time of one drawing: standing 2.58 → 2.52 ms, turning 2.69 → 2.64 ms (means of the medians). So it costs nothing that can be measured. Runs of one build after the other had shown up to 0.4 ms more, but there the same build differed by up to 0.8 ms from run to run, because other programs kept the machine busy. In Node.js the choice of the squares takes about 0.02 ms for the trees and 0.01 ms for the fences.
 - **Uploads.** The squares add none, also when the camera turns: in 23 of 24 pictures from 4 places the new build had exactly the four uploads of the empty effects less (below), in the other one seven less. A tree that changes its level writes its own six numbers, and at most those of one more tree.
 - **Graphics card.** Not measured. By the numbers of iteration 1 and 2, 73,000 triangles are worth 0.4 to 0.6 ms.

@@ -18,8 +18,10 @@ import {
   ShaderMaterial,
   type Object3D,
 } from "three";
+import type { BarrierPiece } from "../street/barriers";
 import { uploadSlots } from "../uploadSlots";
 import { cellKey } from "../worldPositions";
+import { createSunCasters } from "./sunCasters";
 
 interface Place {
   readonly x: number;
@@ -33,6 +35,8 @@ export interface ContactPlaces {
   /** The outlines of the houses. */
   readonly outlines: readonly (readonly { readonly x: number; readonly z: number }[])[];
   readonly hedges: readonly { readonly a: XZ; readonly b: XZ; readonly length: number }[];
+  /** Hedges and fences for the shadows of the sun, the hedges first, as the street has them. */
+  readonly barriers?: readonly BarrierPiece[];
   readonly heightAt: (x: number, z: number) => number;
 }
 
@@ -219,7 +223,9 @@ function createPatches(slots: number, offset: number) {
   };
 }
 
-export function createContactShade({ trees, outlines, hedges, heightAt }: ContactPlaces) {
+export function createContactShade(all: ContactPlaces) {
+  const { trees, outlines, hedges, heightAt, barriers = [] } = all;
+  const casters = createSunCasters(barriers, heightAt);
   const still = createPatches(STILL, 0);
   // The shade of the player's vehicle can take many slots; nobody else loses theirs for it.
   const moving = createPatches(MOVERS + 2 * SLICES, OFFSET);
@@ -458,10 +464,13 @@ export function createContactShade({ trees, outlines, hedges, heightAt }: Contac
 
   return {
     mesh,
+    /** Only the shadow maps see it (sunCasters.ts). */
+    casters: casters.group,
     /** Call it first for each picture: then come the bodies in it, and `update` at the end. */
     begin({ x, y, z }: Place) {
       Object.assign(eye, { x, z });
       near = 0;
+      casters.begin(x, z);
       mesh.visible = y - heightAt(x, z) < REACH;
       if (mesh.visible && Math.hypot(x - centre.x, z - centre.z) > MOVED) choose(x, z);
     },
@@ -478,8 +487,9 @@ export function createContactShade({ trees, outlines, hedges, heightAt }: Contac
       add(at, EAST, CAT, "round");
     },
     /**
-     * The people, dogs, wild animals and the officer of a speed check among these things. They come
-     * and go while the game runs, so give all things of a group for each picture.
+     * The people, dogs, wild animals and the officer of a speed check among these things, and the
+     * shadows of the people and the cars. They come and go while the game runs, so give all things
+     * of a group for each picture.
      */
     herds(things: readonly Object3D[]) {
       for (const thing of things) {
@@ -490,6 +500,7 @@ export function createContactShade({ trees, outlines, hedges, heightAt }: Contac
         }
         if (!(thing instanceof InstancedMesh)) continue;
         const herd = thing as InstancedMesh;
+        casters.cast(herd);
         if (herd.name === "NPC people") addAll(herd, "stands", () => PERSON);
         else if (herd.name === "Wild animals") addAll(herd, "over", () => ANIMAL);
         else if (herd.name === "Dogs") {
@@ -525,13 +536,14 @@ export function createContactShade({ trees, outlines, hedges, heightAt }: Contac
         ?.find((index) => places[index * STRIDE] === x && places[index * STRIDE + 1] === z);
       if (found !== undefined) clear(found);
     },
-    /** REQ-059: only these stretches (m from the start) of a hedge still stand. */
-    open(hedge: number, standing: readonly (readonly [from: number, to: number])[]) {
-      const cut = cuts[hedge];
+    /** REQ-059: only these stretches (m from the start) of a hedge or a fence still stand. */
+    open(piece: number, standing: readonly (readonly [from: number, to: number])[]) {
+      casters.open(piece, standing);
+      const cut = cuts[piece];
       if (!cut) return;
-      for (let piece = 0; piece < cut.count; piece++) {
-        const at = (piece + 0.5) * cut.step;
-        if (!standing.some(([from, to]) => at >= from && at <= to)) clear(cut.first + piece);
+      for (let part = 0; part < cut.count; part++) {
+        const at = (part + 0.5) * cut.step;
+        if (!standing.some(([from, to]) => at >= from && at <= to)) clear(cut.first + part);
       }
     },
   };

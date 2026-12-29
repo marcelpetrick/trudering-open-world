@@ -246,3 +246,16 @@ Decided on 2026-12-26 for [REQ-079](requirements.md#requirements), step 28 of th
 | Contact with the ground | Soft patches in one draw call. | `GTAOPass` cost 16 ms on the Iris Xe ([D-023](#d-023-look-quality-setting-sky-light-and-post-processing)). |
 
 The curve and the haze are patches of the shader source of three.js ([grade.ts](../src/look/grade.ts)). The game stops with a clear error in the unit tests when an update changes the patched lines.
+
+**More time for the light (owner, 2026-12-29).** Question: may the prettier light cost up to 1.5 ms per picture? Answer: yes. Before, the light had to save what it added. The time counts on high at 1920 × 1080 on an Intel Iris Xe; the aim is 1.0 ms. Low quality and phones do not change. The night keeps its look and its limit. Six things were ranked by what a player sees for each 0.1 ms. The times are estimates for one picture, not measurements:
+
+| Rank | Point | Estimate | Verdict |
+|---:|---|---:|---|
+| 1 | Fences and hedges cast a shadow near the player. | below 0.01 ms | built: only in the cached near map, so most pictures do not pay for it |
+| 2 | The cars and the people cast a shadow. Only the player did; all others had a dark patch below them. This shows most. | 0.05 ms | built: simple closed forms for the cars, the own mesh for the people |
+| 3 | The shadows of what moves are as sharp as those of the houses: 4 cm in place of 8 cm for each pixel. | 0.05 ms | built, because the cars and people are in this map now |
+| 4 | The far shadows are softer and sharper: four reads in place of one, and 16 cm in place of 21 cm for each pixel. | 0.1 to 0.3 ms | built, with map centres in whole pixels, so that no edge jumps |
+| 5 | Shadows beyond 160 m for the view from the airplane. | 0.3 to 0.5 ms | left out: one more map in every material, and the photo of the ground already has shadows there |
+| 6 | Soft shade in all corners from the depth of the picture. | 16 ms ([measured](#d-023-look-quality-setting-sky-light-and-post-processing)) | left out: far above the limit |
+
+Each built point has a switch of its own in [extras.ts](../src/look/extras.ts). Three details have none, because they cost no time: the map centres in whole pixels, the soft rim of the map of what moves, and no read beyond the far map. The [counts and the measurement](perf.md#the-time-that-the-light-may-take-req-079) are in the performance document. If the graphics card shows more than 1.5 ms, switch off the point with the least gain for its time.
