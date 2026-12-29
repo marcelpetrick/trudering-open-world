@@ -11,9 +11,9 @@ import {
   createBubbleMesh,
   drawBubble,
   prepareCanvas,
-  type BubblePainter,
 } from "../bubbles";
 import type { BubbleLayout, Shape } from "../bubbleLayout";
+import type { Painter } from "../../street/signFaces";
 import { ROUNDING } from "./startRules";
 
 /** One place of the picture in pixels, and how many there are. */
@@ -35,7 +35,7 @@ const ROOM = { side: 24, above: 10 } as const;
 const QUIET = { size: 0.8, ink: "#555555" } as const;
 
 /** What the picture needs of a 2D canvas: also the width of a text. */
-export interface LongPainter extends BubblePainter {
+export interface LongPainter extends Painter {
   measureText(text: string): { readonly width: number };
 }
 export interface LongCanvas {

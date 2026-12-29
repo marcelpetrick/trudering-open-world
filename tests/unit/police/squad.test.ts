@@ -222,6 +222,37 @@ describe("the police cars of a chase (REQ-061)", () => {
       expect(first(chase(1, "chasing", other).all, 0)).toBe(0);
     });
 
+    it("the next chase counts from 0 while the player still looks at a dead car", () => {
+      const { all, police } = chase(60);
+      const pose = all.at(-1)?.[0] as PolicePose;
+      police.stall(0);
+      for (const slot of [1, 2, 3]) police.leave(slot);
+      const canSee = (x: number, z: number) => distance({ x, z }, pose) < 1;
+      const step = (phase: ChasePhase) =>
+        police.step(phase, view({ player: fleeing(0), boxes: [], canSee }));
+      const stands = { ...pose, speed: 0, dead: true };
+      for (let i = 0; i < 60; i++) expect(step("leaving")[0]).toEqual(stands);
+      const again = Array.from({ length: steps(30) }, () => step("chasing"));
+      for (const poses of again) expect(poses[0]).toEqual(stands);
+      const others = again.map((poses) => poses.slice(1).filter(Boolean).length);
+      // As in every chase: one at once, the next ones after 4 s and 25 s.
+      expect([others[0], others[steps(3.9)]]).toEqual([1, 1]);
+      expect(others[steps(9)]).toBe(2);
+      expect(others[steps(24.9)]).toBe(2);
+      expect(others.at(-1)).toBe(3);
+    });
+
+    it("the patrol car of a speed check takes the place of a dead one (REQ-094)", () => {
+      const { police } = chase(1);
+      const pose = { x: -4.3, z: -30, heading: 0, speed: 0, y: 0 };
+      const parked = { pose, at: { x: -1.5, z: -30, ref: 0, at: 570 }, shift: -2.8 };
+      police.begin(parked);
+      police.stall(PARKED_SLOT);
+      police.begin(parked);
+      const { all } = chase(6, "chasing", police);
+      expect(all.at(-1)?.[PARKED_SLOT]?.speed).toBeGreaterThan(5);
+    });
+
     it("a car that is not there cannot stall, and a wreck takes a dead one away", () => {
       const { police } = stalled();
       police.stall(7);

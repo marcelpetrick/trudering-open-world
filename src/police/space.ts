@@ -103,6 +103,21 @@ function parts(
   return least >= reach || most <= -reach;
 }
 
+/** True when a round body at (dx, dz) from the middle of a turned box touches the box. */
+function touchesRound(
+  dx: number,
+  dz: number,
+  sin: number,
+  cos: number,
+  long: number,
+  wide: number,
+  radius: number,
+): boolean {
+  const along = Math.max(0, Math.abs(dx * sin + dz * cos) - long);
+  const aside = Math.max(0, Math.abs(dx * cos - dz * sin) - wide);
+  return along * along + aside * aside < radius * radius;
+}
+
 /** True when a body at a pose, else the car, keeps `margin` metres from walls, trees and posts. */
 export function clearOfWalls(
   grid: CarCollisionGrid,
@@ -131,11 +146,10 @@ export function clearOfWalls(
         if (minX >= x + reachX || maxX <= x - reachX) continue;
         if (minZ >= z + reachZ || maxZ <= z - reachZ) continue;
         if ("radius" in obstacle) {
-          const dx = obstacle.x - x;
-          const dz = obstacle.z - z;
-          const along = Math.max(0, Math.abs(dx * sin + dz * cos) - long);
-          const aside = Math.max(0, Math.abs(dx * cos - dz * sin) - wide);
-          if (along * along + aside * aside < obstacle.radius ** 2) return false;
+          const { radius } = obstacle;
+          if (touchesRound(obstacle.x - x, obstacle.z - z, sin, cos, long, wide, radius)) {
+            return false;
+          }
           continue;
         }
         for (const triangle of obstacle.triangles) {
@@ -182,10 +196,8 @@ export function clearOfBoxes(
     const reach = long + wide + box.halfLength + box.halfWidth;
     if (dx * dx + dz * dz >= reach * reach) continue;
     if (box.round) {
-      const along = Math.max(0, Math.abs(dx * sin + dz * cos) - long);
-      const aside = Math.max(0, Math.abs(dx * cos - dz * sin) - wide);
-      if (Math.hypot(along, aside) >= box.halfLength) continue;
-      return false;
+      if (touchesRound(dx, dz, sin, cos, long, wide, box.halfLength)) return false;
+      continue;
     }
     const boxSin = Math.sin(box.heading);
     const boxCos = Math.cos(box.heading);

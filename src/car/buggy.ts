@@ -23,7 +23,7 @@ import {
   type Material,
 } from "three";
 import { colored, driverFigure, limb, padded, seat, steeringWheel, type Part } from "./cabin";
-import { CLEAN_WEAR, WHEEL_NAMES, type WheelName } from "./damage";
+import { CLEAN_WEAR, WHEEL_NAMES, type PanelName, type WheelName } from "./damage";
 import { addDecals, DECAL_PLACES, unfold } from "./decals";
 import {
   dentCarModel,
@@ -42,6 +42,7 @@ import {
 import { block, bothSides, merged, mirrored, pipe, plate, type Spot } from "./parts";
 import { createReflectionMap } from "./reflections";
 import { buggy } from "./spec";
+import { showPanels } from "./surfaceDamage";
 import { allSteps, looksOf, showSoot, type VehicleModel } from "./vehicleModel";
 
 const R = buggy.wheelRadius;
@@ -205,8 +206,8 @@ function framePipes(): BufferGeometry[] {
   ];
 }
 
-/** The painted panels: the nose, the scuttle, the low doors, the tail and the front fenders. */
-function panels(): BufferGeometry[] {
+/** The painted panels: the nose and the low doors, which come off, and the scuttle and the roof. */
+function panels() {
   const nose = plate([
     ...bothSides([
       [0.17, 0.47, 1.52],
@@ -224,7 +225,7 @@ function panels(): BufferGeometry[] {
       [0.47, 0.8, 0.54],
     ]).flat(),
   );
-  const doors = bothSides([
+  const [left, right] = bothSides([
     [0.585, 0.36, 0.5],
     [0.6, 0.36, -0.66],
     [0.64, 0.7, -0.6],
@@ -235,7 +236,7 @@ function panels(): BufferGeometry[] {
     [0.615, 0.7, -0.6],
     [0.605, 0.62, 0.0],
     [0.59, 0.77, 0.44],
-  ]).map(plate);
+  ]).map(plate) as [BufferGeometry, BufferGeometry];
   const roof = plate(
     bothSides([
       [0.43, 1.555, 0.08],
@@ -244,7 +245,7 @@ function panels(): BufferGeometry[] {
       [0.4, 1.615, -0.5],
     ]).flat(),
   );
-  return [nose, scuttle, ...doors, roof];
+  return { nose, left, right, fixed: [scuttle, roof] };
 }
 
 /** A short mudguard on two stays; it turns with its front wheel. The origin is the hub. */
@@ -384,13 +385,14 @@ function machinery(): Part[] {
       [limb([side * 0.36, 0.82, 1.14], [side * 0.33, 0.8, 0.9], 0.016), STEEL],
       [limb([side * 0.47, 0.94, -1.12], [side * 0.42, 0.82, -1.3], 0.016), STEEL],
     ]),
-    // Mirrors on the front pillars.
-    ...[1, -1].flatMap((side): Part[] => [
-      [limb([side * 0.49, 1.05, 0.45], [side * 0.62, 1.09, 0.46], 0.008), DARK],
-      [padded(0.13, 0.09, 0.03, 0.012).translate(side * 0.67, 1.1, 0.46), DARK],
-    ]),
   ];
 }
+
+/** A mirror on a front pillar. */
+const mirror = (side: number): Part[] => [
+  [limb([side * 0.49, 1.05, 0.45], [side * 0.62, 1.09, 0.46], 0.008), DARK],
+  [padded(0.13, 0.09, 0.03, 0.012).translate(side * 0.67, 1.1, 0.46), DARK],
+];
 
 /** A coarse tyre: a round carcass with blocks across the tread and on the shoulders. */
 function tyre(width: number): BufferGeometry {
@@ -587,10 +589,34 @@ export function* buildBuggy(): Generator<undefined, BuggyModel> {
   const pipes = framePipes();
   yield;
   // The decals lie on the panels, not on the pipes (REQ-083).
-  const plates = panels();
-  const count = plates.reduce((sum, plate) => sum + plate.getAttribute("position").count, 0);
-  const cage = unfold(merged([...plates, ...pipes]), { count });
+  const { nose, left, right, fixed } = panels();
+  const count = fixed.reduce((sum, plate) => sum + plate.getAttribute("position").count, 0);
+  const cage = unfold(merged([...fixed, ...pipes]), { count });
   const frame = add(shell, "paint", cage, paint, true);
+  /** What a crash can tear off, by the names of the panels of the red car (REQ-036). */
+  const hinges: Partial<Record<PanelName, Group>> = {};
+  /** The hinge of a part is where it hangs on the frame; the part keeps its place on the vehicle. */
+  const hang = (name: PanelName, at: Spot, part: Mesh) => {
+    const hinge = new Group();
+    hinge.name = name;
+    hinge.position.set(...at);
+    const skin = new Group();
+    skin.position.copy(hinge.position).negate();
+    part.castShadow = true;
+    hinge.add(skin.add(part));
+    shell.add(hinge);
+    hinges[name] = hinge;
+    return part;
+  };
+  const panel = (name: PanelName, at: Spot, geometry: BufferGeometry) =>
+    hang(name, at, add(new Group(), "panel", unfold(merged([geometry])), paint));
+  const loose = [
+    panel("bonnet", [0, 0.79, 0.9], nose),
+    panel("frontLeft", [0.6, 0.77, 0.44], left),
+    panel("frontRight", [-0.6, 0.77, 0.44], right),
+    hang("mirrorLeft", [0.49, 1.05, 0.45], colored(mirror(1), "mirror")),
+    hang("mirrorRight", [-0.49, 1.05, 0.45], colored(mirror(-1), "mirror")),
+  ];
   yield;
   const machineParts = machinery();
   yield;
@@ -620,7 +646,7 @@ export function* buildBuggy(): Generator<undefined, BuggyModel> {
   );
   shell.add(machine, wheel, driver);
   yield;
-  add(
+  const lenses = add(
     shell,
     "lenses",
     merged([
@@ -629,7 +655,7 @@ export function* buildBuggy(): Generator<undefined, BuggyModel> {
     ]),
     lens,
   );
-  add(
+  const rearLights = add(
     shell,
     "taillight",
     merged([-0.36, 0.36].map((x) => cylinder(0.042, 0.02, [x, 0.79, -1.758], "z", 14))),
@@ -658,7 +684,13 @@ export function* buildBuggy(): Generator<undefined, BuggyModel> {
     root.add(steering);
     add(rolling, "tire", front ? frontTyre : rearTyre, rubber, true);
     add(rolling, "rim", rims[front ? 0 : 1][side > 0 ? "left" : "right"], alloy);
-    if (front) add(steering, "mudguard", mudguard(side), paint);
+    if (front) {
+      const guard = new Group();
+      guard.name = side > 0 ? "wingLeft" : "wingRight";
+      hinges[guard.name as PanelName] = guard;
+      add(guard, "mudguard", mudguard(side), paint);
+      steering.add(guard);
+    }
     const spec: CarWheel = { name, steering, rolling, front };
 
     const z = front ? AXLE : -AXLE;
@@ -706,7 +738,9 @@ export function* buildBuggy(): Generator<undefined, BuggyModel> {
       materials.push(part.material as MeshStandardMaterial);
   });
   const wear: Wear = {
-    ...{ shell: [frame], originals: new Map(), looks: looksOf(materials), burn: 0 },
+    // What is on the frame moves with a dent there; else it would hang in the air.
+    shell: [frame, ...loose, machine, lenses, rearLights],
+    ...{ originals: new Map(), looks: looksOf(materials), burn: 0 },
     decals: addDecals(paint, DECAL_PLACES.buggy),
   };
   const chassis: Chassis = {
@@ -731,14 +765,20 @@ export function* buildBuggy(): Generator<undefined, BuggyModel> {
       root.updateMatrixWorld(true);
       for (const corner of corners) poseCorner(corner, body, root);
     },
-    showDamage(damage) {
+    showDamage(damage, dt, separation) {
+      const wear = damage.wear ?? CLEAN_WEAR;
+      const { motion } = chassis;
+      motion.seconds += dt;
       showSoot(model, damage.health);
-      poseWheels(chassis, damage.wear ?? CLEAN_WEAR);
+      const turn = wheels.find(({ front }) => front)?.steering.rotation.y ?? 0;
+      showPanels(hinges, wear, motion.seconds, motion.speed, turn, separation);
+      poseWheels(chassis, wear);
     },
     dent: (car, crash) => void dentCarModel(model, car, crash),
     restore: (share) => restoreCarModel(model, share),
     repair() {
       restoreCarModel(model, 1);
+      showPanels(hinges, CLEAN_WEAR, 0, 0, 0);
       poseWheels(chassis, CLEAN_WEAR);
       setCarBurn(model, 0);
     },

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { expect, test } from "vitest";
-import { Mesh } from "three";
+import { Mesh, Vector3 } from "three";
 import {
   CLEAN_WEAR,
   FULL_HEALTH,
@@ -135,6 +135,58 @@ test("bumper and right-door scratches project onto their own panels", () => {
   }
   expect(panels.frontLeft.scratch.children).toEqual([]);
 });
+
+test.each([
+  ["front", 1, ["headlight", "fog lenses", "trim", "chrome"]],
+  ["rear", -1, ["taillight", "number plate", "trim"]],
+] as const)(
+  "the lamps and the trim at the %s follow a dent, and return after repair",
+  (_, end, names) => {
+    const model = createCarModel();
+    const { frontBumper, rearBumper } = model.damageRig.panels;
+    const bumper = end > 0 ? frontBumper : rearBumper;
+    const fixed = model.root.getObjectByName("paint") as Mesh;
+    /** The places of all corners of a mesh. */
+    const cornersOf = ({ geometry }: Mesh) => {
+      const position = geometry.getAttribute("position");
+      return Array.from({ length: position.count }, (_, i) =>
+        new Vector3().fromBufferAttribute(position, i),
+      );
+    };
+    const parts = names.map((name) => {
+      const lamp = model.root.getObjectByName(name);
+      const on =
+        name === "headlight" || name === "taillight" ? lamp : bumper.skin.getObjectByName(name);
+      return on as Mesh;
+    });
+    const body = [fixed, bumper.surface as Mesh];
+    const before = { parts: parts.map(cornersOf), body: body.flatMap(cornersOf) };
+    // Into a wall with one side of the front or of the rear.
+    dentCarModel(model, car, {
+      point: [0.6, 2.05 * end],
+      normal: [0, -end],
+      impactSpeed: 60 / 3.6,
+    });
+    const dented = body.flatMap(cornersOf);
+    parts.forEach((part, which) => {
+      const was = before.parts[which] as Vector3[];
+      let most = 0;
+      cornersOf(part).forEach((now, i) => {
+        const from = was[i] as Vector3;
+        // The nearest corner of the painted body, and how far the wall has pushed both.
+        const distances = before.body.map((point) => point.distanceTo(from));
+        const near = distances.indexOf(Math.min(...distances));
+        const pushed = ((before.body[near] as Vector3).z - (dented[near] as Vector3).z) * end;
+        const moved = (from.z - now.z) * end;
+        expect(Math.abs(moved - pushed), part.name).toBeLessThan(0.06);
+        most = Math.max(most, moved);
+      });
+      expect(most, part.name).toBeGreaterThan(0.12);
+    });
+    restoreCarModel(model, 1);
+    expect(parts.map(cornersOf)).toEqual(before.parts);
+  },
+);
 
 test("the inner trim follows a dent and returns with the door skin after repair", () => {
   const model = createCarModel();

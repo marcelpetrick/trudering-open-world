@@ -337,18 +337,53 @@ describe("the player rams police cars (REQ-061)", () => {
     expect([patrol.incidents, patrol.more]).toEqual([3, false]);
   });
 
-  it("the police are not gone before a dead car is", () => {
-    const { patrol, view, world, stalled } = chased();
-    const on = { ...view, ...goes };
-    for (let i = 0; i < steps(120); i++) patrol.step(on);
-    expect(patrol.phase).toBe("leaving");
-    stalled.push(1);
-    patrol.step(on);
-    patrol.step(on);
-    expect([patrol.pose, patrol.phase]).toEqual([undefined, "leaving"]);
-    world.pose = undefined;
-    patrol.step(on);
-    expect(patrol.phase).toBe("idle");
+  describe("with only a dead car left, which the player looks at", () => {
+    function deadOnly() {
+      const all = chased();
+      const on = { ...all.view, ...goes };
+      for (let i = 0; i < steps(120); i++) all.patrol.step(on);
+      expect(all.patrol.phase).toBe("leaving");
+      all.stalled.push(1);
+      all.patrol.step(on);
+      all.patrol.step(on);
+      return { ...all, on };
+    }
+
+    it("the chase is over, and the car stays until the squad takes it away", () => {
+      const { patrol, world, seen, asked, on } = deadOnly();
+      const before = asked();
+      patrol.step(on);
+      expect([patrol.pose, patrol.phase, patrol.poses]).toEqual([
+        undefined,
+        "idle",
+        [{ ...POSE, dead: true }],
+      ]);
+      // The squad drops all cars at once when it hears "idle". Nobody drives, so nobody needs the boxes.
+      expect(seen.at(-1)?.phase).toBe("leaving");
+      expect(asked()).toBe(before);
+      world.pose = undefined;
+      patrol.step(on);
+      patrol.step(on);
+      expect([seen.at(-1)?.phase, patrol.phase, patrol.poses]).toEqual(["idle", "idle", []]);
+    });
+
+    it("four hits or a speed ticket start the next chase", () => {
+      for (const starts of ["hits", "ticket"] as const) {
+        const { patrol, start, on, seen } = deadOnly();
+        if (starts === "hits") start();
+        else patrol.call();
+        expect(patrol.phase).toBe("chasing");
+        patrol.step(on);
+        expect(seen.at(-1)?.phase).toBe("chasing");
+      }
+    });
+
+    it("it goes at once when the player turns the chases off (REQ-052)", () => {
+      const { patrol, world, seen, on } = deadOnly();
+      world.enabled = false;
+      patrol.step(on);
+      expect([seen.at(-1)?.phase, patrol.poses]).toEqual(["idle", []]);
+    });
   });
 });
 

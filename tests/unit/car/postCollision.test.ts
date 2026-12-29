@@ -3,10 +3,10 @@ import { expect, test } from "vitest";
 import {
   collideCar,
   createCarCollisionGrid,
-  POST_KEEP,
   withPosts,
   type CarCollisionGrid,
 } from "../../../src/car/collision";
+import { POST_KEEP } from "../../../src/cars/collision";
 import { newCarSession, stepCarSession } from "../../../src/car/session";
 import { createBreakables } from "../../../src/street/breakables";
 import { emptyStreetLife } from "../../../src/street/furniture";

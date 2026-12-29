@@ -247,6 +247,8 @@ export function createPatrol(
       // With chases off the squad drops its cars in this step too.
       const phase = enabled() ? chase.phase : "idle";
       const idle = phase === "idle";
+      // After a chase a dead car stays until nobody looks. On "idle" the squad drops it at once.
+      const rests = idle && enabled() && poses.length > 0;
       clock += 1;
       incidents.step();
       if (idle) incidents.reset();
@@ -259,7 +261,7 @@ export function createPatrol(
       ];
       show(
         squad.step(
-          phase,
+          rests ? "leaving" : phase,
           {
             player,
             longer,
@@ -284,8 +286,8 @@ export function createPatrol(
         hidden: view.hidden,
         player,
         longer,
-        // They are not gone before the last dead car is.
-        police: chase.phase === "leaving" ? (nearest ?? poses[0]) : nearest,
+        // A dead car is no police car any more: the next chase can start while it still stands there.
+        police: nearest,
         scene,
         grab: view.grab,
       });

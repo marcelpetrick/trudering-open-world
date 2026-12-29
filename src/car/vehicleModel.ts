@@ -27,7 +27,7 @@ export interface VehicleModel {
   readonly root: Group;
   readonly motion: { readonly body: BodyMotion };
   readonly wear: Wear;
-  /** True when its bumpers and panels come loose, drag and fly off (REQ-036, REQ-038). */
+  /** True when its bumpers come loose and drag on the road (REQ-038). */
   readonly panelsComeOff: boolean;
   /**
    * What the rider of the bicycle does with the wish of the player, before the step that starts at

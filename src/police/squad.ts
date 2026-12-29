@@ -49,6 +49,8 @@ export function withParked(
   );
 }
 
+const drivesOn = (pose: PolicePose | undefined) => pose !== undefined && !pose.dead;
+
 /** A slot that has no time of its own: only rammed police cars fill it. */
 const CALLED: SquadCar = { after: Infinity, maxSpeed: POLICE.maxSpeed };
 
@@ -68,9 +70,9 @@ export function createSquad(world: PoliceWorld, cars: readonly SquadCar[] = POLI
   let parkedCame = false;
   const isDue = ({ after }: SquadCar) => chasing > steps(after);
 
-  /** The empty slot that gets a car now, once the player has rammed police cars; -1 for none. */
+  /** The empty slot that gets a car now, whatever time it has of its own; -1 for none. */
   function calledSlot(): number {
-    const chasers = poses.filter((pose) => pose && !pose.dead).length;
+    const chasers = poses.filter(drivesOn).length;
     return chasers < wanted && chasing >= nextAt ? poses.indexOf(undefined) : -1;
   }
 
@@ -102,22 +104,26 @@ export function createSquad(world: PoliceWorld, cars: readonly SquadCar[] = POLI
       incidents = 0,
       waits?: number,
     ): readonly (PolicePose | undefined)[] {
-      if (phase === "idle") {
+      // A chase is over without a car that drives, also while the player still looks at a dead one.
+      const over = phase === "idle" || (phase === "leaving" && !poses.some(drivesOn));
+      if (phase === "idle") dead.clear();
+      if (over) {
         chasing = nextAt = 0;
         parkedCame = false;
-        dead.clear();
       } else if (phase === "chasing") chasing += 1;
       wanted = wantedCars(slots.filter(isDue).length, phase === "idle" ? 0 : incidents);
       const crowded = incidents > 0;
       office.crowd(crowded);
-      const called = crowded ? calledSlot() : -1;
+      // A dead car can stand in the slot of the first car, so another empty one gets it.
+      const calls = crowded || dead.size > 0;
+      const called = calls ? calledSlot() : -1;
       const next = [...poses];
       // The others get round a dead car as round every car that stands; behind partners they queue.
       const stands = poses.flatMap((pose) => (pose?.dead ? [bodyOf(pose)] : []));
       const boxes = stands.length > 0 ? [...view.boxes, ...stands] : view.boxes;
       drivers.forEach((driver, index) => {
         const lies = dead.has(index);
-        const comes = crowded
+        const comes = calls
           ? index === called
           : !(parkedCame && index === 0) && isDue(slots[index] as SquadCar) && chasing >= nextAt;
         const drives = !lies && (poses[index] !== undefined || comes);
@@ -135,6 +141,7 @@ export function createSquad(world: PoliceWorld, cars: readonly SquadCar[] = POLI
     },
     /** REQ-094: the patrol car of a speed check is the first one of the chase that starts now. */
     begin(car: ParkedCar): void {
+      dead.delete(PARKED_SLOT);
       drivers[PARKED_SLOT]?.begin(car);
       poses = poses.map((pose, slot) => (slot === PARKED_SLOT ? car.pose : pose));
       parkedCame = true;

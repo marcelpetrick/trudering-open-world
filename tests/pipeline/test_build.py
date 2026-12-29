@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import gzip
+import hashlib
 import json
 import math
 import runpy
@@ -19,7 +20,7 @@ from rasterio.transform import from_origin
 from rasterio.warp import transform
 
 from pipeline.appearance import seed
-from pipeline.rasters import unpack_terrain
+from pipeline.rasters import Orthophoto, unpack_terrain
 from pipeline.roads import decode
 from pipeline.world_files import file_checks
 
@@ -126,10 +127,37 @@ def way(coordinates, **tags):
     }
 
 
-@pytest.fixture
-def raw(tmp_path, request, monkeypatch):
+# The real steps, also while a test has the kept pictures in their place.
+DRAW = {"webp": Orthophoto.webp, "tiles": Orthophoto.tiles}
+
+
+def draw_once(monkeypatch, pictures):
+    """Lets a build take the ground pictures from `pictures`, and draw only what is not there.
+
+    They depend on the photo, its place and the area of the world, and on nothing else.
+    """
     import pipeline
 
+    def kept(name):
+        def draw(photo):
+            pixels = hashlib.sha256(photo.pixels.tobytes()).digest()
+            key = (name, pipeline.CIRCLES, photo.transform, photo.pixels.shape, pixels)
+            if key not in pictures:
+                drawn = DRAW[name](photo)
+                pictures[key] = drawn if isinstance(drawn, bytes) else list(drawn)
+            return pictures[key]
+
+        return draw
+
+    for name in DRAW:
+        monkeypatch.setattr(Orthophoto, name, kept(name))
+
+
+@pytest.fixture
+def raw(tmp_path, request, monkeypatch, ground_pictures):
+    import pipeline
+
+    draw_once(monkeypatch, ground_pictures)
     monkeypatch.setattr(pipeline, "CIRCLES", (pipeline.START_CIRCLE,))
     # This small world has no schools.
     monkeypatch.setattr("pipeline.shops.SCHOOLS", {})
@@ -262,7 +290,9 @@ def junction_elements():
     return cross
 
 
-def test_build_writes_street_signs_deterministically(raw, tmp_path, monkeypatch):
+def test_build_writes_street_signs_and_ground_pictures_deterministically(
+    raw, tmp_path, monkeypatch
+):
     osm_path = raw / "osm.json"
     osm = json.loads(osm_path.read_text(encoding="utf-8"))
     osm["elements"][:1] = junction_elements()
@@ -271,7 +301,13 @@ def test_build_writes_street_signs_deterministically(raw, tmp_path, monkeypatch)
     for out in (first, second):
         monkeypatch.setattr(sys, "argv", build_command(raw, out))
         run_pipeline(monkeypatch)
+        # The second build draws its own ground pictures, so the kept ones are proven right.
+        draw_once(monkeypatch, {})
 
+    pictures = [path.relative_to(first) for path in first.rglob("*.webp")]
+    assert len(pictures) == 26
+    for path in pictures:
+        assert (first / path).read_bytes() == (second / path).read_bytes()
     data = (first / "signs.json").read_bytes()
     assert data == (second / "signs.json").read_bytes()
     assert data.startswith(b'{"signs":[{"x":')

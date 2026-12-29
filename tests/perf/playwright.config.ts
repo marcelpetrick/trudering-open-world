@@ -15,6 +15,8 @@ const root = resolve(import.meta.dirname, "../..");
 
 export default defineConfig({
   testDir: ".",
+  // The other files of the folder have configurations of their own.
+  testMatch: "profile.spec.ts",
   outputDir: "../../test-results/perf-runs",
   // One browser at a time: the numbers are for one game on the machine.
   workers: 1,

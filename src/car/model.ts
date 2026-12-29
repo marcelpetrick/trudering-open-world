@@ -632,46 +632,53 @@ export function createCarModel(): CarModel {
   }
   shell.add(damageRig.glass.windshield.pane);
   panels.boot.skin.add(damageRig.glass.rear.pane);
-  addMerged(panels.frontBumper.skin, "trim", trim, [
-    [lampGeometry(1.0, 0.11, 0.05), 0, 0.57, 2.005],
-    [lampGeometry(1.3, 0.1, 0.06), 0, 0.34, 2.0],
-  ]);
-  addMerged(panels.rearBumper.skin, "trim", trim, [[lampGeometry(1.5, 0.1, 0.05), 0, 0.4, -2.005]]);
-  addMerged(
-    panels.frontBumper.skin,
-    "chrome",
-    chrome,
-    [0.525, 0.57, 0.615].map((y): Part => [new BoxGeometry(0.9, 0.012, 0.012), 0, y, 2.04]),
+  // What is on the front and the rear moves with a dent there; else it would hang in the air.
+  dentable.push(
+    addMerged(panels.frontBumper.skin, "trim", trim, [
+      [lampGeometry(1.0, 0.11, 0.05), 0, 0.57, 2.005],
+      [lampGeometry(1.3, 0.1, 0.06), 0, 0.34, 2.0],
+    ]),
+    addMerged(panels.rearBumper.skin, "trim", trim, [
+      [lampGeometry(1.5, 0.1, 0.05), 0, 0.4, -2.005],
+    ]),
+    addMerged(
+      panels.frontBumper.skin,
+      "chrome",
+      chrome,
+      [0.525, 0.57, 0.615].map((y): Part => [new BoxGeometry(0.9, 0.012, 0.012), 0, y, 2.04]),
+    ),
   );
   addMerged(shell, "exhaust", chrome, [
     [new CylinderGeometry(0.03, 0.03, 0.09, 12).rotateX(Math.PI / 2), -0.52, 0.27, -2.0],
   ]);
-  addMerged(
-    panels.rearBumper.skin,
-    "number plate",
-    new MeshStandardMaterial({
-      color: 0xd8dfe2,
-      roughness: 0.4,
-    }),
-    [[lampGeometry(0.43, 0.085, 0.016), 0, 0.48, -2.025]],
-  );
-  addMerged(
-    panels.frontBumper.skin,
-    "fog lenses",
-    headlight,
-    sides.map((side): Part => [lampGeometry(0.13, 0.042, 0.023), side * 0.67, 0.41, 2.026]),
-  );
-  addMerged(
-    shell,
-    "headlight",
-    headlight,
-    sides.map((side): Part => [lampGeometry(0.36, 0.08, 0.06), side * 0.6, 0.66, 2.0]),
-  );
-  addMerged(
-    shell,
-    "taillight",
-    taillight,
-    sides.map((side): Part => [lampGeometry(0.34, 0.13, 0.06), side * 0.6, 0.7, -2.0]),
+  dentable.push(
+    addMerged(
+      panels.rearBumper.skin,
+      "number plate",
+      new MeshStandardMaterial({
+        color: 0xd8dfe2,
+        roughness: 0.4,
+      }),
+      [[lampGeometry(0.43, 0.085, 0.016), 0, 0.48, -2.025]],
+    ),
+    addMerged(
+      panels.frontBumper.skin,
+      "fog lenses",
+      headlight,
+      sides.map((side): Part => [lampGeometry(0.13, 0.042, 0.023), side * 0.67, 0.41, 2.026]),
+    ),
+    addMerged(
+      shell,
+      "headlight",
+      headlight,
+      sides.map((side): Part => [lampGeometry(0.36, 0.08, 0.06), side * 0.6, 0.66, 2.0]),
+    ),
+    addMerged(
+      shell,
+      "taillight",
+      taillight,
+      sides.map((side): Part => [lampGeometry(0.34, 0.13, 0.06), side * 0.6, 0.7, -2.0]),
+    ),
   );
 
   const tire = tireGeometry();

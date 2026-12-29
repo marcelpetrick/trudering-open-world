@@ -116,6 +116,23 @@ describe("a drop", () => {
     expect(view().balls).toBe(2);
   });
 
+  it("tells the camera of the airplane where it is, and where it has burst for 1.5 s", async () => {
+    const { flying, press, picture, run, view, play } = setup({ start: inFlight(6) });
+    await flying();
+    const watched = () => play.flight?.view.watched;
+    expect(watched()).toEqual([]);
+    press("drop");
+    picture();
+    expect(watched()).toEqual([expect.objectContaining({ x: 0, load: "water" })]);
+    while (view().balls > 0) picture();
+    const { last } = view();
+    expect(watched()).toEqual([last]);
+    run(88);
+    expect(watched()).toEqual([last]);
+    run(2);
+    expect(watched()).toEqual([]);
+  });
+
   it("needs the airplane, and hands that the police do not hold", async () => {
     const { flying, press, view, now, play, run } = setup({ start: inFlight(200) });
     await flying();
@@ -318,6 +335,17 @@ describe("the tank", () => {
 });
 
 describe("an error", () => {
+  it("leaves the camera of the airplane nothing to look at", async () => {
+    const { flying, press, picture, parts, play } = setup({ start: inFlight() });
+    await flying();
+    press("drop");
+    picture();
+    expect(play.flight?.view.watched).toHaveLength(1);
+    parts.breakNext("balloons");
+    picture();
+    expect(play.flight?.view.watched).toEqual([]);
+  });
+
   it("makes new balloons, twice, and then the game goes on without them", async () => {
     const { flying, press, view, parts, picture, scene, slots, run } = setup({
       start: inFlight(200),

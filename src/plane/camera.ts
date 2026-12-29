@@ -3,8 +3,10 @@
  * The camera behind and above the toy airplane (REQ-057). A drag turns the view around the plane;
  * once it flies on, the view swings back behind it. The eye moves out from the plane like a small
  * ball and stops at the first wall, crown or ground, so it is never inside a house or below the
- * ground. When something is right behind the plane, the view goes over it or beside it.
+ * ground. When something is right behind the plane, the view goes over it or beside it. While a balloon
+ * falls, the view turns down as far as it takes to see it (REQ-096); the eye does not move for that.
  */
+import { CHASE_BASE_FOV } from "../car/camera";
 import { freeWay, type Touch } from "../game/eyeWay";
 import { orbitTurn, type Orbit } from "../game/orbitCamera";
 import type { PlanePose } from "./flight";
@@ -38,6 +40,14 @@ const OUT_RATE = 2.5;
 const SWING_RATE = 1.6;
 /** The view swings back this long after the last drag, in seconds. */
 const LOOK_SECONDS = 1.2;
+/** A balloon stays so far above the lower edge of the picture, as an angle at the eye. */
+const EDGE = 0.09;
+/** Lowest place in the picture for a balloon, below its middle (rad). */
+const LOWEST = (CHASE_BASE_FOV * Math.PI) / 360 - EDGE;
+/** The view turns down by so much at most (rad), so that the plane stays in the picture. */
+const MOST_DIP = 0.4;
+
+type Place = Readonly<Record<"x" | "y" | "z", number>>;
 
 export interface PlaneCamera {
   /** The view of the player relative to the plane: 0 is straight behind it. */
@@ -51,6 +61,9 @@ export interface PlaneCamera {
   readonly detour: { index: number; yaw: number; pitch: number };
   readonly eye: { x: number; y: number; z: number };
   readonly target: { x: number; y: number; z: number };
+  /** Balloons that fall or have just burst (throws/scene.ts), and how far the view turns down (rad). */
+  watched: readonly Place[];
+  dip: number;
 }
 
 export function newPlaneCamera(heading: number): PlaneCamera {
@@ -62,6 +75,7 @@ export function newPlaneCamera(heading: number): PlaneCamera {
     detour: { index: 0, yaw: 0, pitch: 0 },
     eye: { x: 0, y: 0, z: 0 },
     target: { x: 0, y: 0, z: 0 },
+    ...{ watched: [], dip: 0 },
   };
 }
 
@@ -116,6 +130,28 @@ function evade({ look, follow, target, detour }: PlaneCamera, solids: Touch) {
   return best;
 }
 
+/** Turns the view down about the eye when a balloon would leave the picture at its lower edge. */
+function watch(camera: PlaneCamera, seconds: number) {
+  const { eye, target, watched } = camera;
+  // Without room for the eye there is no view that could turn.
+  if ((watched.length === 0 && camera.dip === 0) || camera.boom === 0) return;
+  const [x, y, z] = [target.x - eye.x, target.y - eye.y, target.z - eye.z];
+  const flat = Math.hypot(x, z);
+  const down = Math.atan2(-y, flat);
+  let wish = 0;
+  for (const at of watched) {
+    const ahead = ((at.x - eye.x) * x + (at.z - eye.z) * z) / flat;
+    if (ahead > 0) wish = Math.max(wish, Math.atan2(eye.y - at.y, ahead) - down - LOWEST);
+  }
+  camera.dip = approach(camera.dip, Math.min(MOST_DIP, wish), share(FOLLOW_RATE, seconds));
+  const turned = Math.min(STEEPEST, down + camera.dip);
+  if (turned <= down) return;
+  const wide = (Math.hypot(flat, y) * Math.cos(turned)) / flat;
+  target.x = eye.x + x * wide;
+  target.y = eye.y - Math.hypot(flat, y) * Math.sin(turned);
+  target.z = eye.z + z * wide;
+}
+
 /** Moves `eye` and `target` on by one frame; `moving` tells whether the player steers. */
 export function updatePlaneCamera(
   camera: PlaneCamera,
@@ -155,6 +191,7 @@ export function updatePlaneCamera(
   eye.x = target.x + camera.boom * way.x;
   eye.y = target.y + camera.boom * way.y;
   eye.z = target.z + camera.boom * way.z;
+  watch(camera, seconds);
 }
 
 /** False while the eye is so near that the pilot and the wings would fill the view. */

@@ -13,35 +13,17 @@ import {
   SRGBColorSpace,
   ShaderMaterial,
 } from "three";
+import type { Painter } from "../street/signFaces";
 import { worldText } from "../ui/worldText";
 import { uploadSlots } from "../uploadSlots";
 import { writeTransform } from "../cars/instances";
 import type { Fit, Shape } from "./bubbleLayout";
 import { SHOUTS } from "./shout";
 
-/** The part of a 2D canvas context the atlas needs. */
-export interface BubblePainter {
-  fillStyle: string | CanvasGradient | CanvasPattern;
-  strokeStyle: string | CanvasGradient | CanvasPattern;
-  lineWidth: number;
-  font: string;
-  textAlign: string;
-  textBaseline: string;
-  clearRect(x: number, y: number, w: number, h: number): void;
-  beginPath(): void;
-  closePath(): void;
-  moveTo(x: number, y: number): void;
-  lineTo(x: number, y: number): void;
-  arc(x: number, y: number, radius: number, start: number, end: number): void;
-  fill(): void;
-  stroke(): void;
-  fillText(text: string, x: number, y: number, maxWidth?: number): void;
-}
-
 export interface BubbleCanvas {
   width: number;
   height: number;
-  getContext(type: "2d"): BubblePainter | null;
+  getContext(type: "2d"): Painter | null;
 }
 
 interface Size {
@@ -75,7 +57,7 @@ export const INK = "#20242c";
 
 /** Draws an empty bubble with its tail below, and sets the context up for the words in it. */
 export function drawBubble(
-  context: BubblePainter,
+  context: Painter,
   [left, right]: readonly [number, number],
   [top, bottom]: readonly [number, number],
 ): void {
@@ -105,7 +87,7 @@ export function drawBubble(
 }
 
 /** Draws one bubble per line, row by row from the top. */
-export function drawBubbleAtlas(context: BubblePainter, lines: readonly string[]): void {
+export function drawBubbleAtlas(context: Painter, lines: readonly string[]): void {
   const { width, height } = BUBBLE_CELL;
   context.clearRect(0, 0, width, lines.length * height);
   context.font = "bold 34px sans-serif";
@@ -147,11 +129,11 @@ void main() {
 `;
 
 /** The canvas gets one cell for each row of the picture. */
-export function prepareCanvas<Painter>(
-  canvas: { width: number; height: number; getContext(type: "2d"): Painter | null },
+export function prepareCanvas<Context>(
+  canvas: { width: number; height: number; getContext(type: "2d"): Context | null },
   { width, height }: Size,
   count: number,
-): Painter {
+): Context {
   canvas.width = width;
   canvas.height = count * height;
   const context = canvas.getContext("2d");

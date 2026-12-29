@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { ShapeUtils, Vector2 } from "three";
+import { POST_KEEP } from "../cars/collision";
 import { TRUNK_RADIUS, type Point } from "../game/collision";
 import { CAR_STEP_SECONDS, type CarState } from "./physics";
 import { redHatchback, type VehicleSpec } from "./spec";
@@ -476,9 +477,6 @@ function overlap(
     if (translation) return { translation, obstacle };
   }
 }
-
-/** REQ-041: the share of its speed a car keeps when it hits a post. */
-export const POST_KEEP = 0.6;
 
 export type CrashKind = "tree" | "building" | "car" | "fence" | "post" | "kerb" | "ground";
 

@@ -3,11 +3,11 @@
 import { describe, expect, test } from "vitest";
 import {
   createCarCollisionGrid,
-  POST_KEEP,
   withPosts,
   type CarCollisionGrid,
   type CrashContact,
 } from "../../../src/car/collision";
+import { POST_KEEP } from "../../../src/cars/collision";
 import { impactCost } from "../../../src/car/damage";
 import { MAX_BREAKS } from "../../../src/car/breakThrough";
 import type { CarInput, CarState } from "../../../src/car/physics";

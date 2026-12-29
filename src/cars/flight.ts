@@ -10,7 +10,7 @@
  * knocked over by the A-38 rules of the player's car (REQ-041); a broken one gives way.
  */
 import type { GaveWay } from "../car/breakThrough";
-import { POST_KEEP } from "../car/collision";
+import { POST_KEEP } from "./collision";
 
 export const FLIGHT_STEP = 1 / 60;
 export const GRAVITY = 9.81;

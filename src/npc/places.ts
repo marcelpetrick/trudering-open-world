@@ -7,7 +7,7 @@ import { MAX_WRECKS } from "../cars/pileup";
 
 /** The largest crowd: the last level of high quality (levels.ts). */
 export const MOST_PEOPLE = 750;
-/** People who wait, board and leave at bus stops. None yet: their places are ready (REQ-026). */
+/** People who wait, board and leave at bus stops (REQ-090, src/riders). */
 export const MOST_GUESTS = 90;
 /** The crowd, a driver for each hit car (REQ-068) and the guests. */
 export const PERSON_PLACES = MOST_PEOPLE + MAX_WRECKS + MOST_GUESTS;

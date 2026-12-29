@@ -28,7 +28,8 @@ import {
   type PostOutcome,
   type Stop,
 } from "../../../src/cars/flight";
-import { createCarCollisionGrid, POST_KEEP } from "../../../src/car/collision";
+import { createCarCollisionGrid } from "../../../src/car/collision";
+import { POST_KEEP } from "../../../src/cars/collision";
 import { hurt, newDamage } from "../../../src/cars/crashDamage";
 import { wreckGrid } from "../../../src/npc/wreckGrid";
 

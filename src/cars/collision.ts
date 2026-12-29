@@ -99,6 +99,9 @@ export function lossFor(impulse: number, mass: number): number {
   return (impulse * CAR_MASS) / mass;
 }
 
+/** REQ-041: the share of its speed that a car keeps when it hits a post, driven or thrown. */
+export const POST_KEEP = 0.6;
+
 /** A tiny extra push so that a freed box does not touch again by rounding. */
 const SLOP = 1e-6;
 

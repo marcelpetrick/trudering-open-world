@@ -19,7 +19,6 @@ import {
   wrapLine,
   type LongPainter,
 } from "../../../../src/npc/street/longBubbles";
-import type { Painter } from "../../../../src/street/signFaces";
 import { worldText } from "../../../../src/ui/worldText";
 import { fakeCanvas, fakeContext, type Call } from "../../street/fakeCanvas";
 import { graphemes } from "../fixtures";
@@ -29,7 +28,7 @@ const LINES = [...Object.values(pools), ...Object.values(W)].flat();
 
 /** A context on which each visible character is so many pixels wide at 44 px. */
 function painter(perCharacter = 20) {
-  const context: LongPainter & Painter & { calls: Call[] } = {
+  const context: LongPainter & { calls: Call[] } = {
     ...fakeContext(),
     measureText(text: string) {
       const size = Number(/(\d+(?:\.\d+)?)px/.exec(context.font)?.[1]);

@@ -366,14 +366,14 @@ it("keeps the decals off the pipes, the gun and the wheels (REQ-083)", () => {
   expect(bare("hatchback")).toEqual([]);
   expect(bare("buggy")).toEqual(["mudguard", "mudguard"]);
   expect(bare("tank")).toEqual(["gun", "roadWheels", "sprockets"]);
-  const frame = createVehicleModel("buggy").root.getObjectByName("paint") as Mesh;
-  const [plan, position] = ["uv", "position"].map((name) => frame.geometry.getAttribute(name));
-  const drawn = Array.from({ length: plan?.count ?? 0 }, (_, i) => i).filter(
-    (i) => plan?.getX(i) !== 0,
-  );
-  expect(drawn.length).toBeGreaterThan(100);
+  const along = paintedOf(createVehicleModel("buggy")).flatMap(({ geometry }) => {
+    const [plan, position] = ["uv", "position"].map((name) => geometry.getAttribute(name));
+    return Array.from({ length: plan?.count ?? 0 }, (_, i) => i)
+      .filter((i) => plan?.getX(i) !== 0)
+      .map((i) => position?.getZ(i) ?? 0);
+  });
+  expect(along.length).toBeGreaterThan(100);
   // The bull bar is the foremost pipe and the hoop round the engine the last one.
-  const along = drawn.map((i) => position?.getZ(i) ?? 0);
   expect(Math.max(...along)).toBeLessThan(1.54);
   expect(Math.min(...along)).toBeGreaterThan(-0.67);
 });

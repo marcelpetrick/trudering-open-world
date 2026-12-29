@@ -219,7 +219,7 @@ describe("the buggy (REQ-056)", () => {
     const model = settled(flat, state({ steerAngle: 0.4 }));
     expect(model.wheels.map(({ steering }) => steering.rotation.y)).toEqual([0, 0, 0.4, 0.4]);
     const guards = meshesOf(model).filter(({ name }) => name === "mudguard");
-    expect(guards.map(({ parent }) => parent?.name)).toEqual([
+    expect(guards.map(({ parent }) => parent?.parent?.name)).toEqual([
       "wheel-front-right",
       "wheel-front-left",
     ]);

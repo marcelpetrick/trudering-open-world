@@ -82,6 +82,7 @@ export interface PanelRig {
 
 export interface DamageRig {
   readonly panels: Record<PanelName, PanelRig>;
+  readonly hinges: Readonly<Record<PanelName, Group>>;
   readonly glass: Record<
     GlassName,
     {
@@ -150,8 +151,11 @@ export function buildDamageRig(
     mirrorLeft: pivot("mirrorLeft", 0.77, 0.96, 0.62),
     mirrorRight: pivot("mirrorRight", -0.77, 0.96, 0.62),
   };
+  const hinges = Object.fromEntries(
+    PANEL_NAMES.map((name) => [name, panels[name].hinge]),
+  ) as Record<PanelName, Group>;
   return {
-    panels,
+    ...{ panels, hinges },
     glass: Object.fromEntries(
       GLASS_NAMES.map((name) => {
         const pane = panes[name];
@@ -197,6 +201,26 @@ function hingeAngle(name: PanelName, speed: number, turn: number, now: number) {
   }
 }
 
+/** Hangs each loose panel from its hinge; one that is torn off now leaves the vehicle. */
+export function showPanels(
+  hinges: Partial<Readonly<Record<PanelName, Group>>>,
+  wear: WearState,
+  now: number,
+  speed: number,
+  turn: number,
+  separation?: Separation,
+): void {
+  for (const name of PANEL_NAMES) {
+    const hinge = hinges[name];
+    if (!hinge) continue;
+    const state = panelState(wear.panels[name]);
+    if (state === "torn-off" && hinge.visible) separation?.detach(name, hinge);
+    hinge.visible = state !== "torn-off";
+    const [x = 0, y = 0, z = 0] = state === "loose" ? hingeAngle(name, speed, turn, now) : [];
+    hinge.rotation.set(x, y, z);
+  }
+}
+
 export function showDamage(
   rig: DamageRig,
   wear: WearState,
@@ -214,16 +238,7 @@ export function showDamage(
     pane.visible = state !== "shattered";
     cracks.visible = state === "cracked";
   }
-  for (const name of PANEL_NAMES) {
-    const { hinge } = rig.panels[name];
-    const state = panelState(wear.panels[name]);
-    if (state === "torn-off" && panelState(rig.last.panels[name]) !== "torn-off") {
-      separation?.detach(name, hinge);
-    }
-    hinge.visible = state !== "torn-off";
-    const [x = 0, y = 0, z = 0] = state === "loose" ? hingeAngle(name, speed, turn, now) : [];
-    hinge.rotation.set(x, y, z);
-  }
+  showPanels(rig.hinges, wear, now, speed, turn, separation);
   rig.scratches.show(wear.scratches);
   rig.last = wear;
 }

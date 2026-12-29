@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-057: the camera behind the airplane, never in a house or below the ground.
 import { describe, expect, it } from "vitest";
+import { PerspectiveCamera, Vector3 } from "three";
+import { CHASE_BASE_FOV } from "../../../src/car/camera";
 import { EYE_RADIUS } from "../../../src/game/eyeWay";
+import { dropFrom } from "../../../src/throws/flight";
 import {
   newPlaneCamera,
   showsPlane,
@@ -167,5 +170,90 @@ describe("REQ-057 plane camera", () => {
     updatePlaneCamera(newPlaneCamera(0), pose(0, 50, 0), 1 / 60, true, open);
     // 7 m in steps of 0.3 m.
     expect(asked).toBe(24);
+  });
+});
+
+describe("REQ-096 the camera of the airplane looks at a balloon that falls", () => {
+  /** How high a place is in the picture: -1 is the lower edge, 1 the upper one. */
+  const heightInPicture = (
+    { eye, target }: PlaneCamera,
+    at: { x: number; y: number; z: number },
+  ) => {
+    const camera = new PerspectiveCamera(CHASE_BASE_FOV, 16 / 9, 0.2, 1000);
+    camera.position.set(eye.x, eye.y, eye.z);
+    camera.lookAt(target.x, target.y, target.z);
+    camera.updateMatrixWorld();
+    return new Vector3(at.x, at.y, at.z).project(camera).y;
+  };
+
+  /** Drops a balloon so high up at 22 m/s; the plane flies on. Gives the camera when it bursts. */
+  function dropped(height: number) {
+    const [camera, solids] = [newPlaneCamera(0), solidsOf({})];
+    const at = pose(0, height, 0);
+    settle(camera, at);
+    const ball = dropFrom({ ...at, vx: 0, vy: 0, vz: 22 }, "water", 0);
+    let lowest = 1;
+    while (ball.y > 0) {
+      ball.vy -= 9.81 / 60;
+      ball.y += ball.vy / 60;
+      ball.z += ball.vz / 60;
+      at.z += 22 / 60;
+      camera.watched = [ball];
+      solids.prepare(at.x, at.z);
+      updatePlaneCamera(camera, at, 1 / 60, true, solids);
+      lowest = Math.min(lowest, heightInPicture(camera, ball));
+    }
+    return { camera, at, ball, lowest, solids };
+  }
+
+  it.each([12, 30, 45, 60, 100, 200])(
+    "from %i m up the balloon and the plane stay in view",
+    (height) => {
+      const { camera, at, lowest } = dropped(height);
+      expect(lowest).toBeGreaterThan(-0.97);
+      expect(heightInPicture(camera, at)).toBeLessThan(0.9);
+    },
+  );
+
+  it("does not move for a balloon that is in view anyway", () => {
+    const { camera } = dropped(12);
+    expect(camera.dip).toBe(0);
+  });
+
+  it("looks ahead again when the balloon has burst", () => {
+    const { camera, at, solids } = dropped(100);
+    expect(camera.dip).toBeGreaterThan(0.2);
+    camera.watched = [];
+    for (let i = 0; i < 180; i++) updatePlaneCamera(camera, at, 1 / 60, true, solids);
+    expect(camera.dip).toBe(0);
+    expect(camera.target).toMatchObject({ x: at.x, y: at.y + 0.4, z: at.z });
+  });
+
+  it("turns only the view: the eye stays where it was, and the view as long", () => {
+    const [camera, plain] = [newPlaneCamera(0), newPlaneCamera(0)];
+    camera.watched = [{ x: 0, y: 0, z: 40 }];
+    settle(camera, pose(0, 100, 0));
+    settle(plain, pose(0, 100, 0));
+    expect(camera.eye).toEqual(plain.eye);
+    expect(distance(camera)).toBeCloseTo(distance(plain), 9);
+    expect(camera.target.x).toBeCloseTo(0, 9);
+    expect(camera.target.y).toBeLessThan(plain.target.y - 1);
+  });
+
+  it("turns nothing while the eye has no room at all", () => {
+    const camera = newPlaneCamera(0);
+    camera.watched = [{ x: 0, y: 0, z: 40 }];
+    settle(camera, pose(0, 100, 0));
+    camera.boom = 0;
+    const shut = { ...solidsOf({}), touch: () => 1 };
+    updatePlaneCamera(camera, pose(0, 100, 0), 1 / 60, false, shut);
+    expect(camera.boom).toBe(0);
+    expect(camera.target).toEqual({ x: 0, y: 100.4, z: 0 });
+  });
+
+  it("does not look for a balloon behind it", () => {
+    const camera = newPlaneCamera(0);
+    camera.watched = [{ x: 0, y: 0, z: -40 }];
+    expect(settle(camera, pose(0, 100, 0)).dip).toBe(0);
   });
 });

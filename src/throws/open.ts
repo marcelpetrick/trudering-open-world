@@ -44,6 +44,9 @@ const SHAKE = { every: 12, steps: Math.round(REACT_SECONDS.water / STEP) };
 /** They step aside before that, and stand at most this far (m) from the burst. */
 const SHAKEN = REACH.water + 1;
 
+/** So long the camera of the airplane still looks where a balloon has burst (steps). */
+const WATCHED = Math.round(1.5 / STEP);
+
 /** Where people shake off the water of a burst, and for how many more steps. */
 interface Wet {
   readonly x: number;
@@ -75,6 +78,8 @@ export async function openThrows(game: Game) {
   let hit = 0;
   let last: Burst | undefined;
   let wet: Wet[] = [];
+  /** The latest bursts, each with the steps that the camera still looks there. */
+  let fresh: { readonly burst: Burst; left: number }[] = [];
 
   const everybody = () => game.people()?.everybody() ?? [];
   /** The cars and the people of this picture; read when the first ball asks. */
@@ -96,6 +101,7 @@ export async function openThrows(game: Game) {
   function land(burst: Burst) {
     const { x, y, z, load, colour } = burst;
     last = burst;
+    fresh.push({ burst, left: WATCHED });
     bursts += 1;
     const { at, size } = markOf(burst, groundAt);
     marks.add(at, size, bursts);
@@ -131,6 +137,10 @@ export async function openThrows(game: Game) {
     get state() {
       return { balls: balls.length, marks: marks.count, bursts, hit, last };
     },
+    /** The balls in the air, and where one has just burst: what the camera of the airplane looks at. */
+    get watched() {
+      return [...balls, ...fresh.map(({ burst }) => burst)];
+    },
     /** One balloon falls from the airplane. */
     drop: (plane: Plane, load: Load) => {
       add(dropFrom(plane, load, colourOf(load)));
@@ -146,6 +156,8 @@ export async function openThrows(game: Game) {
       for (const { x, z, radius } of broken()) marks.recheck(x, z, radius);
       for (let step = 0; step < steps; step++) {
         shake();
+        for (const one of fresh) one.left -= 1;
+        fresh = fresh.filter(({ left }) => left > 0);
         stepBalls(balls, air, land);
       }
     },

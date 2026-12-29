@@ -146,7 +146,7 @@ test("REQ-079 on a desktop no part covers the middle or another part, at 100 to 
   await damage(page);
   await expectCalm(page, "in the car", DESKTOPS, [100, 125, 150, 200], IN_CAR);
   await choose(page, 100, false);
-  // A long name breaks inside the word, without an empty line above it.
+  // A long name takes two lines, without an empty line above it.
   await page.setViewportSize({ width: 640, height: 480 });
   const [height, rows] = await page.locator("#street").evaluate((sign) => {
     const text = document.createRange();
@@ -166,6 +166,36 @@ test("REQ-079 on a desktop no part covers the middle or another part, at 100 to 
   expect(await names(page)).toEqual(
     expect.arrayContaining(["street", "car-health", "minimap", "speedometer", "fps", "footer"]),
   );
+});
+
+test("REQ-016 the sign with the street name cuts no word in a small window", async ({ page }) => {
+  await load(page);
+  // The longest words of the map.
+  const names = ["Heimgartenstraße", "Matterhornstraße", "Schwarzspechtstraße"];
+  for (const text of [100, 200]) {
+    await choose(page, text, false);
+    for (const [width, height] of [
+      [640, 360],
+      [640, 480],
+      [720, 400],
+      [800, 600],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      const rows = await page.locator("#street").evaluate((sign, all) => {
+        // The game writes the name again only when it changes, so the old one comes back.
+        const before = sign.textContent;
+        const counts = all.map((name) => {
+          sign.textContent = name;
+          const letters = document.createRange();
+          letters.selectNodeContents(sign);
+          return letters.getClientRects().length;
+        });
+        sign.textContent = before;
+        return counts;
+      }, names);
+      expect(rows, `${width} x ${height} at ${text} %`).toEqual([1, 1, 1]);
+    }
+  }
 });
 
 for (const device of [

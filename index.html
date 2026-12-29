@@ -130,6 +130,12 @@
           text-box: trim-both cap alphabetic;
         }
       }
+      /* In a small window the longest word still takes one line. */
+      @container game (max-width: 48rem) {
+        body:not(.touch-active) #street {
+          font-size: 0.85rem;
+        }
+      }
       /* It keeps its place, so the errand does not jump. */
       #street:empty {
         visibility: hidden;

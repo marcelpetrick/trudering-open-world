@@ -6,22 +6,14 @@
  */
 import {
   BoxGeometry,
-  BufferAttribute,
-  BufferGeometry,
-  CustomBlending,
   DynamicDrawUsage,
   Group,
   InstancedMesh,
   Matrix4,
   MeshStandardMaterial,
-  OneFactor,
-  OneMinusSrcAlphaFactor,
-  Points,
   Quaternion,
-  ShaderMaterial,
   Vector3,
 } from "three";
-import { DIM_SMOKE, smokeUniforms } from "../look/unlit";
 import { stepDebris, type Debris, type GroundHeight } from "./debris";
 import {
   DEBRIS_COUNT,
@@ -33,13 +25,8 @@ import {
   fireParticle,
   smokeParticle,
 } from "./explosion";
-import {
-  createParticlePool,
-  emitParticle,
-  stepParticles,
-  writeParticles,
-  type Particle,
-} from "./particles";
+import { createParticlePool, emitParticle, stepParticles, type Particle } from "./particles";
+import { createParticlePoints, pixelsPerMetre } from "./points";
 import { createRandom } from "./random";
 import { cameraShake, crashShake } from "./shake";
 
@@ -81,55 +68,6 @@ export interface CarEffects {
   readonly pointScale: number;
 }
 
-const vertexShader = `
-attribute vec4 tint;
-attribute float size;
-uniform float scale;
-uniform float unlit;
-varying vec4 vTint;
-void main() {
-  vTint = tint;
-  ${DIM_SMOKE}
-  vec4 view = modelViewMatrix * vec4(position, 1.0);
-  gl_PointSize = size * scale / max(0.1, -view.z);
-  gl_Position = projectionMatrix * view;
-}`;
-
-// A soft round puff; the tint is premultiplied, so glow (alpha 0) adds light.
-const fragmentShader = `
-varying vec4 vTint;
-void main() {
-  float edge = 1.0 - smoothstep(0.2, 0.5, length(gl_PointCoord - vec2(0.5)));
-  gl_FragColor = vTint * edge;
-}`;
-
-function createPoints(scale: { value: number }): Points {
-  const geometry = new BufferGeometry();
-  const attribute = (size: number) =>
-    new BufferAttribute(new Float32Array(PARTICLE_CAPACITY * size), size).setUsage(
-      DynamicDrawUsage,
-    );
-  geometry.setAttribute("position", attribute(3));
-  geometry.setAttribute("tint", attribute(4));
-  geometry.setAttribute("size", attribute(1));
-  geometry.setDrawRange(0, 0);
-  const material = new ShaderMaterial({
-    uniforms: { scale, ...smokeUniforms },
-    vertexShader,
-    fragmentShader,
-    transparent: true,
-    depthWrite: false,
-    blending: CustomBlending,
-    blendSrc: OneFactor,
-    blendDst: OneMinusSrcAlphaFactor,
-  });
-  const points = new Points(geometry, material);
-  points.name = "car-effects-particles";
-  // The particles move in world space; the bounding sphere of the buffer is never right.
-  points.frustumCulled = false;
-  return points;
-}
-
 function createDebrisMesh(): InstancedMesh {
   const mesh = new InstancedMesh(
     new BoxGeometry(0.45, 0.12, 0.3),
@@ -148,11 +86,11 @@ export function createCarEffects(seed = 1): CarEffects {
   const pool = createParticlePool(PARTICLE_CAPACITY);
   /** Pixels per metre at 1 m from the camera. */
   const scale = { value: 1 };
-  const points = createPoints(scale);
+  const cloud = createParticlePoints("car-effects-particles", pool, scale, 0.2);
   const debrisMesh = createDebrisMesh();
   const group = new Group();
   group.name = "car-effects";
-  group.add(points, debrisMesh);
+  group.add(cloud.points, debrisMesh);
 
   let pieces: Debris[] = [];
   /** The ground under the pieces, from the explosion that made them. */
@@ -172,21 +110,11 @@ export function createCarEffects(seed = 1): CarEffects {
   let drawn = 0;
 
   function upload() {
-    const geometry = points.geometry;
     // Nothing to draw, and nothing was drawn: the graphics card has all it needs (REQ-073).
     const parts = pool.live.length + pieces.length;
     if (parts + drawn === 0) return;
     drawn = parts;
-    const count = writeParticles(
-      pool,
-      geometry.getAttribute("position").array as Float32Array,
-      geometry.getAttribute("tint").array as Float32Array,
-      geometry.getAttribute("size").array as Float32Array,
-    );
-    geometry.setDrawRange(0, count);
-    for (const name of ["position", "tint", "size"]) {
-      (geometry.getAttribute(name) as BufferAttribute).needsUpdate = true;
-    }
+    cloud.upload();
     pieces.forEach((piece, index) => {
       turn.setFromAxisAngle(axis, piece.angle);
       matrix.compose(place.set(piece.x, piece.y, piece.z), turn, one);
@@ -261,7 +189,7 @@ export function createCarEffects(seed = 1): CarEffects {
       upload();
     },
     setViewport(height, fov) {
-      scale.value = height / (2 * Math.tan((fov * Math.PI) / 360));
+      scale.value = pixelsPerMetre(height, fov);
     },
   };
 }

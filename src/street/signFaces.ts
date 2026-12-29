@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import type { UvRect } from "./geometry";
 
-/** The 2D canvas calls the atlas needs; a CanvasRenderingContext2D fits. */
+/**
+ * The 2D canvas calls that the signs and the speech bubbles need; a CanvasRenderingContext2D fits.
+ */
 export interface Painter {
   fillStyle: string | CanvasGradient | CanvasPattern;
   strokeStyle: string | CanvasGradient | CanvasPattern;
@@ -18,7 +20,7 @@ export interface Painter {
   fill(): void;
   stroke(): void;
   fillRect(x: number, y: number, w: number, h: number): void;
-  fillText(text: string, x: number, y: number): void;
+  fillText(text: string, x: number, y: number, maxWidth?: number): void;
 }
 
 /**

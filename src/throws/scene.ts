@@ -73,6 +73,7 @@ export function installThrows(game: Game) {
         if (shots.step() && armed) game.audio.burst("loaded", 1);
       }
       later.now?.step(steps);
+      if (play.flight) play.flight.view.watched = later.now?.watched ?? [];
     }
     function draw({ seconds, rest }: Moment) {
       const { flight } = play;
@@ -89,6 +90,7 @@ export function installThrows(game: Game) {
         closed = true;
         for (const empty of slots) empty();
         later.now?.remove();
+        if (play.flight) play.flight.view.watched = [];
       },
     };
   }

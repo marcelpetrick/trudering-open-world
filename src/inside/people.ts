@@ -15,8 +15,9 @@ import { createCharacter, poseCharacter } from "../character";
 import { PALETTE } from "../character/cloth";
 import { gaitPose, spawnGait } from "../character/gait";
 import { createFigurePose } from "../character/pose";
-import type { BubbleCanvas, BubblePainter } from "../npc/bubbles";
+import type { BubbleCanvas } from "../npc/bubbles";
 import { createRng, mixSeed } from "../rng";
+import type { Painter } from "../street/signFaces";
 import { worldText } from "../ui/worldText";
 import { linear } from "./brush";
 import type { Stay } from "./furnish";
@@ -68,7 +69,7 @@ const METRES = 0.0034;
 /** Draws one line in a bubble that is as wide as the line. */
 export function drawSpeech(
   canvas: BubbleCanvas,
-  context: BubblePainter & { measureText(text: string): { width: number } },
+  context: Painter & { measureText(text: string): { width: number } },
   line: string,
 ): void {
   const { height, pad, corner, tail, font } = BUBBLE;

@@ -8,7 +8,6 @@ import { createLife, type LifeOptions, type LifeWorld } from "../../../../src/np
 import type { LongPainter } from "../../../../src/npc/street/longBubbles";
 import type { XZ } from "../../../../src/npc/street/nearMiss";
 import { carPose, halfLength, type TrafficCar } from "../../../../src/npc/traffic";
-import type { Painter } from "../../../../src/street/signFaces";
 import { fakeCanvas, fakeContext, type Call } from "../../street/fakeCanvas";
 import { graphOf, hitAt, lane } from "../fixtures";
 
@@ -16,7 +15,7 @@ export const DT = 1 / 30;
 export const GROUND = 3;
 
 export function longCanvas() {
-  const context: LongPainter & Painter & { calls: Call[] } = {
+  const context: LongPainter & { calls: Call[] } = {
     ...fakeContext(),
     measureText: (text: string) => ({ width: 20 * text.length }),
   };
