@@ -69,7 +69,14 @@ import {
 import { drives } from "../cars/crashDamage";
 import type { Hit } from "../cars/impact";
 import type { Probe } from "../perf/frameProfile";
-import { TRAFFIC_SHARE, trafficShares, type Lane, type Pose, type RoadGraph } from "./graph";
+import {
+  TRAFFIC_SHARE,
+  lanePose,
+  trafficShares,
+  type Lane,
+  type Pose,
+  type RoadGraph,
+} from "./graph";
 import type { WalkEdge } from "./graph";
 import { createHorns, movingOf, type Honk } from "./horns";
 import type { CrowdLevel } from "./levels";
@@ -343,6 +350,14 @@ const ONCOMING_SPACING = 10;
 /** ... and so far from one that stands in its direction: nobody joins a queue out of nothing. */
 const QUEUE_SPACING = 80;
 const PERSON_SPACING = 3;
+/** Where somebody is in its place, a new car comes so far (m) along the lane from there. */
+const ASIDE_OF_PEOPLE = [3, -3, 6, -6];
+/** So much room (m) is between their body and the outline of the longest and widest car. */
+const PEOPLE_ROOM = 0.2;
+const OUTLINE = {
+  halfLength: Math.max(...CAR_SHAPES.map(({ length }) => length)) / 2,
+  halfWidth: Math.max(...CAR_SHAPES.map(({ width }) => width)) / 2,
+};
 /** A new person keeps so much room (m) between their body and what stands there. */
 const START_ROOM = 0.1;
 /** REQ-091: above the numbers of the start so many come at most in a spawn check ... */
@@ -611,21 +626,51 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
       const along = stands ? QUEUE_SPACING : MAIN_SPACING;
       return apart(slot, pose) >= (comes ? ONCOMING_SPACING : along);
     };
-    let free = [...main, ...side].filter(
-      (slot) =>
-        (fills || !seesCar(view, slot.x, slot.z)) &&
-        others.every(({ pose, stands }) => isFree(slot, pose, stands)) &&
-        things.every((thing) => apart(slot, thing) >= CAR_SPACING),
-    );
+    const isOpen = (slot: CarSlot) =>
+      (fills || !seesCar(view, slot.x, slot.z)) &&
+      others.every(({ pose, stands }) => isFree(slot, pose, stands)) &&
+      things.every((thing) => apart(slot, thing) >= CAR_SPACING);
+    /** The place, or one near it on the lane, so that the car stands on nobody. */
+    const clearOfPeople = (slot: CarSlot) => {
+      if (!isOnSomebody(slot)) return slot;
+      const lane = graph.lanes[slot.ref] as Lane;
+      return ASIDE_OF_PEOPLE.map((by): CarSlot => {
+        const at = slot.at + by;
+        return { ...slot, at, ...lanePose(lane, at) };
+      }).find(
+        (one) =>
+          one.at >= 0 &&
+          roomToStop(one) &&
+          apart(one, view) >= carRing.min &&
+          isOpen(one) &&
+          !isOnSomebody(one),
+      );
+    };
+    let free = [...main, ...side].filter(isOpen);
     for (let i = 0; i < (fills ? room : Math.min(room, TOP_UP)); i++) {
       if (sideRoom <= 0) free = free.filter(isMain);
       // Along a main street the cars are everywhere alike, elsewhere more of them are near the player.
-      const slot = chooseSlot(free, view.x, view.z, pick, onMain ? 1 : 3, weightOf);
-      if (!slot) return;
-      if (!isMain(slot)) sideRoom -= 1;
-      free = free.filter((other) => isFree(other, slot, false));
-      startCar(slot);
+      let slot: CarSlot | undefined;
+      while (!slot) {
+        const chosen = chooseSlot(free, view.x, view.z, pick, onMain ? 1 : 3, weightOf);
+        if (!chosen) return;
+        slot = clearOfPeople(chosen);
+        if (!slot) free = free.filter((other) => other !== chosen);
+      }
+      const place = slot;
+      if (!isMain(place)) sideRoom -= 1;
+      free = free.filter((other) => isFree(other, place, false));
+      others.push({ pose: place, stands: false });
+      startCar(place);
     }
+  }
+
+  /** REQ-026: true when a car at this place would stand on somebody. */
+  function isOnSomebody({ x, z, heading }: CarSlot) {
+    const box = { x, z, heading, ...OUTLINE };
+    const isIn = (at: Pick<Pose, "x" | "z">) =>
+      circleOutOfBox(at.x, at.z, PERSON_RADIUS + PEOPLE_ROOM, box) !== undefined;
+    return people.some((person) => isIn(writePose(graph.walk, person, spot))) || guests.some(isIn);
   }
 
   function startCar(slot: Slot) {

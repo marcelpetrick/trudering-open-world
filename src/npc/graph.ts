@@ -132,6 +132,20 @@ function indices(value: unknown, count: number): value is number[] {
   return integers(value) && value.every((item) => item >= 0 && item < count);
 }
 
+/** A line through these points, with the distance along it at each of them. */
+export function lineOf(xs: readonly number[], zs: readonly number[]) {
+  const along = new Float64Array(xs.length);
+  let length = 0;
+  for (let k = 1; k < xs.length; k++) {
+    length += Math.hypot(
+      (xs[k] as number) - (xs[k - 1] as number),
+      (zs[k] as number) - (zs[k - 1] as number),
+    );
+    along[k] = length;
+  }
+  return { xs: Float64Array.from(xs), zs: Float64Array.from(zs), along, length };
+}
+
 function parseLane(
   record: unknown,
   index: number,
@@ -161,20 +175,8 @@ function parseLane(
     xs.push(...xs);
     zs.push(...zs);
   }
-  const along = new Float64Array(xs.length);
-  let length = 0;
-  for (let k = 1; k < xs.length; k++) {
-    length += Math.hypot(
-      (xs[k] as number) - (xs[k - 1] as number),
-      (zs[k] as number) - (zs[k - 1] as number),
-    );
-    along[k] = length;
-  }
   return {
-    xs: Float64Array.from(xs),
-    zs: Float64Array.from(zs),
-    along,
-    length,
+    ...lineOf(xs, zs),
     speed: v * KMH,
     next,
     node: ends[0] as number,

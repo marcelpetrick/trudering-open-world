@@ -1786,14 +1786,57 @@ At (499, −143) one to three cars waited for minutes in a gap between the two d
 | (600, −60) | 71, 353, 89, 160, 72, 40 | 82, 73, 66, 66, 65, 87 |
 | (300, −212) | 111, 74, 130, 187, 163, 97 | 77, 77, 81, 68, 86, 90 |
 
-These runs also had a rule that new cars keep 4 m from people. It is not in the game: see the start point below. No car entered a junction at red. The step costs the same: 0.93 → 0.85 ms at (620, −76) and 0.85 → 0.83 ms at the start point (median of 6 runs).
+These runs also had a rule that new cars keep 4 m from people. The game has [another one](#cars-that-turn-round-at-the-edge-and-cars-on-top-of-people-req-026-req-091). No car entered a junction at red. The step costs the same: 0.93 → 0.85 ms at (620, −76) and 0.85 → 0.83 ms at the start point (median of 6 runs).
 
 Two points stay open:
 
-- **Start point.** People cross one after another where there is no light. The place in the queue changes nothing there: with 38 seeds the median of the longest stop is 114 s, and it is above 200 s in one run. With the 4 m to people it was 129 s and four runs, so that rule was left out, although cars then touched people 14 times in place of 28. Cars still appear out of view on top of somebody now and then.
+- **Start point.** People cross one after another where there is no light, near (−20, −130) and (−40, −120). The place in the queue changes nothing there: with 76 seeds the median of the longest stop is 114 s, and it is above 200 s in 6 runs.
 - **The link at (156, −304).** It has one place, and two streets take turns for it, about one car in each cycle. With people on foot the longest stop near (144, −293) is 70 to 111 s, but with nobody on foot the second car of a queue stood for 182 s (255 s without the rule).
 
 More cars stand at any moment at the start of the game: 37 % instead of 24 % at the start point, 42 % instead of 26 % on Wasserburger Landstraße. Two cars were never in one place on the main street.
+
+### Cars that turn round at the edge, and cars on top of people (REQ-026, REQ-091)
+
+Measured on 2026-12-29 in the simulation on the shipped map, with the lights of the game, the last level (750 people, 60 cars at most) and 10 minutes for each run.
+
+**Ends of streets.** Six lanes of the map end without a next one. Four are main streets that the edge of the map cuts between their two directions, one meets a one-way street, and one has no other side. Cars vanished at all six. Now the [traffic turns round](tech.md#b23-npc-reactions-small-state-machines-req-028-2026-12-16) at five of them. The player stood about 60 m from the end and looked at it. "Vanished" counts the cars that went away in view, seeds 1 to 6. The queue is the most cars that stood at once within 160 m, and the stop is the longest one there; both count the lights nearby, too.
+
+| End | Vanished before | Vanished after | Queue before → after | Longest stop before → after |
+| --- | --- | --- | --- | --- |
+| (−1050, −705) | 115, 121, 131, 113, 133, 122 | 0 in each run | 4 → 4 | 12 s → 11 s |
+| (999, 32) | 117, 121, 120, 114, 115, 118 | 0 in each run | 4 → 3 | 28 s → 18 s |
+| (−2809, −1200) | 99, 98, 99, 97, 99, 99 | 0 in each run | 10 → 12 | 27 s → 26 s |
+| (−749, −661) | 93, 97, 107, 101, 115, 113 | 0 in each run | 4 → 8 | 19 s → 25 s |
+| (−2102, −1443), one-way street | 48, 50, 48, 50, 45, 49 | 0 in each run | 12 → 16 | 23 s → 31 s |
+| (−624, −782), no other side | 3, 4, 3, 4, 6, 3 | 1, 0, 0, 0, 1, 2 | 9 → 12 | 30 s → 32 s |
+
+At (−2102, −1443) the cars that wait on the one-way street stop 5 m farther back than the map says. Without that, turning cars drove through the first of them in all six runs, up to 1.7 m deep. Now there is no overlap in six runs. Hits by driving cars there went from 8 to 3.
+
+**Cars on top of people.** Out of view, 360 pairs of a new car and somebody below it came in 76 runs at the start point. Now a new car comes 3 or 6 m before or behind them on its lane, and there were none. Seeds 1 to 76, except the rule of 4 m:
+
+| Rule | On top of people | Median of the longest stop, s | Runs above 150 s | Runs above 200 s | Hits by driving cars per run | Cars within 100 m |
+| --- | --- | --- | --- | --- | --- | --- |
+| None, as before | 360 | 114 | 12 of 76 | 6 of 76 | 0.74 | 13.7 |
+| Another place on the lane, **in the game** | 0 | 113.5 | 19 of 76 | 8 of 76 | 0.61 | 13.7 |
+| Another place anywhere | 0 | 115.5 | 21 of 76 | 10 of 76 | 0.58 | 13.8 |
+| 4 m to everybody | 0 | 127.5 | 10 of 38 | 4 of 38 | 0.37 | 13.7 |
+
+The median moves by chance: without a rule it is 108 s for seeds 1 to 38 and 115.5 s for seeds 39 to 76. So the 114 s and 129 s that once spoke against the rule of 4 m differ hardly more than chance. The rule in the game does not change the median (permutation test, p = 1.0).
+
+**Open: very long stops.** More runs have a stop above 150 s with the rule: 19 of 76, 12 of 76 without. That can be chance (p = 0.2). But the other rule goes the same way, and both together have 40 of 152 (p = 0.09). So a small cost is possible, and 76 runs cannot rule it out. All stops above 150 s are at the crossings beside the start point, less than 60 m from the player, where no car appears.
+
+**Both together** at the four places, seeds 1 to 6. No car entered a junction at red. This counts by the light at which a car got its way into the junction. Cars that got it at green, or where no light was on, still cross a second line inside the junction when that one is red: 385 times before and 317 times after.
+
+| Place | Longest stop before, s | Longest stop after, s | Hits | Cars within 100 m | Cars within 300 m |
+| --- | --- | --- | --- | --- | --- |
+| (620, −76) | 63, 76, 77, 112, 76, 76 | 96, 88, 59, 107, 118, 72 | 0 → 1 | 15.8 → 17.5 | 41.1 → 41.1 |
+| (600, −60) | 71, 67, 89, 71, 72, 84 | 46, 101, 77, 82, 83, 85 | 0 → 1 | 17.0 → 17.9 | 39.2 → 39.8 |
+| (300, −212) | 115, 116, 88, 115, 57, 130 | 111, 78, 89, 116, 90, 56 | 0 → 0 | 8.4 → 8.6 | 33.0 → 33.0 |
+| Start point | 124, 88, 114, 127, 97, 88 | 78, 98, 82, 119, 121, 285 | 4 → 5 | 13.5 → 13.7 | 21.0 → 21.0 |
+
+With 24 seeds at (620, −76), the median of the longest stop is 80.5 s before and 86 s after, and the longest is 112 s and 118 s. It is above 90 s in 9 runs before and in 5 after.
+
+The step costs the same: 2.33 → 2.29 ms at (620, −76), 2.17 → 2.23 ms at the start point and 0.73 → 0.65 ms at (940, 18), the median of 4 runs that took turns, on a busy machine.
 
 ### Cars and people at crossings (REQ-091)
 

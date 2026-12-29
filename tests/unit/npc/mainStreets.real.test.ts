@@ -4,6 +4,7 @@
 import { expect, it } from "vitest";
 import { boxGap } from "../../../src/cars/collision";
 import { busyPlaces } from "../../../src/npc/crowd";
+import { joinCutEnds } from "../../../src/npc/cutEnds";
 import { TRAFFIC_SHARE, trafficShares } from "../../../src/npc/graph";
 import { LEVELS } from "../../../src/npc/levels";
 import { createNpcSimulation } from "../../../src/npc/simulation";
@@ -15,7 +16,9 @@ import { lightsOf } from "./realLights";
 
 const DT = 1 / 30;
 const world = loadRealWorld();
-const shares = trafficShares(world.graph);
+/** The streets as the traffic of the game has them. */
+const graph = joinCutEnds(world.graph);
+const shares = trafficShares(graph);
 const { places } = worldJson("shops.json") as { places: Parameters<typeof busyPlaces>[0] };
 const crowded = busyPlaces(places, world.street.busStops);
 const [START, , MOST] = LEVELS.high;
@@ -40,7 +43,7 @@ function traffic(
 ) {
   let now = 0;
   const { lights, walkLight } = lightsOf(world, () => now);
-  const npc = createNpcSimulation(world.graph, {
+  const npc = createNpcSimulation(graph, {
     seed,
     busyPlaces: crowded,
     insideFootprint: world.collider.insideFootprint,
@@ -82,7 +85,7 @@ it("Wasserburger Landstraße is busy in both directions for six minutes, and nob
     samples += 1;
     watch.see(npc);
     for (const car of npc.cars) {
-      const { x, z, heading } = carPose(world.graph, car);
+      const { x, z, heading } = carPose(graph, car);
       if (shares[car.lane] !== TRAFFIC_SHARE.main || Math.hypot(x - PLACE.x, z - PLACE.z) > 100)
         continue;
       near[Math.sin(heading) > 0 ? "east" : "west"] += 1;

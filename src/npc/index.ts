@@ -38,6 +38,7 @@ import {
   type Drawn,
 } from "../cars/carFleet";
 import { createCarMotion } from "./carMotion";
+import { joinCutEnds } from "./cutEnds";
 import { closingFor, wayOf, type Flying, type MovingCar } from "../cars/collision";
 import { FLIGHT_STEP, type Body, type FlightWorld } from "../cars/flight";
 import { parseRoadGraph, type Pose, type RoadGraph } from "./graph";
@@ -348,7 +349,8 @@ const WAVE = [0.9, 0.5, 9] as const;
 /** The look of the driver of a car: the same for each car. */
 const driverLook = (id: number) => (Math.imul(id + 7, 0x9e3779b1) >>> 2) % 2 ** 30;
 
-export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
+export function createNpcLayer(streets: RoadGraph, options: NpcLayerOptions) {
+  const graph = joinCutEnds(streets);
   const simulation = createNpcSimulation(graph, {
     ...options,
     groundAt: options.heightAt,
