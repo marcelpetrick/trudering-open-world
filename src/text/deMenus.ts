@@ -323,7 +323,7 @@ export const deMenus: MenuTexts = {
       wreck: "Warte, bis das Wrack ausgebrannt ist, und wähle dann noch einmal.",
       moving: "Halte erst an und wähle dann noch einmal.",
       police: "Nicht jetzt: Die Polizei hält dich fest. Wähle noch einmal, wenn sie weg ist.",
-      impounded: "Dein Auto ist beschlagnahmt. Wähle etwas später noch einmal.",
+      impounded: "Dein Auto ist beschlag\u00adnahmt. Wähle etwas später noch einmal.",
     },
     noRoom: {
       hatchback:
@@ -399,6 +399,6 @@ export const deMenus: MenuTexts = {
     again: "Gib bitte eine Zahl ein.",
     right: "Richtig! Gut gemacht. Fahr vorsichtig!",
     wrong: ({ a, b, result, seconds }) =>
-      `Nicht ganz: ${num(a)} × ${num(b)} = ${num(result)}. Du bist wieder am Start, zu Fuß, und dein Auto ist ${num(seconds)} s lang beschlagnahmt.`,
+      `Nicht ganz: ${num(a)} × ${num(b)} = ${num(result)}. Du bist wieder am Start, zu Fuß, und dein Auto ist ${num(seconds)} s lang beschlag\u00adnahmt.`,
   },
 };

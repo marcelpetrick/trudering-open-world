@@ -36,6 +36,7 @@ CHECKS = "checks"
 SHARDS = "e2e 1/3 to 3/3"
 # The files of the project chromium-drive.
 DRIVE = (
+    *("border", "borrow", "race"),
     *("arrest", "bicycle", "boost", "bus", "car*", "checks", "honk", "leave_call"),
     *("missions", "npc_ai", "plane", "police", "repair_fps", "speedometer"),
     *("stunts", "tracks", "traffic", "vehicles"),
