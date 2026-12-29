@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-063, REQ-050: the goal of the route, what both maps show of it, and when it goes away.
 import { afterEach, describe, expect, it } from "vitest";
-import { POLICE, STOP } from "../../../src/map/markPen";
+import { GARAGE_MARK, POLICE, STOP } from "../../../src/map/markPen";
 import type { MissionView } from "../../../src/missions/director";
 import { setLanguage } from "../../../src/text/language";
 import { createMaps, wayText, type MapsFrame, type MapsOptions } from "../../../src/ui/maps";
@@ -294,6 +294,7 @@ describe("the big map in the game", () => {
     let asked = 0;
     const { dialog, frame } = setup(true, {
       stops: [{ x: -200, z: 50 }],
+      garages: [{ x: 100, z: 50 }],
       calm: () => (asked += 1) > 0,
       textScale: () => 1,
     });
@@ -302,6 +303,7 @@ describe("the big map in the game", () => {
     const canvas = mapPart(all(dialog, "canvas")[0]);
     frame();
     expect(canvas.named("fill").filter(([colour]) => colour === STOP)).toHaveLength(1);
+    expect(canvas.named("fill").filter(([colour]) => colour === GARAGE_MARK)).toHaveLength(1);
     expect(asked).toBeGreaterThan(0);
   });
 

@@ -13,6 +13,8 @@ import { edgeOfMap } from "../border/feature";
 import { installRampCheers } from "../car/cheers";
 import { boost } from "../car/boostFeature";
 import type { CarCollisionGrid } from "../car/collision";
+import type { GarageHost } from "../city/garage/desk";
+import { tankGarage } from "../city/garage/feature";
 import type { CarEffects } from "../fx";
 import type { createGuard } from "../guard";
 import type { loadWorld } from "../loadWorld";
@@ -132,6 +134,8 @@ export interface Game {
   readonly lanes: RoadGraph | undefined;
   /** REQ-101: what the bicycles to borrow need besides. */
   readonly borrowing: BorrowHost;
+  /** REQ-105: what the tank garage needs besides, and its door for the key E. */
+  readonly tankGarage: GarageHost;
   /** REQ-067: the wooden ramps. */
   readonly ramps: readonly Ramp[];
   /** Bus stops, parked cars and all other things of the streets. */
@@ -163,6 +167,7 @@ export const FEATURES: readonly Feature[] = [
   races,
   bikesToBorrow,
   edgeOfMap,
+  tankGarage,
 ];
 
 export function installFeatures(game: Game, features: readonly Feature[] = FEATURES) {

@@ -51,6 +51,7 @@ describe("REQ-096, REQ-097 the sounds of a balloon", () => {
     ["loaded", 0.12, 0.15],
     ["canopy", 0.7, 0.12],
     ["bang", 1.3, 1.6],
+    ["shutter", 3.3, 0.8],
   ];
   it.each(KINDS)("%s is heard, ends after %d s, and frees its nodes", (kind, seconds, most) => {
     const { sounds, run, wait, joined, playing } = thrown();
@@ -132,6 +133,14 @@ describe("REQ-096, REQ-097 the sounds of a balloon", () => {
     const [rumble, end] = [between(sound, 0.5, 0.6), between(sound, 0.9, 1)];
     expect(levelOf(rumble)).toBeGreaterThan(0.001);
     expect(levelOf(rumble)).toBeGreaterThan(levelOf(end));
+  });
+
+  it("REQ-105 rattles as long as the door of the garage rolls, and ends with a blow", () => {
+    const sound = heard("shutter", 1, 3.2);
+    for (let from = 0; from < 2.8; from += 0.2)
+      expect(peakOf(between(sound, from, from + 0.2)), `${from} s`).toBeGreaterThan(0.02);
+    const blow = between(sound, 2.95, 3.05);
+    expect(toneOf(blow, 90)).toBeGreaterThan(toneOf(blow, 3000));
   });
 
   it("is quieter farther away, never louder than beside it, and silent without a level", () => {

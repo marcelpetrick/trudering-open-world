@@ -4,7 +4,7 @@
 // a colour.
 import type { PlaceKind } from "../missions/places";
 import { CAR, ERRAND, OUTLINE, PLAYER, TEXT } from "../ui/mapInk";
-import { PLACE_LETTERS, STOP_LETTER } from "./mapText";
+import { GARAGE_LETTER, PLACE_LETTERS, STOP_LETTER } from "./mapText";
 
 export const POLICE = "#1a43c4";
 /** The goal that the player chose, and the way to it. */
@@ -18,6 +18,8 @@ export function routeColour({ own, race }: { readonly own?: boolean; readonly ra
 }
 export const PLACE = TEXT;
 export const STOP = "#004d25";
+/** The tank garage (REQ-105), in the colour of the board on its roof. */
+export const GARAGE_MARK = "#24404f";
 /** The lamps of the traffic light mark, from the top. */
 const LAMPS = ["#ff4a3d", "#ffc23d", "#4be38a"] as const;
 
@@ -145,6 +147,11 @@ export function createMarkPen(
         disc(STOP_WIDTH / 2);
       });
       letter(STOP_LETTER, TEXT, 9, 0.5);
+    },
+    /** REQ-105: the tank garage: a dark plate with a light letter. */
+    garage(x: number, y: number) {
+      shape([x, y, 0], GARAGE_MARK, square);
+      letter(GARAGE_LETTER, TEXT, 11, 0.5);
     },
     /** A shop is a square, a car repair has six corners, and a school is a house. */
     plate(x: number, y: number, kind: PlaceKind) {

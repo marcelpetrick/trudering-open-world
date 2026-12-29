@@ -49,6 +49,8 @@ interface Left {
   readonly box: CarBox;
   /** Takes it out of the way. */
   readonly clear: () => void;
+  /** REQ-105: nobody has driven it yet, so it does not count among those that the player has left. */
+  readonly stays?: true;
 }
 
 /** REQ-101: a bicycle that the player rides, and their own vehicle, which waits for them. */
@@ -306,7 +308,8 @@ export function createTakeCar(game: TakeGame, options: TakeOptions) {
       back(undefined);
     }
     for (const one of left) if (one.vehicle === play.vehicle) forget(one);
-    for (const one of carsToGo(left, play.walker, game.sight.canSee)) {
+    const many = left.filter(({ stays }) => !stays);
+    for (const one of carsToGo(many, play.walker, game.sight.canSee)) {
       forget(one);
       group.remove(one.vehicle.root);
     }
@@ -359,6 +362,18 @@ export function createTakeCar(game: TakeGame, options: TakeOptions) {
         tidy();
         target = waiting ? undefined : find();
       }, undefined);
+    },
+    /**
+     * REQ-105: a vehicle comes from outside, stands here without a driver, and F takes it like a left
+     * one. It goes with `dispose` once nobody has it any more, like a taken car.
+     */
+    arrive(vehicle: VehicleModel, pose: CarPose) {
+      const { length, width, height } = vehicle.spec;
+      const box = { ...poseOf(pose), halfLength: length / 2, halfWidth: width / 2, height };
+      made.add(vehicle);
+      group.add(vehicle.root);
+      const clear = breakables.standVehicle(box);
+      left = [...left, { vehicle, session: newCarSession(pose), box, clear, stays: true }];
     },
     /** REQ-101: the player rides this bicycle now; `back` hears where they leave it. */
     borrow(bicycle: VehicleModel, pose: CarPose, back: Loan["back"]) {

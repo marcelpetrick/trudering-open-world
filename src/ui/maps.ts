@@ -34,6 +34,8 @@ export interface MapsOptions {
   readonly lights: readonly MapPoint[];
   /** REQ-063: the bus stops of the street data; the game does not pass them yet. */
   readonly stops?: readonly MapPoint[];
+  /** REQ-105: the tank garage. */
+  readonly garages?: readonly MapPoint[];
   readonly pixelRatio: () => number;
   /** REQ-072: the factor of the text size option. */
   readonly textScale?: () => number;
@@ -127,7 +129,12 @@ export function createMaps(options: MapsOptions): Maps {
   let backdrop: ReturnType<typeof createBackdrop> | undefined;
   const bigMap = renderBigMap(options.container, {
     ...{ bounds, streets: options.streets, places: options.places, lights: options.lights },
-    ...{ stops: options.stops ?? [], pixelRatio: options.pixelRatio, now },
+    ...{
+      garages: options.garages ?? [],
+      stops: options.stops ?? [],
+      pixelRatio: options.pixelRatio,
+      now,
+    },
     calm: options.calm ?? (() => false),
     ...(options.textScale && { textScale: options.textScale }),
     backdrop: {

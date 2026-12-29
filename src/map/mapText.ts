@@ -12,3 +12,5 @@ export const PLACE_LETTERS: Readonly<Record<PlaceKind, string>> = {
 };
 /** Bus stop: "Haltestelle". */
 export const STOP_LETTER = "H";
+/** The tank garage (REQ-105). */
+export const GARAGE_LETTER = "T";

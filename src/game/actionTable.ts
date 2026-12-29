@@ -192,6 +192,8 @@ const primary = { primary: true } as const;
 /** The errand button while an errand runs, and the race button while a race runs. */
 export const STOP_ERRAND = words("stop");
 export const STOP_RACE = words("stopRace");
+/** The door button at the tank garage (REQ-105). */
+export const OPEN_GARAGE = words("garage");
 
 /** The buttons of each touch mode in reading order; `top` is the row at the upper right. */
 export const TOUCH_GROUPS = {

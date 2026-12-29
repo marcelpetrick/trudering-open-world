@@ -107,6 +107,8 @@ export const STEP_ORDER = [
   { name: "sun", where: "outside" },
   { name: "crows", where: "outside", scenes: false, section: "crows" },
   { name: "crowsRest", where: "house" },
+  // The tank rolls out of its garage: it waits for everybody above, and the people for it (REQ-105).
+  { name: "garage", scenes: false, open: true },
   // Last of all that moves: they make way for everybody above.
   { name: "people", where: "outside", section: "npc" },
   // The animals flee from everybody above (REQ-092).

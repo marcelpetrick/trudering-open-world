@@ -44,6 +44,8 @@ import { rehearseTank } from "./car/tank";
 import { buildVehicle } from "./car/vehicles";
 import { createCats } from "./cats";
 import { createCharacter, poseCharacter } from "./character";
+import type { GarageHost } from "./city/garage/desk";
+import { GARAGE, onGarageGround } from "./city/garage/site";
 import { createFigurePose, raisePose } from "./character/pose";
 import { readPitches } from "./crows/pitches";
 import { createYard } from "./crows/yard";
@@ -53,7 +55,7 @@ import { loadSoftGround, type SoftGround } from "./fx/softGround";
 import { createWreckFxPlanner } from "./fx/wreckFx";
 import { createScrapeEffects } from "./fx/sparks";
 import { createBodies, stepOut } from "./game/bodies";
-import { STOP_ERRAND, STOP_RACE } from "./game/actionTable";
+import { OPEN_GARAGE, STOP_ERRAND, STOP_RACE } from "./game/actionTable";
 import { createActions } from "./game/actions";
 import { createDriving } from "./game/driving";
 import { jumpHeld, flyRise, isGameKey, isMoveKey, moveInput, routeKey } from "./game/input";
@@ -603,7 +605,8 @@ async function start() {
     const made = await (
       await import("./meadow/open")
     ).openMeadow({
-      ...{ ...world, ramps, coverAt: world.roads.coverAt, inHouse: world.collider.insideFootprint },
+      ...{ ...world, ramps, coverAt: world.roads.coverAt },
+      inHouse: (x, z) => world.collider.insideFootprint(x, z) || onGarageGround(x, z),
       ...{ houses: world.outlines, goals: streetObjects.goals, photo: world.look?.pictures[0] },
       warn: guard.missing,
     });
@@ -989,9 +992,24 @@ async function start() {
   const police = createPoliceScene(host, {
     ...{ squad, model: policeModel, stage: arrestStage, banner: policeBanner },
   });
+  /** REQ-105: the tank garage loads late; until then it has no door and no lamp. */
+  const tankGarage: GarageHost = {
+    stand: (box) => breakables.standVehicle(box),
+    arrive: (vehicle, pose) => {
+      taking.arrive(vehicle, pose);
+    },
+    ...{ desk: undefined, lamp: undefined },
+  };
   // REQ-075: what has lamps at night. Before this the world has no picture.
   lampSources = {
-    ...{ street: streetLife, heightAt: world.heightAt },
+    heightAt: world.heightAt,
+    street: {
+      eachLamp(visit) {
+        streetLife?.eachLamp(visit);
+        const { lamp } = tankGarage;
+        if (lamp) visit(lamp.x, lamp.y, lamp.z);
+      },
+    },
     traffic: () => npcs.now?.simulation,
     police: () => police.drawn,
     drawn: () => [
@@ -1360,19 +1378,24 @@ async function start() {
       // At a start line and in a race the race comes first (REQ-099).
       const raced = (!button || button === "race") && play.race?.press();
       if (raced || button === "race") return;
-      if (button === "door") porch?.press();
-      else if (button === "feed") yard?.press(false);
-      else if (button || !(porch?.press() || yard?.press(errandWaits(missions?.state))))
+      const { desk } = tankGarage;
+      const waits = errandWaits(missions?.state);
+      if (button === "door") {
+        if (!porch?.press()) desk?.press();
+      } else if (button === "feed") yard?.press(false);
+      // The door of the tank garage comes after that of a house and after an errand (REQ-105).
+      else if (button || !(porch?.press() || (!waits && desk?.press()) || yard?.press(waits)))
         pressErrand();
     },
     button(button) {
-      if (button === "door") return porch?.side !== undefined;
+      if (button === "door") return porch?.side !== undefined || tankGarage.desk?.offers() === true;
       if (button === "feed") return yard?.feeds === true;
       if (button === "race") return play.race?.offer !== undefined;
       return errands !== undefined && errandButton(errands) !== undefined;
     },
     text(button) {
       if (button === "race") return play.race?.offer === "stop" ? STOP_RACE : undefined;
+      if (button === "door") return tankGarage.desk?.offers() ? OPEN_GARAGE : undefined;
       return button === "errand" && errands && errandButton(errands) === "stop"
         ? STOP_ERRAND
         : undefined;
@@ -1500,6 +1523,7 @@ async function start() {
             streets: streets.lines,
             places,
             stops: streetData?.busStops ?? [],
+            garages: [GARAGE],
             calm: () => matchMedia("(prefers-reduced-motion: reduce)").matches,
             now: () => performance.now(),
           }
@@ -1854,7 +1878,9 @@ async function start() {
     const waits = errands?.phase === "offered" || errands?.confirming === true;
     const feeds = useKey({ door: undefined, crows, errand: errandWaits(errands) }) === "crows";
     const touch = housePart.run(touchShown, false);
-    porchView?.show(porch.text(waits, touch, feeds) || taking.hint(touch), porch.dark);
+    const garage = tankGarage.desk?.hint(touch, errandWaits(errands)) ?? "";
+    const hint = porch.text(waits, touch, feeds) || garage || taking.hint(touch);
+    porchView?.show(hint, porch.dark);
   }
 
   // REQ-080: what the maps, the dial and the errands show is read outside their guards. An error
@@ -2269,6 +2295,7 @@ async function start() {
     ...{ lanes, street: streetObjects, world, camera },
     ...{ ramps, calm: () => matchMedia("(prefers-reduced-motion: reduce)").matches },
     ...{ posts, breaks: breakables.breaks },
+    tankGarage,
     borrowing: {
       ...{ taking, breakables, places, start: home, doors: () => houseWalls.flatMap(readDoors) },
       strolls: () => strolls && !menus.open && !porch?.busy,

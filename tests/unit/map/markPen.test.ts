@@ -48,6 +48,7 @@ const only = (lines: readonly Line[], ...names: string[]) =>
 const MARKS: Readonly<Record<string, (pen: MarkPen) => void>> = {
   ...Object.fromEntries(PLACE_KINDS.map((kind) => [kind, (pen: MarkPen) => pen.plate(0, 0, kind)])),
   stop: (pen) => pen.stop(0, 0),
+  garage: (pen) => pen.garage(0, 0),
   errand: (pen) => pen.goal(0, 0, false),
   own: (pen) => pen.goal(0, 0, true),
   start: (pen) => pen.start(0, 0),
@@ -222,6 +223,10 @@ describe("the form of the marks", () => {
     ]);
     expect(written("stop")).toEqual([
       ...["fillText", "H", 0, 0.5, TEXT, "700 9px system-ui, sans-serif"],
+    ]);
+    // The tank garage (REQ-105) has a light letter on a dark plate.
+    expect(written("garage")).toEqual([
+      ...["fillText", "T", 0, 0.5, TEXT, "700 11px system-ui, sans-serif"],
     ]);
   });
 

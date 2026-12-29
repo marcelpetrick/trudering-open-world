@@ -5,6 +5,7 @@ import { bikesToBorrow } from "../../../src/game/borrowNear";
 import { edgeOfMap } from "../../../src/border/feature";
 import { boost } from "../../../src/car/boostFeature";
 import { installRampCheers } from "../../../src/car/cheers";
+import { tankGarage } from "../../../src/city/garage/feature";
 import { FEATURES, installFeatures, type Game } from "../../../src/game/features";
 import { installHonk } from "../../../src/game/honk";
 import { wildlife } from "../../../src/wildlife/near";
@@ -42,6 +43,7 @@ it("takes the list of the game when it gets no other, each feature once", () => 
     races,
     bikesToBorrow,
     edgeOfMap,
+    tankGarage,
   ];
   expect(FEATURES).toEqual(expect.arrayContaining(all));
   expect(FEATURES).toHaveLength(all.length);

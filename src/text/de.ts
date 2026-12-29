@@ -155,6 +155,13 @@ const start: Texts = {
     keys: "Drück F, um dieses Auto zu nehmen",
     touch: "Tipp auf Nehmen: dieses Auto gehört dir",
   },
+  garage: {
+    open: {
+      keys: "Drück E, um die Panzergarage zu öffnen",
+      touch: "Tipp auf Garage: die Panzergarage geht auf",
+    },
+    waits: "Mach den Weg frei: der Panzer kommt heraus",
+  },
   door: {
     in: { keys: "Drück E zum Hineingehen", touch: "Tipp auf Tür zum Hineingehen" },
     out: { keys: "Drück E zum Hinausgehen", touch: "Tipp auf Tür zum Hinausgehen" },
@@ -213,6 +220,7 @@ const start: Texts = {
       errand: "Auftrag",
       own: "dein Ziel",
       race: "Rennstart",
+      garage: "Panzergarage",
       stop: "Bushaltestelle",
       bakery: "Bäckerei",
       supermarket: "Supermarkt",
@@ -321,6 +329,7 @@ const start: Texts = {
     ascend: { name: "▲", label: "Höher fliegen" },
     descend: { name: "▼", label: "Tiefer fliegen" },
     enterCar: { name: "Auto", label: "Ins Auto einsteigen" },
+    garage: { name: "Garage", label: "Die Panzergarage öffnen" },
     takeCar: { name: "Nehmen", label: "Dieses Auto nehmen" },
     exitCar: { name: "Raus", label: "Aus dem Auto aussteigen" },
     accelerate: { name: "Gas", label: "Gaspedal" },

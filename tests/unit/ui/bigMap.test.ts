@@ -8,7 +8,7 @@ import {
   type BigMapModel,
   type BigMapNow,
 } from "../../../src/ui/bigMap";
-import { OWN_GOAL, PLACE, POLICE, RACE, STOP } from "../../../src/map/markPen";
+import { GARAGE_MARK, OWN_GOAL, PLACE, POLICE, RACE, STOP } from "../../../src/map/markPen";
 import type { Place, PlaceKind } from "../../../src/missions/places";
 import { setLanguage } from "../../../src/text/language";
 import { CAR, ERRAND, OUTLINE, PLAYER } from "../../../src/ui/mapInk";
@@ -160,6 +160,11 @@ describe("the dialog of the big map (REQ-063)", () => {
   it("explains the bus stops only when there are some", () => {
     const { dialog } = setup({ stops: [{ x: 0, z: 0 }] });
     expect(all(dialog, "li").map(textOf).at(-1)).toBe("H bus stop");
+  });
+
+  it("explains the tank garage only when there is one, before the bus stops (REQ-105)", () => {
+    const { dialog } = setup({ stops: [{ x: 0, z: 0 }], garages: [{ x: 0, z: 0 }] });
+    expect(all(dialog, "li").map(textOf).slice(-2)).toEqual(["T tank garage", "H bus stop"]);
   });
 
   it("changes every word with the language; the letters on the signs stay (REQ-084)", () => {
@@ -533,6 +538,17 @@ describe("the marks of the shops and the bus stops", () => {
       [800, 700],
       [840, 740],
     ]);
+  });
+
+  it("show the tank garage at its place, at every scale (REQ-105)", () => {
+    const { open, canvas, key, map } = setup({ places: near, garages: [{ x: 100, z: 100 }] });
+    open();
+    expect(marksOf(canvas, GARAGE_MARK)).toEqual([[500, 400]]);
+    expect(canvas.named("fillText").filter(([text]) => text === "T")).toHaveLength(1);
+    for (let k = 0; k < 9; k++) key("-");
+    canvas.calls.length = 0;
+    map.draw(NOW);
+    expect(marksOf(canvas, GARAGE_MARK)).toHaveLength(1);
   });
 
   it("leave out crowded traffic lights in a wide view only", () => {

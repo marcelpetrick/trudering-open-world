@@ -571,3 +571,58 @@ describe("REQ-098 after an explosion", () => {
     return all;
   }
 });
+
+describe("REQ-105 a vehicle that comes from outside", () => {
+  const PLACE = { x: 22, z: 0, heading: 0.5 };
+  function arrived() {
+    const all = setup();
+    const dispose = vi.fn();
+    const tank = Object.assign(all.vehicle(), { dispose });
+    all.take.arrive(tank, PLACE);
+    return { ...all, tank, dispose };
+  }
+
+  it("stands in the street without a driver, solid, and F drives it from its place", () => {
+    const { take, run, play, group, own, tank, street } = arrived();
+    expect(group.children).toContain(tank.root);
+    expect([...street.solid]).toEqual([
+      { ...PLACE, halfLength: 2.05, halfWidth: 0.9, height: tank.spec.height },
+    ]);
+    expect(play.vehicle).toBe(own);
+    run(0.1);
+    // It is a left vehicle: the page has the words of the own one.
+    expect([take.state.offers, take.text, take.hint(false)]).toEqual(["left", undefined, ""]);
+    expect(take.press()).toBe(true);
+    expect([play.vehicle, play.mode.ground]).toEqual([tank, "car"]);
+    expect(play.car).toMatchObject({ ...PLACE, speed: 0 });
+    // The own one stands where it was left, and only it is solid now.
+    expect([...street.solid].map(({ x }) => x)).toEqual([0]);
+  });
+
+  it("stays, and costs the player no left car, until they have driven it", () => {
+    const { take, run, play, street, stand, tank, group, dispose } = arrived();
+    /** Takes a parked car there and gets out of it. */
+    const next = (x: number) => {
+      street.parked = [boxAt(x)];
+      stand(x - 2);
+      take.press();
+      run(0.1);
+    };
+    for (const x of [300, 340, 380]) next(x);
+    stand(1000);
+    run(0.1);
+    // The own vehicle has gone as the oldest, the tank not.
+    expect(take.left).toHaveLength(3);
+    expect(take.left[0]?.vehicle).toBe(tank);
+    stand(20);
+    take.press();
+    expect(play.vehicle).toBe(tank);
+    for (const x of [420, 460, 500]) next(x);
+    stand(1000);
+    run(0.1);
+    expect(take.left).toHaveLength(2);
+    expect(take.left.some(({ vehicle }) => vehicle === tank)).toBe(false);
+    expect(group.children).not.toContain(tank.root);
+    expect(dispose).toHaveBeenCalledOnce();
+  });
+});

@@ -161,6 +161,14 @@ export const en = {
     keys: "Press F to take this car",
     touch: "Tap Take car to take this car",
   } satisfies Press,
+  /** At the tank garage (REQ-105). */
+  garage: {
+    open: {
+      keys: "Press E to open the tank garage",
+      touch: "Tap Garage to open the tank garage",
+    } satisfies Press,
+    waits: "Clear the way: the tank comes out",
+  },
   /** The hint box at a door and at the crows (REQ-065, REQ-070). */
   door: {
     in: { keys: "Press E to go in", touch: "Tap Door to go in" } satisfies Press,
@@ -227,6 +235,7 @@ export const en = {
       errand: "errand",
       own: "your goal",
       race: "race start",
+      garage: "tank garage",
       stop: "bus stop",
       bakery: "bakery",
       supermarket: "supermarket",
@@ -339,6 +348,7 @@ export const en = {
     ascend: { name: "▲", label: "Fly up" },
     descend: { name: "▼", label: "Fly down" },
     enterCar: { name: "Car", label: "Get in the car" },
+    garage: { name: "Garage", label: "Open the tank garage" },
     takeCar: { name: "Take car", label: "Take this car" },
     exitCar: { name: "Exit", label: "Get out of the car" },
     accelerate: { name: "Gas", label: "Gas pedal" },

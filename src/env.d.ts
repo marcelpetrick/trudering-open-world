@@ -230,6 +230,18 @@ interface Window {
         }
       | undefined;
     /**
+     * REQ-105: the tank garage: how far its door is open (0 to 1), where the middle of the tank is on
+     * its way (m, src/city/garage/site.ts), and if it waits for somebody. `built`: the tank is there.
+     */
+    readonly garage?: {
+      readonly ready: boolean;
+      readonly phase: import("./city/garage/rollout").RolloutPhase;
+      readonly lift: number;
+      readonly along: number;
+      readonly waits: boolean;
+      readonly built: boolean;
+    };
+    /**
      * REQ-096, REQ-097: the balloons in the air, the marks that show, the bursts and the people hit so far, and
      * the last burst. `ready`: the late part is there. `reload` is 1 when the
      * tank may fire. `actions` is what the keys do.

@@ -6,6 +6,7 @@ import type { WorldBounds } from "../game/worldArea";
 import type { createBackdrop } from "../map/backdrop";
 import { layoutLabels, type Label } from "../map/labels";
 import {
+  GARAGE_MARK,
   OWN_GOAL,
   PLACE,
   POLICE,
@@ -16,7 +17,7 @@ import {
   routeColour,
   stopSize,
 } from "../map/markPen";
-import { PLACE_LETTERS, STOP_LETTER } from "../map/mapText";
+import { GARAGE_LETTER, PLACE_LETTERS, STOP_LETTER } from "../map/mapText";
 import { CROWDED, follow, markFactor, spreadMarks, thinOut } from "../map/marks";
 import {
   clampView,
@@ -62,6 +63,8 @@ export interface BigMapModel {
   readonly lights: readonly MapPoint[];
   /** The bus stops of the street data. */
   readonly stops: readonly MapPoint[];
+  /** REQ-105: the tank garage. */
+  readonly garages?: readonly MapPoint[];
   readonly backdrop: ReturnType<typeof createBackdrop>;
   /** Device pixels per CSS pixel now; a zoom of the browser changes them. */
   readonly pixelRatio: () => number;
@@ -131,6 +134,7 @@ const LEGEND: readonly (readonly [sign: string, mark: Mark, colour: string, back
   ),
 ];
 const STOP_LEGEND = [STOP_LETTER, "stop", TEXT, STOP] as const;
+const GARAGE_LEGEND = [GARAGE_LETTER, "garage", TEXT, GARAGE_MARK] as const;
 
 /** How far a plate is from the true place of its shop (CSS pixels). */
 type Shift = readonly [dx: number, dy: number];
@@ -164,7 +168,7 @@ function moved({ x, z }: MapPoint, [dx, dy]: Shift, scale: number): MapPoint {
 /** Mounts a closed dialog in its container. Open it with showModal(), as the options. */
 export function renderBigMap(container: HTMLElement, model: BigMapModel): BigMap {
   const document = container.ownerDocument;
-  const { bounds, backdrop, places, lights } = model;
+  const { bounds, backdrop, places, lights, garages = [] } = model;
   // The map counts in units of the text size: CSS pixels divided by its factor. So the names, the
   // marks and the reach of a finger grow with the text.
   const textScale = model.textScale ?? (() => 1);
@@ -211,17 +215,19 @@ export function renderBigMap(container: HTMLElement, model: BigMapModel): BigMap
       make("button", close, { type: "submit", autofocus: "" }),
     );
     legend.replaceChildren(
-      ...[...LEGEND, ...(model.stops.length > 0 ? [STOP_LEGEND] : [])].map(
-        ([sign, mark, colour, back]) => {
-          const item = make("li");
-          const box = back ? `; background: ${back}; padding: 0 0.25em; border-radius: 0.25em` : "";
-          item.append(
-            make("b", sign, { style: `color: ${colour}${box}` }),
-            make("span", ` ${map.marks[mark]}`),
-          );
-          return item;
-        },
-      ),
+      ...[
+        ...LEGEND,
+        ...(garages.length > 0 ? [GARAGE_LEGEND] : []),
+        ...(model.stops.length > 0 ? [STOP_LEGEND] : []),
+      ].map(([sign, mark, colour, back]) => {
+        const item = make("li");
+        const box = back ? `; background: ${back}; padding: 0 0.25em; border-radius: 0.25em` : "";
+        item.append(
+          make("b", sign, { style: `color: ${colour}${box}` }),
+          make("span", ` ${map.marks[mark]}`),
+        );
+        return item;
+      }),
     );
   });
   dialog.append(form, way, message, canvas, legend, credit);
@@ -468,6 +474,7 @@ export function renderBigMap(container: HTMLElement, model: BigMapModel): BigMap
     for (const { place, shift } of plates) {
       pen.plate(...at(moved(place, shift, now.scale)), place.kind);
     }
+    for (const garage of garages) pen.garage(...at(garage));
     if (ends) {
       pen.start(...at(ends.start));
       pen.end(...at(ends.end));

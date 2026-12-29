@@ -178,6 +178,7 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 | `police/` | the chase ([B39](#b39-police-chase-req-051)), the officer who runs to a [standing tank](#an-officer-at-a-standing-tank-req-095), and in `police/checks/` the [speed checks](#speed-checks-req-094) |
 | `missions/` | errands, points, paint shops ([B40](#b40-missions-places-and-rules-req-050)) |
 | `border/` | the red line before the edge of the map, and the throw back into it ([B66](#b66-the-edge-of-the-map-req-102)) |
+| `city/` | new places of the town: `city/garage/` is the tank garage, its door, and the tank that rolls out ([B68](#b68-the-tank-garage-req-105)) |
 | `inside/` | doors, and the rooms behind them ([B48](#b48-walk-in-houses-req-065)) |
 | `riders/` | who waits at the bus stops, boards the school bus and gets off ([B60](#b60-guests-of-the-school-bus-req-090)) |
 | `sport/` | the sports ground of the Feldbergschule and the yards of the three schools; the road worker lays them on the terrain ([B34a](#b34a-the-sports-ground-and-the-school-req-069)) |
@@ -3912,3 +3913,35 @@ On a slow graphics card the picture on the way has fewer pixels, and the browser
 1. Run `npx vitest run tests/unit/look/pictureSize.test.ts tests/unit/look/fitPicture.test.ts tests/unit/npc/governor.test.ts`. All tests pass. The first file plays hours on made-up computers: a fast card, a slow card, a slow processor, a load that comes and goes, a hidden page and a lost card. It also plays cards from 5 to 250 ms on displays from 50 to 240 Hz, with and without a known time of the card. Cards of 24 to 40 ms behind a browser that waits for them, and slow displays, play for an hour each.
 2. Run `npm run build`, then `npx playwright test tests/e2e/picture_size.spec.ts`. The test passes.
 3. In the game, read `window.__game.pictureSize`: the share of now and the last 20 changes, each with its time and reason.
+
+### B68. The tank garage (REQ-105)
+
+**Purpose.** A garage stands at (-61.7, -350.1), near the course of the city race. **E** at its door, or the button **Garage** on a touch screen, opens it. A tank rolls out, and the player drives it with **F** ([REQ-105](requirements.md#requirements), [design](split-screen-design.md)). The tank of the menu stays, so there can be two. This one is olive, so nobody takes it for the other.
+
+| File | Job |
+|---|---|
+| [site.ts](../src/city/garage/site.ts) | The place and the sizes: walls, door, the way of the tank, the reach of E. Pure. All numbers of the place stand here. |
+| [rollout.ts](../src/city/garage/rollout.ts) | The steps: closed, opening, rolling, out. Pure. |
+| [model.ts](../src/city/garage/model.ts) | The picture: the house and its door, two draw calls with one material. |
+| [open.ts](../src/city/garage/open.ts) | The garage in the game. It loads after the first picture through [feature.ts](../src/city/garage/feature.ts). |
+| [desk.ts](../src/city/garage/desk.ts) | What the start code knows of it: what E does at the door, what the page says, and the place of the lamp. |
+
+**One tank.** `press` is true for one press only, the first of all. It does not matter who presses, or how often in one step. So the garage asks for a place and not for a player: `desk.press(spot)` works for anybody who stands there.
+
+**Solid.** The walls, the closed door and the tank on its way are boxes of `standVehicle` in [breakables.ts](../src/street/breakables.ts), as a left vehicle is. So the vehicles, the walker and the traffic all meet them.
+
+**The tank waits** while a body of `bodiesNow` is on its way or on its place. It brakes within 0.4 m. It rolls on when the way is free.
+
+**No jerk.** The tank is built when the player is within 150 m, one small step for each picture, and its shaders are built beside the game. When somebody presses E before that is done, the door opens and the tank comes a little later.
+
+**A vehicle from outside.** At the end `arrive` in [takeCar.ts](../src/game/takeCar.ts) takes the tank over. It stands there like a left vehicle, but it does not count as one of the two left ones until somebody has driven it.
+
+**After an error** the guard ([B51](#b51-the-game-does-not-crash-req-080)) takes the house away and builds it again: closed, or open and empty when the tank is already outside. After the third error the garage is gone, and nothing solid stays.
+
+**The light.** The lamp of the house hangs as high as a street lamp. `main.ts` adds it to the street lamps, so it has the same pool, halo and cone at night.
+
+**Check it.**
+
+1. Run `npx vitest run tests/unit/city`. All tests pass. One of them proves on the shipped map that the ground is level and free, and that the tank reaches the street.
+2. Run `npm run build`, then `npx playwright test tests/e2e/garage.spec.ts`. The test passes.
+3. In the game, press **M**. The sign **T** shows the garage. Read `window.__game.garage` for its state.

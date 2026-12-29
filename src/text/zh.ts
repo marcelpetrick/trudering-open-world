@@ -141,6 +141,10 @@ const start: Texts = {
   },
   /** The hint beside a car of the street (REQ-098). */
   take: { keys: "按 F 开走这辆车", touch: "点“开走”开走这辆车" },
+  garage: {
+    open: { keys: "按 E 打开坦克车库", touch: "点“车库”打开坦克车库" },
+    waits: "请让出路来：坦克要出来了",
+  },
   door: {
     in: { keys: "按 E 进去", touch: "点“门”进去" },
     out: { keys: "按 E 出去", touch: "点“门”出去" },
@@ -196,6 +200,7 @@ const start: Texts = {
       errand: "任务",
       own: "你的目标",
       race: "比赛起点",
+      garage: "坦克车库",
       stop: "公交站",
       bakery: "面包店",
       supermarket: "超市",
@@ -290,6 +295,7 @@ const start: Texts = {
     ascend: { name: "▲", label: "上升" },
     descend: { name: "▼", label: "下降" },
     enterCar: { name: "上车", label: "坐进车里" },
+    garage: { name: "车库", label: "打开坦克车库" },
     takeCar: { name: "开走", label: "开走这辆车" },
     exitCar: { name: "下车", label: "从车里出来" },
     accelerate: { name: "油门", label: "油门踏板" },

@@ -81,13 +81,14 @@ describe.each(ALL.map((one) => [one.language, one] as const))("%s (REQ-084)", (_
   it("calls the buttons by the words that stand on them", () => {
     const { start, menus } = language;
     if (!menus) throw new Error("no menus");
-    const { touch, door, mission, race } = start;
+    const { touch, door, garage, mission, race } = start;
     const { gestures, buttons } = menus.help;
     const { options } = menus;
     const uses: [string, string[]][] = [
       [door.in.touch, [touch.door.name]],
       [door.out.touch, [touch.door.name]],
       [door.feed.touch, [touch.feed.name]],
+      [garage.open.touch, [touch.garage.name]],
       [race.start.touch, [touch.race.name]],
       [race.stop.touch, [touch.stopRace.name]],
       [gestures.errand.effect, [touch.race.name]],
@@ -135,7 +136,7 @@ describe.each(OTHERS)("%s beside English (REQ-084)", (name, language) => {
   /** Words that are the same there, signs, units, and names. */
   const SAME: Readonly<Record<string, RegExp>> = {
     hr: /\.(buggy|bakery)$|touch\.(accelerate|stop|pogo)\.name$|supermarket$/,
-    de: /mode\.bus$|\.buggy$|touch\.accelerate\.name$|touch\.pogo\.name$|(vibration)$|colours\.orange$|about\.version$/,
+    de: /mode\.bus$|\.buggy$|touch\.accelerate\.name$|touch\.(garage|pogo)\.name$|(vibration)$|colours\.orange$|about\.version$/,
     zh: /^$/,
   };
   const EVERYWHERE =

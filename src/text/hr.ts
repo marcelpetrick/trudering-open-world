@@ -153,6 +153,13 @@ const start: Texts = {
   },
   /** The hint beside a car of the street (REQ-098). */
   take: { keys: "Pritisni F i uzmi ovaj auto", touch: "Dodirni Uzmi: ovaj auto je tvoj" },
+  garage: {
+    open: {
+      keys: "Pritisni E i otvori garažu tenka",
+      touch: "Dodirni Garaža i otvori garažu tenka",
+    },
+    waits: "Oslobodi put: tenk izlazi",
+  },
   door: {
     in: { keys: "Pritisni E za ulaz", touch: "Dodirni Vrata i uđi" },
     out: { keys: "Pritisni E za izlaz", touch: "Dodirni Vrata i izađi" },
@@ -212,6 +219,7 @@ const start: Texts = {
       errand: "zadatak",
       own: "tvoj cilj",
       race: "start utrke",
+      garage: "garaža tenka",
       stop: "autobusna stanica",
       bakery: "pekarnica",
       supermarket: "supermarket",
@@ -312,6 +320,7 @@ const start: Texts = {
     ascend: { name: "▲", label: "Leti gore" },
     descend: { name: "▼", label: "Leti dolje" },
     enterCar: { name: "Auto", label: "Uđi u auto" },
+    garage: { name: "Garaža", label: "Otvori garažu tenka" },
     takeCar: { name: "Uzmi", label: "Uzmi ovaj auto" },
     exitCar: { name: "Izađi", label: "Izađi iz auta" },
     accelerate: { name: "Gas", label: "Papučica gasa" },

@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * REQ-096, REQ-097: the sounds of the balloons that the player drops and shoots, and REQ-092: the
- * leaves when an animal runs off. REQ-102: the bang at the edge of the map. All made in code; they load after the start.
+ * leaves when an animal runs off. REQ-102: the bang at the edge of the map. REQ-105: the door of the
+ * tank garage. All made in code; they load after the start.
  */
 import type { OneShots } from "./oneShots";
 import type { Random } from "./random";
 
-export type ThrowSound = "splash" | "splat" | "shot" | "drop" | "loaded" | "canopy" | "bang";
+export type ThrowSound =
+  "splash" | "splat" | "shot" | "drop" | "loaded" | "canopy" | "bang" | "shutter";
 
 /** Level of a balloon at a distance in metres: 1 near, a quarter far away, 0 beyond 200 m. */
 export function throwLevel(distance: number): number {
@@ -21,6 +23,8 @@ export function rustleLevel(distance: number): number {
 
 /** After the splash so many drops fall: the first and the last begin at these times (s). */
 const DROPS = { count: 5, from: 0.05, to: 0.31, seconds: 0.04, level: 0.1 } as const;
+/** The door of the garage: so many slats go over its drum in so many seconds (rollout.ts). */
+const SHUTTER = { count: 20, seconds: 2.95 } as const;
 /** So many animals are heard at a time, each for so long (s). */
 const MOST_RUSTLES = 2;
 const RUSTLE = { attack: 0.02, decay: 0.33 } as const;
@@ -67,6 +71,16 @@ export function createThrowSounds(
       thump(now, 95, 28, 0.75 * level, 0.5);
       burst(now, "lowpass", 700, 0.7, 0.55 * level, 0.002, 0.35);
       burst(now + 0.05, "lowpass", 260, 0.7, 0.4 * level, 0.06, 1.1);
+    },
+    // REQ-105: slats of metal clack over a drum, one after the other, and the last one stops the door.
+    shutter: (now, level) => {
+      const { count, seconds } = SHUTTER;
+      for (let i = 0; i < count; i++) {
+        const at = now + ((i + 0.3 * random()) * seconds) / count;
+        burst(at, "bandpass", 900 + 500 * random(), 2.5, 0.35 * level, 0.003, 0.11);
+        thump(at, 170, 120, 0.12 * level, 0.09);
+      }
+      thump(now + seconds, 110, 60, 0.5 * level, 0.18);
     },
   };
   /** When the animals that are heard now are over. */
