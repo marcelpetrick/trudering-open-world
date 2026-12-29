@@ -122,7 +122,8 @@ describe("REQ-098 a car of the traffic", () => {
     expect(play.mode.ground).toBe("car");
     expect(play.car).toMatchObject({ x: NEXT, z: 0, heading: 0, speed: 0 });
     expect(play.session.damage.health).toBe(60);
-    expect(play.vehicle.wear.looks[0]?.material.color.getHex()).toBe(0x123456);
+    // An estate; its paint and its plate are tested in taken.test.ts.
+    expect(play.vehicle.spec.taken).toBe(2);
     expect(take.state.left).toEqual([
       { x: 0, z: 0, heading: 0, vehicle: "hatchback", health: 100 },
     ]);
