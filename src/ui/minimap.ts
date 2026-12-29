@@ -489,6 +489,7 @@ export function createMinimap(options: MinimapOptions): Minimap {
     for (const flag of flags) {
       const { x, y, inside } = onMap(offset(player, flag), 0);
       if (inside) marks.flag(x, y, FLAG_SHARE);
+    }
     if (goal) marks.goal(goal.x, goal.y, errand.own === true, GOAL_SHARE);
     if (goal && errand.race) marks.flag(goal.x, goal.y, FLAG_SHARE);
     else if (goal) marks.goal(goal.x, goal.y, errand.own === true, GOAL_SHARE);

@@ -3587,7 +3587,8 @@ Check: `npx vitest run tests/unit/riders`.
 1. Run `npx vitest run tests/unit/game/takeRules.test.ts tests/unit/game/takeCar.test.ts tests/unit/npc/takenCars.test.ts tests/unit/street/takenParked.test.ts`. All tests pass.
 2. Run `npm run build`, then `npx playwright test tests/e2e/car_take.spec.ts`. The test passes.
 3. Press **F** beside a car at a red light. The driver gets out, and you drive the car. `window.__game.take` lists the vehicle that you left.
-### B63. Races (REQ-099)
+
+### B65. Races (REQ-099)
 
 **Purpose.** The player drives a full round through gates against the clock. **E** at a start line starts and stops a race; on touch screens it is the button **Race**. The choices are in [A-280 to A-284](requirements.md#assumptions-to-confirm).
 
