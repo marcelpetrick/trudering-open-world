@@ -2,10 +2,15 @@
 // What the browser tests of taken cars, bicycles and the red line share (REQ-098, REQ-101, REQ-102).
 import type { Page } from "@playwright/test";
 import type { Pose } from "./police";
+import { TICKS_PER_SECOND, ticks } from "./simTime";
 
 /** On the street in the east, 22 m before the red line; the heading leads straight out. */
 export const EAST: Pose = { x: 965.4, z: 122.2, heading: 1.331 };
 const LINE = 22;
+/** Up to so far (m) from the middle of a lane a car is in the way; the next lane is 3 m away. */
+const LANE_SIDE = 2.4;
+/** So long (s, game time) `putInGap` waits for a free lane. */
+const GAP_SECONDS = 60;
 
 type Spot = Pick<Pose, "x" | "z">;
 
@@ -39,6 +44,44 @@ export const put = (page: Page, who: "walker" | "car", { x, z, heading }: Pose, 
     },
     [who, x, z, heading, speed] as const,
   );
+
+/**
+ * Puts the vehicle on a lane at the moment when no car or wreck is there, from `behind` m behind the
+ * place to `ahead` m ahead of it. On top of a car the game pushes the vehicle aside, and that car waits
+ * for it: then neither gets away. The vehicle must not hold up the traffic at the place while it waits.
+ */
+export async function putInGap(
+  page: Page,
+  pose: Pose,
+  speed: number,
+  { behind, ahead }: { readonly behind: number; readonly ahead: number },
+) {
+  const until = (await ticks(page)) + GAP_SECONDS * TICKS_PER_SECOND;
+  const { x, z, heading } = pose;
+  const answer = await page.waitForFunction(
+    ({ x, z, heading, speed, behind, ahead, side, until }) => {
+      const { npc, ticks = 0 } = window.__game ?? {};
+      if (!npc) throw new Error("no traffic in the test hook");
+      const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+      const isFull = [...npc.states.cars, ...npc.states.wrecks].some((car) => {
+        const [dx, dz] = [car.x - x, car.z - z];
+        const along = dx * sin + dz * cos;
+        return along > -behind && along < ahead && Math.abs(dx * cos - dz * sin) < side;
+      });
+      if (isFull) return ticks > until ? "full" : undefined;
+      const { __teleport } = window as unknown as {
+        __teleport: (who: "car", ...pose: readonly number[]) => void;
+      };
+      // In the same moment, so that no car comes in between.
+      __teleport("car", x, z, heading, speed);
+      return "put";
+    },
+    { x, z, heading, speed, behind, ahead, side: LANE_SIDE, until },
+    { timeout: 120_000 },
+  );
+  if ((await answer.jsonValue()) !== "put")
+    throw new Error(`the lane at ${x}, ${z} was not free for ${GAP_SECONDS} s`);
+}
 
 /** The game at one moment. */
 export const now = (page: Page) =>

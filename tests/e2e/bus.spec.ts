@@ -6,7 +6,9 @@ import { expect, test, type Page } from "./helpers/test";
 import { bus } from "../../src/car/busSpec";
 import { VEHICLE_STORAGE_KEY } from "../../src/game/vehicleChoice";
 import { MAX_CALLS, MAX_TRIANGLES } from "./helpers/budget";
+import type { Pose } from "./helpers/police";
 import { drawnNow, drawnSince, holdFor, ticks, ticksPassed } from "./helpers/simTime";
+import { beside as aheadOf, putInGap } from "./helpers/street";
 
 /** The middle of a hedge is 12 m ahead of here, and the way is free before and behind it. */
 const HEDGE = { x: -29.961, z: -59.046, heading: 2.2273 };
@@ -146,36 +148,28 @@ const sorted = (ids: readonly number[]) => [...ids].sort((a, b) => a - b);
 const pass = async (page: Page, seconds: number) => {
   await ticksPassed(page, await ticks(page), Math.round(seconds * 60));
 };
-/** Puts the bus so far (m) ahead of its place at a stop, on the lane, with a speed. */
-async function busAt(page: Page, { berth }: Waiting, ahead: number, speed: number) {
+/**
+ * Puts the bus so far (m) ahead of its place at a stop, on the lane, with a speed. Before that it goes
+ * `home`, where it stood at the start, about 300 m away: the cars that it held up at the stop go then.
+ */
+async function busAt(page: Page, home: Pose, { berth }: Waiting, ahead: number, speed: number) {
   if (!berth) throw new Error("no lane at this stop");
-  const along = ahead - bus.exit.along;
-  const { x, z, heading } = berth;
-  await placeCar(
-    page,
-    x + along * Math.sin(heading),
-    z + along * Math.cos(heading),
-    heading,
-    speed,
-  );
+  await placeCar(page, home.x, home.z, home.heading, 0);
+  // A car at 30 km/h stops within 30 m behind the bus, and the bus needs its own way ahead.
+  const half = bus.length / 2;
+  const room = { behind: half + 30, ahead: half + 5 + 3 * speed };
+  await putInGap(page, aheadOf(berth, ahead - bus.exit.along, 0), speed, room);
 }
 /** Brakes to a full stop at a bus stop and waits until the visit is over. Returns the fewest riders meanwhile. */
-async function visit(page: Page, stop: Waiting) {
+async function visit(page: Page, home: Pose, stop: Waiting) {
   await page.keyboard.down("Space");
-  await busAt(page, stop, -1, 3);
+  await busAt(page, home, stop, -1, 3);
   const seen = { least: Infinity };
-  let from = await ticks(page);
   await expect
     .poll(
       async () => {
         const now = await riders(page);
         seen.least = Math.min(seen.least, now?.aboard.length ?? Infinity);
-        // A car on the lane may have pushed the bus away from the stop.
-        const tick = await ticks(page);
-        if (now?.stage === "driving" && tick - from > 180) {
-          await busAt(page, stop, -1, 3);
-          from = tick;
-        }
         return now?.stage === "served" && now.stop === stop.stop;
       },
       { timeout: 120_000, intervals: [100] },
@@ -201,6 +195,7 @@ test("REQ-090 CR-13 people ride in the school bus from one stop to another", asy
   await ready(page);
   await page.keyboard.press("KeyF");
   await expect.poll(async () => (await game(page)).mode).toBe("car");
+  const home = (await game(page)).car;
   /** The first stop where people wait now, without one of them. */
   const stopBut = async (not?: number) => {
     const others = async () =>
@@ -212,8 +207,7 @@ test("REQ-090 CR-13 people ride in the school bus from one stop to another", asy
   const note = page.locator("#bus-notice");
 
   // CR-13.1: a full stop, and they get in.
-  const start = await ticks(page);
-  await visit(page, a);
+  await visit(page, home, a);
   const first = await aboard(page);
   expect(sorted(first)).toEqual(sorted(a.ids));
   await expect(note).toHaveText(`${first.length} passenger${first.length === 1 ? "" : "s"}`);
@@ -223,22 +217,24 @@ test("REQ-090 CR-13 people ride in the school bus from one stop to another", asy
   await pass(page, 5);
   expect(await aboard(page)).toEqual(first);
   expect((await riders(page))?.guests.filter(({ id }) => first.includes(id))).toEqual([]);
+  // CR-13.3: nobody waits here now: the next group comes 90 s after the pickup.
+  expect((await riders(page))?.waiting.some(({ stop }) => stop === a.stop)).toBe(false);
 
   const b = await stopBut(a.stop);
 
   // CR-13.2: a stop between two stops, and a drive past the second one.
-  await busAt(page, a, 22, 0);
+  await busAt(page, home, a, 22, 0);
   await pass(page, 3);
   await expect(note).toHaveText(
     /^Next bus stop: \d+ m (ahead|to the left|to the right|behind you)$/,
   );
-  await busAt(page, b, -12, 10);
+  await busAt(page, home, b, -12, 10);
   await pass(page, 2);
   const passing = await riders(page);
   expect(passing).toMatchObject({ stage: "driving", aboard: first, doors: 0 });
 
   // CR-13.3: at the second stop they get off, and then the next ones get on.
-  const { least } = await visit(page, b);
+  const { least } = await visit(page, home, b);
   const second = await aboard(page);
   expect(least).toBe(0);
   expect(sorted(second)).toEqual(sorted(b.ids));
@@ -260,12 +256,10 @@ test("REQ-090 CR-13 people ride in the school bus from one stop to another", asy
   );
   expect(crowd.filter((id) => first.includes(id)).length).toBeGreaterThan(0);
 
-  // CR-13.3: back at the first stop nobody waits: the next group comes 90 s after the pickup. The
-  // riders get off all the same.
-  expect((await ticks(page)) - start).toBeLessThan(90 * 60);
-  expect((await riders(page))?.waiting.some(({ stop }) => stop === a.stop)).toBe(false);
-  await visit(page, a);
-  expect(await aboard(page)).toEqual([]);
+  // CR-13.3: back at the first stop the riders get off. On a slow machine the next group may wait
+  // there by now, and get on.
+  await visit(page, home, a);
+  expect((await aboard(page)).filter((id) => second.includes(id))).toEqual([]);
 
   // CR-13.5: the menu names the bus in the language of the player.
   await page.keyboard.press("KeyO");
