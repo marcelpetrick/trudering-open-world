@@ -30,10 +30,12 @@
 - 🏁 **Race against the clock.** Drive a full round through the gates of [three tracks](docs/playing.md#races), with any vehicle.
 - 🚌 **Drive the school bus from stop to stop.** Stop beside the people who wait: they get on, ride along and walk home.
 - 💥 **Crash, and repair in 3 seconds.** Doors fly off, trees fall, hedges and fences break. Only houses hold. Hold **R** and all is whole again.
-- 🚓 **Run from the police.** Pass a [speed check](docs/playing.md#police) too fast, or hit four cars, signs or lamps, and they come. Ram them and up to ten cars chase you. An officer even pulls you out of a tank.
+- 🚓 **Run from the police.** Pass a [speed check](docs/playing.md#police) too fast, or hit four cars, signs or lamps, and they come. Ram them and up to ten cars chase you. An officer even pulls you out of a tank. Caught? Solve a times-table question, or start again on foot.
 - 🎨 **Paint the town.** Drop balloons with water or paint from the airplane, or fire paint from the tank: press **T**.
 - 🛩️ **Fly.** Press **V** for a toy airplane with up to 200 km/h, and glide down with a parachute that you steer.
-- 🛹 **Jump and drift.** Ten wooden ramps with a cheering crowd, a handbrake, and tracks on asphalt and grass.
+- 🛹 **Jump and drift.** Ten steep wooden ramps with a cheering crowd, a handbrake, and tracks on asphalt and grass.
+- 🧨 **Cross the red line** at the edge of the map, and you fly back about 100 m, car and all.
+- 🌙 **Drive at night.** Press **O** and choose **Night**: the stars and the moon over Trudering, street lamps, headlights and lit windows.
 - 🚶 **Meet people.** Hundreds walk the streets around you, some with a dog. A fast computer shows more of them. They joke, shout and complain, with subtitles.
 - 🐈 **Take your cats along.** They follow you on foot, on the pogo stick and to a picnic. Tap **S** and your car comes, too.
 - 🦌 **Find the animals.** Fawns graze in the woods, now and then a wolf comes, and crows take peanuts from you.

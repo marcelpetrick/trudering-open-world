@@ -186,7 +186,6 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 | `map/` | the shortest way over the streets, and the pictures, marks and names of the big map ([B44](#b44-big-map-and-route-req-063)) |
 | `roads/`, `signs/`, `street/`, `trees/`, `look/` | roads, street-name signs, street furniture and what breaks, trees, houses, ground, sky and light |
 | `night/` | the switch between day and night, the sky of the night with the moon and the stars where they stand over Trudering, the light of the moon, and the light of the lamps ([REQ-075](#day-and-night-req-075)) |
-| `night/` | the switch between day and night, the sky of the night with the moon and the stars where they stand over Trudering, and the light of the moon ([REQ-075](#day-and-night-req-075)) |
 | `audio/` | sound ([B20](#b20-sound-procedural-web-audio-2026-12-15)); some of it loads after the start ([the later sounds](#the-later-sounds-req-086)) |
 | `text/` | all texts of the game by key, in four languages, and in `spoken/` the subtitle of each spoken line ([B61](#b61-languages-and-subtitles-req-084)) |
 | `touch/`, `ui/` | touch controls; HUD, dialogs and maps, joined by [menus.ts](../src/ui/menus.ts) |
@@ -863,11 +862,11 @@ flowchart TB
     frame["<b>Frame</b><br/>[Component: game/frame.ts]<br/>The order of the parts in a step and in a picture"]
     guard["<b>Guards</b><br/>[Component: guard/parts.ts]<br/>One for each optional part"]
     core["<b>Core parts</b><br/>[Components: game/, car/, cars/, look/, roads/, street/, trees/]<br/>Walking, driving, crashes, ground, picture"]
-    optional["<b>Optional parts</b><br/>[Components: npc/, police/, missions/, cats/, crows/, inside/, audio/, fx/, ui/]<br/>People, errands, sound, maps"]
+    optional["<b>Optional parts</b><br/>[Components: npc/, police/, missions/, cats/, crows/, inside/, meadow/, night/, audio/, fx/, ui/]<br/>People, errands, grass, lamps at night, sound, maps"]
     menus["<b>Menus and maps</b><br/>[Component: ui/menus.ts]<br/>One dialog at a time"]
     play["<b>Shared state</b><br/>[Component: game/play.ts]<br/>Mode, vehicle, walker, flight"]
     late["<b>Late parts</b><br/>[Component: game/late.ts]<br/>What loads after the first picture, one after the other"]
-    features["<b>Features</b><br/>[Component: game/features.ts]<br/>Street life, speed checks, animals, balloons, subtitles, crowd at the ramps"]
+    features["<b>Features</b><br/>[Component: game/features.ts]<br/>Street life, speed checks, the question after a catch, animals, balloons, subtitles, crowd at the ramps, races, bicycles to borrow, the edge of the map"]
     hooks["<b>Hooks of the tests</b><br/>[Component: perf/hooks.ts]<br/>Scenes and profile run"]
   end
   browser -->|"calls the loop once per picture"| frame
@@ -875,7 +874,7 @@ flowchart TB
   main -->|"passes the choices and the answers"| menus
   main -->|"passes what a scene may read and set"| hooks
   main -->|"makes, and reads and changes"| play
-  main -->|"adds the menus and the torn bark to"| late
+  main -->|"adds the menus, the torn bark and the grass to"| late
   main -->|"gives the whole game as one object to"| features
   features -->|"add what loads late to"| late
   frame -->|"runs with no guard"| core
@@ -920,6 +919,76 @@ flowchart TB
 ```
 
 The rules and the check are in [B34a](#b34a-the-sports-ground-and-the-school-req-069), the times in [perf.md](perf.md#yards-without-a-stop).
+
+**Components of vehicles, races and the edge.** Level 3; scope: the parts of the game client that give the player another vehicle, take it away, or move it. Purpose: show who changes the shared state, so that two of them never do it at once.
+
+```mermaid
+flowchart TB
+  subgraph vehicles["Game client [Container]"]
+    main["<b>Start</b><br/>[Component: main.ts]<br/>Keys, walking, mode"]
+    take["<b>Taking cars</b><br/>[Component: game/takeCar.ts]<br/>F, the driver who gets out, the left cars"]
+    borrow["<b>Bicycles to borrow</b><br/>[Components: game/borrowBike.ts, street/bikes.ts]<br/>Places, getting on and off"]
+    race["<b>Races</b><br/>[Component: race/]<br/>Tracks, gates, clock, best times"]
+    border["<b>Edge of the map</b><br/>[Component: border/]<br/>Red line, place to land, flight back"]
+    quiz["<b>Question after a catch</b><br/>[Component: police/quizScene.ts]<br/>Window, pound, way to the start"]
+    police["<b>Police</b><br/>[Component: police/scene.ts]<br/>Chase, catch, empty police cars"]
+    people["<b>Traffic</b><br/>[Component: npc/]<br/>Cars on the lanes and their drivers"]
+    parked["<b>Parked cars</b><br/>[Component: street/breakables.ts]<br/>What stands in the street and breaks"]
+    driving["<b>Driving</b><br/>[Component: game/driving.ts]<br/>The steps of the vehicle"]
+    play["<b>Shared state</b><br/>[Component: game/play.ts]<br/>Vehicle, own vehicle, race, flight"]
+  end
+  main -->|"asks first when F is pressed"| take
+  take -->|"takes a standing car from"| people
+  take -->|"takes a parked car from"| parked
+  take -->|"takes an empty car from, and reports a theft to"| police
+  take -->|"sets the vehicle in"| play
+  borrow -->|"parks and gives back the own vehicle through"| take
+  borrow -->|"puts its bicycles into the grid of"| parked
+  police -->|"asks after a catch"| quiz
+  quiz -->|"sends the vehicle to the pound through"| driving
+  race -->|"puts its desk into"| play
+  border -->|"puts the flight into"| play
+  main -->|"asks for E and for the flight of the figure"| play
+  driving -->|"asks for the countdown and the flight of the vehicle"| play
+  classDef component fill:#85bbf0,stroke:#5d82a8,color:#000
+  class main,take,borrow,race,border,quiz,police,people,parked,driving,play component
+```
+
+How each part works: [taking cars](#b63-taking-a-car-of-the-street-req-098), [bicycles](#b64-bicycles-to-borrow-req-101), [races](#b65-races-req-099), [the edge](#b66-the-edge-of-the-map-req-102) and [the question](#the-question-after-a-catch-req-100). Races, bicycles, the edge and the question are [features](#b11a-architecture-c4): they load after the first picture, and without one of them the game goes on.
+
+**Components of the night and the grass.** Level 3; scope: the parts of the game client that draw the night and the plants near the player. Purpose: show what loads late, and where the lamps get their places from.
+
+```mermaid
+flowchart TB
+  stars[("<b>Stars</b><br/>[File: stars/stars.bin]<br/>Places and brightness")]
+  world[("<b>World files</b><br/>[Container]<br/>Map of the land, aerial photo, sports ground, yards")]
+  subgraph look["Game client [Container]"]
+    main["<b>Start</b><br/>[Component: main.ts]<br/>Joins the parts"]
+    time["<b>Time of day</b><br/>[Component: night/timeOfDay.ts]<br/>Day or night, as the options say"]
+    night["<b>Night</b><br/>[Components: night/open.ts, dome.ts, starField.ts]<br/>Sky, moon, stars; loads when it is chosen"]
+    lamps["<b>Lamps</b><br/>[Component: night/lamps.ts]<br/>Map of the light, cones and halos"]
+    sources["<b>What has lamps</b><br/>[Components: street/, npc/, police/, car/]<br/>Street lamps, cars, blue lights"]
+    picture["<b>Look</b><br/>[Component: look/install.ts]<br/>Sky, light and the picture of the streets"]
+    meadow["<b>Grass and flowers</b><br/>[Component: meadow/]<br/>One draw call near the player, on high only"]
+    worker["<b>Lawn worker</b><br/>[Component: meadow/lawnWorker.ts]<br/>Finds the lawns beside the page"]
+  end
+  main -->|"makes"| time
+  time -->|"loads"| night
+  night -->|"reads"| stars
+  night -->|"makes"| lamps
+  lamps -->|"ask for places and strength"| sources
+  time -->|"puts the sky and the lamps in place of the day in"| picture
+  picture -->|"switches on before its picture and off after it"| lamps
+  main -->|"loads after the first picture"| meadow
+  meadow -->|"reads the map of the land, the photo and the courts from"| world
+  meadow -->|"gives the map and the photo to"| worker
+  classDef component fill:#85bbf0,stroke:#5d82a8,color:#000
+  classDef container fill:#23699f,stroke:#174a72,color:#fff
+  class main,time,night,lamps,sources,picture,meadow,worker component
+  class stars,world container
+```
+
+How they work: [day and night](#day-and-night-req-075) and [grass](#b62-grass-flowers-bark-and-crowns-req-079).
 
 The diagrams are Mermaid flowcharts with the C4 level in the text above and the kind of each element in brackets. The C4 syntax of Mermaid put labels over the boxes on GitHub. After each change, look at them on GitHub: every label must be readable. Update them whenever the architecture changes.
 
@@ -1677,11 +1746,10 @@ Set quality with `?quality=low` or `?quality=high`. The browser stores the choic
   2. *The light in the shaders* ([lampLight.ts](../src/look/lampLight.ts)): each lit material reads this map once. The headlamps of the player are a cone that the same piece of shader works out. All materials share one list of numbers and one place for the map. three.js hands both on by reference; a [browser test](../tests/e2e/scenes/lamps.spec.ts) proves it, because an update of three.js could end that.
   3. *Cones and halos in the air* ([glow.ts](../src/night/glow.ts)): one draw call for all of them.
 - **The lamps shine only while the street is drawn.** `look.render` switches them on before its picture and off after it. By day, in the rooms and in the pictures of the far trees the strength is 0 and the shader skips the lamps. So the day looks exactly as before. An error in a lamp switches them off, and the game goes on.
-- **Who shines.** Street lamps come from `eachLamp` in [street/index.ts](../src/street/index.ts), which leaves out bent and broken ones. The beams of the traffic come from the lanes, so a car behind the camera lights the street too. Halos and tail lamps come from the buffers that draw the cars: a car without a driver is dark. [vehicles.ts](../src/night/vehicles.ts) has the places of the lamps of the player's five vehicles, and works out those of each car of the street from [carDesigns.ts](../src/cars/carDesigns.ts).
+- **Who shines.** Street lamps come from `eachLamp` in [street/index.ts](../src/street/index.ts), which leaves out bent and broken ones. The beams of the traffic come from the lanes, so a car behind the camera lights the street too. Halos and tail lamps come from the buffers that draw the cars: a car without a driver is dark. [vehicles.ts](../src/night/vehicles.ts) has the places of the lamps of the player's five vehicles, and works out those of each car of the street from [carDesigns.ts](../src/cars/carDesigns.ts). They shine only while the player sits inside: not in a vehicle left in the street, and not in the [arrest scene](#the-arrest-scene-req-061) once the player is out.
 - **A taken car** ([REQ-098](requirements.md#requirements)) shines as the red car does, from its own lamps. `spec.taken` says which type it is. The glass in its paint glows while `seat(true)` holds, because the shader takes the driver from `instanceLamps`. A broken front is the uniform `carHeadlamps` of [carMaterial.ts](../src/cars/carMaterial.ts): the night sets it to 0 for its picture only, so the day does not see it and no shader is built.
 - **Blue lights.** While a blue light of the police is lit, it is one more pool in the map with a radius of 11 m. Its middle lies 2.5 m to the side of the lamp. The two lights take turns, so the shine swings from side to side. [lamps.ts](../src/night/lamps.ts) finds the lights by the name `blue light`, those of a chase and those of the player's police car. Give this name to a new one.
 - **Left vehicles.** The vehicles that the player has left are dark: `left` in the sources of [lamps.ts](../src/night/lamps.ts) lists them.
-- **Who shines.** Street lamps come from `eachLamp` in [street/index.ts](../src/street/index.ts), which leaves out bent and broken ones. The beams of the traffic come from the lanes, so a car behind the camera lights the street too. Halos and tail lamps come from the buffers that draw the cars: a car without a driver is dark. [vehicles.ts](../src/night/vehicles.ts) has the places of the lamps of the player's five vehicles. They shine only while the player sits inside: not in a vehicle left in the street, and not in the [arrest scene](#the-arrest-scene-req-061) once the player is out.
 - **Limits.** The light of a lamp passes through walls and cars. A dented car that is drawn on its own has the beam, but no halo. A car that is thrown off its lane has none.
 - **Things that no light falls on**, such as traffic signs, smoke, steam and the mark of an errand, follow one shared number, `unlit` ([unlit.ts](../src/look/unlit.ts)). Give it to each new thing of this kind.
 - **Lit windows.** [windowGlow.ts](../src/night/windowGlow.ts) is a part of the wall shader ([facadeMaterial.ts](../src/look/facadeMaterial.ts)). It is always there, and the uniform `lookNight` switches it on, so no shader is built at the switch and by day the walls stay the same to the pixel. The number of the house, the wall, the storey and the column decide if a window is lit and in which light. The walls of a house differ by the width of their bays. From 90 to 160 m the windows fade into the mean glow of their wall, or they would flicker. Schools, shops, offices and halls have few lit windows, in cold light. Those are the houses with wide windows and the 141 whose tag in OpenStreetMap says so (`PUBLIC_TAGS` in [houseRules.ts](../src/look/houseRules.ts)). The mark for the shader is a quarter that is added to the number of storeys, so it needs no number more for each point. A shop that only [shops.json](../web/public/world/turnerschule/shops.json) knows has no mark. It costs no draw call and reads no picture.

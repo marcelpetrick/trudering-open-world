@@ -18,6 +18,39 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.38.0",
+    changes: [
+      "Play at night: press O and choose Night. Stars, moon, street lamps and windows shine.",
+      "Take a standing car with F. Each type drives differently, and the police car is best.",
+      "Race through the gates of three tracks, or walk up to a bicycle and ride it away.",
+      "Caught by the police? Solve a times-table question, or start again on foot.",
+      "Steeper ramps, grass and flowers, and a red line at the map edge that throws you back.",
+    ],
+    texts: {
+      hr: [
+        "Igraj noću: pritisni O i odaberi Noć. Sjaje zvijezde, mjesec, ulična svjetla i prozori.",
+        "Tipkom F uzmi auto koji stoji. Svaki se vozi drukčije, a policijski je najbolji.",
+        "Utrkuj se kroz vrata triju staza ili priđi biciklu i odvezi se na njemu.",
+        "Uhvatila te policija? Riješi zadatak iz tablice množenja ili kreni ispočetka pješice.",
+        "Strmije rampe, trava i cvijeće te crvena crta na rubu karte koja te baca natrag.",
+      ],
+      zh: [
+        "夜间也能玩：按 O 选择“夜晚”。星星、月亮、路灯和窗户都会亮起来。",
+        "按 F 开走停着的车。每种车开起来都不一样，警车最好。",
+        "穿过三条赛道的门来比赛，或者走近一辆自行车，骑上就走。",
+        "被警察抓到了？答对一道乘法题，否则就得步行从起点重新开始。",
+        "坡道更陡，有了花草，地图边缘的红线会把你抛回去。",
+      ],
+      de: [
+        "Spiel bei Nacht: Drück O und wähle Nacht. Sterne, Mond, Laternen und Fenster leuchten.",
+        "Nimm mit F ein Auto, das steht. Jedes fährt sich anders, das Polizeiauto am besten.",
+        "Fahr Rennen durch die Tore von drei Strecken, oder geh zu einem Fahrrad und fahr los.",
+        "Von der Polizei erwischt? Löse eine Aufgabe aus dem Einmaleins, oder starte neu zu Fuß.",
+        "Steilere Rampen, Gras und Blumen, und eine rote Linie am Kartenrand wirft dich zurück.",
+      ],
+    },
+  },
+  {
     version: "0.37.0",
     released: "2026-12-28T19:53:33Z",
     changes: [
