@@ -90,9 +90,7 @@ export async function openMeadow(world: MeadowWorld) {
     show: (camera: Camera, who: Who, most?: number) => {
       meadow.update(camera, pressesOf(who), most);
     },
-    renew: () => {
-      meadow.renew();
-    },
+    renew: meadow.renew,
     dispose: meadow.dispose,
   };
 }

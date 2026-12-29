@@ -494,6 +494,11 @@ it("packs props and lenses in front of the camera when it turns in the same cell
   camera.lookAt(0, 2, -10);
   life.updateView(camera);
   expect(counts()).toEqual([1, 1, 0, 1]);
+  // REQ-098: the player has taken the parked car.
+  life.hideParked(0);
+  camera.lookAt(0.01, 2, -10);
+  life.updateView(camera);
+  expect(counts()).toEqual([1, 1, 0, 0]);
   camera.lookAt(0, 2, 10);
   life.updateView(camera);
   expect(counts()).toEqual([0, 0, 1, 0]);

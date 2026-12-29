@@ -129,7 +129,9 @@ describe("a speed check in the game (REQ-094)", () => {
 
   it("has a patrol car that a chase takes, and is closed again after an error elsewhere", () => {
     const { checks, open, seen } = setup();
+    expect(checks().officer?.()).toBeUndefined();
     const { site } = open();
+    expect(checks().officer?.()).toMatchObject({ x: expect.any(Number) as number });
     expect(checks().car).toMatchObject({ y: GROUND, speed: 0 });
     expect(checks().takeCar()).toMatchObject({ shift: -2.8 });
     expect(checks().car).toBeUndefined();

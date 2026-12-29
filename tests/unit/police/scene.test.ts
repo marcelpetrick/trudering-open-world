@@ -279,6 +279,18 @@ describe("REQ-094 the speed checks in the chase", () => {
     expect(police.patrol?.phase).toBe("chasing");
   });
 
+  it("a mistake in the search for empty police cars leaves none to take (REQ-080)", () => {
+    const { police, checks } = withChecks();
+    police.step();
+    expect(police.empty()).toHaveLength(1);
+    Object.defineProperty(checks, "car", {
+      get: () => {
+        throw new Error("broken");
+      },
+    });
+    expect(police.empty()).toEqual([]);
+  });
+
   it("without the lanes of the streets there is no police car to take (REQ-098)", () => {
     const { police } = setup({ squad: false });
     police.takeAway(1);

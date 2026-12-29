@@ -178,7 +178,7 @@ export function createMeadow(ground: MeadowGround, photo: Texture, bounds: World
       });
     },
     /** REQ-080: a new graphics card gets every row again, not only the ones planted since. */
-    renew() {
+    renew: () => {
       squares.forEach(({ count }, slot) => {
         if (count > 0) send(slot);
       });
