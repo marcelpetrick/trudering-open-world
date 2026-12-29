@@ -2263,6 +2263,10 @@ async function start() {
       place(pose) {
         play.session = { ...play.session, car: { ...play.car, ...pose } };
       },
+      exact: () => ({
+        ...{ walker: play.walker, session: play.session, police: police.patrol?.places },
+        random: { ...npcs.now?.simulation.random, police: policeRandom.state },
+      }),
     });
 
   const view = createTestView(window, {

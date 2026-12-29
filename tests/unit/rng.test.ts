@@ -15,6 +15,15 @@ describe("seeded random numbers", () => {
     expect(createRng(1).next()).toBe(0.6270739405881613);
   });
 
+  it("tells its state, from which the next numbers follow", () => {
+    const rng = createRng(-1);
+    expect(rng.state).toBe(0xffff_ffff);
+    rng.int(4);
+    const { state } = rng;
+    expect(state).toBe(0x6d2b_79f4);
+    expect(createRng(state).next()).toBe(rng.next());
+  });
+
   it("draws integers and ranges inside their bounds", () => {
     const rng = createRng(3);
     for (let i = 0; i < 200; i++) {

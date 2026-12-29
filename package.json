@@ -18,6 +18,7 @@
     "e2e": "playwright test",
     "bench": "node tools/bench.ts",
     "bench:scenes": "node tools/bench_scenes.ts",
+    "recorded": "node tools/recorded.ts",
     "perf": "playwright test -c tests/perf/playwright.config.ts",
     "clip": "node tools/capture_clip.ts",
     "mutation": "stryker run"

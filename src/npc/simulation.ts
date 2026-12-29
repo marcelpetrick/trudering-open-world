@@ -1352,6 +1352,10 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     get pedestrians(): readonly Pedestrian[] {
       return people;
     },
+    /** How far the random numbers of the cars and of the people are (tests/perf/recorded.spec.ts). */
+    get random() {
+      return { cars: rng.state, people: crowdRng.state };
+    },
     /** REQ-090: the guests of the bus who are outside; they are none of the crowd. */
     get guests(): readonly Guest[] {
       return guests;

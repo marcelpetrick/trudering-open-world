@@ -303,6 +303,7 @@ describe("the hooks of the profiling run", () => {
     const hooks = createProfileHooks({
       ...{ ...base.game, profile, renderer, scene, shadows: { sun, far, movers }, eyeHeight: 1.5 },
       ...{ groups: () => ({ trees: [trees], roads: [road] }), resume, settleStart, loop, place },
+      exact: () => ({ random: clock }),
     });
     const pass = (ms: number) => (clock += ms);
     return {
@@ -342,7 +343,7 @@ describe("the hooks of the profiling run", () => {
   });
 
   it("give what the benchmark plays with", () => {
-    const { hooks, renderer, scene, movers, tree, place, game } = profiling();
+    const { hooks, renderer, scene, movers, tree, place, game, pass } = profiling();
     const { view, memory, ...state } = hooks.state();
     expect(memory).toBe(renderer.info.memory);
     expect(view).toMatchObject({
@@ -357,6 +358,10 @@ describe("the hooks of the profiling run", () => {
     const pose = { ...CAR_SPAWN, speed: 3 };
     state.place(pose);
     expect(place).toHaveBeenCalledExactlyOnceWith(pose);
+    // The recorded run reads the state of the moment (REQ-104).
+    expect(state.exact()).toEqual({ random: 0 });
+    pass(7);
+    expect(state.exact()).toEqual({ random: 7 });
   });
 
   const START = [

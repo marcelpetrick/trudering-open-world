@@ -599,6 +599,8 @@ interface Window {
             readonly heading: number;
             readonly speed: number;
           }) => void;
+          /** What the recorded run reads beside this view: all numbers of the player and the police. */
+          readonly exact: () => Readonly<Record<string, unknown>>;
         }
       | undefined;
     /**

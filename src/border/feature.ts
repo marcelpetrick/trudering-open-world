@@ -19,7 +19,9 @@ export const edgeOfMap: Feature = (game) => {
   game.late.add("the edge of the map", async () => {
     const { openEdge } = await import("./open");
     const start = () => {
-      const edge = openEdge(game, part, Math.floor(Math.random() * 100));
+      // A browser that a test drives begins with the first line, so each run is the same.
+      const first = navigator.webdriver ? 0 : Math.floor(Math.random() * 100);
+      const edge = openEdge(game, part, first);
       const empty = game.frame.give("step", "border", {
         guard: part,
         run: (now) => {

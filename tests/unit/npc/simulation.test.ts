@@ -14,6 +14,7 @@ import {
   type Slot,
 } from "../../../src/npc/spawn";
 import { carPose, halfLength as carHalfLength, type TrafficCar } from "../../../src/npc/traffic";
+import { mixSeed } from "../../../src/rng";
 import { NEAR_CARS, graphOf, lane, town } from "./fixtures";
 
 const graph = town();
@@ -188,6 +189,15 @@ describe("NPC simulation", () => {
     const simulation = createNpcSimulation(graph, { seed: 3 });
     simulation.step(1, view(50_000, 50_000));
     expect([simulation.cars.length, simulation.pedestrians.length]).toEqual([0, 0]);
+  });
+
+  it("tells how far its random numbers are, those of the cars apart from those of the people", () => {
+    const npc = createNpcSimulation(graph, { seed: 4 });
+    expect(npc.random).toEqual({ cars: 4, people: mixSeed(4, 26) });
+    npc.step(1 / 60, view());
+    const { cars, people } = npc.random;
+    expect(cars).not.toBe(4);
+    expect(people).not.toBe(mixSeed(4, 26));
   });
 
   it("is deterministic for a seed", () => {

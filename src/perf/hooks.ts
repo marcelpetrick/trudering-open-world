@@ -261,6 +261,8 @@ export interface ProfileOptions extends Stage {
   readonly settleStart: () => Promise<void>;
   /** Puts the car on its way without a new car: the drives of tests/perf follow a path. */
   readonly place: ProfileState["place"];
+  /** The state behind the game that the test view does not show (tests/perf/recorded.spec.ts). */
+  readonly exact: ProfileState["exact"];
 }
 
 /** The hooks of the profiling run: `window.__game.profile`. */
@@ -359,6 +361,7 @@ export function createProfileHooks(game: ProfileOptions) {
         target: (width, height) => new WebGLRenderTarget(width, height, { stencilBuffer: true }),
       },
       place: game.place,
+      exact: game.exact,
     }),
     /** A picture that began at `time` (ms) is on its way to the graphics card. */
     drawn(time: number) {

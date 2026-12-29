@@ -17,7 +17,11 @@ import { MARKED } from "../text/marked";
 import { GROUND } from "../game/flatGame";
 import { DRIVING, edgeGame, LINE_Z } from "./edgeGame";
 
-afterEach(() => setLanguage());
+afterEach(() => {
+  setLanguage();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 const CHASE: ChaseCameraState = {
   position: { x: 0, y: GROUND + 3, z: LINE_Z - 7 },
@@ -335,6 +339,19 @@ describe("the words", () => {
     said.slice(1).forEach((line, i) => expect(line).not.toBe(said[i]));
     setLanguage(MARKED);
     expect(calls.note.mock.calls.at(-1)?.[1]()).toBe(`⟦${said.at(-1)}⟧`);
+  });
+
+  it("begin at any line for a player, and at the first one in a browser that a test drives", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0.01);
+    const lines = [];
+    for (const webdriver of [false, true]) {
+      vi.stubGlobal("navigator", { webdriver });
+      const { putCar, picture, calls } = await driving();
+      putCar(0, LINE_Z + 1);
+      picture();
+      lines.push(calls.note.mock.calls[0]?.[1]());
+    }
+    expect(lines).toEqual([en.border.thrown[1], en.border.thrown[0]]);
   });
 });
 

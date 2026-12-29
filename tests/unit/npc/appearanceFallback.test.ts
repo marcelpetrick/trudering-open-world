@@ -19,6 +19,7 @@ it("keeps an NPC with an unknown paint and shape visible as a point in the conta
   const next = vi.spyOn(random, "createRng").mockReturnValue({
     next: () => 0,
     range: (min) => min,
+    state: 0,
     int: (size) => (size === 2 ? 0 : -1),
   });
   try {
