@@ -538,7 +538,7 @@ Status on 2026-12-28: this list describes version 0.37.0, and the world has thre
   - No damage, no ticket and no chase. A ball in the air flies on when the tank explodes.
   - To be confirmed.
 - **A-257** REQ-098, which car: F takes the nearest car within 4 m, measured to its body as for the own vehicle. A car stands below 3 km/h. The words on the screen show only within 2.5 m, so that a walk along parked cars stays calm. The help and the touch button say it from 4 m on. To be confirmed.
-- **A-258** REQ-098, the driver: they get out after 0.5 s, and the player sits down 0.7 s later. If the player goes farther away than 5.5 m or through a house door, or the driver cannot get out within 5 s, the driver keeps the car and drives on. A driver without a car stays beside the lane and goes when nobody looks and the player is more than 60 m away. Nobody is hurt. To be confirmed.
+- **A-258** REQ-098, the driver: they get out after 0.5 s, and the player sits down 0.7 s later. If the player goes farther away than 5.5 m or through a house door, if the edge of the map throws them or their vehicle back ([REQ-102](#requirements)), or if the driver cannot get out within 5 s, the driver keeps the car and drives on. A driver without a car stays beside the lane and goes when nobody looks and the player is more than 60 m away. Nobody is hurt. To be confirmed.
 - **A-259** REQ-098, damage: a taken car keeps its health in per cent, not each dent. A hit parked car loses as much as all its hits together cost the player's car, but 1 % always stays. To be confirmed.
 - **A-260** REQ-098, police cars: only a car without an officer in it can be taken: the parked one of a speed check, and the one whose officer runs to a tank. During an arrest the police hold the player, so F does nothing. Who gets out within 15 m of a police car in a chase is caught at once ([A-50](#assumptions-to-confirm)), so the car of the officer at a tank is hardly ever in reach. The owner decides whether that rule shall change. To be confirmed.
 - **A-261** REQ-098, an officer sees a theft from up to 40 m with no house in between. With police chases off in the options, no chase starts. To be confirmed.
@@ -551,8 +551,8 @@ Status on 2026-12-28: this list describes version 0.37.0, and the world has thre
 - **A-272** REQ-101, away once: a player who is put beside a bicycle, by a house door, a catch or a flight, has to walk 3 m away from it first. The rule looks at each bicycle by itself, so another one of the same row can take the player earlier. To be confirmed.
 - **A-273** REQ-101, getting off: the bicycle stands at once, also when it still rolled. It stays upright. To be confirmed.
 - **A-274** REQ-101, back later: a bicycle that was knocked over goes back to its place when the player is more than 80 m away from both places and sees neither. The same holds for the oldest of more than six. To be confirmed.
-- **A-275** REQ-101, the cat stays at home: a borrowed bicycle has no cat and no decal. The paint shop paints the borrowed bicycle and not the own vehicle. To be confirmed.
-- **A-276** REQ-101, the menu: who chooses a vehicle while riding a borrowed bicycle gets it there, and it is the own one from then on. The bicycle goes back to its place, and the vehicle that waited is gone. While that one is impounded ([REQ-100](#requirements)), the menu says so. To be confirmed.
+- **A-275** REQ-101, the cat stays at home: a borrowed bicycle has no cat and no decal. The paint shop paints the borrowed bicycle and not the own vehicle. A decal chosen meanwhile changes nothing. To be confirmed.
+- **A-276** REQ-101, the menu: who chooses a vehicle while riding a borrowed bicycle gets it there, and it is the own one from then on. The bicycle goes back to its place, and the vehicle that waited is gone. The menu marks no vehicle meanwhile, so the own bicycle can be chosen too. In a chase the new vehicle takes over the damage of the one that waited. While that one is impounded ([REQ-100](#requirements)), the menu says so. To be confirmed.
 - **A-277** REQ-101, the traffic goes round a bicycle that the player has left, as round a left car. Those at their places are in nobody's way, so the traffic does not look at them. To be confirmed.
 - **A-278** REQ-101, errands with a guest or a dog on a lead are not in the game yet. The part that brings them adds itself to `strolls` in [main.ts](../src/main.ts), and then nobody gets on during such an errand. To be confirmed.
 - **A-300** REQ-100, the question after a catch: These choices are first guesses. The owner can judge on Pages.
@@ -561,7 +561,7 @@ Status on 2026-12-28: this list describes version 0.37.0, and the world has thre
   - `7 × 6` right after `6 × 7` counts as the same question.
   - One wrong number is enough: there is no second try. Praise shows for 1.4 s, the right answer for 3.2 s.
   - The 60 s are time of the game, so an open menu that does not stop the game does not stop them either. The vehicle comes back whole.
-  - In the 60 s the vehicle menu says that the vehicle is impounded, and it gives no other one. After them, another vehicle from the menu drives up by itself.
+  - In the 60 s the vehicle menu says that the vehicle is impounded, and it gives no other one. After them, another vehicle from the menu drives up by itself. A player on a borrowed bicycle sits in it at once.
   - F still takes a car of the street in the 60 s ([REQ-098](#requirements)). The 60 s go on, and the menu keeps to them. S calls the car that the player drove last, unless that one is impounded. After a second wrong answer the 60 s begin again for all.
   - The player who takes another car gives the impounded one up: a vehicle of the menu comes back from the menu, a car of the street is gone. No map shows an impounded vehicle.
   - A lost graphics card ends the question, and the player is free without an answer.
@@ -578,7 +578,7 @@ Status on 2026-12-28: this list describes version 0.37.0, and the world has thre
   - To be confirmed.
 - **A-282** REQ-099, the clock and the best time: These choices are first guesses. The owner can judge on Pages.
   - The clock starts at go and counts steps of the game, so a slow computer gives no better time. Times are in tenths of a second.
-  - The browser keeps the best time for each track and each vehicle. When it does not allow that, the times stay until the page closes.
+  - The browser keeps the best time for each track and each vehicle. Each type of a taken car ([REQ-098](#requirements)) has times of its own, and so has the police car. When it does not allow that, the times stay until the page closes.
   - The result closes with its button, with Esc, with a new race or after 20 s.
   - To be confirmed.
 - **A-283** REQ-099, stopping: These choices are first guesses. The owner can judge on Pages.
@@ -597,8 +597,8 @@ Status on 2026-12-28: this list describes version 0.37.0, and the world has thre
   - To be confirmed.
 - **A-321** REQ-102, who flies: These choices are first guesses. The owner can judge on Pages.
   - The middle of the vehicle or of the figure counts. Who stands on the line or drives along it stays, until the middle is 5 m from the wall.
-  - An empty vehicle that is pushed or rolls over the line flies too, without a line of text. The called car on its way does not.
-  - The gas, the boost and the keys do nothing in the air. An errand goes on, and its clock runs. A chase goes on too, but the police cannot catch anybody in the air. Whoever the police hold is not thrown.
+  - An empty vehicle that is pushed or rolls over the line flies too, without a line of text. The called car on its way and a vehicle in the pound do not.
+  - The gas, the boost and the keys do nothing in the air. An errand goes on, and its clock runs. A chase goes on too, but the police cannot catch anybody in the air. Whoever the police hold is not thrown. In the air nobody gets into a car, onto a bicycle or through a door.
   - After an error in this part everybody comes down at once, and the part starts again, twice at most. Then the red line goes, and the wall stops the player as before.
   - To be confirmed.
 - **A-322** REQ-102, other cars: The traffic does not end before the line. Of 34,112 points on the lanes 791 lie beyond it. Traffic cars and police cars drive over the line and are not thrown. To be confirmed.

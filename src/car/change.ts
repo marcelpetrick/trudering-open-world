@@ -161,6 +161,13 @@ export async function createGarage(options: GarageOptions) {
 }
 export type Garage = Awaited<ReturnType<typeof createGarage>>;
 
+/**
+ * The vehicle that the menu marks and that gets the chosen decal. Undefined for a car of the street
+ * (REQ-098) and a borrowed bicycle (REQ-101), so the player can choose their own bicycle there.
+ */
+export const ofMenu = ({ vehicle, parked }: Pick<Play, "vehicle" | "parked">) =>
+  parked || vehicle.spec.taken !== undefined ? undefined : vehicle;
+
 /** What a change needs of the game. */
 export interface ChangeGame {
   readonly play: Play;
@@ -197,7 +204,8 @@ export function createVehicleChange(
   /** The new vehicle, whole, where the old one stands. */
   function stand(vehicle: VehicleModel, health: "whole" | "same") {
     play.vehicle = vehicle;
-    const damage = owed ?? play.session.damage;
+    // On a borrowed bicycle it is the damage of the own vehicle that counts (REQ-101).
+    const damage = owed ?? (play.parked ?? play.session).damage;
     owed = undefined;
     car.resetCar(play.car);
     if (health === "same" && vehicle.spec.damageShare === 0) owed = damage;

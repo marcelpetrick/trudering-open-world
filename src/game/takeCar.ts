@@ -203,6 +203,9 @@ export function createTakeCar(game: TakeGame, options: TakeOptions) {
     currentMode(play.mode) === "walk" &&
     !play.chute &&
     !play.flight &&
+    // The edge of the map throws them back (REQ-102): seated, they would take no step of that flight.
+    !play.toss?.figure &&
+    !play.toss?.vehicle &&
     !atDoor() &&
     !police.holds;
 

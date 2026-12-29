@@ -23,7 +23,7 @@ import {
 } from "../../../src/ui/minimap";
 import { setLanguage } from "../../../src/text/language";
 import { OWN_GOAL, POLICE, RACE } from "../../../src/map/markPen";
-import { CAR, OUTLINE, PLAYER, TEXT } from "../../../src/ui/mapInk";
+import { CAR, ERRAND, OUTLINE, PLAYER, TEXT } from "../../../src/ui/mapInk";
 import { fixtureBuffer } from "../roads/fixture";
 import { MARKED } from "../text/marked";
 
@@ -541,6 +541,11 @@ describe("the map with the way ahead up (REQ-062)", () => {
     minimap.update(at(0, 0), at(0, 0), undefined, errand);
     expect(flags()).toEqual([[100 + 90 * 0.335, 100]]);
     expect(context.named("stroke").map(([ink]) => ink)).toContain(RACE);
+    // The flag stands alone; only the goal of an errand has the diamond, and has it once.
+    expect(placesOf(context, "fill", ERRAND)).toEqual([]);
+    context.calls.length = 0;
+    minimap.update(at(0, 0), at(0, 0), undefined, { ...errand, race: false, route: [] });
+    expect([flags(), placesOf(context, "fill", ERRAND)]).toEqual([[], [[100 + 90 * 0.335, 100]]]);
     context.calls.length = 0;
     const starts = [
       { x: 60, z: 0 },

@@ -3599,6 +3599,8 @@ Check: `npx vitest run tests/unit/riders`.
 
 **Doors.** From the press of E until the picture is bright again after the house, F takes no car, and a wait ends. `atDoor` in [takeCar.ts](../src/game/takeCar.ts) reads this from the [porch](../src/inside/porch.ts). It must not ask for the house itself: the house is there only after the picture is dark, and the cars take no step in it.
 
+**The edge of the map.** While it throws the player or their vehicle back, F takes no car, and a wait ends ([who moves what](#b66-the-edge-of-the-map-req-102)).
+
 **Damage of a parked car.** `parkedHealth` in [breakables.ts](../src/street/breakables.ts) is 100 less the cost of all hits. The list `breaks` keeps only the last hit of each car, for the picture.
 
 **A left car** is in the grid of the solid things through `standVehicle` in [breakables.ts](../src/street/breakables.ts). So cars, people, the police and the called car keep clear of it without more code. The function that it returns takes it out again.
@@ -3621,7 +3623,7 @@ Check: `npx vitest run tests/unit/riders`.
 |---|---|
 | [tracks.ts](../src/race/tracks.ts) | The table of the tracks: each gate with its place and the way through it. |
 | [run.ts](../src/race/run.ts) | The rules of a round: countdown, clock, gates in order, missed gates. No page and no 3D. |
-| [best.ts](../src/race/best.ts) | The best time of each track with each vehicle, in the storage of the browser. |
+| [best.ts](../src/race/best.ts) | The best time of each track with each vehicle, in the storage of the browser. A taken car has the `id` of the red car, so its key is `spec.taken`: `police`, or 0 to 7. |
 | [gates.ts](../src/race/gates.ts) | The gates, the start line and the arrow. |
 | [hud.ts](../src/race/hud.ts), [race.css](../src/race/race.css) | The box with the gate and the clock, and the result. |
 | [desk.ts](../src/race/desk.ts) | What the rest of the game may ask a race. |
@@ -3643,7 +3645,7 @@ Check: `npx vitest run tests/unit/riders`.
 
 **Drawing.** Three meshes with one material: the gates, the start line and the arrow. The arrow leans towards the camera, so a gate ahead shows as up and a gate behind as down. They are made at the start of a race and freed at its end. The shader is compiled when the part loads and is kept, so the first race starts smoothly. Without a race nothing is drawn.
 
-**Another vehicle or track.** A new vehicle works without a change: the race reads its `id`, `length` and `height` from its `VehicleSpec`. It must be lower than 4.7 m. For a new track, add a row to `TRACKS`, its corners to [ways.ts](../tests/unit/race/ways.ts) and its name to the four languages. Then run the check.
+**Another vehicle or track.** A new vehicle works without a change: the race reads its `id`, `taken`, `length` and `height` from its `VehicleSpec`. It must be lower than 4.7 m. For a new track, add a row to `TRACKS`, its corners to [ways.ts](../tests/unit/race/ways.ts) and its name to the four languages. Then run the check.
 
 **Check it.**
 
@@ -3695,6 +3697,8 @@ Check: `npx vitest run tests/unit/riders`.
 **An arc and no physics.** The place of the landing is known before the throw begins. The flight is a fixed curve from here to there, so it always ends on that place. It rises steeply at both ends and is 30 m high, so it goes over houses and trees.
 
 **Who moves what.** While somebody flies, `play.toss` holds them. [driving.ts](../src/game/driving.ts) and `walk` in [main.ts](../src/main.ts) then take the steps from there, and ask neither the keys nor what is solid. So nothing in the air can stop or hurt the vehicle. When another part puts the vehicle or the player to a new place, the flight ends.
+
+**Only who walks flies as a figure.** `walk` takes the steps of the figure, and it does not run in a vehicle or in a house. A flight that goes on there would never end, and F and the menu would refuse for ever. So `play.toss` keeps the player out of a car ([takeCar.ts](../src/game/takeCar.ts)), off a borrowed bicycle ([borrowBike.ts](../src/game/borrowBike.ts)) and out of a door ([main.ts](../src/main.ts)). If the player sits in a vehicle all the same, `watch` in [toss.ts](../src/border/toss.ts) ends the flight. A new way into a vehicle has to ask `play.toss` too.
 
 **No list of vehicles.** The throw asks a vehicle only for its length, width and height. A new kind needs nothing here.
 

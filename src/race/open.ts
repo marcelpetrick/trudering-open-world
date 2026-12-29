@@ -49,6 +49,9 @@ interface Round {
   route: readonly MapPoint[];
 }
 
+/** A taken car has the ID of the red car, so its type tells its times from those of the red one. */
+const timesOf = ({ id, taken }: VehicleSpec) => String(taken ?? id);
+
 const startOf = ({ gates }: Track) => gates[0] as Gate;
 const STARTS: readonly MapPoint[] = TRACKS.map(startOf);
 const NO_STARTS: readonly MapPoint[] = [];
@@ -181,7 +184,7 @@ export async function openRace(
 
     function finish({ track, spec }: Round, seconds: number) {
       end();
-      const before = best.add(track.id, spec.id, seconds);
+      const before = best.add(track.id, timesOf(spec), seconds);
       result = { track: track.id, vehicle: spec.id, seconds, before };
       left = RESULT_STEPS;
       call(() => text().done({ time: raceClock(seconds) }));
@@ -192,8 +195,9 @@ export async function openRace(
       if (left <= 0) result = undefined;
       if (!round) return;
       // The player got out or took off, has another vehicle or a wreck, or the police have them.
-      const gone = game.seat() !== round.spec.id || play.session.wreck !== undefined;
-      if (gone || game.police.busy) {
+      const { spec } = round;
+      const gone = game.seat() !== spec.id || play.vehicle.spec !== spec;
+      if (gone || play.session.wreck !== undefined || game.police.busy) {
         stop();
         return;
       }
@@ -214,7 +218,7 @@ export async function openRace(
       const track = trackHere();
       if (!track) return undefined;
       const { names, gates, start, best: bestText } = text();
-      const time = best.get(track.id, play.vehicle.spec.id);
+      const time = best.get(track.id, timesOf(play.vehicle.spec));
       const facts = [names[track.id], distance(track.metres), gates({ gates: track.gates.length })];
       const hints = [start[by], ...(time ? [bestText({ time: raceClock(time) })] : [])];
       return [facts.join(" · "), hints.join(" · ")];

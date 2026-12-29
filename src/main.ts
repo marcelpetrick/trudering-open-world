@@ -35,7 +35,7 @@ import { createSirenRecording } from "./audio/siren";
 import { browserAudio } from "./audio/webAudio";
 import { CHASE_BASE_FOV } from "./car/camera";
 import { newCarSession, type CarPose } from "./car/session";
-import { createGarage, createVehicleChange } from "./car/change";
+import { createGarage, createVehicleChange, ofMenu } from "./car/change";
 import { sirenSounds } from "./car/ownSiren";
 import { redHatchback, VEHICLES } from "./car/spec";
 import { createTakenModel, rehearseTaken } from "./car/taken";
@@ -1451,7 +1451,7 @@ async function start() {
       },
       vehicles: VEHICLES,
       // A taken car (REQ-098) is none of the menu, and its paint is its own.
-      chosen: () => (play.vehicle.spec.taken === undefined ? play.vehicle.spec.id : ""),
+      chosen: () => ofMenu(play)?.spec.id ?? "",
       colour: () =>
         play.vehicle.spec.taken === undefined
           ? (garage.carPaint.of(play.vehicle.spec)?.id ?? "")
@@ -1465,7 +1465,8 @@ async function start() {
       },
       decal: () => play.vehicle.wear.decals.shown,
       onDecal(id) {
-        garage.decal(play.vehicle, id);
+        const own = ofMenu(play);
+        if (own) garage.decal(own, id);
       },
       finish: () => garage.finish(play.vehicle),
       attribution: world.attribution,
@@ -1988,7 +1989,8 @@ async function start() {
       },
       door: {
         run({ seconds }) {
-          if (police.holds) porch?.stay();
+          // Nobody goes in who flies back from the edge of the map: no step ends it there (REQ-102).
+          if (police.holds || play.toss?.figure) porch?.stay();
           porch?.tick(seconds);
         },
       },

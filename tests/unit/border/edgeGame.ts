@@ -34,7 +34,7 @@ export async function edgeGame({ spec, start, bodies, scenes = false, bare }: Se
   const vehicle = { ...fakeVehicle(spec ?? redHatchback), ride: vi.fn() };
   const flat = flatGame(bodies && { bodies }, { vehicle: asVehicle(vehicle), ...start });
   const { play, parts, camera, walkerWorld } = flat;
-  const now = { held: false, called: false, calm: false, inHouse: false };
+  const now = { held: false, called: false, calm: false, inHouse: false, pound: false };
   const slots = new Map<string, Work>();
   const values: { edge?: { posts?: number; throws?: number; flying?: boolean } } = {};
   const puffs: Particle[] = [];
@@ -55,6 +55,11 @@ export async function edgeGame({ spec, start, bodies, scenes = false, bare }: Se
     ...{ scenes, play, player, camera, guard: parts, groundAt: heightAt },
     ...{ held: () => now.held, called: () => now.called, calm: () => now.calm },
     bodiesNow: flat.bodiesNow,
+    police: {
+      get tookVehicle() {
+        return now.pound;
+      },
+    },
     placeWalker(spot: { x: number; z: number }, heading: number, y = heightAt()) {
       play.walker = { ...spawnWalker(spot.x, spot.z, heading, walkerWorld), y };
       play.previousWalker = play.walker;
@@ -88,15 +93,18 @@ export async function edgeGame({ spec, start, bodies, scenes = false, bare }: Se
   edgeOfMap(game);
   for (const work of late) await work();
 
-  /** One picture with so many steps: the vehicle, the figure, and then the slot of the edge. */
+  /**
+   * One picture with so many steps: the vehicle, the figure, and then the slot of the edge. As in
+   * main.ts the figure takes its steps only while the player walks.
+   */
   function picture(steps = 1) {
     const { vehicle: flying, figure } = play.toss ?? {};
     for (let i = 0; i < steps; i++) flying?.step();
     if (flying) play.vehicle.root.position.set(play.car.x, GROUND, play.car.z);
-    for (let i = 0; i < steps; i++) figure?.step();
     const { ground, flying: up } = play.mode;
-    const work = slots.get("step border");
     const view = up ? "fly" : ground;
+    if (view === "walk") for (let i = 0; i < steps; i++) figure?.step();
+    const work = slots.get("step border");
     work?.guard?.run(() => {
       work.run({ steps, view, seconds: steps / 60 } as Moment);
     }, undefined);

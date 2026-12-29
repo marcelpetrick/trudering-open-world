@@ -226,7 +226,10 @@ export async function openBikes(game: Game, host: BorrowHost): Promise<void> {
         !host.taking.waits &&
         play.session.wreck === undefined &&
         Math.abs(play.car.speed) < STANDS &&
-        !play.car.flight;
+        !play.car.flight &&
+        // Nobody rides off while the edge of the map throws them or their vehicle back (REQ-102).
+        !play.toss?.figure &&
+        !play.toss?.vehicle;
       const standing = bikes.filter(({ down }) => !down);
       const gaps = standing.map(({ at }) => gapTo(walker, boxAt(at)));
       const next = boards(standing, gaps, free);

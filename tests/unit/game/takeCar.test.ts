@@ -14,6 +14,8 @@ import { POUND } from "../../../src/police/quiz";
 import { asVehicle, fakeVehicle, flatGame } from "./flatGame";
 
 const boxAt = (x: number, z = 0): Box => ({ x, z, heading: 0, halfLength: 2, halfWidth: 1 });
+/** Somebody or something in the air at the edge of the map (REQ-102). */
+const THROWN = { height: 9, x: 0, y: 9, z: 0, heading: 0, step: vi.fn(), pose: vi.fn() };
 /** The player stands at x = 20 (flatGame), 1 m beside this car; their own is far away at x = 0. */
 const NEXT = 22;
 const SPAWN = { x: 60, z: 60, heading: 0 };
@@ -141,6 +143,14 @@ describe("REQ-098 a car of the traffic", () => {
     ["the player walks away", (all: ReturnType<typeof setup>) => all.stand(10)],
     ["the police hold the player", (all) => (all.police.holds = true)],
     ["the player goes through a door", (all) => (all.door.phase = "entering")],
+    [
+      "the edge of the map throws the player back",
+      (all) => (all.play.toss = { vehicle: undefined, figure: THROWN }),
+    ],
+    [
+      "the edge of the map throws the player's own vehicle back",
+      (all) => (all.play.toss = { vehicle: THROWN, figure: undefined }),
+    ],
     ["the car is thrown away", (all) => (all.street.traffic = [])],
     ["the driver does not get out", (all) => all.run(5)],
   ] satisfies [string, (all: ReturnType<typeof setup>) => unknown][])(

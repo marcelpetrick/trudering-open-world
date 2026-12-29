@@ -7,6 +7,7 @@ import type { RaceSound } from "../../../src/audio/raceSound";
 import { bus } from "../../../src/car/busSpec";
 import { newCarSession } from "../../../src/car/session";
 import { redHatchback, type VehicleSpec } from "../../../src/car/spec";
+import { takenSpec } from "../../../src/car/taken";
 import type { BodySources } from "../../../src/game/bodies";
 import { createCarCollisionGrid } from "../../../src/car/collision";
 import type { Game } from "../../../src/game/features";
@@ -272,6 +273,25 @@ describe("a round", () => {
     expect(view.race?.result).toBeUndefined();
   });
 
+  it.each(["police", 0] as const)(
+    "keeps a best time of its own for the taken car %s, not that of the red car (REQ-098)",
+    async (type) => {
+      const { start, round, box, view, kept, picture } = await setup({ spec: takenSpec(type) });
+      kept.set(RACE_TIMES_KEY, '{"short.hatchback":0.1}');
+      start();
+      round();
+      expect(view.race?.result).toMatchObject({ seconds: 0.3, before: undefined });
+      expect(JSON.parse(kept.get(RACE_TIMES_KEY) ?? "")).toEqual({
+        ...{ "short.hatchback": 0.1, [`short.${type}`]: 0.3 },
+      });
+      picture();
+      expect(box()?.[1]).toBe("Press E to start the race · best time 0:00.3");
+      start();
+      round();
+      expect(view.race?.result).toMatchObject({ before: 0.3 });
+    },
+  );
+
   it("tells a missed gate and the wrong side", async () => {
     const { start, through, notes, sounds, view } = await setup();
     const [, first, second] = short.gates as [Gate, Gate, Gate];
@@ -352,6 +372,20 @@ describe("the end before the finish", () => {
       ...[false, undefined, "The race has stopped."],
     ]);
     expect(all.view.race).toMatchObject({ result: undefined, track: undefined });
+  });
+});
+
+describe("a taken car (REQ-098)", () => {
+  it("ends its race when the player changes it for the red car, which has the same ID", async () => {
+    const { start, play, picture, desk, notes, race } = await setup({ spec: takenSpec("police") });
+    start();
+    picture();
+    expect(desk().running).toBe(true);
+    play.vehicle = asVehicle(fakeVehicle(redHatchback));
+    picture();
+    expect([desk().running, race(), notes.at(-1)]).toEqual([
+      ...[false, undefined, "The race has stopped."],
+    ]);
   });
 });
 

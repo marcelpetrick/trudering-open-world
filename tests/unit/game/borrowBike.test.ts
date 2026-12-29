@@ -249,6 +249,21 @@ describe("REQ-101 a bicycle to borrow", () => {
     expect(play.mode.ground).toBe("walk");
   });
 
+  it.each(["figure", "vehicle"] as const)(
+    "does not take a player while the edge of the map throws the %s back (REQ-102)",
+    async (kind) => {
+      const { play, at, board } = await open();
+      const flies = { height: 9, x: 0, y: 9, z: 0, heading: 0, step: vi.fn(), pose: vi.fn() };
+      for (const metres of [30, 5]) at(1, metres);
+      play.toss = { vehicle: undefined, figure: undefined, [kind]: flies };
+      at(1, 1);
+      expect(play.mode).toEqual(START_MODE);
+      play.toss = { vehicle: undefined, figure: undefined };
+      board(1);
+      expect(play.mode).toEqual(RIDE);
+    },
+  );
+
   it("does nothing in a picture without a step", async () => {
     const { play, at, run, bike } = await open();
     at(1, 3);

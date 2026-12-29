@@ -8,6 +8,7 @@
 import { newCarSession } from "../car/session";
 import type { FigurePose } from "../character/pose";
 import type { Game } from "../game/features";
+import { currentMode } from "../game/mode";
 import type { Toss } from "../game/play";
 import { RADIUS, STEP } from "../game/walker";
 import type { Part } from "../guard/parts";
@@ -36,7 +37,7 @@ const FIGURE: Size = { long: RADIUS, wide: RADIUS };
 
 export type TossGame = Pick<
   Game,
-  "play" | "player" | "held" | "groundAt" | "bodiesNow" | "placeWalker"
+  "play" | "player" | "held" | "groundAt" | "bodiesNow" | "placeWalker" | "police"
 >;
 export interface TossOptions {
   readonly world: LandingWorld;
@@ -198,6 +199,8 @@ export function createToss(game: TossGame, { world, called, guard, thrown, lande
 
   const beyond = ({ x, z }: { readonly x: number; readonly z: number }) =>
     world.border.depth(x, z) < LINE;
+  /** The pound (REQ-100) lies beyond the line. A borrowed bicycle is never in it. */
+  const inPound = () => !play.parked && game.police.tookVehicle;
 
   return {
     /** The vehicle in the air, for the view. */
@@ -213,10 +216,12 @@ export function createToss(game: TossGame, { world, called, guard, thrown, lande
     },
     /** After the steps of a picture: whoever is beyond the line now flies. */
     watch(steps: number) {
+      // Only who walks takes the steps of the figure: for anybody else the flight would never end.
+      if (currentMode(play.mode) !== "walk") figure = undefined;
       waits = Math.max(0, waits - steps);
       if (waits > 0 || game.held()) return;
       const { car, session, walker, pogo } = play;
-      if (!vehicle && session.wreck === undefined && beyond(car) && !called()) {
+      if (!vehicle && session.wreck === undefined && beyond(car) && !called() && !inPound()) {
         const { length, width } = play.vehicle.spec;
         const { x, z, heading, flight } = car;
         const from = { x, z, heading, y: flight?.y ?? groundAt(x, z) };

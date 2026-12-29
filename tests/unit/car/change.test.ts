@@ -7,6 +7,7 @@ import {
   createGarage,
   STORED_WAIT,
   createVehicleChange,
+  ofMenu,
   type ChangeOptions,
 } from "../../../src/car/change";
 import { createCarCollisionGrid } from "../../../src/car/collision";
@@ -362,6 +363,16 @@ async function changeOf(
   return { ...game, ...late, garage, change, order, applied };
 }
 
+describe("the vehicle that the menu marks and that gets its decal", () => {
+  it("is that of the player, but no car of the street and no borrowed bicycle (REQ-098, REQ-101)", () => {
+    const own = asVehicle(fakeVehicle(bicycle));
+    const parked = newCarSession({ x: 0, z: 0, heading: 0 });
+    expect(ofMenu({ vehicle: own })).toBe(own);
+    expect(ofMenu({ vehicle: own, parked })).toBeUndefined();
+    expect(ofMenu({ vehicle: asVehicle(fakeVehicle(takenSpec(0))) })).toBeUndefined();
+  });
+});
+
 describe("REQ-058 another vehicle in place of the old one", () => {
   it("stands where the old one stood, whole, and the camera begins anew", async () => {
     const chase = {} as Play["chase"];
@@ -423,6 +434,19 @@ describe("REQ-058 another vehicle in place of the old one", () => {
       expect(play.session.damage.health).toBe(health);
     },
   );
+
+  it("has the damage of the own vehicle in a chase, not that of a borrowed bicycle (REQ-101)", async () => {
+    const fresh = newCarSession({ x: 0, z: 0, heading: 0 });
+    const parked = { ...fresh, damage: { ...fresh.damage, health: 15 } };
+    const patrol = { flashing: true } as ChangeOptions["police"]["patrol"];
+    const { change, play } = await changeOf(
+      { parked },
+      { police: { busy: false, impounded: false, patrol } },
+    );
+    expect(play.session.damage.health).toBe(100);
+    void change("buggy");
+    expect(play.session.damage.health).toBe(15);
+  });
 
   it("hurts no bicycle during a chase, but the next vehicle takes the damage over again (REQ-093)", async () => {
     const fresh = newCarSession({ x: 0, z: 0, heading: 0 });

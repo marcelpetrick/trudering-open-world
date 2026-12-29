@@ -5,9 +5,11 @@ import type { Group } from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FLIGHT, FLIGHT_STEPS } from "../../../src/border/arc";
 import type { ChaseCameraState } from "../../../src/car/camera";
+import { newCarSession } from "../../../src/car/session";
 import { VEHICLES } from "../../../src/car/spec";
 import { createFigurePose } from "../../../src/character/pose";
 import { mountPogo } from "../../../src/pogo/physics";
+import { POUND } from "../../../src/police/quiz";
 import { RESTARTS } from "../../../src/guard/parts";
 import { setLanguage } from "../../../src/text/language";
 import { en } from "../../../src/text/en";
@@ -207,6 +209,59 @@ describe("the figure", () => {
     run(2);
     expect(play.toss?.figure).toBeUndefined();
     expect(play.walker).toMatchObject({ x: 50, z: 50 });
+  });
+
+  it("is not in the air any more once the player sits in a vehicle, which would wait for ever", async () => {
+    const { putWalker, picture, run, play, edge, parts } = await edgeGame();
+    putWalker(0, LINE_Z + 1);
+    picture();
+    run(30);
+    expect(play.toss?.figure).toBeDefined();
+    play.mode = DRIVING;
+    picture();
+    expect(play.toss?.figure).toBeUndefined();
+    expect(edge()).toMatchObject({ throws: 1, flying: false });
+    expect(parts.caught).toEqual([]);
+  });
+});
+
+describe("a flight that runs when the police take hold of the player", () => {
+  it("ends on the ground for the figure and for the vehicle", async () => {
+    const { putCar, putWalker, picture, run, play, now, edge } = await edgeGame();
+    putCar(100, LINE_Z + 1);
+    putWalker(0, LINE_Z + 1);
+    picture();
+    expect([play.toss?.figure, play.toss?.vehicle]).not.toContain(undefined);
+    now.held = true;
+    run(FLIGHT_STEPS);
+    expect([play.toss?.figure, play.toss?.vehicle]).toEqual([undefined, undefined]);
+    expect(play.walker.y).toBe(GROUND);
+    expect(edge()).toMatchObject({ throws: 2, flying: false });
+  });
+});
+
+describe("a vehicle in the pound (REQ-100)", () => {
+  it("is not thrown, and does not keep the player on foot waiting", async () => {
+    const { putCar, putWalker, picture, run, play, now, edge, parts } = await edgeGame();
+    now.pound = true;
+    putCar(POUND.x, POUND.z);
+    run(10);
+    putWalker(0, LINE_Z + 1);
+    picture();
+    expect(play.toss?.figure).toBeDefined();
+    expect(play.toss?.vehicle).toBeUndefined();
+    expect(edge()?.throws).toBe(1);
+    expect(parts.caught).toEqual([]);
+  });
+
+  it("does not keep a borrowed bicycle on the ground, which the player rides (REQ-101)", async () => {
+    const { putCar, picture, play, now, edge } = await driving();
+    now.pound = true;
+    play.parked = newCarSession(POUND);
+    putCar(0, LINE_Z + 1);
+    picture();
+    expect(play.toss?.vehicle).toBeDefined();
+    expect(edge()?.throws).toBe(1);
   });
 });
 

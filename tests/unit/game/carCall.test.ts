@@ -169,6 +169,17 @@ describe("a call", () => {
     expect(Math.hypot(play.car.x - PLAYER.x, play.car.z - PLAYER.z)).toBeLessThan(CALL.to);
   });
 
+  it("does not bring the new vehicle to where the player got on a borrowed bicycle: they sit in it (REQ-101)", () => {
+    // The own one was in the pound, and its time is over.
+    const all = setup({ mode: { ground: "car", flying: false } });
+    all.police.tookVehicle = true;
+    const { session } = all.play;
+    all.call.bring();
+    expect(all.play.session).toBe(session);
+    expect(all.call.coming).toBe(false);
+    expect(said(all)).not.toHaveBeenCalled();
+  });
+
   it("brings the car that the player drove last while an older one is impounded (REQ-098)", () => {
     const all = setup();
     Object.assign(all.police, { impounded: true, tookVehicle: false });

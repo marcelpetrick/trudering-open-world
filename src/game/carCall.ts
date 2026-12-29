@@ -148,8 +148,9 @@ export function createCarCall(game: CallGame, options: CallOptions): CarCall {
   });
 
   return {
+    /** The new vehicle after the pound. Who rode a borrowed bicycle sits in it already (REQ-101). */
     bring() {
-      if (police.tookVehicle) press();
+      if (police.tookVehicle && play.mode.ground === "walk") press();
     },
     get coming() {
       return caller.coming;
