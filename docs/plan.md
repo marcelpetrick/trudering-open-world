@@ -426,6 +426,15 @@ The wish of the owner of 2026-12-29, for v0.41.0. Bicycles to borrow (REQ-101) a
 | Step | What | Done when | State |
 |---|---|---|---|
 | 68 | The red car, the buggy and the school bus in the traffic (REQ-103) | each one drives, is hit, and is taken with F in a browser test; the scenes are not slower | in work |
+| 69 | Two larger transporters in the traffic (REQ-103) | as step 68 | after step 68 |
+| 70 | The game for several players: tasks T1 to T12 of [the design](split-screen-design.md#8-the-tasks) (REQ-104, [D-058](decisions.md#decisions)) | the recorded run, the reference pictures and the speed for one player are as before | in work |
+| 71 | Own keys in the options: T5 and T17 (REQ-106) | they are the same after the page is opened again | in work |
+| 72 | The split-screen race that can be played: T13 to T15 | two people drive three laps on one computer, by day and at night | open |
+| 73 | The tank garage: T16 (REQ-105) | E opens it, also in free roam | open |
+| 74 | Names, best times and Race Again: T18, T19 | the best times stay, and the city is fresh | open |
+| 75 | Speed and acceptance of the race: T20, T21 | each sentence of [the wish](split_screen_mode.md) has a check | open |
+
+**Order:** the owner wants to race on the morning of 2026-12-30. So steps 70 to 72 come first; steps 73 to 75 may follow in the next release. A part that is not adapted yet stays off in the race.
 
 **Risks:** all traffic cars share one mesh with the same triangles, and neither an open buggy nor a bus of 10 m fits into it, so they need a mesh of their own. The bus is twice as long as the longest car: bends, junctions, queues and the places where cars appear all reckon with the length.
 
@@ -650,6 +659,10 @@ The wish of the owner of 2026-12-29, for v0.41.0. Bicycles to borrow (REQ-101) a
 | 2026-12-29 | "Yes": painting a taken car also paints your own car. | stays as it is, [D-053](decisions.md#decisions) |
 | 2026-12-29 | "Yes": the prettier light may cost up to 1.5 ms for each picture. | step 62, REQ-079, [D-054](decisions.md#decisions) |
 | 2026-12-29 | "Add also the bus and the buggy and our 'red car' as regular cars to the traffic. We will be able to pull people out with F and use their car. And there are bicycles standing around and we can use them." | step 68, REQ-103. The bicycles are in the game since v0.38.0 (REQ-101) |
+| 2026-12-29 | "Add also vans and transporters to the game." | step 69, REQ-103. Two small vans are in the game already |
+| 2026-12-29 | "A new racing mode. Split screen. For two people on one computer." "Do a huge and big redesign, and then we have to adapt all implementations." "And the night mode works as well?" | steps 70, 72, 74 and 75, REQ-104, [D-058](decisions.md#decisions), [the wish](split_screen_mode.md) |
+| 2026-12-29 | A tank garage in the city (in the same text) | step 73, REQ-105 |
+| 2026-12-29 | "We have to be able to map the keys, via option menu. Local storage in browser. Persistent." | step 71, REQ-106 |
 | 2026-12-29 | "Get all done": what was left after v0.39.0, the maintenance, the documents and the release. | [steps 62 to 67](#after-v0390) |
 | 2026-12-26 | "Hold to repair in three seconds" (CR-01) | REQ-030, REQ-036; tasks T1 in the [plan of the change requests](#change-requests-of-2026-12-26) |
 | 2026-12-26 | "Random roadside speed checks" (CR-02) | REQ-094, REQ-022; tasks PO2, PO4 in the [plan of the change requests](#change-requests-of-2026-12-26) |

@@ -253,6 +253,9 @@ This table shows which tests prove a requirement, and in which CI jobs they run 
 | REQ-101 | [border/edge](../tests/unit/border/edge.test.ts), [car/change](../tests/unit/car/change.test.ts), [game/borrowBike](../tests/unit/game/borrowBike.test.ts), [game/borrowRules](../tests/unit/game/borrowRules.test.ts), [game/carCall](../tests/unit/game/carCall.test.ts), [game/takeCar](../tests/unit/game/takeCar.test.ts), [police/quizScene](../tests/unit/police/quizScene.test.ts), [police/sendHome](../tests/unit/police/sendHome.test.ts), [street/bikes](../tests/unit/street/bikes.test.ts) | – | [borrow](../tests/e2e/borrow.spec.ts), [car_journey](../tests/e2e/car_journey.spec.ts) | [street/bikes](../tests/unit/street/bikes.real.test.ts) | checks, drive |
 | REQ-102 | [audio/throwSound](../tests/unit/audio/throwSound.test.ts), [border/arc](../tests/unit/border/arc.test.ts), [border/edge](../tests/unit/border/edge.test.ts), [border/flap](../tests/unit/border/flap.test.ts), [border/landing](../tests/unit/border/landing.test.ts), [border/marker](../tests/unit/border/marker.test.ts), [border/shape](../tests/unit/border/shape.test.ts), [border/takenCar](../tests/unit/border/takenCar.test.ts), [game/borrowBike](../tests/unit/game/borrowBike.test.ts), [game/driving](../tests/unit/game/driving.test.ts), [ui/notes](../tests/unit/ui/notes.test.ts) | – | [border](../tests/e2e/border.spec.ts), [car_journey](../tests/e2e/car_journey.spec.ts), [car_long](../tests/e2e/car_long.spec.ts) | [border/landing](../tests/unit/border/landing.real.test.ts) | checks, drive |
 | REQ-103 (not finished) | – | – | – | – | – |
+| REQ-104 (not finished) | – | – | – | – | – |
+| REQ-105 (not finished) | – | – | – | – | – |
+| REQ-106 (not finished) | – | – | – | – | – |
 
 Started by hand, so they prove no requirement:
 
