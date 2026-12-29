@@ -15,7 +15,7 @@ const errand =
 const vehicles =
   "choose the red car, the buggy, the tank, the school bus or the bicycle, and its colour (while it stands)";
 const options =
-  "language, text size, car damage, police chases, the arrest scene, the turning map, the speedometer and the technical details";
+  "language, text size, time of day, car damage, police chases, the arrest scene, the turning map, the speedometer and the technical details";
 const everywhere = (text: string) => ({ walk: text, car: text, fly: text });
 
 export const enMenus = {

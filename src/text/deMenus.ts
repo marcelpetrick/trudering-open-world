@@ -10,7 +10,7 @@ const errand =
 const vehicles =
   "das rote Auto, den Buggy, den Panzer, den Schulbus oder das Kinderrad und die Farbe wählen (solange das Fahrzeug steht)";
 const options =
-  "Sprache, Textgröße, Schäden am Auto, Verfolgungsjagden, Festnahme-Szene, drehende Karte, Tacho und technische Angaben";
+  "Sprache, Textgröße, Tageszeit, Schäden am Auto, Verfolgungsjagden, Festnahme-Szene, drehende Karte, Tacho und technische Angaben";
 const everywhere = (text: string) => ({ walk: text, car: text, fly: text });
 
 export const deMenus: MenuTexts = {

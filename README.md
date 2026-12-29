@@ -92,7 +92,7 @@ Press **H** in the game for this list. [How to play](docs/playing.md) explains t
 | M | show or hide the big map with the route; a click on it sets your goal | show or hide the big map with the route; a click on it sets your goal | show or hide the big map with the route; a click on it sets your goal |
 | H or Esc | show or hide this help | show or hide this help | show or hide this help |
 | I | show or hide About: who made the game, the project link and the libraries | show or hide About: who made the game, the project link and the libraries | show or hide About: who made the game, the project link and the libraries |
-| O | show or hide the options: language, text size, car damage, police chases, the arrest scene, the turning map, the speedometer and the technical details | show or hide the options: language, text size, car damage, police chases, the arrest scene, the turning map, the speedometer and the technical details | show or hide the options: language, text size, car damage, police chases, the arrest scene, the turning map, the speedometer and the technical details |
+| O | show or hide the options: language, text size, time of day, car damage, police chases, the arrest scene, the turning map, the speedometer and the technical details | show or hide the options: language, text size, time of day, car damage, police chases, the arrest scene, the turning map, the speedometer and the technical details | show or hide the options: language, text size, time of day, car damage, police chases, the arrest scene, the turning map, the speedometer and the technical details |
 | L | show or hide What's new: every release with its date and time | show or hide What's new: every release with its date and time | show or hide What's new: every release with its date and time |
 | N | show or hide the map of the streets around you | show or hide the map of the streets around you | show or hide the map of the streets around you |
 
@@ -110,7 +110,7 @@ Press **H** in the game for this list. [How to play](docs/playing.md) explains t
 | Feed button | on the sports ground: throw peanuts to the crows; it stands in the place of Pogo |
 | Map button | show or hide the map of the streets around you |
 | Tap on the map | open the big map with the route; drag and pinch it, and tap a place to set your goal |
-| ⚙ button | look sensitivity, button opacity, sound and vibration; Vehicles opens the choice of the vehicle and its colour; Game options opens the options: language, text size, car damage, police chases, the arrest scene, the turning map, the speedometer and the technical details |
+| ⚙ button | look sensitivity, button opacity, sound and vibration; Vehicles opens the choice of the vehicle and its colour; Game options opens the options: language, text size, time of day, car damage, police chases, the arrest scene, the turning map, the speedometer and the technical details |
 | ? button | show or hide this help; its About button shows who made the game, its Map button opens the big map, its Vehicles button opens the choice of the vehicle, its Options button opens the options, its What's new button lists the releases |
 
 | Setting | What it does |

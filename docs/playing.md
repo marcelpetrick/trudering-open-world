@@ -95,6 +95,7 @@ Press **O**. On a phone, tap **⚙**, then **Game options**. The browser remembe
 
 - **Language.** English, Hrvatski, 中文（简体） or Deutsch.
 - **Text size.** 80 to 200 %, or Automatic, which makes the text larger on 1440p and 4K screens.
+- **Time of day.** Day or Night. At night the street lamps, the windows and the headlights shine.
 - **Car damage.** Off: crashes no longer harm your car.
 - **Police chases.** Off: no police come.
 - **Arrest scene.** Off: a catch only holds you for 5 seconds.

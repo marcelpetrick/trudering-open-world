@@ -10,7 +10,7 @@ const errand =
 const vehicles =
   "odaberi crveni auto, buggy, tenk, školski autobus ili bicikl i boju (dok vozilo stoji)";
 const options =
-  "jezik, veličina teksta, šteta na autu, policijske potjere, scena uhićenja, karta koja se okreće, brzinomjer i tehnički podaci";
+  "jezik, veličina teksta, doba dana, šteta na autu, policijske potjere, scena uhićenja, karta koja se okreće, brzinomjer i tehnički podaci";
 const everywhere = (text: string) => ({ walk: text, car: text, fly: text });
 
 export const hrMenus: MenuTexts = {
