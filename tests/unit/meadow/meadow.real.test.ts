@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// REQ-079: no blade of the meadow stands on a street, on a court or in a house of the shipped map.
+// REQ-079: no blade of the meadow stands on a street, on a court, on a ramp or in a house of the
+// shipped map.
 import { describe, expect, it } from "vitest";
 import { createCollider, parseCollision } from "../../../src/game/collision";
 import { parseTerrain } from "../../../src/game/terrainHeight";
 import { COURT_FILES, courtsOf } from "../../../src/meadow/open";
-import { meadowGround } from "../../../src/meadow/ground";
+import { meadowGround, type MeadowPlaces } from "../../../src/meadow/ground";
 import { CELL, plantCell, TUFT_NUMBERS, TUFTS } from "../../../src/meadow/plants";
 import { parseRoads } from "../../../src/roads/format";
 import { createRoadQueries, surfaceHeight } from "../../../src/roads/height";
 import type { StreetLifeData } from "../../../src/street/furniture";
+import { nearWalk, placeRamps, rampAt } from "../../../src/street/ramps";
 import type { Manifest } from "../../../src/world";
-import { greyPixels } from "../realWorld";
+import { greyPixels, loadRealWorld } from "../realWorld";
 import { worldFile, worldJson, worldTerrain } from "../worldFile";
 
 describe("REQ-079 the meadow on the shipped map", () => {
@@ -30,7 +32,7 @@ describe("REQ-079 the meadow on the shipped map", () => {
   });
   const courts = COURT_FILES.map((name) => parseRoads(worldFile(manifest.files[name] as string)));
   const courtAt = courtsOf(courts.flatMap(({ meshes }) => meshes));
-  const ground = meadowGround({
+  const places: MeadowPlaces = {
     ...{ lawns, bounds: manifest.bounds as NonNullable<Manifest["bounds"]>, courtAt },
     coverAt: roads.coverAt,
     inHouse: insideFootprint,
@@ -38,15 +40,16 @@ describe("REQ-079 the meadow on the shipped map", () => {
     houses,
     goals: (worldJson(manifest.files.streetlife as string) as StreetLifeData).goals,
     heightAt: surfaceHeight(roads.heightAt, field),
-  });
+  };
+  const ground = meadowGround(places);
 
   /** The tufts within `reach` metres of a place. */
-  function around(x: number, z: number, reach: number) {
+  function around(x: number, z: number, reach: number, on = ground) {
     const found: { x: number; y: number; z: number; height: number }[] = [];
     const row = new Float32Array(TUFTS * TUFT_NUMBERS);
     for (let cx = Math.floor((x - reach) / CELL); cx <= (x + reach) / CELL; cx++)
       for (let cz = Math.floor((z - reach) / CELL); cz <= (z + reach) / CELL; cz++) {
-        const { count } = plantCell(ground, cx, cz, 0, row);
+        const { count } = plantCell(on, cx, cz, 0, row);
         for (let at = 0; at < count * TUFT_NUMBERS; at += TUFT_NUMBERS) {
           const [tx, y, tz, height] = row.subarray(at) as unknown as [
             ...[number, number, number, number],
@@ -78,6 +81,22 @@ describe("REQ-079 the meadow on the shipped map", () => {
     expect(wrong).toEqual([]);
     // The foot is on the drawn ground.
     for (const tuft of tufts) expect(tuft.y).toBeCloseTo(ground.heightAt(tuft.x, tuft.z), 2);
+  });
+
+  it("leaves the ramps free", () => {
+    const world = loadRealWorld();
+    const { bounds, contains } = world.area;
+    const ramps = placeRamps({ ...world, bounds, contains, nearPath: nearWalk(world.graph.walk) });
+    const withRamps = meadowGround({ ...places, ramps });
+    /** The number of tufts on each ramp, on a meadow with or without the ramps. */
+    const under = (on: typeof ground) =>
+      ramps.map(
+        (ramp) =>
+          around(ramp.x, ramp.z, 12, on).filter((tuft) => rampAt([ramp], tuft.x, tuft.z)).length,
+      );
+    // They stand on lawns: without them there is grass in the same places.
+    expect(under(ground).filter((count) => count > 0).length).toBeGreaterThan(ramps.length / 2);
+    expect(under(withRamps)).toEqual(ramps.map(() => 0));
   });
 
   it("is mown among the houses and long on the fields", () => {

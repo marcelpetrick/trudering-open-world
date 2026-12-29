@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// REQ-099: a full round on the shortest track with its time and the best time after a reload; and a
-// missed gate, the way to stop a race, and the errand that waits.
+// REQ-099: a full round on the shortest track with its time and the best time after a reload; a missed
+// gate, the way to stop a race, and the errand that waits; and a race with a taken police car (REQ-098).
 import { expect as baseExpect, test, type Page } from "./helpers/test";
-import { drive, teleport } from "./helpers/police";
+import { open, playFast } from "./helpers/guard";
+import { withoutPicture } from "./helpers/layout";
+import { drive, startChase, teleport } from "./helpers/police";
 import {
   atTheStart,
   GATES,
@@ -13,7 +15,7 @@ import {
   throughTheGates,
   toGate,
 } from "./helpers/race";
-import { drawnNow, ticks, ticksPassed } from "./helpers/simTime";
+import { allLoaded, drawnNow, ticks, ticksPassed } from "./helpers/simTime";
 
 /** A loaded machine needs some seconds for a frame. */
 const expect = baseExpect.configure({ timeout: 60_000 });
@@ -119,4 +121,80 @@ test("REQ-099 a missed gate is told, a gate from behind does not count, and E an
   await expect.poll(async () => (await race(page)).track).toBeUndefined();
   await drawnNow(page);
   await expect(page.locator("#race")).toBeHidden();
+});
+
+test("REQ-098, REQ-099 a taken police car races for a time of its own, explodes, and comes back whole", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  await withoutPicture(page);
+  await playFast(page, 2);
+  // With its sound on: the siren is off while the game is muted.
+  await open(page, "?teleport&mute=0&volume=0");
+  await allLoaded(page);
+  const car = () =>
+    page.evaluate(() => {
+      const { taken, siren, health, wreck, respawns } = window.__game?.car ?? {};
+      const sound = window.__game?.audio.sirenLevel;
+      return { taken, siren, health, wreck, respawns, sound };
+    });
+  await page.evaluate(() => window.__game?.takeCar?.("police"));
+  await expect.poll(car).toMatchObject({ taken: "police" });
+
+  await test.step("the siren goes on through a full round", async () => {
+    await atTheStart(page);
+    await page.keyboard.press("KeyB");
+    await expect.poll(car).toMatchObject({ siren: true, sound: 1 });
+    await page.keyboard.press("KeyE");
+    expect(await race(page)).toMatchObject({ track: "short" });
+    await go(page);
+    await throughTheGates(page);
+    expect((await race(page)).result).toMatchObject({ track: "short", before: undefined });
+    expect(await car()).toMatchObject({ siren: true, sound: 1 });
+  });
+
+  await test.step("the best time is that of the police car, not of the red car", async () => {
+    const box = page.locator("#race");
+    await toGate(page, 0, 8);
+    await expect(box).toContainText("best time 0:");
+    await page.keyboard.press("KeyG");
+    const menu = page.getByRole("dialog", { name: "Vehicles" });
+    await menu.getByRole("radio", { name: "Red car" }).check();
+    await page.keyboard.press("KeyG");
+    await expect.poll(car).toMatchObject({ taken: undefined });
+    await toGate(page, 0, 8);
+    await expect(box).toContainText("Press E to start the race");
+    await expect(box).not.toContainText("best time");
+    await page.evaluate(() => window.__game?.takeCar?.("police"));
+    await expect.poll(car).toMatchObject({ taken: "police" });
+  });
+
+  await test.step("in a chase no race starts", async () => {
+    await toGate(page, 0, 8);
+    await expect.poll(async () => (await race(page)).offer).toBe("start");
+    await startChase(page);
+    expect((await race(page)).offer).toBeUndefined();
+    await page.keyboard.press("KeyE");
+    expect((await race(page)).track).toBeUndefined();
+  });
+
+  await test.step("after an explosion the same car comes back, whole and quiet", async () => {
+    const { respawns } = await car();
+    // One hit in a second costs health, so the car takes several.
+    await expect
+      .poll(async () => {
+        await page.evaluate(() => {
+          const { x = NaN, z = NaN } = window.__game?.car ?? {};
+          const detail = {
+            ...({ kind: "car", point: [x, z + 2], normal: [0, -1], impactSpeed: 60 } as const),
+          };
+          window.dispatchEvent(new CustomEvent("traffic-crash", { detail }));
+        });
+        return (await car()).wreck;
+      })
+      .toBe(true);
+    await expect.poll(car).toMatchObject({ sound: 0 });
+    await expect.poll(async () => (await car()).respawns).toBe((respawns ?? NaN) + 1);
+    expect(await car()).toMatchObject({ taken: "police", health: 100, wreck: false });
+  });
 });

@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-100: the question after a catch in the built game: a wrong answer sends the player to the start
-// on foot and keeps the vehicle for 60 s, and an error of the question leaves them free.
+// on foot and keeps the vehicle for 60 s, an error of the question leaves them free, and in the tank the
+// question comes only after the arrest scene.
 import { expect, test, type Page } from "./helpers/test";
 import { moves, playFast } from "./helpers/guard";
 import { withoutPicture } from "./helpers/layout";
 import { drive, load, startChase, teleport } from "./helpers/police";
 import { allLoaded, drawnNow, ticks, ticksPassed } from "./helpers/simTime";
+import { VEHICLE_STORAGE_KEY } from "../../src/game/vehicleChoice";
 import { POUND, QUIZ } from "../../src/police/quiz";
 
 /** A street far from the start. */
@@ -151,4 +153,50 @@ test("REQ-100, REQ-080 an error of the question leaves the player free, with the
   await ticksPassed(page, await ticks(page), 30);
   expect(await now(page)).toMatchObject({ mode: "car", quiz: { open: false, away: false } });
   await moves(page, 3);
+});
+
+test("REQ-100, REQ-061 in the tank the question comes after the arrest scene, and a right answer leaves the tank", async ({
+  page,
+}) => {
+  test.setTimeout(400_000);
+  await page.addInitScript((key) => localStorage.setItem(key, "tank"), VEHICLE_STORAGE_KEY);
+  await withoutPicture(page);
+  await playFast(page, 3);
+  const errors = await load(page, "&volume=0&quiz=6x7");
+  await allLoaded(page);
+  await drive(page);
+  await teleport(page, FAR);
+  // Notes what the player had before them in each picture.
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    Object.assign(window, { seen });
+    const look = () => {
+      const { arrest, quiz } = window.__game?.police ?? {};
+      const what = `${arrest?.act ?? "no scene"}, ${quiz?.open ? "question" : "no question"}`;
+      if (seen.at(-1) !== what) seen.push(what);
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await startChase(page);
+  const dialog = page.getByRole("dialog", { name: "The police have a question" });
+  await expect(dialog).toBeVisible(SLOW);
+  const seen = await page.evaluate(() => (window as unknown as { seen: string[] }).seen);
+  expect(seen.filter((what) => what !== "approach, no question")).toEqual([
+    "no scene, no question",
+    "beat, no question",
+    "back, no question",
+    "no scene, question",
+  ]);
+  const before = await now(page);
+  await page.keyboard.type("42");
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeHidden(SLOW);
+  const free = await now(page);
+  expect(free).toMatchObject({ mode: "walk", car: before.car, quiz: { away: false } });
+  expect(apart(free.player, free.car)).toBeLessThan(5);
+  await drive(page);
+  expect(await page.evaluate(() => window.__game?.car.vehicle)).toBe("tank");
+  await moves(page, 3);
+  expect(errors).toEqual([]);
 });
