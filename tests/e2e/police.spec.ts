@@ -31,8 +31,12 @@ const RUNS: readonly (Pose & { readonly what: string })[] = [
   { what: "a traffic light", x: 118.84, z: -274.74, heading: 0 },
   { what: "a parked car", x: -305.16, z: 104.67, heading: 0 },
 ];
-/** A street about 1 km from the start: the police car needs far more than 15 s to get there. */
-const FAR_STREET: Pose = { x: 1085, z: -700, heading: 0 };
+/**
+ * Open ground about 1 km from the start: the police car needs far more than 15 s to get there. The next
+ * lane is more than 300 m away, so no other car of the chase appears near the player. It is 180 m
+ * inside the edge of the map, which throws nobody back there (REQ-102).
+ */
+const FAR_AWAY: Pose = { x: -680, z: 740, heading: 0 };
 /** A yard 47 m from the start: the police car waits on the street, so the chase goes on for 120 s. */
 const YARD: Pose = { x: -42.4, z: -65.7, heading: 0 };
 /** A lane where two traffic cars stand behind a stopped car after about 20 s. */
@@ -481,12 +485,18 @@ test("REQ-051 a player who is far away for 15 s escapes and the police car goes"
   await startChase(page);
   await carShows(page);
   await sirenSounds(page);
-  await teleport(page, FAR_STREET);
+  await teleport(page, FAR_AWAY);
   const start = await ticks(page);
   await page.waitForFunction(() => window.__game?.police?.phase !== "chasing", null, {
     timeout: 120_000,
   });
   const took = (await ticks(page)) - start;
+  const { car, edge } = await page.evaluate(() => {
+    const { car, edge } = window.__game ?? {};
+    return { car: { x: car?.x, z: car?.z }, edge };
+  });
+  expect(car).toEqual({ x: FAR_AWAY.x, z: FAR_AWAY.z });
+  expect(edge?.throws ?? 0).toBe(0);
   expect(took).toBeGreaterThanOrEqual(POLICE.escapeTime * TICKS_PER_SECOND - 30);
   expect(took).toBeLessThan(POLICE.escapeTime * TICKS_PER_SECOND + 180);
   await phase(page, "idle", 5);

@@ -183,6 +183,9 @@ test("REQ-006 F leaves the car parked when the player is 4.10 m away", async ({ 
 const UP_AND_OUT = [...tap("KeyV"), down("KeyW"), up("KeyW", 45), ...tap("KeyV", 45)];
 const DOWN_AGAIN = 300;
 const underParachute = (tick: number) => tick > 45;
+/** How far up (radians) the camera looks. */
+const lookingUp = ({ camera: { eye, target } }: SceneState) =>
+  Math.atan2(target.y - eye.y, Math.hypot(target.x - eye.x, target.z - eye.z));
 
 test("REQ-005 REQ-071 flies up and returns to a grounded walker with V", async ({ page }, info) => {
   const { first, last, trace, atTick } = await runScene(
@@ -207,7 +210,14 @@ test("REQ-005 REQ-071 flies up and returns to a grounded walker with V", async (
   // High up when V is pressed, on its feet at the end.
   expect(atTick(46).player.y - atTick(46).player.groundY).toBeGreaterThan(3);
   expect(last.player.y).toBeCloseTo(last.player.groundY, 6);
-  expect(last.camera.target.y - last.player.y).toBeCloseTo(1.5, 6);
+  // REQ-075: the ground stops the camera, so the point that it looks at rises above the 1.5 m of the
+  // figure, and the view keeps the 0.35 radians up. The flight changes nothing in it.
+  expect(lookingUp(first)).toBeCloseTo(0.35, 6);
+  expect(lookingUp(last)).toBeCloseTo(0.35, 6);
+  const { eye, target } = last.camera;
+  expect(Math.hypot(target.x - last.player.x, target.z - last.player.z)).toBeCloseTo(0, 6);
+  expect(target.y - last.player.y).toBeGreaterThan(1.5);
+  expect(Math.hypot(target.x - eye.x, target.y - eye.y, target.z - eye.z)).toBeCloseTo(6, 6);
   expect(last.camera.eye.y).toBeGreaterThan(last.player.y);
 });
 

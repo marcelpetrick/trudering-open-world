@@ -7,6 +7,7 @@ import { goesOn, moves, open, player, playFast, SLOW, watchDraws } from "./helpe
 import { place, toDoor } from "./helpers/house";
 import { withoutPicture } from "./helpers/layout";
 import { startChase, teleport } from "./helpers/police";
+import { allLoaded } from "./helpers/simTime";
 
 test.describe.configure({ timeout: 600_000 });
 
@@ -29,7 +30,7 @@ test("REQ-080 each part breaks, and the player still walks and drives", async ({
   page,
   allowed,
 }) => {
-  allowed.push(...FRAME_PARTS, "cats", "houses", "subtitles");
+  allowed.push(...FRAME_PARTS, "cats", "houses", "subtitles", "race");
   await withoutPicture(page);
   await watchDraws(page);
   await playFast(page, 4);
@@ -191,8 +192,8 @@ test("REQ-080 each part breaks, and the player still walks and drives", async ({
     await expect(button).toHaveJSProperty("hidden", false);
     await breaks(page, "errands");
     expect(await page.evaluate(() => window.__game?.missions !== undefined)).toBe(true);
-    // The errands ask in every frame whether the touch buttons show; so do the hint at the doors and
-    // the subtitles.
+    // The errands ask in every frame whether the touch buttons show; so do the hint at the doors, the
+    // subtitles and the races.
     await page.evaluate(() => {
       document.body.classList.contains = () => {
         throw new Error("broken on purpose");
@@ -205,6 +206,71 @@ test("REQ-080 each part breaks, and the player still walks and drives", async ({
     expect(await caught(page, "errands")).toBe(3);
     await expect(button).toHaveJSProperty("hidden", true);
   });
+});
+
+/** Parts that came with the night, the grass and the late features, but for the question. */
+const LATE_PARTS = [
+  ...["race", "bicycles to borrow", "edge of the map", "taking cars"],
+  ...["meadow", "lamps of the night"],
+];
+/** The field in the east, far from all houses: here the grass grows. */
+const FIELD = { x: 276, z: -318, heading: 0.6 };
+
+test("REQ-080 each late part breaks, and the player still walks and drives", async ({
+  page,
+  allowed,
+}) => {
+  allowed.push(...LATE_PARTS, "question");
+  await withoutPicture(page);
+  await playFast(page, 4);
+  // The grass needs the high quality, the lamps need the night, and the question its first numbers.
+  await page.addInitScript(() => {
+    localStorage.setItem("trudering-open-world.arrest-scene", "0");
+  });
+  await open(page, "?teleport&volume=0&quality=high&time=night&quiz=6x7");
+  await allLoaded(page);
+  const parts = () =>
+    page.evaluate(() => {
+      const { race, edge, bikes, grass = 0 } = window.__game ?? {};
+      return {
+        ...{ race: race?.ready, edge: edge?.posts !== undefined },
+        ...{ bikes: (bikes?.places.length ?? 0) > 0, grass: grass > 0 },
+      };
+    });
+  const all = { race: true, edge: true, bikes: true, grass: true };
+
+  await test.step("each of them once, on foot", async () => {
+    await place(page, FIELD.x, FIELD.z, FIELD.heading);
+    await expect.poll(parts, SLOW).toEqual(all);
+    for (const part of LATE_PARTS) {
+      await breaks(page, part);
+      await goesOn(page, 1);
+    }
+    // These start again; the bicycles, the grass and the lamps stay away.
+    expect(await parts()).toMatchObject({ race: true, edge: true });
+    await moves(page, 1);
+  });
+
+  await test.step("the question, after a catch in the car", async () => {
+    const question = page.getByRole("dialog", { name: "The police have a question" });
+    const { car } = await page.evaluate(() => {
+      const { x = NaN, z = NaN } = window.__game?.car ?? {};
+      return { car: { x, z } };
+    });
+    await place(page, car.x + 3, car.z, 0);
+    await page.keyboard.press("KeyF");
+    await expect.poll(async () => (await player(page)).mode, SLOW).toBe("car");
+    await startChase(page);
+    await expect(question).toBeVisible(SLOW);
+    const before = await caught(page, "question");
+    await page.evaluate(() => window.__guard?.breakNext?.("question"));
+    await page.keyboard.press("Digit4");
+    await expect.poll(() => caught(page, "question"), SLOW).toBe(before + 1);
+    await expect(question).toBeHidden();
+    expect((await player(page)).mode).toBe("car");
+    await moves(page, 3);
+  });
+  for (const part of [...LATE_PARTS, "question"]) expect(await caught(page, part), part).toBe(1);
 });
 
 const MISSING = { status: 404, body: "" };
@@ -237,7 +303,8 @@ test("REQ-080 the game starts without its lanes, its shops, its pictures and its
     ...["Tree atlas conifer", "Tree atlas broadleaf", "The detail of the ground"],
     ...["The photo of the ground", "The picture of the asphalt", "The picture of the paving"],
     ...["The picture of the concrete", "The street life", "Street signs are off"],
-    "The sports ground did not load",
+    // The grass needs the map of the lawns.
+    ...["The sports ground did not load", "A late part (meadow) does not load"],
   );
   await withoutPicture(page);
   const files = [
@@ -247,8 +314,16 @@ test("REQ-080 the game starts without its lanes, its shops, its pictures and its
     "landclass.png",
   ];
   const asked = await without(page, files);
-  const sports = await without(page, ["/sports.bin"], { status: 200, body: "<!doctype html>" });
+  const sports: string[] = [];
+  await page.route(
+    (url) => url.pathname.endsWith("/sports.bin"),
+    (route) => {
+      sports.push(route.request().url());
+      return route.fulfill({ status: 200, body: "<!doctype html>" });
+    },
+  );
   await open(page, "?teleport&volume=0&quality=high");
+  await allLoaded(page);
   await moves(page, 1);
   expect([...asked].sort()).toEqual([...files].sort());
   // The maps need the lanes for their way to the goal; an empty box would be no map.
@@ -256,10 +331,11 @@ test("REQ-080 the game starts without its lanes, its shops, its pictures and its
 
   await test.step("a broken sports ground leaves the photo of the ground", async () => {
     const before = await caught(page, "files");
-    expect([...sports]).toEqual([]);
+    // The grass of the high quality has asked where the courts are; the ground itself has not loaded.
+    expect(sports).toHaveLength(1);
     // It loads when the player comes near.
     await place(page, -2160, -378, 0);
-    await expect.poll(() => sports.size, SLOW).toBe(1);
+    await expect.poll(() => sports.length, SLOW).toBe(2);
     await expect.poll(() => caught(page, "files"), SLOW).toBeGreaterThan(before);
     await moves(page, 1);
   });
@@ -273,11 +349,15 @@ test("REQ-080 the game runs without roads, trees, rooms and crows, with blocked 
   await withoutPicture(page);
   const start = ["roads.bin.gz", "trees.bin"];
   const asked = await without(page, start);
-  const modules: string[] = [];
+  const modules = new Set<string>();
+  const sports: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.endsWith("/sports.bin")) sports.push(request.url());
+  });
   await page.route(
     (url) => /\/assets\/open-.*\.js$/.test(url.pathname),
     (route) => {
-      modules.push(route.request().url());
+      modules.add(route.request().url());
       return route.fulfill(MISSING);
     },
   );
@@ -298,8 +378,11 @@ test("REQ-080 the game runs without roads, trees, rooms and crows, with blocked 
     window.requestAnimationFrame = (frame) => next((time) => frame(time + rest.ms));
     Object.assign(window, { __rest: rest });
   });
-  await open(page);
+  await open(page, "?teleport&volume=0&quality=low");
+  await allLoaded(page);
   expect([...asked].sort()).toEqual(start);
+  // Without them there are no races and no red line at the edge of the map.
+  expect(modules.size).toBe(2);
   const atStart = await caught(page, "files");
   expect(atStart).toBeGreaterThanOrEqual(start.length);
 
@@ -339,14 +422,18 @@ test("REQ-080 the game runs without roads, trees, rooms and crows, with blocked 
     await expect
       .poll(() => page.evaluate(() => window.__game?.inside?.phase), SLOW)
       .toBe("outside");
+    expect(modules.size).toBe(3);
   });
 
   await test.step("the sports ground has no crows", async () => {
     const before = await caught(page, "files");
+    // Low quality, as on a phone, has no grass, so nothing has asked for the ground until now.
+    expect(sports).toEqual([]);
     // They load when the player comes near. A player near the door may ask for the rooms again, so
     // the module files count, not the problems.
     await place(page, -2160, -378, 0);
-    await expect.poll(() => new Set(modules).size, SLOW).toBe(2);
+    await expect.poll(() => modules.size, SLOW).toBe(4);
+    await expect.poll(() => sports.length, SLOW).toBe(1);
     await expect.poll(() => caught(page, "files"), SLOW).toBeGreaterThan(before);
     await moves(page, 1);
   });

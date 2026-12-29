@@ -7,6 +7,8 @@ import { sirenCredit } from "../../src/audio/credits";
 import { CAR_LENGTH, CAR_WIDTH } from "../../src/car/spec";
 import { createCollider, parseCollision } from "../../src/game/collision";
 import { RADIUS } from "../../src/game/walker";
+import { lookTextureCredits } from "../../src/look/credits";
+import { starCredit } from "../../src/night/credits";
 import { TEXTURE_CREDITS } from "../../src/roads/credits";
 import { treeCredits } from "../../src/trees/credits";
 import { worldFile } from "../unit/worldFile";
@@ -190,8 +192,14 @@ test("the Sources dialog matches the manifest and restores keyboard focus", asyn
   await page.keyboard.press("Enter");
   const dialog = page.getByRole("dialog", { name: "Sources and licences" });
   await expect(dialog).toBeVisible();
-  // Every shipped dataset and road texture has its own credit and link.
-  const attribution = [...manifest.attribution, ...TEXTURE_CREDITS];
+  // Every shipped dataset and texture and the stars (REQ-075) have their own credit and link.
+  const attribution = [
+    ...manifest.attribution,
+    ...TEXTURE_CREDITS,
+    ...treeCredits,
+    ...lookTextureCredits,
+    starCredit,
+  ];
   for (const { what, text, licence, url } of attribution) {
     const name = { name: what, exact: true };
     await expect(dialog.getByRole("link", name)).toHaveAttribute("href", url);
@@ -227,6 +235,8 @@ test("the Sources dialog matches the manifest and restores keyboard focus", asyn
       ],
     ],
     ["GPL-3.0-or-later", [/GNU GENERAL PUBLIC LICENSE\s+Version 3/]],
+    // The licence of the stars asks for its text and the copyright line beside the data.
+    ["BSD-3-Clause", [/Copyright .*Frohn/, /Redistribution and use in source and binary forms/]],
   ] as const) {
     const link = dialog.getByRole("link", { name: licence, exact: true }).first();
     const answer = await page.request.get(
@@ -236,13 +246,10 @@ test("the Sources dialog matches the manifest and restores keyboard focus", asyn
     const body = await answer.text();
     for (const text of texts) expect(body).toMatch(text);
   }
-  // The ten CC0 textures of the look (src/look/credits.ts) are listed too: three for the ground
-  // and seven for the houses.
-  await expect(dialog.getByRole("link", { name: "Beige Wall 001", exact: true })).toBeVisible();
   await expect(dialog.getByRole("listitem")).toHaveCount(
     // The engine, lever, siren, voice and three crow recordings (src/audio/credits.ts), three.js,
-    // meshoptimizer and the game itself, then the look.
-    attribution.length + treeCredits.length + 10 + 10,
+    // meshoptimizer and the game itself.
+    attribution.length + 10,
   );
 
   await page.keyboard.press("KeyF");

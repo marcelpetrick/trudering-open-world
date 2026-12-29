@@ -10,6 +10,7 @@ import { spoken as de } from "../../src/text/de";
 import { spoken as hr } from "../../src/text/hr";
 import type { MenuTexts, Texts } from "../../src/text/language";
 import { spoken as zh } from "../../src/text/zh";
+import { RELEASES } from "../../src/ui/releases";
 import {
   HUD_PARTS,
   fill,
@@ -113,6 +114,8 @@ const lettersOf = (text: string) =>
     .toLowerCase()
     .match(/\p{Script=Latin}{2,}/gu) ?? [];
 const ENGLISH = new Set(wordsOf([en, enMenus]));
+/** The release notes in the other languages. A word such as the German "her" is English too. */
+const NOTES = new Set(RELEASES.flatMap(({ texts = {} }) => Object.values(texts).flat()));
 
 /**
  * The English words on the page that no text of the language has: in every dialog, open or not, on
@@ -137,6 +140,7 @@ async function englishLeft(page: Page, { start, menus }: Tongue): Promise<string
     return found;
   });
   return texts.flatMap((text) => {
+    if (NOTES.has(text)) return [];
     const left = lettersOf(text.replaceAll(ADDRESSES, " ")).filter(
       (word) => ENGLISH.has(word) && !own.has(word),
     );
