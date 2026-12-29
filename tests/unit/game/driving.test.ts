@@ -285,6 +285,30 @@ describe("a vehicle that stands", () => {
   });
 });
 
+describe("a vehicle that the edge of the map throws back (REQ-102)", () => {
+  it("takes its steps from the throw, and everybody else goes on", () => {
+    const { move, order, play, police, vehicle } = setup({ keys: ["KeyW"] });
+    const step = vi.fn(() => void order.push("thrown"));
+    play.toss = { vehicle: { height: 20, step }, figure: undefined };
+    move(2);
+    const each = ["thrown", "debris", "scrape", "breaking", "tracks", "police", "errands"];
+    expect(order).toEqual([...each, ...each]);
+    // The keys do nothing, and no wall and no car is asked.
+    expect(play.car).toMatchObject({ x: 0, z: 0, speed: 0 });
+    expect(police.hit).not.toHaveBeenCalled();
+    expect(vehicle.place).toHaveBeenCalledOnce();
+  });
+
+  it("ends the drive of the called car when the player on foot is thrown", () => {
+    const { move, call, play } = setup({ start: { mode: { ground: "walk", flying: false } } });
+    move(1, "walk");
+    expect(call.cancel).not.toHaveBeenCalled();
+    play.toss = { vehicle: undefined, figure: {} as never };
+    move(1, "walk");
+    expect(call.cancel).toHaveBeenCalledOnce();
+  });
+});
+
 describe("the called car (REQ-071)", () => {
   const start = { mode: { ground: "walk", flying: false } } as const;
 

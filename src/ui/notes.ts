@@ -10,7 +10,7 @@
  */
 import { onLanguage } from "../text/language";
 
-export type NoteId = "race" | "ticket" | "call" | "jump" | "load" | "bus";
+export type NoteId = "race" | "ticket" | "call" | "jump" | "load" | "bus" | "border";
 
 /** Says the words of a note, also again when the player chooses another language (REQ-084). */
 export type NoteText = () => string;
@@ -42,6 +42,8 @@ const LOOKS: readonly Look[] = [
   // What the airplane drops (REQ-096), and the passengers of the bus (REQ-090).
   { id: "load", element: "load-notice", ms: 3000 },
   { id: "bus", element: "bus-notice", ms: 4000 },
+  // Trudering throws the player back (REQ-102).
+  { id: "border", element: "border-notice", ms: 4500 },
 ];
 
 const nothing: NoteText = () => "";

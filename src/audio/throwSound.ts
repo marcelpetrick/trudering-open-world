@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * REQ-096, REQ-097: the sounds of the balloons that the player drops and shoots, and REQ-092: the
- * leaves when an animal runs off. All made in code; they load after the start.
+ * leaves when an animal runs off. REQ-102: the bang at the edge of the map. All made in code; they load after the start.
  */
 import type { OneShots } from "./oneShots";
 import type { Random } from "./random";
 
-export type ThrowSound = "splash" | "splat" | "shot" | "drop" | "loaded" | "canopy";
+export type ThrowSound = "splash" | "splat" | "shot" | "drop" | "loaded" | "canopy" | "bang";
 
 /** Level of a balloon at a distance in metres: 1 near, a quarter far away, 0 beyond 200 m. */
 export function throwLevel(distance: number): number {
@@ -60,6 +60,13 @@ export function createThrowSounds(
     // A sheet of cloth takes a moment to fill with air.
     canopy: (now, level) => {
       burst(now, "bandpass", 600, 0.7, 0.1 * level, 0.05, 0.55);
+    },
+    // REQ-102: a crack, a deep blow, and a rumble that rolls away with what it has thrown.
+    bang: (now, level) => {
+      burst(now, "highpass", 1500, 0.7, 0.3 * level, 0.001, 0.06);
+      thump(now, 95, 28, 0.75 * level, 0.5);
+      burst(now, "lowpass", 700, 0.7, 0.55 * level, 0.002, 0.35);
+      burst(now + 0.05, "lowpass", 260, 0.7, 0.4 * level, 0.06, 1.1);
     },
   };
   /** When the animals that are heard now are over. */

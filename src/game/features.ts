@@ -9,6 +9,7 @@
  */
 import type { Camera, Object3D, Scene } from "three";
 import type { GameAudio } from "../audio/facade";
+import { edgeOfMap } from "../border/feature";
 import { installRampCheers } from "../car/cheers";
 import { boost } from "../car/boostFeature";
 import type { CarCollisionGrid } from "../car/collision";
@@ -61,6 +62,10 @@ export interface Game {
   seat(): Seat;
   /** The police hold the player: no key does anything but look around. */
   held(): boolean;
+  /** The called car (REQ-071) is on its way and drives by itself. */
+  called(): boolean;
+  /** Puts the walker on their feet at a place, or at the height `y` in the air. */
+  placeWalker(spot: { readonly x: number; readonly z: number }, heading: number, y?: number): void;
   /** The keys and the touch buttons: `actions.give("boost", { press, release, allowed })`. */
   readonly actions: Actions;
   /** Lets go of every key and touch control, before a dialog opens. */
@@ -156,6 +161,8 @@ export const FEATURES: readonly Feature[] = [
   installHonk,
   busRiders,
   races,
+  bikesToBorrow,
+  edgeOfMap,
 ];
 
 export function installFeatures(game: Game, features: readonly Feature[] = FEATURES) {

@@ -57,6 +57,8 @@ export interface CallOptions {
 }
 
 export interface CarCall extends CalledCar {
+  /** It is on its way. */
+  readonly coming: boolean;
   /** REQ-100: another vehicle was chosen in place of one in the pound: it comes to the player. */
   bring(): void;
 }
@@ -66,7 +68,7 @@ export function createCarCall(game: CallGame, options: CallOptions): CarCall {
   const { graph, police, notes } = options;
   if (!graph) {
     const nothing = () => undefined;
-    return { cancel: nothing, drives: () => false, step: nothing, bring: nothing };
+    return { cancel: nothing, drives: () => false, step: nothing, bring: nothing, coming: false };
   }
 
   const part = game.guard.part("car call", {
@@ -148,6 +150,9 @@ export function createCarCall(game: CallGame, options: CallOptions): CarCall {
   return {
     bring() {
       if (police.tookVehicle) press();
+    },
+    get coming() {
+      return caller.coming;
     },
     cancel() {
       stop(caller);

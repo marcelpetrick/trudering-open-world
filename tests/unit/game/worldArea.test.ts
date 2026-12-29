@@ -20,6 +20,7 @@ describe("one circle around the middle", () => {
 
   it("is the area of a world without a list of circles", () => {
     expect(area.bounds).toEqual({ xMin: -12, zMin: -12, xMax: 12, zMax: 12 });
+    expect(area.circles).toEqual([[0, 0, 10]]);
     expect([area.contains(6, 8), area.contains(6, 8.1), area.contains(-10, 0)]).toEqual([
       ...[true, false, true],
     ]);

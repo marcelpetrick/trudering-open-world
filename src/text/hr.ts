@@ -130,6 +130,15 @@ const start: Texts = {
   ticket: {
     speed: ({ speed, limit }) => `Kazna: ${num(speed)} km/h, dopušteno ${num(limit)}`,
   },
+  border: {
+    thrown: [
+      "Trudering te ne želi pustiti!",
+      "Dobar pokušaj! Trudering je na drugoj strani.",
+      "Ovdje je kraj svijeta. Letiš natrag kući.",
+      "Van iz Truderinga? Ne danas!",
+      "Hvala što letiš s Trudering Airom.",
+    ],
+  },
   call: {
     police: "Tvoj auto ne može doći dok te policija drži.",
     indoors: "Tvoj auto ne može u zgradu. Prvo izađi iz nje.",

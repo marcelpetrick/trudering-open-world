@@ -54,12 +54,13 @@ async function open({ roads = true, calm = false } = {}) {
     },
     {
       ...{ on: true, group, breakables, streetLife: undefined, otherShapes: () => 0 },
-      ...{ carSpawn: { x: 0, z: 300, heading: 0 }, indoors: () => false, cancelCall: vi.fn() },
+      ...{ carSpawn: { x: 0, z: 300, heading: 0 }, porch: () => undefined, cancelCall: vi.fn() },
       placeCar: () => {
         play.vehicle.place(play.car, heightAt, 0);
       },
       police: {
         holds: false,
+        tookVehicle: false,
         empty: () => [],
         takeAway: vi.fn(),
         officers: () => [],

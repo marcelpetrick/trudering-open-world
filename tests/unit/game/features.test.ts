@@ -2,6 +2,7 @@
 // REQ-045: the one list of the features, which main.ts goes through once.
 import { expect, it, vi } from "vitest";
 import { bikesToBorrow } from "../../../src/game/borrowNear";
+import { edgeOfMap } from "../../../src/border/feature";
 import { boost } from "../../../src/car/boostFeature";
 import { installRampCheers } from "../../../src/car/cheers";
 import { FEATURES, installFeatures, type Game } from "../../../src/game/features";
@@ -39,6 +40,8 @@ it("takes the list of the game when it gets no other, each feature once", () => 
     installHonk,
     busRiders,
     races,
+    bikesToBorrow,
+    edgeOfMap,
   ];
   expect(FEATURES).toEqual(expect.arrayContaining(all));
   expect(FEATURES).toHaveLength(all.length);

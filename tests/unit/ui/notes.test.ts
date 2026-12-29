@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// REQ-022, REQ-067, REQ-071, REQ-084: the short notes in the one lane of the page: their order, how
+// REQ-022, REQ-067, REQ-071, REQ-084, REQ-102: the short notes in the one lane of the page: their order, how
 // long each stays, and that a note is a region that a screen reader hears.
 import { afterEach, expect, it } from "vitest";
 import { say, setLanguage } from "../../../src/text/language";
@@ -28,6 +28,7 @@ it("has an empty status region for each note, the most important one first", () 
   const { lane, ids } = setup();
   expect(ids()).toEqual([
     ...["race-call", "ticket", "call-hint", "jump-notice", "load-notice", "bus-notice"],
+    "border-notice",
   ]);
   for (const { attributes, textContent } of lane.children)
     expect([attributes.get("role"), textContent]).toEqual(["status", ""]);
@@ -48,6 +49,7 @@ it.each<[NoteId, string, number]>([
   ["jump", "jump-notice", 4000],
   ["load", "load-notice", 3000],
   ["bus", "bus-notice", 4000],
+  ["border", "border-notice", 4500],
 ])("shows the note %s and takes it away after its time", (id, element, ms) => {
   const { notes, textOf, after } = setup();
   notes.show(id, () => "Straße 🚗");

@@ -83,8 +83,10 @@ describe("a call", () => {
     const all = setup();
     const { play, call, tap, arrive, gap, honk, place, ride } = all;
     play.chase = {} as never;
-    expect(call.drives()).toBe(false);
+    expect([call.drives(), call.coming]).toEqual([false, false]);
     tap();
+    // The edge of the map does not throw it on its way (REQ-102).
+    expect(call.coming).toBe(true);
     expect(Math.hypot(play.car.x - PLAYER.x, play.car.z - PLAYER.z)).toBeLessThan(CALL.to);
     expect(play.chase).toBeUndefined();
     expect(place).toHaveBeenCalledExactlyOnceWith(0);
@@ -94,7 +96,7 @@ describe("a call", () => {
     expect(play.car.speed).toBeGreaterThan(0);
     expect(honk).not.toHaveBeenCalled();
     expect(arrive()).toBeLessThan(CALL.seconds / STEP);
-    expect([play.car.speed, call.drives()]).toEqual([0, false]);
+    expect([play.car.speed, call.drives(), call.coming]).toEqual([0, false, false]);
     expect(gap()).toBeLessThanOrEqual(ENTER_DISTANCE);
     expect(honk).toHaveBeenCalledExactlyOnceWith({
       ...{ id: 0, variant: 0, pattern: "normal", seconds: 0.5 },

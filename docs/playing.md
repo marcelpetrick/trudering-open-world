@@ -29,6 +29,8 @@ Press **G** while the vehicle stands to choose one of them, one of ten colours, 
 - **Drift.** Pull the handbrake with **Space** in a bend, then hold the slide with gas and steering. On grass each vehicle leaves its own tracks, which fade within a minute.
 - **Jump.** Ten steep wooden ramps stand on the open ground around the town. At 60 km/h you fly about 24 m, at 100 km/h about 55 m and 6 m high. A crowd cheers, and the game shows your longest jump. A landing from 100 km/h on costs the red car some health.
 
+- **The edge of the map.** A red line with red and white posts marks it. Cross it and you fly about 100 m back into Trudering, with your vehicle, on foot or on the pogo stick. Nothing breaks. The airplane only stops there.
+
 ![A drift on Heimgartenstraße: the red hatchback stands across the street, with smoke at the rear wheels, black tyre marks on the asphalt and brown tracks on the grass](img/readme-drift.png)
 
 ![After a hit from behind: the bonnet of the red hatchback is folded up, glass and parts lie between the black tyre marks, and people walk by](img/readme-crash.png)

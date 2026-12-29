@@ -89,6 +89,8 @@ export const STEP_ORDER = [
   { name: "chase", where: "outside", view: "car" },
   { name: "walker", where: "outside", view: "walk", section: "walker" },
   { name: "arrestView", where: "outside", scenes: false },
+  // Who has crossed the red line flies from here on, with the camera at the vehicle (REQ-102).
+  { name: "border", where: "outside", scenes: false, open: true },
   { name: "sounds", where: "outside" },
   { name: "police", scenes: false },
   // The speed checks (REQ-094) go on when nobody drives, as the police do.

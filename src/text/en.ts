@@ -133,6 +133,16 @@ export const en = {
     speed: ({ speed, limit }: { speed: number; limit: number }) =>
       `Ticket: ${num(speed)} km/h, ${num(limit)} allowed`,
   },
+  /** What the edge of the map says when it throws the player back (REQ-102). */
+  border: {
+    thrown: [
+      "Trudering does not want to let you go!",
+      "Nice try! Trudering is that way.",
+      "The world ends here. You fly home.",
+      "Out of town? Not today!",
+      "Thank you for flying with Trudering Air.",
+    ],
+  },
   /** Why the called car does not come (REQ-071). */
   call: {
     police: "Your car cannot come while the police hold you.",

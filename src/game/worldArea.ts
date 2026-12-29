@@ -9,7 +9,7 @@ export interface WorldBounds {
   zMax: number;
 }
 
-type Circle = readonly [x: number, z: number, radius: number];
+export type Circle = readonly [x: number, z: number, radius: number];
 
 export interface WorldShape {
   extent: number;
@@ -49,6 +49,8 @@ export function readWorldArea({ extent, radius, bounds, area }: WorldShape) {
   const circles: readonly Circle[] = area?.circles ?? [[0, 0, radius]];
   return {
     bounds: rect,
+    /** The rim of their union is the edge of the map (REQ-102). */
+    circles,
     contains: (x: number, z: number) =>
       fitsBounds(rect, x, z, 0) && circles.some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) <= r),
     /**

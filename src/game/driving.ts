@@ -326,9 +326,17 @@ export function createDriving(game: DrivingGame, options: DrivingOptions) {
   function move({ steps, view }: Pick<Moment, "steps" | "view">) {
     profile?.begin("car");
     // Anything else that happens to the player ends the drive of the called car.
-    const waits = view === "walk" && !play.chute && !police.holds;
+    const waits = view === "walk" && !play.chute && !play.toss?.figure && !police.holds;
     if (!waits || play.session.wreck !== undefined) call.cancel();
-    if (call.drives()) {
+    const thrown = play.toss?.vehicle;
+    if (thrown) {
+      // It flies over everything, and nothing hurts it (REQ-102).
+      for (let step = 0; step < steps; step++) {
+        thrown.step();
+        stepLoose();
+        stepOthers(view);
+      }
+    } else if (call.drives()) {
       for (let step = 0; step < steps; step++) {
         call.step();
         stepLoose();

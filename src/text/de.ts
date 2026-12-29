@@ -129,6 +129,15 @@ const start: Texts = {
   ticket: {
     speed: ({ speed, limit }) => `Strafzettel: ${num(speed)} km/h, erlaubt ${num(limit)}`,
   },
+  border: {
+    thrown: [
+      "Trudering lässt dich nicht gehen!",
+      "Netter Versuch! Nach Trudering geht es da lang.",
+      "Hier ist die Welt zu Ende. Du fliegst nach Hause.",
+      "Raus aus Trudering? Heute nicht!",
+      "Danke, dass du mit Trudering Air fliegst.",
+    ],
+  },
   call: {
     police: "Dein Auto kann nicht kommen, solange die Polizei dich festhält.",
     indoors: "Dein Auto kann nicht in ein Gebäude kommen. Geh erst hinaus.",

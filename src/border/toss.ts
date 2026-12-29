@@ -1,0 +1,240 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/**
+ * REQ-102: who crosses the red line is thrown back into the map: the vehicle of the player, with or
+ * without them, and the figure on foot or on the pogo stick. It asks for places only, so a new kind
+ * of vehicle needs nothing here. In the air the vehicle and the walker take their steps from here
+ * (`play.toss`), so nothing stops them and nothing hurts them.
+ */
+import { newCarSession } from "../car/session";
+import type { FigurePose } from "../character/pose";
+import type { Game } from "../game/features";
+import type { Toss } from "../game/play";
+import { RADIUS, STEP } from "../game/walker";
+import type { Part } from "../guard/parts";
+import {
+  FLIGHT_STEPS,
+  isOver,
+  placeOf,
+  startThrow,
+  stepThrow,
+  type Aloft,
+  type Start,
+  type Throw,
+} from "./arc";
+import { flapPose } from "./flap";
+import { clearIn, landingPlaces, type LandingWorld, type Pose, type Size } from "./landing";
+import { LINE } from "./shape";
+
+/** The place of the landing is looked at so often (steps), and the last time so long before it. */
+const LOOKS_EVERY = 6;
+const LAST_LOOK = 45;
+/** Without a free place nobody flies, and the search waits so many steps. */
+const WAITS = 60;
+/** The vehicle comes down on its springs with this speed (m/s). */
+const SINKS = 5;
+const FIGURE: Size = { long: RADIUS, wide: RADIUS };
+
+export type TossGame = Pick<
+  Game,
+  "play" | "player" | "held" | "groundAt" | "bodiesNow" | "placeWalker"
+>;
+export interface TossOptions {
+  readonly world: LandingWorld;
+  /** The called car drives by itself (REQ-071), and its way may lead over the line. */
+  readonly called: () => boolean;
+  /** An error in a step puts everybody down (REQ-080) and does not end the game. */
+  readonly guard: Pick<Part, "run">;
+  /** `mine`: it is the player who flies, and not their empty vehicle. */
+  readonly thrown: (at: Start, size: Size, mine: boolean) => void;
+  readonly landed: (at: Start, size: Size, mine: boolean) => void;
+}
+
+type Kind = "vehicle" | "figure";
+interface Flying {
+  readonly size: Size;
+  readonly places: readonly Pose[];
+  /** The way over the ground at the start (radians), which tells ahead from backwards. */
+  readonly way: number;
+  now: Throw;
+}
+
+export function createToss(game: TossGame, { world, called, guard, thrown, landed }: TossOptions) {
+  const { play, groundAt } = game;
+  const onGround = (pose: Pose): Start => ({ ...pose, y: groundAt(pose.x, pose.z) });
+  let vehicle: (Flying & { car: typeof play.car; top: number }) | undefined;
+  let figure: (Flying & { walker: typeof play.walker }) | undefined;
+  let waits = 0;
+  let count = 0;
+
+  const isMine = (kind: Kind) => kind === "figure" || game.player().state === "car";
+
+  /** Everything that stands or drives, without the player and what they fly in. */
+  const others = (kind: Kind) =>
+    game.bodiesNow({ without: kind === "figure" ? ["walker"] : ["vehicle", "walker"] });
+
+  function begin(kind: Kind, from: Start, size: Size): Flying | undefined {
+    const places = landingPlaces(world, from, size);
+    const bodies = others(kind);
+    const free = places.find((pose) => clearIn(pose, size, bodies, FLIGHT_STEPS * STEP));
+    const to = free ?? places[0];
+    if (!to) {
+      waits = WAITS;
+      return undefined;
+    }
+    count += 1;
+    thrown(from, size, isMine(kind));
+    const way = Math.atan2(to.x - from.x, to.z - from.z);
+    return { size, places, way, now: startThrow(from, onGround(to)) };
+  }
+
+  /** One step on; when somebody comes to its place, it takes the nearest free one. */
+  function next(kind: Kind, { now, places, size }: Flying): Throw {
+    const moved = stepThrow(now);
+    const left = FLIGHT_STEPS - moved.steps;
+    if (moved.steps % LOOKS_EVERY !== 0 || left < LAST_LOOK) return moved;
+    const bodies = others(kind);
+    if (clearIn(moved.to, size, bodies, left * STEP)) return moved;
+    const { x, z } = moved.to;
+    const [free] = places
+      .filter((pose) => clearIn(pose, size, bodies, left * STEP))
+      .sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
+    return free ? { ...moved, to: onGround(free) } : moved;
+  }
+
+  function moveVehicle(flying: NonNullable<typeof vehicle>, at: Aloft | Start) {
+    const { damage } = play.session;
+    const fresh = newCarSession(at);
+    const above = at.y - groundAt(at.x, at.z);
+    flying.top = Math.max(flying.top, above);
+    const { from, steps } = flying.now;
+    const inAir = "pace" in at && {
+      // Along the nose, below 0 backwards: the wheels and the wind follow it.
+      speed: Math.cos(at.heading - flying.way) < 0 ? -at.pace : at.pace,
+      // The wheels and springs of the model stay as on the ground, or they would hang behind; the
+      // view (view.ts) lifts all of it. Only the last step pushes the springs together.
+      flight: {
+        ...{
+          y: at.base,
+          climb: steps === FLIGHT_STEPS - 1 ? -SINKS : 0,
+          above,
+          top: flying.top,
+          seconds: steps * STEP,
+        },
+        length: Math.hypot(at.x - from.x, at.z - from.z),
+      },
+    };
+    play.session = { ...fresh, car: { ...fresh.car, ...inAir }, damage };
+    flying.car = play.car;
+    play.vehicle.ride?.(play.car, groundAt);
+  }
+
+  function moveFigure(flying: NonNullable<typeof figure>, at: Start, air: boolean) {
+    const before = play.walker;
+    game.placeWalker(at, at.heading, at.y);
+    // The picture shows the figure between two steps.
+    if (air) play.previousWalker = before;
+    flying.walker = play.walker;
+    if (!play.pogo) return;
+    const { x, y, z, heading } = at;
+    const still = { vx: 0, vy: 0, vz: 0, airborne: true, contact: 0, charge: 0 };
+    const stick = { ...play.pogo, x, y, z, heading, ...still };
+    play.previousPogo = air ? play.pogo : stick;
+    play.pogo = stick;
+  }
+
+  function stepVehicle() {
+    // Somebody has put it to another place, so that place counts.
+    if (play.car !== vehicle?.car) vehicle = undefined;
+    if (!vehicle) return;
+    const { size } = vehicle;
+    const now = (vehicle.now = next("vehicle", vehicle));
+    const over = isOver(now);
+    moveVehicle(vehicle, over ? now.aim : placeOf(now));
+    if (!over) return;
+    vehicle = undefined;
+    landed(now.aim, size, isMine("vehicle"));
+  }
+
+  function stepFigure() {
+    if (play.walker !== figure?.walker) figure = undefined;
+    if (!figure) return;
+    const now = (figure.now = next("figure", figure));
+    const over = isOver(now);
+    moveFigure(figure, over ? now.aim : placeOf(now), !over);
+    if (!over) return;
+    figure = undefined;
+    landed(now.aim, FIGURE, true);
+  }
+
+  const highAt = ({ x, y, z }: Start) => y - groundAt(x, z);
+  const flights: Toss = {
+    get vehicle() {
+      if (!vehicle) return undefined;
+      const flying = vehicle;
+      return {
+        height: highAt(placeOf(flying.now)),
+        step: () => {
+          guard.run(stepVehicle, undefined);
+        },
+      };
+    },
+    get figure() {
+      if (!figure) return undefined;
+      const flying = figure;
+      const { x, y, z, heading } = placeOf(flying.now);
+      return {
+        ...{ x, y, z, heading },
+        step: () => {
+          guard.run(stepFigure, undefined);
+        },
+        pose(base: FigurePose) {
+          const { steps } = flying.now;
+          return flapPose(base, steps * STEP, steps / FLIGHT_STEPS, play.pogo !== undefined);
+        },
+      };
+    },
+  };
+  play.toss = flights;
+
+  const beyond = ({ x, z }: { readonly x: number; readonly z: number }) =>
+    world.border.depth(x, z) < LINE;
+
+  return {
+    /** The vehicle in the air, for the view. */
+    get vehicle() {
+      return vehicle?.now;
+    },
+    get flying() {
+      return vehicle !== undefined || figure !== undefined;
+    },
+    /** All throws so far. */
+    get count() {
+      return count;
+    },
+    /** After the steps of a picture: whoever is beyond the line now flies. */
+    watch(steps: number) {
+      waits = Math.max(0, waits - steps);
+      if (waits > 0 || game.held()) return;
+      const { car, session, walker, pogo } = play;
+      if (!vehicle && session.wreck === undefined && beyond(car) && !called()) {
+        const { length, width } = play.vehicle.spec;
+        const { x, z, heading, flight } = car;
+        const from = { x, z, heading, y: flight?.y ?? groundAt(x, z) };
+        const flying = begin("vehicle", from, { long: length / 2, wide: width / 2 });
+        vehicle = flying && { ...flying, car, top: 0 };
+      }
+      const { state } = game.player();
+      if (figure || (state !== "foot" && state !== "pogo") || !beyond(walker)) return;
+      const { x, z, heading } = walker;
+      const flying = begin("figure", { x, z, heading, y: pogo?.y ?? groundAt(x, z) }, FIGURE);
+      figure = flying && { ...flying, walker };
+    },
+    /** Puts everybody down at once and throws nobody any more. */
+    end() {
+      if (vehicle) moveVehicle(vehicle, vehicle.now.to);
+      if (figure) moveFigure(figure, figure.now.to, false);
+      vehicle = figure = undefined;
+      play.toss = undefined;
+    },
+  };
+}

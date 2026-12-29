@@ -318,6 +318,12 @@ interface Window {
     readonly loading?: number;
     /** REQ-079: the tufts of grass and the flowers given to the graphics card for the last picture. */
     readonly grass?: number;
+    /** REQ-102: the posts of the red line that show, the throws so far, and whether one is on. */
+    readonly edge?: {
+      readonly posts?: number;
+      readonly throws?: number;
+      readonly flying?: boolean;
+    };
     /** Redraws of the cached shadow map of buildings and trees so far. */
     readonly staticShadowUpdates: number;
     /** Car pose and walker visibility in the last drawn mover shadow map. */

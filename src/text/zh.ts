@@ -118,6 +118,15 @@ const start: Texts = {
   ticket: {
     speed: ({ speed, limit }) => `罚单：${num(speed)} km/h，限速 ${num(limit)}`,
   },
+  border: {
+    thrown: [
+      "Trudering 舍不得放你走！",
+      "想得美！Trudering 在那边。",
+      "世界到此为止，飞回家吧。",
+      "想出城？今天不行！",
+      "感谢搭乘 Trudering 航空。",
+    ],
+  },
   call: {
     police: "警察扣着你时，你的车不能过来。",
     indoors: "你的车不能开进屋里。请先出去。",

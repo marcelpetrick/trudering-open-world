@@ -177,6 +177,7 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 | `npc/` | traffic cars and pedestrians ([B23](#b23-npc-reactions-small-state-machines-req-028-2026-12-16)), and why drivers honk ([B56](#b56-horns-with-a-reason-req-078)). `npc/street/` has the rules of who speaks about a near miss, a crash or damage ([B23](#reactions-in-the-street-req-088)) and, with `dogWalkers.ts`, the [dogs on a leash](#dogs-on-a-leash-req-087) |
 | `police/` | the chase ([B39](#b39-police-chase-req-051)), the officer who runs to a [standing tank](#an-officer-at-a-standing-tank-req-095), and in `police/checks/` the [speed checks](#speed-checks-req-094) |
 | `missions/` | errands, points, paint shops ([B40](#b40-missions-places-and-rules-req-050)) |
+| `border/` | the red line before the edge of the map, and the throw back into it ([B63](#b63-the-edge-of-the-map-req-102)) |
 | `inside/` | doors, and the rooms behind them ([B48](#b48-walk-in-houses-req-065)) |
 | `riders/` | who waits at the bus stops, boards the school bus and gets off ([B60](#b60-guests-of-the-school-bus-req-090)) |
 | `sport/` | the sports ground of the Feldbergschule and the yards of the three schools; the road worker lays them on the terrain ([B34a](#b34a-the-sports-ground-and-the-school-req-069)) |
@@ -185,6 +186,8 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 | `map/` | the shortest way over the streets, and the pictures, marks and names of the big map ([B44](#b44-big-map-and-route-req-063)) |
 | `roads/`, `signs/`, `street/`, `trees/`, `look/` | roads, street-name signs, street furniture and what breaks, trees, houses, ground, sky and light |
 | `night/` | the switch between day and night, the sky of the night with the moon and the stars where they stand over Trudering, the light of the moon, and the light of the lamps ([REQ-075](#day-and-night-req-075)) |
+| `meadow/` | the grass and the flowers near the player ([B62](#b62-grass-flowers-bark-and-crowns-req-079)) |
+| `night/` | the switch between day and night, the sky of the night with the moon and the stars where they stand over Trudering, and the light of the moon ([REQ-075](#day-and-night-req-075)) |
 | `audio/` | sound ([B20](#b20-sound-procedural-web-audio-2026-12-15)); some of it loads after the start ([the later sounds](#the-later-sounds-req-086)) |
 | `text/` | all texts of the game by key, in four languages, and in `spoken/` the subtitle of each spoken line ([B61](#b61-languages-and-subtitles-req-084)) |
 | `touch/`, `ui/` | touch controls; HUD, dialogs and maps, joined by [menus.ts](../src/ui/menus.ts) |
@@ -3654,3 +3657,32 @@ Check: `npx vitest run tests/unit/riders`.
 1. Run `npx vitest run tests/unit/street/bikes.test.ts tests/unit/street/bikes.real.test.ts tests/unit/game/borrowRules.test.ts tests/unit/game/borrowBike.test.ts`. All tests pass.
 2. Run `npm run build`, then `npx playwright test tests/e2e/borrow.spec.ts`. The test passes.
 3. Walk up to a bicycle. `window.__game.bikes` lists all of them with their places, and `riding` is the number of yours.
+### B63. The edge of the map (REQ-102)
+
+**Purpose.** A red line shows where the map ends. Whoever crosses it flies back about 100 m and lands on a free place ([REQ-102](requirements.md#requirements)).
+
+| File | Job |
+|---|---|
+| [feature.ts](../src/border/feature.ts), [open.ts](../src/border/open.ts) | Load the part after the first picture, and join the line, the throw, the sounds and the text. |
+| [shape.ts](../src/border/shape.ts) | The rim of all circles of the world area together: how far a place is inside it, which way leads in, and the points of the line 5 m before it. |
+| [marker.ts](../src/border/marker.ts) | The red ribbon on the ground and the posts: two draw calls, only up to 180 m from the player. |
+| [landing.ts](../src/border/landing.ts), [ponds.ts](../src/border/ponds.ts) | Find the places to come down. The list of ponds has those that lie in reach of a landing. |
+| [arc.ts](../src/border/arc.ts) | The way through the air, in steps of 1/60 s. |
+| [toss.ts](../src/border/toss.ts) | Sees who is beyond the line, and moves them until they are down. |
+| [view.ts](../src/border/view.ts), [flap.ts](../src/border/flap.ts), [blast.ts](../src/border/blast.ts) | The turn of the vehicle and the camera, the arms of the figure, and the flash with its dust. |
+
+**An arc and no physics.** The place of the landing is known before the throw begins. The flight is a fixed curve from here to there, so it always ends on that place. It rises steeply at both ends and is 30 m high, so it goes over houses and trees.
+
+**Who moves what.** While somebody flies, `play.toss` holds them. [driving.ts](../src/game/driving.ts) and `walk` in [main.ts](../src/main.ts) then take the steps from there, and ask neither the keys nor what is solid. So nothing in the air can stop or hurt the vehicle. When another part puts the vehicle or the player to a new place, the flight ends.
+
+**No list of vehicles.** The throw asks a vehicle only for its length, width and height. A new kind needs nothing here.
+
+**Where it lands.** The search goes through the ways of 80 to 120 m, the straight one of 100 m first. A place on a street wins. Another open place needs 14 m of room before or behind it. Up to 16 places are kept. Ten times a second the flight asks whether a car or a person will be on its place, and takes the nearest free one if so. In the last 0.75 s it keeps its place, and people jump aside as before any car.
+
+**After an error** the guard ([B51](#b51-the-game-does-not-crash-req-080)) puts everybody down on their place, takes the line away and starts the part again, twice at most. After that the wall alone stops the player.
+
+**Check it.**
+
+1. Run `npx vitest run tests/unit/border`. All tests pass. One of them walks along the whole edge of the shipped map with each size of vehicle, and finds a place to land everywhere. It fails when a new map has a pond in reach that is not in [ponds.ts](../src/border/ponds.ts); add the pond there.
+2. Run `npm run build`, then `npx playwright test tests/e2e/border.spec.ts`. The test passes.
+3. Drive to the edge of the map. Read `window.__game.edge` for the number of posts and throws.

@@ -64,7 +64,7 @@ import { createFrame, type Moment } from "./game/frame";
 import { createJoin, createLateQueue } from "./game/late";
 import { createDisplayOptions, createOptions } from "./game/options";
 import { createPostScene } from "./game/postScene";
-import { createPlay, figureOut, seatOf } from "./game/play";
+import { createPlay, figureOut, seatOf, type Toss } from "./game/play";
 import { createPointer } from "./game/pointer";
 import { earPoint, onFoot, playerEar, playerPlace } from "./game/playerPlace";
 import { stepAside } from "./game/vehicleChoice";
@@ -214,6 +214,8 @@ const FAR = 1400;
 const MAX_FRAME = 0.5;
 /** Frames between two steps of the vehicles that are built ahead (src/car/buildAhead.ts). */
 const STEP_AHEAD = 15;
+/** So high above the ground (m) a thrown vehicle is over everybody (REQ-102). */
+const OVER_HEADS = 4;
 /** The player's input while the police hold them (REQ-061) or a door opens (REQ-065). */
 const NO_MOVE = { forward: 0, strafe: 0, run: false } as const;
 
@@ -656,7 +658,8 @@ async function start() {
       seated: play.picnic.phase === "sitting",
       inside: porch?.house !== undefined,
       plane: play.flight?.plane,
-      chute: play.chute,
+      // Thrown back from the edge of the map the figure is as far from everybody (REQ-102).
+      chute: play.chute ?? play.toss?.figure,
       groundAt: world.heightAt,
     });
   /** The same as drawn between two steps, for the sun, the traffic area and the map. */
@@ -989,11 +992,15 @@ async function start() {
   const air = createPlaneScene(host, {
     ...{ model: planeModel, chute: chuteModel, canStand, canReach, home },
     ...{ leavePogo, mountPogo: ontoPogo },
-    refuses: () => police.busy || porch?.refuse(),
+    refuses: () => police.busy || thrown() || porch?.refuse(),
     stepErrands: () => {
       stepMissions();
     },
   });
+  /** The player or their vehicle flies back from the edge of the map (REQ-102). */
+  function thrown() {
+    return play.toss?.vehicle !== undefined || play.toss?.figure !== undefined;
+  }
   /** Off the stick without a step: the caller places the walker. */
   function leavePogo() {
     play.pogo = undefined;
@@ -1272,7 +1279,7 @@ async function start() {
   }
   /** J or the touch Pogo button: on or off the pogo stick on foot (REQ-047). */
   function togglePogo() {
-    if (police.busy || play.chute) return;
+    if (police.busy || play.chute || thrown()) return;
     if (porch?.refuse()) return;
     air.stand();
     const on = pressPogo(
@@ -1293,7 +1300,7 @@ async function start() {
     showControls();
   }
   function togglePicnic() {
-    if (police.busy || play.chute) return;
+    if (police.busy || play.chute || thrown()) return;
     if (porch?.refuse()) return;
     if (play.picnic.phase !== "idle") {
       play.picnic = endPicnic(play.picnic);
@@ -1365,7 +1372,7 @@ async function start() {
   // F or Enter: get in within 4 m of the car; get out beside the driver door. A moving car
   // then brakes to a stop by itself (see the walk branch of the frame loop).
   function useCar() {
-    if (police.busy || play.chute) return;
+    if (police.busy || play.chute || thrown()) return;
     if (porch?.refuse()) return;
     if (play.mode.ground === "walk") {
       if (taking.press()) return;
@@ -1453,7 +1460,7 @@ async function start() {
       attribution: world.attribution,
     }),
     letGo,
-    mayChangeVehicle: () => !porch?.refuse(),
+    mayChangeVehicle: () => !thrown() && !porch?.refuse(),
     atWorkshop: () => missions?.state.workshop !== undefined,
     hint: (text) => notes.show("call", text),
     maps:
@@ -1558,8 +1565,8 @@ async function start() {
   };
   function playMissions(missions: MissionGame) {
     const { state, x, z, speed } = playerNow();
-    // Under the parachute nobody reaches a checkpoint.
-    const at = state === "chute" ? "fly" : currentMode(play.mode);
+    // Under the parachute and thrown through the air nobody reaches a checkpoint.
+    const at = state === "chute" || thrown() ? "fly" : currentMode(play.mode);
     const place = porch?.house
       ? errandPlace(porch.house.facts.place, missions.state.target, { x, z })
       : { mode: at, x, z };
@@ -1672,12 +1679,27 @@ async function start() {
     if (play.picnic.phase !== "idle") picnicModel.update(play.picnic.site, tea.deploy, tea.pour);
   }
 
+  /** REQ-102: the figure flies back from the edge of the map, with the pogo stick if it is on it. */
+  function flyBack(thrown: Pick<Toss["figure"] & object, "step">, { steps, rest }: Moment) {
+    for (let step = 0; step < steps; step++) {
+      thrown.step();
+      stepMissions();
+    }
+    blendWalker(play.previousWalker, play.walker, rest / STEP, walkerFrame);
+    if (play.pogo) blendPogo(play.previousPogo ?? play.pogo, play.pogo, rest / STEP, pogoFrame);
+  }
+
   /** The player on foot, on the pogo stick or under the parachute, with the camera around them. */
   function walk(now: Moment) {
     const { steps, rest } = now;
     setFov(CHASE_BASE_FOV);
+    const toss = play.toss?.figure;
+    // Of a landing with the parachute only the canopy goes on.
+    if (toss) air.stand();
     if (air.glide(steps, wish)) {
       // Under the parachute and while it lands, the errands go on with it.
+    } else if (toss) {
+      flyBack(toss, now);
     } else if (play.pogo) {
       bounce(now, { ...wish, jump: jumpHeld(keys, touch) });
     } else {
@@ -1697,9 +1719,9 @@ async function start() {
     }
     // Sample at the drawn position so interpolation does not float across a kerb. Under the
     // parachute the figure hangs at its own height.
-    walkerFrame.y = play.chute?.y ?? world.heightAt(walkerFrame.x, walkerFrame.z);
+    if (!toss) walkerFrame.y = play.chute?.y ?? world.heightAt(walkerFrame.x, walkerFrame.z);
     // The gait stands the figure on its own smoothed ground (REQ-043); the feet keep to it.
-    figureRaise = play.pogo || play.chute ? 0 : walkerFrame.figureY - walkerFrame.y;
+    figureRaise = play.pogo || play.chute || toss ? 0 : walkerFrame.figureY - walkerFrame.y;
     raisePose(walkerFrame.pose, figureRaise);
     // On the pogo stick the view rises half as high as the jump, so it does not bob hard.
     const jump = play.pogo ? (pogoFrame.y - walkerFrame.y) / 2 : 0;
@@ -1737,8 +1759,10 @@ async function start() {
       play.picnic.phase === "sitting" || (play.picnic.phase === "settingUp" && tea.deploy > 0)
         ? picnicSeats(play.picnic.site)
         : undefined;
-    // REQ-047: the cats bound after the pogo stick.
-    cats.update(seconds, play.pogo ? { ...walkerFrame, bounding: true } : walkerFrame, view, seats);
+    // REQ-047: the cats bound after the pogo stick. They do not see a throw from the edge of the map
+    // and are beside the player again at its end (REQ-102).
+    const place = play.pogo ? { ...walkerFrame, bounding: true } : walkerFrame;
+    cats.update(seconds, place, play.toss?.figure ? "fly" : view, seats);
   }
 
   function stepStreets() {
@@ -1773,7 +1797,8 @@ async function start() {
         x: focus.x,
         z: focus.z,
         walker: onFoot(playerNow()) ? play.walker : undefined,
-        car: play.car,
+        // High in the air it is in nobody's way (REQ-102).
+        car: (play.toss?.vehicle?.height ?? 0) > OVER_HEADS ? undefined : play.car,
         vehicle: play.vehicle.spec,
         police: police.patrol && [...police.patrol.boxes, ...cast],
         dentedPolice: policeModel?.ownShapes,
@@ -1882,7 +1907,9 @@ async function start() {
   }
 
   function poseFigure(view: Mode) {
-    const aloft = police.arrested?.pose ?? air.pose(walkerFrame.pose);
+    const base = play.pogo ? pogoPose(pogoFrame.spring, riderPose) : walkerFrame.pose;
+    const aloft =
+      police.arrested?.pose ?? play.toss?.figure?.pose(base) ?? air.pose(walkerFrame.pose);
     if (aloft) {
       poseCharacter(character, aloft);
     } else if (view === "walk" && play.picnic.phase !== "idle") {
@@ -1892,7 +1919,7 @@ async function start() {
     } else if (view === "car" && play.vehicle.mount) {
       play.vehicle.mount(character);
     } else if (play.pogo) {
-      poseCharacter(character, pogoPose(pogoFrame.spring, riderPose));
+      poseCharacter(character, base);
     } else {
       poseCharacter(character, yard?.pose(walkerFrame.pose) ?? walkerFrame.pose);
     }
@@ -1965,6 +1992,7 @@ async function start() {
           const free =
             !play.pogo &&
             !play.chute &&
+            !play.toss?.figure &&
             !air.landing &&
             !police.busy &&
             play.picnic.phase === "idle";
@@ -2012,7 +2040,9 @@ async function start() {
         run({ view }) {
           focus = view === "fly" && !play.flight ? camera.position : playerDrawn();
           const ground = world.heightAt(focus.x, focus.z);
-          const above = play.flight ? play.flight.pose.y - ground : 0;
+          const { vehicle, figure } = play.toss ?? {};
+          const thrownUp = view === "car" ? vehicle?.height : figure && figure.y - ground;
+          const above = play.flight ? play.flight.pose.y - ground : (thrownUp ?? 0);
           sunShadows.follow(focus.x, ground, focus.z, above);
         },
       },
@@ -2220,7 +2250,7 @@ async function start() {
       return audio;
     },
     player: playerNow,
-    ...{ seat, actions, held: () => police.holds },
+    ...{ seat, actions, held: () => police.holds, called: () => call.coming, placeWalker },
     speakers: () => speakersOf(police, porch?.house),
     ear: () => earPoint(playerNow(), world.heightAt),
     grid: () => breakables.grid,

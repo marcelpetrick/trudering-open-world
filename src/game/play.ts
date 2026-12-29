@@ -10,6 +10,7 @@ import type { CarState } from "../car/physics";
 import type { CarSession } from "../car/session";
 import type { VehicleId } from "../car/spec";
 import type { VehicleModel } from "../car/vehicleModel";
+import type { FigurePose } from "../character/pose";
 import type { PicnicState } from "../picnic/state";
 import type { PlaneCamera } from "../plane/camera";
 import type { Chute } from "../plane/chute";
@@ -26,6 +27,32 @@ export interface Flight {
   readonly plane: Plane;
   readonly pose: PlanePose;
   readonly view: PlaneCamera;
+}
+
+/**
+ * REQ-102: what the edge of the map has thrown back. While it flies it takes its steps from here, and
+ * not from the rules of the vehicle and of the walker.
+ */
+export interface Toss {
+  readonly vehicle:
+    | {
+        /** Metres above the ground. */
+        readonly height: number;
+        step(): void;
+      }
+    | undefined;
+  /** The player on foot or on the pogo stick. */
+  readonly figure:
+    | {
+        readonly x: number;
+        readonly y: number;
+        readonly z: number;
+        readonly heading: number;
+        step(): void;
+        /** How the figure looks in the air, from its pose on the ground or on the stick. */
+        pose(base: FigurePose): FigurePose;
+      }
+    | undefined;
 }
 
 export interface Play {
@@ -58,6 +85,8 @@ export interface Play {
   boost?: BoostPedal | undefined;
   /** The races (REQ-099); undefined until they have loaded, and without them. */
   race?: RaceDesk | undefined;
+  /** What flies back from the edge of the map (REQ-102); undefined without that part of the game. */
+  toss?: Toss | undefined;
 }
 
 export function createPlay(start: Omit<Play, "car">): Play {
