@@ -1,0 +1,24 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// REQ-104: what the city race allows. A new vehicle, seat or action has to be decided here.
+import { expect, it } from "vitest";
+import { VEHICLES } from "../../../../src/car/spec";
+import { ACTION_IDS, SEATS } from "../../../../src/game/actionTable";
+import { CITY_RACE_RULES } from "../../../../src/modes/cityRace/rules";
+
+it("has no repair, no new car after a wreck and no question of the police", () => {
+  const { repair, newCarAfterWreck, question } = CITY_RACE_RULES;
+  expect([repair, newCarAfterWreck, question]).toEqual([false, false, false]);
+});
+
+it("is run on foot and in every vehicle, and nowhere else", () => {
+  const { seats } = CITY_RACE_RULES;
+  expect([...seats].sort()).toEqual(["walk", ...VEHICLES.map(({ id }) => id)].sort());
+  expect(SEATS.filter((seat) => !seats.has(seat))).toEqual(["pogo", "chute", "inside", "fly"]);
+});
+
+it("has the keys that the owner lists, and no others", () => {
+  const { actions } = CITY_RACE_RULES;
+  expect(ACTION_IDS.filter((id) => actions.has(id))).toEqual([
+    ...["move", "turn", "run", "boost", "handbrake", "enter", "use", "sound"],
+  ]);
+});
