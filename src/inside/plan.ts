@@ -365,7 +365,7 @@ function doorPlace(from: number, to: number, stairs: Stairs | undefined, rng: Rn
     [low, Math.min(high, stairs.z0 - reach)],
     [Math.max(low, stairs.z1 + reach), high],
   ].filter(([a = 0, b = 0]) => b >= a) as [number, number][];
-  const [a, b] = spans[rng.int(spans.length)] ?? [low, low];
+  const [a, b] = spans[rng.int(spans.length)] as [number, number];
   return rng.range(a, b);
 }
 

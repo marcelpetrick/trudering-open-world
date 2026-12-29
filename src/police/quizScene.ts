@@ -76,14 +76,15 @@ export function bringQuiz(game: Game, seed: number, first?: Question) {
   }
 
   function onEntry(entry: string) {
-    if (!question) return;
+    // The window hands over an entry only while it asks one.
+    const asked = question as Question;
     const answer = readAnswer(entry);
     if (answer === undefined) view.again();
-    else if (answer === resultOf(question)) {
+    else if (answer === resultOf(asked)) {
       view.praise();
       void then(SHOWS.praise, close);
     } else {
-      view.correct(question, QUIZ.impound);
+      view.correct(asked, QUIZ.impound);
       void then(SHOWS.correction, goHome);
     }
   }

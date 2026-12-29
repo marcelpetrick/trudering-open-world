@@ -194,6 +194,19 @@ describe("REQ-101 a bicycle to borrow", () => {
     expect(play.parked?.car).toMatchObject({ x: 0, z: 300 });
   });
 
+  it("keeps its rider beside the other bicycles", async () => {
+    const { play, board, bike, shown, run, ride } = await open();
+    board(1);
+    const { x, z } = bike(2);
+    for (const metres of [5, 1, 0]) {
+      play.session = { ...play.session, car: { ...play.car, x, z: z + metres } };
+      play.walker = { ...play.walker, x, z: z + metres };
+      run("step");
+    }
+    expect([shown().riding, play.mode, shown().moved]).toEqual([1, RIDE, []]);
+    expect(ride).toHaveBeenCalledOnce();
+  });
+
   it("stays where the player gets off, and takes them again only after 3 m away", async () => {
     const all = await open();
     const { play, own, at, bike, shown, board, leaveAt, breakables, group, taking } = all;
@@ -421,6 +434,16 @@ describe("REQ-101 the picture", () => {
     // Beside the bicycle, not in the own vehicle far away.
     expect(play.mode).toEqual(START_MODE);
     expect(play.walker.z).toBeLessThan(10);
+    expect(breakables.standingCars()).toEqual([]);
+  });
+
+  it("goes away after an error while nobody rides, and the player stays where they are (REQ-080)", async () => {
+    const { parts, run, play, own, scene, slots, breakables } = await open();
+    const { walker, mode } = play;
+    parts.breakNext("bicycles to borrow");
+    run("step");
+    expect([scene.children.length, slots.size, play.vehicle]).toEqual([0, 0, own]);
+    expect([play.walker, play.mode]).toEqual([walker, mode]);
     expect(breakables.standingCars()).toEqual([]);
   });
 

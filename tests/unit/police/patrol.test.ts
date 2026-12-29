@@ -388,6 +388,13 @@ describe("the player rams police cars (REQ-061)", () => {
 });
 
 describe("the car of an officer who is on foot (REQ-098)", () => {
+  it("cannot be taken while the police hold the player", () => {
+    const { patrol, view } = chased();
+    expect(patrol.empty(1)).toHaveLength(1);
+    for (let i = 1; i < steps(POLICE.catchTime); i++) patrol.step(view);
+    expect([patrol.phase, patrol.empty(1)]).toEqual(["caught", []]);
+  });
+
   it("can be taken while it stands; the other cars, with their officers, cannot", () => {
     const { patrol, left, world, view } = chased(POSE, [{ ...POSE, x: 30 }]);
     expect(patrol.empty(undefined)).toEqual([]);

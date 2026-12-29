@@ -521,6 +521,21 @@ describe("REQ-092 the way of the flight", () => {
     expect(herd.animals[0]?.z).toBeLessThan(165);
     expect(states()).toEqual(["wait"]);
   });
+
+  it("a wolf in a corner looks the same way and gets calm when the walker is gone", () => {
+    const places = woodOf(Array.from({ length: 50 }, () => "##"));
+    const { herd, live, states } = herdOf([homeAt("wolf", { x: 4, z: 190 })], { places });
+    const from = { x: 4, z: 150 };
+    live(20, [dangerAt("walker", 4, 175)], undefined, from);
+    const [wolf] = herd.animals as readonly [Animal];
+    expect([states(), wolf.gait]).toEqual([["flee"], gaitOf("wolf", "look")]);
+    const { x, z, heading } = wolf;
+    live(STEP, [], undefined, from);
+    expect(states()).toEqual(["flee"]);
+    live(3, [], undefined, from);
+    expect(states()).toEqual(["wait"]);
+    expect(herd.animals[0]).toMatchObject({ x, z, heading });
+  });
 });
 
 describe("REQ-092 nobody touches an animal", () => {

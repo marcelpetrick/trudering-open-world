@@ -327,7 +327,7 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
       times = next;
       groupOf = signalGroups(next.approaches);
       const phases = new Map(next.signals.map((phase, i) => [`signal:${i}`, phase]));
-      for (const { lens } of lenses) Object.assign(lens, phases.get(lens.post ?? ""));
+      for (const { lens } of lenses) Object.assign(lens, phases.get(lens.post as string));
       const offsets = new Set([
         0,
         ...next.offsets.values(),

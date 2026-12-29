@@ -127,6 +127,12 @@ describe("the start (REQ-084)", () => {
     expect([files.length, say(), root.lang]).toEqual([0, en, "en"]);
   });
 
+  it("is in English when a translator of the browser has changed the language of the page", async () => {
+    const { files, ready } = setup("fr");
+    await ready;
+    expect([files.length, say(), language()]).toEqual([0, en, "en"]);
+  });
+
   it("waits for the language of the page, and writes the texts of the page in it", async () => {
     const { files, ready, title, root, storage } = setup("zh-Hans");
     const done = vi.fn();

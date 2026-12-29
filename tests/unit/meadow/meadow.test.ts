@@ -296,6 +296,21 @@ describe("REQ-079 the meadow", () => {
     expect(tufts.updateRanges).toHaveLength(all);
   });
 
+  it("REQ-080 sends only the squares with grass to a new graphics card", () => {
+    // Lawn in the north of the player, a street in the south.
+    const { meadow, shader } = meadowOn({ coverAt: (_x, z) => (z > 0 ? "bare" : undefined) });
+    const tufts = shader().uniforms.meadowTufts?.value as DataTexture;
+    meadow.update(eye(), [], ALL);
+    const planted = tufts.updateRanges.map(({ start }) => start);
+    expect(planted.length).toBeGreaterThan(100);
+    expect(planted.length).toBeLessThan(ALL * 0.6);
+    tufts.clearUpdateRanges();
+    meadow.renew();
+    const sent = tufts.updateRanges.map(({ start }) => start);
+    expect(new Set(sent)).toEqual(new Set(planted));
+    expect(sent).toHaveLength(planted.length);
+  });
+
   it("does not catch up a long pause in one picture", () => {
     const { meadow, shader } = meadowOn();
     const tufts = shader().uniforms.meadowTufts?.value as DataTexture;

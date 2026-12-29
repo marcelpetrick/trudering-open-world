@@ -672,6 +672,33 @@ describe("REQ-068 the damage of a hit car", () => {
     expect(car().meshes.wear(9, { ...newDamage(), bumpers: ["lost", "lost"] })).toEqual([]);
   });
 
+  it("the wheels and the repair of a car without a mesh change no other car", () => {
+    const { pileup } = thrown(0);
+    const parent = new Group();
+    const meshes = drawnWrecks(parent, new Mesh());
+    meshes.sync(pileup.wrecks);
+    meshes.dent(1, { x: 0, y: 0.6, z: 2, speed: 20, dent: [0, 0, -1] });
+    const { geometry } = parent.children[0] as Mesh;
+    const drawn = () =>
+      ["position", "instancePose"].map((name) => {
+        const attribute = geometry.getAttribute(name);
+        return Array.from({ length: attribute.count }, (_, i) => [
+          ...[attribute.getX(i), attribute.getY(i), attribute.getZ(i)],
+        ]);
+      });
+    const before = drawn();
+    meshes.pose(9, { steer: 0.4 });
+    meshes.mend(9, 1);
+    meshes.refresh();
+    expect(drawn()).toEqual(before);
+    meshes.pose(1, { steer: 0.4 });
+    meshes.mend(1, 1);
+    meshes.refresh();
+    const [shape, pose] = drawn();
+    expect(shape).not.toEqual(before[0]);
+    expect(pose?.[0]?.[1]).toBeCloseTo(0.4, 6);
+  });
+
   it("shows what the tank presses about 15 times a second, one car for each picture, and the last change too (REQ-082)", () => {
     const parent = new Group();
     const wrecks = [thrown(0).wreck, { ...thrown(0, 9).wreck, id: 2 }];

@@ -546,6 +546,8 @@ describe("REQ-059 a parked car", () => {
       field.step(STEP, { x: 0, z: 5, heading: 0, length, width, ...{ crushes } });
       expect(at()).toBeDefined();
       expect(field.standingCars()).toHaveLength(2);
+      // It stands, but nobody drives a pressed car away (REQ-098).
+      expect([field.parkedWhole(0), field.parkedWhole(1)]).toEqual([true, false]);
       const roof = field.roofs().find(({ id }) => id === 1);
       expect(roof?.height).toBeCloseTo(1.42, 6);
       // It drives on: the same car goes down further.

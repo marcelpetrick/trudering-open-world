@@ -23,18 +23,10 @@ export default defineConfig({
         // Street-sign wiring: adds the meshes to the scene and the HUD line to the page, so it
         // needs WebGL and a document. The e2e test covers it; its logic is in tested modules.
         "src/signs/wire.ts",
-        // Browser glue: fetch and document.baseURI need a page; parseSigns (data.ts) is tested.
-        "src/signs/load.ts",
         // Web Audio glue: needs a real AudioContext (oscillators, filters, the audio clock).
         // Its numbers come from the unit-tested pure modules in src/audio/; the browser test
         // tests/e2e/audio.spec.ts checks the running context, engine pitch, wind and honk.
         "src/audio/webAudio.ts",
-        // Browser glue for the roads: fetch and the texture loader need a page. parseRoads,
-        // createRoads and createRoadQueries are unit-tested with the pipeline's fixture.
-        "src/roads/load.ts",
-        // The atlas loader uses a browser image and document URL. The tree e2e tests load both
-        // atlases in the game and block one to check the error path.
-        "src/trees/textures.ts",
         // Touch DOM adapter: Pointer Events, layout and pointer capture need a page.
         // The pure maths is in src/touch/core.ts (unit-tested); the e2e touch tests cover this file.
         "src/touch/dom.ts",

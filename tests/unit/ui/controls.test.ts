@@ -5,7 +5,10 @@ import { isMuteToggle } from "../../../src/audio/settings";
 import { ACTION_IDS, ALL_VEHICLES, rowOf } from "../../../src/game/actionTable";
 import { GAME_KEY_CODES } from "../../../src/game/input";
 import type { Seat } from "../../../src/game/play";
+import { deMenus } from "../../../src/text/deMenus";
 import { enMenus } from "../../../src/text/enMenus";
+import { hrMenus } from "../../../src/text/hrMenus";
+import { zhMenus } from "../../../src/text/zhMenus";
 import { driveLine, KEY_LINES, KEY_ROWS } from "../../../src/ui/controls";
 import { lineText } from "../text/lines";
 import { controlRows, controlsMarkdown, settingRows, touchRows } from "../../../src/ui/helpTables";
@@ -57,6 +60,20 @@ describe("the shared controls table", () => {
         isVehiclesToggle(press(code));
       expect(read, code).toBe(true);
     }
+  });
+
+  it.each([
+    ["English", enMenus],
+    ["Croatian", hrMenus],
+    ["Chinese", zhMenus],
+    ["German", deMenus],
+  ])("has words for each key in each of its modes, in %s (REQ-084)", (_language, texts) => {
+    const rows = controlRows(texts);
+    expect(rows).toHaveLength(KEY_ROWS.length);
+    rows.forEach(({ does }, i) => {
+      const words = Object.entries(does).filter(([, text]) => text.trim() !== "");
+      expect(words.map(([mode]) => mode)).toEqual([...(KEY_ROWS[i]?.modes ?? [])]);
+    });
   });
 
   it("names I for the About overlay in every mode, without a HUD hint (REQ-053)", () => {

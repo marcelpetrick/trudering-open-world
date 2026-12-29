@@ -532,17 +532,18 @@ export function createMinimap(options: MinimapOptions): Minimap {
 
   return {
     get state() {
-      const place = (car: MapPoint | undefined) => {
-        if (!latest || !car) return undefined;
-        const { x, y, inside } = carMarker(latest.player, car);
+      const now = latest;
+      const spot = (player: MapPose, car: MapPoint) => {
+        const { x, y, inside } = carMarker(player, car);
         return { x: x / ratio, y: y / ratio, inside };
       };
+      const place = (car: MapPoint | undefined) => now && car && spot(now.player, car);
       return {
         shown,
-        player: latest && { x: latest.player.x, z: latest.player.z },
-        car: place(latest?.car),
-        police: (latest?.police ?? []).flatMap((one) => place(one) ?? []),
-        goal: place(latest?.errand?.goal),
+        player: now && { x: now.player.x, z: now.player.z },
+        car: place(now?.car),
+        police: now ? now.police.map((one) => spot(now.player, one)) : [],
+        goal: place(now?.errand?.goal),
         up,
         lights: lightCount,
         tiles: tileCount,

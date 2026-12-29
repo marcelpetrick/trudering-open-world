@@ -18,7 +18,7 @@ export function controlRows(texts = sayMenu()): ControlRow[] {
   return KEY_ROWS.map(({ id, modes, ...row }) => {
     const words: Readonly<Partial<Record<Mode | "keys", string>>> & { readonly keys: string } =
       texts.help.rows[id];
-    const does = modes.flatMap((mode) => (words[mode] ? [[mode, words[mode]]] : []));
+    const does = modes.map((mode) => [mode, words[mode]]);
     return { ...row, keys: words.keys, does: Object.fromEntries(does) as ControlRow["does"] };
   });
 }

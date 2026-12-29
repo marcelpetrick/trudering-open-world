@@ -9,6 +9,7 @@ import { Vector3, type InstancedMesh } from "three";
 import type { BicycleModel } from "../car/bicycle";
 import { buildBicycleRide } from "../car/bicycleRide";
 import { isBlocked } from "../car/collision";
+import type { Wear } from "../car/model";
 import type { VehicleModel } from "../car/vehicleModel";
 import type { CarBox } from "../cars/collision";
 import type { Character } from "../character";
@@ -205,7 +206,8 @@ export async function openBikes(game: Game, host: BorrowHost): Promise<void> {
     host.taking.borrow(model, bike.at, (pose) => {
       riding = undefined;
       // The paint shop may have given it another colour.
-      bike.hex = model.wear.looks[0]?.material.color.getHex() ?? bike.hex;
+      const [paint] = model.wear.looks as [Wear["looks"][number]];
+      bike.hex = paint.material.color.getHex();
       stand(bike, pose ?? bike.home);
       if (pose) moved = [...moved, bike];
     });

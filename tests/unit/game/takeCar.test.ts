@@ -42,6 +42,8 @@ function setup(more: Partial<TakeOptions> = {}) {
     house: (() => false) as (x: number, z: number) => boolean,
     solid: new Set<Box>(),
     parkedHealth: 80,
+    /** The parked car that slides or that a tank has pressed. */
+    broken: undefined as number | undefined,
   };
   const simulation = {
     takeable: (x: number, z: number, reach: number) =>
@@ -86,7 +88,7 @@ function setup(more: Partial<TakeOptions> = {}) {
         return () => street.solid.delete(box);
       },
       parkedCars: () => street.parked,
-      parkedWhole: () => true,
+      parkedWhole: (id) => id !== street.broken,
       takeParked: vi.fn(() => (street.parked = [])),
       shoved: () => [],
       parkedHealth: () => street.parkedHealth,
@@ -259,6 +261,23 @@ describe("REQ-098 parked cars and police cars", () => {
     street.parkedHealth = -20;
     take.press();
     expect(play.session.damage.health).toBe(1);
+  });
+
+  it("one that slides after a hit or that a tank has pressed is not offered; the next one is", () => {
+    const { take, play, street } = setup();
+    street.parked = [boxAt(NEXT), boxAt(NEXT + 1)];
+    street.broken = 0;
+    expect(take.press()).toBe(true);
+    expect(play.car.x).toBe(NEXT + 1);
+  });
+
+  it("can be taken also while there are no people in the streets", () => {
+    const { take, play, street, npcs } = setup();
+    Object.assign(npcs, { now: undefined });
+    expect(take.press()).toBe(false);
+    street.parked = [boxAt(NEXT)];
+    expect(take.press()).toBe(true);
+    expect(play.car.x).toBe(NEXT);
   });
 
   it("in view of an officer, a chase starts", () => {
@@ -477,6 +496,17 @@ describe("REQ-101 a borrowed bicycle", () => {
     expect(back).toHaveBeenCalledOnce();
     run(1);
     expect(group.children).toContain(taken.root);
+  });
+
+  it("the vehicle in the pound comes back after the ride, and nothing solid stood for it", () => {
+    const { take, play, police, street, own, vehicle } = setup();
+    play.session = newCarSession(POUND);
+    police.tookVehicle = true;
+    take.borrow(vehicle(), { x: 40, z: 0, heading: 1 }, vi.fn());
+    expect([play.car.x, street.solid.size]).toEqual([40, 0]);
+    take.giveBack();
+    expect([play.vehicle, play.car.x, play.car.z]).toEqual([own, POUND.x, POUND.z]);
+    expect([take.left, street.solid.size]).toEqual([[], 0]);
   });
 
   it("waits while the driver of a car gets out", () => {

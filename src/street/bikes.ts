@@ -77,7 +77,7 @@ const GROUPS: Readonly<Record<BikeSpotKind, { readonly most: number; readonly si
     shop: { most: 6, sizes: [2, 3, 1] },
     park: { most: 5, sizes: [1, 2] },
   };
-/** From group to group (m). */
+/** From group to group, and from the start to the place of a group (m): less REACH it is 45 m. */
 const APART = 90;
 /** A group is at most so far from its place, and the way along the walks is looked at every so far (m). */
 const REACH = 45;
@@ -92,7 +92,7 @@ const ROW = 0.75;
 const ROOM = 0.35;
 const AHEAD = 5;
 /** No bicycle so near (m) to these. */
-const FROM = { start: 40, door: 3, visit: 4, gate: 3.5, plant: 1.8 } as const;
+const FROM = { door: 3, visit: 4, gate: 3.5, plant: 1.8 } as const;
 /** A garage has its drive ahead of it, so long and so much wider than the door (m). */
 const DRIVE = { length: 14, beside: 1 } as const;
 
@@ -238,7 +238,7 @@ export function* placeBikes(sites: BikeSites): Steps<readonly BikePlace[]> {
       walk: { xs, zs, edges },
     };
     for (const { way, ...at } of rowsNear(anchor, near.walk)) {
-      const bikes = gap(at, start) < FROM.start ? undefined : rowAt(at, way, size, anchor.at, near);
+      const bikes = rowAt(at, way, size, anchor.at, near);
       if (!bikes) continue;
       found.push(...bikes);
       rows.push(anchor);

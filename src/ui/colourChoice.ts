@@ -81,12 +81,12 @@ export function colourChoice(name: string, model: ColourModel) {
     const { colour, colours: names } = sayMenu().paint;
     return { legend: colour, names };
   });
-  const [striped] = colours.filter(({ id }) => id === STRIPED_COLOUR);
+  const striped = colours.find(({ id }) => id === STRIPED_COLOUR) as Choice;
   return {
     ...choices,
     /** CR-11: whether the vehicle of now gets white stripes with the blue paint. */
     finish(on: boolean) {
-      if (striped) choices.picture(striped.id, on ? PICTURES.stripes : striped.picture);
+      choices.picture(striped.id, on ? PICTURES.stripes : striped.picture);
     },
   };
 }

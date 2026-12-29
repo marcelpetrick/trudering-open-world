@@ -221,8 +221,8 @@ export function createCrew(world: CrewWorld) {
       role: Extract<Role, { kind: K }>;
     })[];
 
-  /** The guests at a stop, in the order in which they get on. */
-  const waitingAt = (stop: number) => waves.at(stop).flatMap(({ id }) => people.get(id) ?? []);
+  /** The guests at a stop, in the order in which they get on; watchStops has put each into the street. */
+  const waitingAt = (stop: number) => waves.at(stop).map(({ id }) => people.get(id) as Person);
 
   /** Puts the groups of the waves into the street, and takes those away that went. */
   function watchStops({ player, canSee }: CrewView) {

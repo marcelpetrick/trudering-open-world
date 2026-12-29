@@ -226,12 +226,13 @@ export function createPatrol(
     },
     /** REQ-098: the player drives off with this police car. */
     takeAway(slot: number): void {
-      const pose = everyPlace()[slot];
-      if (pose && pose === parkedCar()) parked()?.takeCar();
+      // The player has just found it in `empty`, in the same step.
+      const pose = everyPlace()[slot] as PolicePose;
+      if (pose === parkedCar()) parked()?.takeCar();
       else squad.leave(slot);
       incidents.clear(slot);
       show(places.map((one, other) => (other === slot ? undefined : one)));
-      [nearest] = pose ? nearestTo(pose) : [];
+      [nearest] = nearestTo(pose);
     },
     /** REQ-098: an officer sees the player take a car: a chase starts, also while they drive off. */
     alarm(): void {

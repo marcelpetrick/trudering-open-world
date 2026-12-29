@@ -163,6 +163,18 @@ describe("REQ-051 the chase in the game", () => {
     ]);
     expect(audio.siren).not.toHaveBeenCalled();
   });
+
+  it("without the lanes an error of the police only shows the player again (REQ-080)", () => {
+    const { police, parts, figure, audio } = setup({
+      squad: false,
+      start: { mode: START_MODE },
+    });
+    figure.visible = false;
+    parts.breakNext("police");
+    police.step();
+    expect([figure.visible, police.patrol, police.part.on]).toEqual([true, undefined, true]);
+    expect(audio.siren.mock.calls).toEqual([[undefined]]);
+  });
 });
 
 describe("REQ-061 the player rams a police car", () => {
@@ -523,6 +535,18 @@ describe("REQ-095 an officer at a tank in the game", () => {
     expect([police.patrol?.phase, police.busy, play.mode.ground]).toEqual([
       ...["leaving", false, "walk"],
     ]);
+  });
+
+  it("pulls the player out also when no police car is left: the camera looks at the player only", () => {
+    const { police, alert, grab, cars, watched } = withOfficer();
+    alert();
+    police.step();
+    cars.poses = [undefined as never, { ...BESIDE, dead: true }];
+    grab();
+    expect([police.patrol?.pose, police.arrest.running]).toEqual([undefined, true]);
+    police.watch();
+    const [{ target }] = watched.mock.calls[0] as [{ target: { x: number; z: number } }];
+    expect(target).toMatchObject({ x: police.custody?.place?.x, z: police.custody?.place?.z });
   });
 
   it("without the scene they wait at the hull for the 5 s, and then go back", () => {

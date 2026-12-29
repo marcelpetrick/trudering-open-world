@@ -41,6 +41,10 @@ describe.each(["buggy", "tank"] as const)("the steps of the %s", (id) => {
   });
 });
 
+it("names a late vehicle that somebody wants to build before its file is here (REQ-080)", () => {
+  expect(() => buildVehicle("bus")).toThrow('The vehicle "bus" has not loaded');
+});
+
 describe("createBuildAhead", () => {
   /** Stand-ins for the vehicles: three steps each. */
   function setup() {

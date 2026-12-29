@@ -61,9 +61,8 @@ export function createHints() {
   let rolls = 0;
   let told = false;
 
-  function rollsPast({ bus, here, wanted }: HintView): boolean {
+  function rollsPast({ here, wanted }: HintView, speed: number): boolean {
     if (here !== beside) [beside, rolls, told] = [here, 0, false];
-    const speed = Math.abs(bus?.speed ?? 0);
     const slow = wanted && speed >= SERVICE.stands && speed < HINT.slow;
     rolls = slow ? rolls + STEP : 0;
     if (told || rolls < HINT.rolls) return false;
@@ -90,7 +89,7 @@ export function createHints() {
       // Some are not served yet: they hear of the full stop once more, now or after a moment.
       if (shuts && wanted) told = false;
       else if (shuts && riders > 0) return { kind: "riders", riders };
-      if (rollsPast(view)) return { kind: "stop" };
+      if (rollsPast(view, Math.abs(bus.speed))) return { kind: "stop" };
       wait -= STEP;
       if (!asks || wait > 0 || stage !== "driving") return undefined;
       wait = HINT.again;

@@ -477,6 +477,8 @@ describe("REQ-075 a car of the street that the player drives", () => {
       expect(draw(false)).toEqual([]);
       const blue = draw(true);
       expect(blue).toHaveLength(2);
+      // The next picture has the same light at the same place.
+      expect(draw(true)).toEqual(blue);
       // Heading a quarter turn: ahead is +x, and the left side is -z.
       expect(Math.abs((blue[0]?.place?.[0] ?? NaN) - 4)).toBeLessThan(0.5);
       expect(blue[0]?.place?.[1]).toBeLessThan(-13);

@@ -80,6 +80,19 @@ describe("what waits for the end of a press (REQ-072)", () => {
     },
   );
 
+  it("does not wait longer when the window loses the focus after the press", () => {
+    const { view, run, afterPress } = setup();
+    fire(view, "pointerdown");
+    afterPress();
+    fire(view, "pointerup");
+    vi.advanceTimersByTime(300);
+    fire(view, "blur");
+    vi.advanceTimersByTime(99);
+    expect(run).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
   it("does nothing after a press when nothing waits", () => {
     const { view, run } = setup();
     fire(view, "pointerdown");

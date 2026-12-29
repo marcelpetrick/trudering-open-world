@@ -234,6 +234,19 @@ describe("REQ-100 the question after a catch", () => {
     expect(input().value).toBe("42");
   });
 
+  it("after the answer no key changes the entry, and the closed window stays closed", async () => {
+    const { quiz, answer, press, dialog, input } = setup();
+    quiz.ask();
+    answer("42");
+    press("Backspace");
+    press("7");
+    expect(input().value).toBe("42");
+    await pass(SHOWS.praise);
+    // The browser tells of the close a little later.
+    dialog.listeners.get("close")?.();
+    expect([dialog.open, dialog.showModal.mock.calls.length]).toEqual([false, 1]);
+  });
+
   it("typed in the entry, Enter sends the form, and the next digit takes the hint away", () => {
     const { quiz, dialog, input, status, listeners, seen } = setup();
     quiz.ask();
@@ -298,6 +311,30 @@ describe("REQ-080, REQ-100 the player is never locked in", () => {
     answer("41");
     await pass(SHOWS.correction);
     expect([quiz.open, dialog.open]).toEqual([false, false]);
+  });
+
+  it("the way home of an older question does not close a new one", async () => {
+    const { quiz, answer, listeners, load, go } = setup();
+    quiz.ask();
+    answer("41");
+    await pass(SHOWS.correction);
+    expect(go).toHaveBeenCalledOnce();
+    // The graphics card is lost on the way, and the police catch the player again at once.
+    listeners.get("webglcontextlost")?.({});
+    quiz.ask();
+    load.drawn += 2;
+    await pass(SHOWS.most);
+    expect([quiz.open, quiz.still]).toEqual([true, true]);
+  });
+
+  it("asked again while it is open, it shows the new question in the same window", () => {
+    const { quiz, dialog, press, input } = setup();
+    quiz.ask();
+    press("4");
+    quiz.ask();
+    expect(dialog.showModal).toHaveBeenCalledOnce();
+    expect(textOf(dialog)).not.toContain("6 × 7 =");
+    expect([quiz.open, input().value]).toEqual([true, ""]);
   });
 
   it("a lost graphics card ends it, and the old answer does nothing any more", async () => {

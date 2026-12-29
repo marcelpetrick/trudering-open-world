@@ -10,6 +10,24 @@ describe("the rooms of a house (REQ-065)", () => {
     expect(SEEDS.flatMap((seed) => faults(createPlan(someHouse(kind, seed))))).toEqual([]);
   });
 
+  it.each(KINDS)("leaves wall between the holes and in each corner, in every %s", (kind) => {
+    // The strips at the foot of the wall fill these gaps (shell.ts), also where a door had to stand
+    // clear of the stairs.
+    const gaps = SEEDS.flatMap((seed) =>
+      createPlan(someHouse(kind, seed)).rooms.flatMap(({ openings, x0, x1, z0, z1 }) =>
+        Object.entries(openings).flatMap(([side, holes]) => {
+          const [from, to] = side === "front" || side === "back" ? [x0, x1] : [z0, z1];
+          const sorted = [...holes].sort((a, b) => a.at - b.at);
+          const starts = [from, ...sorted.map(({ at, half }) => at + half)];
+          const ends = [...sorted.map(({ at, half }) => at - half), to];
+          return ends.map((end, i) => end - (starts[i] as number));
+        }),
+      ),
+    );
+    expect(gaps.length).toBeGreaterThan(4 * SEEDS.length - 1);
+    expect(gaps.filter((gap) => !(gap >= 0.12 - 1e-9))).toEqual([]);
+  });
+
   it.each([0, 1, 2])("gives every home a room to live in, with %i more storeys", (more) => {
     const poor = SEEDS.map((seed) => createPlan(someHouse("home", seed, { storeys: 1 + more })))
       .filter(({ rooms }) => !rooms.some(({ kind }) => kind === "living" || kind === "studio"))

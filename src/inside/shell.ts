@@ -326,16 +326,15 @@ function wall(b: Brush, room: Room, side: Side, style: Style, placed: readonly P
       .filter(({ v0, v1 }) => v0 < split && v1 > split)
       .sort((p, q) => p.u0 - q.u0);
     for (const { u0, u1 } of [...doors, { u0: frame.to, u1: frame.to }]) {
-      if (u0 - from > 0.02)
-        atWall(b, room, side, (from + u0) / 2, split).box(
-          0,
-          -0.02,
-          0,
-          u0 - from,
-          0.04,
-          0.012,
-          style.look.wood,
-        );
+      atWall(b, room, side, (from + u0) / 2, split).box(
+        0,
+        -0.02,
+        0,
+        u0 - from,
+        0.04,
+        0.012,
+        style.look.wood,
+      );
       from = u1;
     }
   }
@@ -343,16 +342,15 @@ function wall(b: Brush, room: Room, side: Side, style: Style, placed: readonly P
     let from = frame.from;
     const doors = holes.filter(({ v0 }) => v0 < 0.05).sort((p, q) => p.u0 - q.u0);
     for (const { u0, u1 } of [...doors, { u0: frame.to, u1: frame.to }]) {
-      if (u0 - from > 0.02)
-        atWall(b, room, side, (from + u0) / 2, 0).box(
-          0,
-          0,
-          0,
-          u0 - from,
-          0.08,
-          0.014,
-          room.kind === "shed" ? 0x8f8d86 : PAINT,
-        );
+      atWall(b, room, side, (from + u0) / 2, 0).box(
+        0,
+        0,
+        0,
+        u0 - from,
+        0.08,
+        0.014,
+        room.kind === "shed" ? 0x8f8d86 : PAINT,
+      );
       from = u1;
     }
   }

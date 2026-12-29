@@ -37,7 +37,7 @@ describe("REQ-098 a parked car that the player takes", () => {
 
 describe("REQ-098, A-259 the health of a parked car", () => {
   /** Drives into the parked car 0 from behind, and waits until it stands again. */
-  function hit(street: Field, kmh: number) {
+  function hit(street: Field, kmh: number, steps = 900) {
     const speed = kmh / 3.6;
     const { x, z, heading } = street.parkedCars()[0] as Box;
     const at = (back: number) => ({
@@ -48,8 +48,16 @@ describe("REQ-098, A-259 the health of a parked car", () => {
     if (!contact) throw new Error("no contact");
     const { mass, width } = redHatchback;
     expect(street.strike(obstacle, contact, { ...car, speed, mass, width })?.parked).toBe(0);
-    for (let step = 0; step < 900; step++) street.step(1 / 60);
+    for (let step = 0; step < steps; step++) street.step(1 / 60);
   }
+
+  it("cannot be taken while it slides after a hit, and can when it stands again", () => {
+    const street = field();
+    hit(street, 60, 1);
+    expect([street.parkedWhole(0), street.parkedWhole(1)]).toEqual([false, true]);
+    for (let step = 0; step < 900; step++) street.step(1 / 60);
+    expect(street.parkedWhole(0)).toBe(true);
+  });
 
   it("goes down by the sum of its hits: a light one after a hard one repairs nothing", () => {
     const street = field();

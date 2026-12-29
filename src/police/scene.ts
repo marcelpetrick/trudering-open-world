@@ -295,7 +295,9 @@ export function createPoliceScene(game: PoliceGame, { squad, model, stage, banne
   /** The player is free beside the vehicle, with the camera on the side where it was. */
   function free({ x, z, heading }: NonNullable<Custody["released"]>) {
     game.placeWalker({ x, z }, heading);
-    if (view) play.orbit = { ...play.orbit, yaw: Math.atan2(x - view.eye.x, z - view.eye.z) };
+    // Only a scene that ran frees them (custody.ts), and it has its view until then.
+    const { eye } = view as View;
+    play.orbit = { ...play.orbit, yaw: Math.atan2(x - eye.x, z - eye.z) };
     if (play.mode.ground === "car") game.setMode(START_MODE);
   }
 

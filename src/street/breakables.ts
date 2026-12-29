@@ -275,10 +275,10 @@ export function createBreakables(options: {
   >();
   function stand(ref: number, piece: BarrierPiece, stretch: Stretch) {
     if (piece.halfWidth === undefined) return;
+    // A piece and a rest have a least length (barriers.ts), so there is always an outline.
     const item = solids.add(stretchRing(piece, stretch, piece.halfWidth), 0, 0, "fence", {
       top: piece.height,
-    });
-    if (!item) return;
+    }) as GridItem;
     const fence = piece.kind === "fence" && !piece.rail;
     const { height } = piece;
     stretches.set(item, {
@@ -318,8 +318,8 @@ export function createBreakables(options: {
   for (const thing of collectThings(street)) {
     const { footprint, x, z, height: top } = thing;
     const kind = typeof footprint === "number" ? undefined : "fence";
-    const item = solids.add(footprint, x, z, kind, { top });
-    if (item) things.set(item, thing);
+    // Each of them has a size (things.ts), so none is without an obstacle.
+    things.set(solids.add(footprint, x, z, kind, { top }) as GridItem, thing);
   }
   const parked = createParkedField(street.parkedCars, solids, groundAt);
   /** REQ-098: the vehicles that the player has left. */

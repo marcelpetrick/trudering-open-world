@@ -1,13 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-098: the drawn car of the street that the player drives: the one of the traffic, which rolls,
 // steers, brakes, dents and burns, and the police car with its lights.
-import { Group, InstancedMesh, type BufferGeometry, type MeshStandardMaterial } from "three";
+import {
+  Group,
+  InstancedMesh,
+  type BufferGeometry,
+  type InterleavedBufferAttribute,
+  type MeshStandardMaterial,
+} from "three";
 import { describe, expect, it, vi } from "vitest";
 import type { CarState } from "../../../src/car/physics";
 import { pressSiren, sirenSounds } from "../../../src/car/ownSiren";
 import { createTakenModel, rehearseTaken, type TakenCar } from "../../../src/car/taken";
 import type { VehicleModel } from "../../../src/car/vehicleModel";
 import { paintColour, plateOf } from "../../../src/cars/carFleet";
+import { carForm } from "../../../src/cars/carForms";
+import { PIECE } from "../../../src/cars/carMold";
 import { markMovers, MOVER_LAYER } from "../../../src/shadows";
 
 const DT = 1 / 60;
@@ -84,6 +92,23 @@ describe("REQ-098 the drawn car", () => {
     expect(value(model, "instancePose")[2]).toBe(0);
   });
 
+  it("drops the shade below it while it flies, and has it again on the road", () => {
+    const model = take();
+    const shade = () => {
+      const { index, drawRange } = carOf(model).geometry;
+      const { pieces } = carForm(1, 0);
+      const drawn = Array.from(index?.array.slice(0, drawRange.count) ?? []);
+      return drawn.some((corner) => pieces[corner] === PIECE.ground);
+    };
+    model.place(state(), flat, DT);
+    expect(shade()).toBe(true);
+    const flight = { y: 3, climb: 1, above: 1, top: 1, seconds: 0.2, length: 3 };
+    model.place(state({ speed: 15, flight }), flat, DT);
+    expect(shade()).toBe(false);
+    model.place(state(), flat, 0.5);
+    expect(shade()).toBe(true);
+  });
+
   it("gets a dent, which the repair takes out bit by bit and then for good", () => {
     const model = take();
     model.place(state(there), flat, 0);
@@ -118,6 +143,25 @@ describe("REQ-098 the drawn car", () => {
     expect(paintOf(model)).toEqual(rgb(0xeff0ee));
     model.paint(0x9d1c20);
     expect(paintOf(model)).toEqual(rgb(0x9d1c20));
+  });
+
+  it("is burnt with no health left, and gets a new paint only when the soot changes", () => {
+    const model = take({ colour: 0xeff0ee });
+    const changes = () =>
+      (carOf(model).geometry.getAttribute("instancePaint") as InterleavedBufferAttribute).data
+        .version;
+    const damaged = (health: number) => {
+      model.showDamage({ health, contacts: new Map() }, DT);
+      return changes();
+    };
+    const first = damaged(50);
+    expect(damaged(50)).toBe(first);
+    expect(damaged(0)).toBeGreaterThan(first);
+    const burnt = paintOf(model);
+    expect(burnt[0]).toBeLessThan(0.01);
+    model.repair();
+    model.burn();
+    expect(paintOf(model)).toEqual(burnt);
   });
 
   it("is a whole hatchback for a type that is not there", () => {

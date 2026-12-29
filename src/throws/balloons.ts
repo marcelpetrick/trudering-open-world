@@ -9,6 +9,7 @@ import {
   ConeGeometry,
   DynamicDrawUsage,
   IcosahedronGeometry,
+  type InstancedBufferAttribute,
   InstancedMesh,
   Matrix4,
   MeshLambertMaterial,
@@ -89,7 +90,7 @@ export function createBalloons() {
       }
       mesh.visible = mesh.count > 0;
       mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      (mesh.instanceColor as InstancedBufferAttribute).needsUpdate = true;
     },
   };
 }

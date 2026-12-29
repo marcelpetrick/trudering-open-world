@@ -21,6 +21,7 @@ import { CAR_SHAPES, POLICE_VARIANT, type CarShape } from "../cars/carShapes";
 import { createBody } from "../cars/flight";
 import { turnToCarFrame } from "../cars/wreck";
 import { createWrecks } from "../cars/wrecks";
+import type { GroundMotion } from "./bodyMotion";
 import { CLEAN_WEAR, WHEEL_NAMES } from "./damage";
 import type { DecalId } from "./decalChoice";
 import type { Decals } from "./decals";
@@ -199,7 +200,8 @@ export function createTakenModel(car: TakenCar): VehicleModel {
       updateCarModel(chassis, state, dt);
       groundCarModel(chassis, groundAt, dt);
       frame.position.y = chassis.body.position.y - PIVOT;
-      frame.rotation.set(0 - (motion.ground?.pitch ?? 0), 0, motion.ground?.roll ?? 0);
+      const { pitch, roll } = motion.ground as GroundMotion;
+      frame.rotation.set(0 - pitch, 0, roll);
       body.vy = state.flight ? FLIES : 0;
       wrecks.update(
         dt,
