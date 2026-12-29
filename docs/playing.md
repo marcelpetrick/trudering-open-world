@@ -31,9 +31,9 @@ Press **G** while the vehicle stands to choose one of them, one of ten colours, 
 
 - **The edge of the map.** A red line with red and white posts marks it. Cross it and you fly about 100 m back into Trudering, with your vehicle, on foot or on the pogo stick. Nothing breaks. The airplane only stops there.
 
-![A drift on Heimgartenstraße: the red hatchback stands across the street, with smoke at the rear wheels, black tyre marks on the asphalt and brown tracks on the grass](img/readme-drift.png)
+![A drift on Heimgartenstraße: the red hatchback slides off the street, with smoke at the rear wheels, black tyre marks on the asphalt and a brown track on the grass](img/readme-drift.png)
 
-![After a hit from behind: the bonnet of the red hatchback is folded up, glass and parts lie between the black tyre marks, and people walk by](img/readme-crash.png)
+![After a crash: the front of the red hatchback and that of a black car are crushed, glass lies between them, and the other driver has got out and shouts "Augen auf, ey!"](img/readme-crash.png)
 
 ## Police
 
@@ -45,7 +45,7 @@ Press **G** while the vehicle stands to choose one of them, one of ten colours, 
 
 The [table in the README](../README.md#controls) has the exact rules. Press **O** and clear **Police chases** to have no chases.
 
-![After a catch: two officers with batons, the player staggers with stars round the head, and the bubbles say "Halt, Bürscherl!" and "Bio-Watschn?"](img/arrest.png)
+![After a catch: two officers with batons, the player staggers with stars round the head, and the bubbles say "Halt, Bürscherl!" and "Des kitzelt!"](img/arrest.png)
 
 ## On foot
 
