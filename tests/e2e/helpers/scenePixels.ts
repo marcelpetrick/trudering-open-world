@@ -19,7 +19,8 @@ type Probe = Readonly<{
     | "signalRed"
     | "signalGreen"
     | "lamp"
-    | "wood";
+    | "wood"
+    | "violet";
 }>;
 
 export async function pixelRatios(page: Page, png: Buffer, probes: readonly Probe[]) {
@@ -62,6 +63,8 @@ export async function pixelRatios(page: Page, png: Buffer, probes: readonly Prob
             lamp: red > 225 && green > 195 && blue > 155,
             // Fresh wood under torn bark (REQ-076): a light yellow brown.
             wood: red > 120 && red > green + 12 && green > blue + 15,
+            // The violet of the paint shop (0x6a3d8f), in the sun and in the shade.
+            violet: red > green + 12 && blue > red + 12,
           };
           if (matches[colour]) matching++;
         }

@@ -7,8 +7,17 @@ import { playFast, SLOW } from "./helpers/guard";
 import { withoutPicture } from "./helpers/layout";
 import { load, startChase } from "./helpers/police";
 import { GATES } from "./helpers/race";
-import { allLoaded, ticks, ticksPassed } from "./helpers/simTime";
-import { apart, beside, EAST, fromLine, now, parkedCars, put } from "./helpers/street";
+import { allLoaded } from "./helpers/simTime";
+import {
+  apart,
+  beside,
+  EAST,
+  fromLine,
+  getOnBicycle,
+  now,
+  parkedCars,
+  put,
+} from "./helpers/street";
 import { expect as baseExpect, test } from "./helpers/test";
 
 const expect = baseExpect.configure(SLOW);
@@ -64,15 +73,7 @@ test("REQ-074 a taken car, a chase over the red line, the question, a borrowed b
   await test.step("a bicycle takes the player who walks up to it", async () => {
     await page.keyboard.press("KeyF");
     await expect.poll(async () => (await now(page)).mode).toBe("walk");
-    const { bikes } = await now(page);
-    const bike = bikes.places.find(({ kind }) => kind === "station");
-    if (!bike) throw new Error("no bicycle at the station");
-    await put(page, "walker", beside(bike, 4.5, 0, Math.PI));
-    await ticksPassed(page, await ticks(page), 30);
-    await page.keyboard.down("KeyW");
-    await expect.poll(async () => (await now(page)).bikes.riding).toBeDefined();
-    await page.keyboard.up("KeyW");
-    expect(await now(page)).toMatchObject({ mode: "car", car: { vehicle: "bicycle" } });
+    await getOnBicycle(page);
   });
 
   const [start] = GATES;

@@ -14,7 +14,9 @@ const manifest = worldJson("manifest.json") as {
   spawn: { player: [number, number, number] };
 };
 
-describe("the room for the streets of the shipped map", () => {
+// Each row drapes about 25 tiles on the ground, triangle by triangle. That is the count itself, so it
+// cannot be left out: 1 s for the asphalt, and 5.4 s while the machine had other work.
+describe("the room for the streets of the shipped map", { timeout: 60_000 }, () => {
   const ground = parseTerrain(manifest.terrain, worldTerrain(manifest.terrain));
   const tiles = [...roadTiles(parseRoads(worldFile("roads.bin.gz"))).values()];
   /** Vertices and index values of one surface on the tiles within `reach` metres. */

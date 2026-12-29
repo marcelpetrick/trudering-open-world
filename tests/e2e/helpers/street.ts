@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // What the browser tests of taken cars, bicycles and the red line share (REQ-098, REQ-101, REQ-102).
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import type { Pose } from "./police";
-import { TICKS_PER_SECOND, ticks } from "./simTime";
+import { TICKS_PER_SECOND, ticks, ticksPassed } from "./simTime";
 
 /** On the street in the east, 22 m before the red line; the heading leads straight out. */
 export const EAST: Pose = { x: 965.4, z: 122.2, heading: 1.331 };
@@ -99,6 +99,20 @@ export const now = (page: Page) =>
       race: { ...race },
     };
   });
+
+/** The player walks up to a bicycle that stands at the station, and gets on by itself. */
+export async function getOnBicycle(page: Page) {
+  const bike = (await now(page)).bikes.places.find(({ kind }) => kind === "station");
+  if (!bike) throw new Error("no bicycle at the station");
+  await put(page, "walker", beside(bike, 4.5, 0, Math.PI));
+  await ticksPassed(page, await ticks(page), 30);
+  await page.keyboard.down("KeyW");
+  await expect.poll(async () => (await now(page)).bikes.riding, { timeout: 120_000 }).toBeDefined();
+  await page.keyboard.up("KeyW");
+  const on = await now(page);
+  expect(on).toMatchObject({ mode: "car", car: { vehicle: "bicycle" } });
+  return on.bikes.riding as number;
+}
 
 /** The parked cars of the map. Call it before the page loads, and wait for it after that. */
 export async function parkedCars(page: Page): Promise<readonly Pose[]> {

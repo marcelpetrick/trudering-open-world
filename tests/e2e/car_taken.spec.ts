@@ -3,8 +3,10 @@
 // siren, a crash and a repair work, and the menu keeps the vehicle that the player chose. One page load.
 import { takenSpec } from "../../src/car/taken";
 import { VEHICLE_STORAGE_KEY } from "../../src/game/vehicleChoice";
+import { draws, drawsOnDemand } from "./helpers/guard";
 import { withoutPicture } from "./helpers/layout";
 import { teleport } from "./helpers/police";
+import { pixelRatios } from "./helpers/scenePixels";
 import { allLoaded, drawnNow } from "./helpers/simTime";
 import { expect as expectNow, test, type Page } from "./helpers/test";
 
@@ -119,4 +121,51 @@ test("REQ-075, REQ-098 at night a taken car drives with its lamps on, and no sha
   }
   expect((await now(page)).siren).toBe(true);
   expect(errors).toEqual([]);
+});
+
+test.describe("at the paint shop", () => {
+  // A small window: the software renderer of the test draws it faster.
+  test.use({ viewport: { width: 640, height: 360 } });
+
+  test("REQ-098, REQ-050 the paint shop paints the taken car, also after a repair", async ({
+    page,
+  }, info) => {
+    test.setTimeout(300_000);
+    await drawsOnDemand(page);
+    const errors = await load(page);
+    await allLoaded(page);
+    // A silver estate with some damage, taken at the car repair shop: a car that is put somewhere is whole.
+    await teleport(page, { x: -29.39, z: -732.28, heading: 1.6 });
+    await page.evaluate(() => window.__game?.takeCar?.(2, { colour: 0xb4b9be, health: 60 }));
+    await expect.poll(() => now(page)).toMatchObject({ mode: "car", taken: 2, health: 60 });
+    await expect(page.locator("#mission")).toHaveText("Press C to paint the car");
+    /** The share of violet pixels where the car stands in the picture. */
+    const violet = async (name: string) => {
+      await draws(page, true);
+      await drawnNow(page);
+      await drawnNow(page);
+      const png = await page.screenshot({ path: info.outputPath(`${name}.png`), timeout: 60_000 });
+      await draws(page, false);
+      const car = { left: 240, top: 150, width: 160, height: 110 };
+      return (await pixelRatios(page, png, [{ ...car, colour: "violet" }]))[0] ?? NaN;
+    };
+    const before = await violet("silver");
+    await page.keyboard.press("KeyC");
+    const dialog = page.getByRole("dialog", { name: "Paint the car" });
+    await dialog.getByText("Violet").click();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    const painted = await violet("violet");
+    expect((await now(page)).health).toBe(60);
+    await page.keyboard.down("KeyR");
+    await expect.poll(async () => (await now(page)).health).toBe(100);
+    await page.keyboard.up("KeyR");
+    const repaired = await violet("repaired");
+    expect(before).toBeLessThan(0.01);
+    expect(painted).toBeGreaterThan(0.2);
+    // A repair gives it a new body, which keeps the new paint.
+    expect(repaired).toBeGreaterThan(0.2);
+    expect((await now(page)).taken).toBe(2);
+    expect(errors).toEqual([]);
+  });
 });

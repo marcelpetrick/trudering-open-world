@@ -140,6 +140,42 @@ test("REQ-100, REQ-098 a car of the street taken in the 60 s is on the map, and 
   expect(errors).toEqual([]);
 });
 
+test("REQ-100 a reload during the question or in the 60 s leaves the player free, with the car", async ({
+  page,
+}) => {
+  test.setTimeout(400_000);
+  const { errors, start } = await caught(page);
+  /** The player stands at the start on foot, the car is there and drives, and nobody asks or holds. */
+  const free = async () => {
+    await page.reload();
+    await page.waitForFunction(() => window.__ready === true, null, SLOW);
+    await allLoaded(page);
+    // An open question would stop the steps of the game.
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+    await ticksPassed(page, await ticks(page), 30);
+    expect(await now(page)).toEqual({
+      ...start,
+      quiz: { open: false, question: undefined, away: false, impounded: false },
+    });
+    expect(await page.evaluate(() => window.__game?.police?.phase)).toBe("idle");
+    await drive(page);
+    await moves(page, 3);
+  };
+  await free();
+
+  // The second catch, with a wrong answer: the car is at the pound when the page loads again.
+  await teleport(page, FAR);
+  await startChase(page);
+  const dialog = page.getByRole("dialog", { name: "The police have a question" });
+  await expect(dialog).toBeVisible(SLOW);
+  await page.keyboard.type("41");
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeHidden(SLOW);
+  expect(await now(page)).toMatchObject({ mode: "walk", quiz: { away: true, impounded: true } });
+  await free();
+  expect(errors).toEqual([]);
+});
+
 test("REQ-100, REQ-080 an error of the question leaves the player free, with the car", async ({
   page,
   allowed,
