@@ -170,14 +170,14 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 | `car/`, `fx/` | the red car, the buggy, the tank, the [school bus](#school-bus-req-090) and the [bicycle](#riding-the-bicycle-req-093): physics, damage, repair; the boost on Shift ([boost.ts](../src/car/boost.ts) has its rules, [boostFeature.ts](../src/car/boostFeature.ts) its key, its bar and its button, REQ-085); sparks, smoke and explosion ([B9](#b9-vehicles)) |
 | `plane/` | the toy airplane ([B42](#b42-toy-airplane-req-057)) and the parachute with its landing ([B47](#b47-leaving-the-airplane-and-calling-the-car-req-071)) |
 | `throws/` | water balloons and paint shots: flight, first contact, burst, reload, marks and the drawn balloons ([B59](#b59-balloons-and-marks-of-paint-req-096-and-req-097)) |
-| `race/` | the races: the table of the tracks, the rules of a round, the gates, the best times, the box and the result ([B63](#b63-races-req-099)) |
+| `race/` | the races: the table of the tracks, the rules of a round, the gates, the best times, the box and the result ([B65](#b65-races-req-099)) |
 | `meadow/` | the blades of grass and the flowers near the player ([B62](#b62-grass-flowers-bark-and-crowns-req-079)) |
 | `wildlife/` | the fawns and wolves in the woods: where they live, what they do and how they look ([B58](#b58-the-animals-of-the-woods-req-092)) |
 | `cars/` | what the traffic, the parked cars and the police cars share: bodies ([B54](#b54-bodies-of-the-traffic-cars-req-077)), damage ([B55](#b55-cars-that-crumple-and-get-pressed-flat-req-082)), flight after a crash ([B31](#b31-thrown-traffic-cars-req-039)); and the contact of boxes, which the vehicles and the people use too |
 | `npc/` | traffic cars and pedestrians ([B23](#b23-npc-reactions-small-state-machines-req-028-2026-12-16)), and why drivers honk ([B56](#b56-horns-with-a-reason-req-078)). `npc/street/` has the rules of who speaks about a near miss, a crash or damage ([B23](#reactions-in-the-street-req-088)) and, with `dogWalkers.ts`, the [dogs on a leash](#dogs-on-a-leash-req-087) |
 | `police/` | the chase ([B39](#b39-police-chase-req-051)), the officer who runs to a [standing tank](#an-officer-at-a-standing-tank-req-095), and in `police/checks/` the [speed checks](#speed-checks-req-094) |
 | `missions/` | errands, points, paint shops ([B40](#b40-missions-places-and-rules-req-050)) |
-| `border/` | the red line before the edge of the map, and the throw back into it ([B63](#b63-the-edge-of-the-map-req-102)) |
+| `border/` | the red line before the edge of the map, and the throw back into it ([B66](#b66-the-edge-of-the-map-req-102)) |
 | `inside/` | doors, and the rooms behind them ([B48](#b48-walk-in-houses-req-065)) |
 | `riders/` | who waits at the bus stops, boards the school bus and gets off ([B60](#b60-guests-of-the-school-bus-req-090)) |
 | `sport/` | the sports ground of the Feldbergschule and the yards of the three schools; the road worker lays them on the terrain ([B34a](#b34a-the-sports-ground-and-the-school-req-069)) |
@@ -186,7 +186,6 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 | `map/` | the shortest way over the streets, and the pictures, marks and names of the big map ([B44](#b44-big-map-and-route-req-063)) |
 | `roads/`, `signs/`, `street/`, `trees/`, `look/` | roads, street-name signs, street furniture and what breaks, trees, houses, ground, sky and light |
 | `night/` | the switch between day and night, the sky of the night with the moon and the stars where they stand over Trudering, the light of the moon, and the light of the lamps ([REQ-075](#day-and-night-req-075)) |
-| `meadow/` | the grass and the flowers near the player ([B62](#b62-grass-flowers-bark-and-crowns-req-079)) |
 | `night/` | the switch between day and night, the sky of the night with the moon and the stars where they stand over Trudering, and the light of the moon ([REQ-075](#day-and-night-req-075)) |
 | `audio/` | sound ([B20](#b20-sound-procedural-web-audio-2026-12-15)); some of it loads after the start ([the later sounds](#the-later-sounds-req-086)) |
 | `text/` | all texts of the game by key, in four languages, and in `spoken/` the subtitle of each spoken line ([B61](#b61-languages-and-subtitles-req-084)) |
@@ -3631,6 +3630,7 @@ Check: `npx vitest run tests/unit/riders`.
 1. Run `npx vitest run tests/unit/race`. All tests pass.
 2. Run `npm run build`, then `npx playwright test tests/e2e/race.spec.ts --workers 1`. Both tests pass.
 3. Open the game with `?teleport`, get in the car, and run `__teleport("car", 57, -28, 0.66, 0)` in the console of the browser. The box shows "Short round". Press **E**.
+
 ### B64. Bicycles to borrow (REQ-101)
 
 **Purpose.** Bicycles stand in the streets. Who walks up to one rides it, F gets off, and it stays there ([REQ-101](requirements.md#requirements), [A-270 to A-278](requirements.md#assumptions-to-confirm)).
@@ -3657,7 +3657,8 @@ Check: `npx vitest run tests/unit/riders`.
 1. Run `npx vitest run tests/unit/street/bikes.test.ts tests/unit/street/bikes.real.test.ts tests/unit/game/borrowRules.test.ts tests/unit/game/borrowBike.test.ts`. All tests pass.
 2. Run `npm run build`, then `npx playwright test tests/e2e/borrow.spec.ts`. The test passes.
 3. Walk up to a bicycle. `window.__game.bikes` lists all of them with their places, and `riding` is the number of yours.
-### B63. The edge of the map (REQ-102)
+
+### B66. The edge of the map (REQ-102)
 
 **Purpose.** A red line shows where the map ends. Whoever crosses it flies back about 100 m and lands on a free place ([REQ-102](requirements.md#requirements)).
 
