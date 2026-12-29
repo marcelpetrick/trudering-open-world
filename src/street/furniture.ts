@@ -127,10 +127,12 @@ const POLE: Rgb = [0.42, 0.44, 0.46];
 const SIGNAL_POLE: Rgb = [0.3, 0.31, 0.32];
 const HOUSING: Rgb = [0.05, 0.05, 0.05];
 const WHITE_EDGE: Rgb = [0.85, 0.86, 0.86];
-/** The height of a signal post in metres. */
-export const SIGNAL_HEIGHT = { car: 3.9, ped: 2.9 } as const;
+const SIGNAL_HEIGHT = { car: 3.9, ped: 2.9 } as const;
 /** A mast with an arm: its height and the middle of the head on the arm. */
 const MAST = { height: 6.1, middle: 5.4 };
+/** The height of a signal post in metres. */
+export const signalHeight = ({ kind, arm = 0 }: Pick<SignalRecord, "kind" | "arm">) =>
+  arm > 0 ? MAST.height : SIGNAL_HEIGHT[kind];
 const BUTTON: Rgb = [0.95, 0.75, 0.1];
 const FRAME: Rgb = [0.25, 0.27, 0.3];
 const GLASS: Rgb = [0.62, 0.72, 0.78];
@@ -251,7 +253,7 @@ class Furniture {
   signal({ x, z, heading, kind, group, arm = 0 }: SignalRecord) {
     const y = this.heightAt(x, z);
     const car = kind === "car";
-    this.solid.cylinder([x, y, z], 0.06, arm ? MAST.height : SIGNAL_HEIGHT[kind], SIGNAL_POLE);
+    this.solid.cylinder([x, y, z], 0.06, signalHeight({ kind, arm }), SIGNAL_POLE);
     this.signalHead([x, y + (car ? 3.25 : 2.45), z], heading, car, group);
     if (arm) {
       // The mast stands on the right of the lane, so its arm reaches to the left of the traffic.

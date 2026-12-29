@@ -142,7 +142,14 @@ export interface Threat extends MovingCar {
 export type Solid = Box & Partial<Velocity>;
 
 /** The light for people at the start of a crossing; "off" where there is none, or a dark one. */
-export type WalkLight = (edge: number) => "red" | "green" | "off";
+export interface WalkLight {
+  (edge: number): "red" | "green" | "off";
+  /**
+   * True when somebody on the crossing `from` goes on over `to` at red: they are the two halves of one
+   * crossing. At a corner the second one leads over the other road. Without it they always go on.
+   */
+  readonly goesOn?: (from: number, to: number) => boolean;
+}
 
 export interface PedestrianWorld {
   /** A number in [0, 1), from the seeded random numbers. */
@@ -466,8 +473,13 @@ export function writeDogHome(
 type Way = readonly [ax: number, az: number, bx: number, bz: number];
 
 /** CR-09: true when a fence stands between two places. */
-const overFence = ({ fenceBetween }: PedestrianWorld, ...way: Way): boolean =>
-  fenceBetween?.(...way, "standing", "fence") ?? false;
+const overFence = (
+  { fenceBetween }: PedestrianWorld,
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number,
+): boolean => fenceBetween?.(ax, az, bx, bz, "standing", "fence") ?? false;
 
 /** True when a fence stands between two places, or for somebody with a dog a hedge (REQ-087). */
 const fenced = ({ dog }: Pedestrian, world: PedestrianWorld, ...way: Way): boolean =>
@@ -767,7 +779,11 @@ function walkOn(walk: WalkGraph, person: Pedestrian, dt: number, world: Pedestri
     const edge = mateEdge(walk, person, vertex) ?? nextEdge(walk, vertex, person, world);
     const rest = person.t - length;
     // Whoever is on the road already goes on over the second half of a crossing, also at red.
-    const onRoad = walk.edges[person.edge]?.crossing === true && world.walkLight?.(edge) === "red";
+    const { walkLight } = world;
+    const onRoad =
+      walk.edges[person.edge]?.crossing === true &&
+      walkLight?.(edge) === "red" &&
+      (walkLight.goesOn?.(person.edge, edge) ?? true);
     person.t = length;
     changePath(walk, person, () => {
       person.t = 0;
@@ -1126,8 +1142,15 @@ function separate(people: readonly Pedestrian[]) {
   }
 }
 
+/**
+ * Where the person at hand ends their step (REQ-073: worked out once, as most are moved no more).
+ * Whatever moves them in the second half of the step writes it again.
+ */
+const end: Pose = { x: 0, z: 0, heading: 0 };
+
+/** Writes `end` again; true when it is in a building. */
 function inBuilding(walk: WalkGraph, person: Pedestrian, world: PedestrianWorld): boolean {
-  const { x, z } = writePose(walk, person, spot);
+  const { x, z } = writePose(walk, person, end);
   return world.insideFootprint(x, z);
 }
 
@@ -1149,6 +1172,7 @@ function leaveBuilding(walk: WalkGraph, person: Pedestrian, i: number, world: Pe
   person.forward = forwardBefore[i] !== 1;
   person.t = (walk.edges[edge]?.length ?? 0) - (tBefore[i] as number);
   person.heading += Math.PI;
+  writePose(walk, person, end);
 }
 
 /** Puts everybody into the grid at their places in xs and zs. */
@@ -1248,7 +1272,7 @@ function keepBehindFence(
   fast: readonly Solid[],
 ) {
   const [fromX, fromZ] = [xs[i] as number, zs[i] as number];
-  const { x: wishX, z: wishZ } = writePose(walk, person, spot);
+  const { x: wishX, z: wishZ } = end;
   if (!overFence(world, fromX, fromZ, wishX, wishZ)) return;
   const { edge, forward, t, phase } = person;
   goBack(person, i);
@@ -1265,6 +1289,7 @@ function keepBehindFence(
   if (isFree) Object.assign(person, { edge, forward, t, phase });
   standAt(walk, person, isFree ? x : fromX, isFree ? z : fromZ);
   spendPush(person);
+  writePose(walk, person, end);
 }
 
 /**
@@ -1280,8 +1305,8 @@ function settle(
 ) {
   const fromX = xs[i] as number;
   const fromZ = zs[i] as number;
-  const wish = writePose(walk, person, corner);
-  let { x, z } = wish;
+  const { x: wishX, z: wishZ } = end;
+  let [x, z] = [wishX, wishZ];
   const near = nearTo(fromX, fromZ, 2);
   const jumps = person.fleeing > 0;
   if (near.length === 0) {
@@ -1327,12 +1352,13 @@ function settle(
   } else if (person.edge === edgesBefore[i] && person.forward === (forwardBefore[i] === 1)) {
     // What holds them back on their way takes back the way that they have walked in this step.
     const { heading } = person;
-    const back = (x - wish.x) * Math.sin(heading) + (z - wish.z) * Math.cos(heading);
+    const back = (x - wishX) * Math.sin(heading) + (z - wishZ) * Math.cos(heading);
     const walked = person.t - (tBefore[i] as number);
     person.t -= Math.max(0, Math.min(walked, -back));
   }
   standAt(walk, person, x, z);
   if (barred) spendPush(person);
+  writePose(walk, person, end);
 }
 
 /** Moves everyone by dt seconds. */
@@ -1387,9 +1413,8 @@ export function stepPedestrians(
     settle(walk, person, i, dt, world);
     for (const box of fast) keepClear(walk, person, box, world);
     keepBehindFence(walk, person, i, dt, world, fast);
-    const { x, z } = writePose(walk, person, spot);
-    xs[i] = x;
-    zs[i] = z;
+    xs[i] = end.x;
+    zs[i] = end.z;
     const walked = person.t - (tBefore[i] as number);
     const stands = person.edge === edgesBefore[i] && walked < SLOWEST_WALK * person.speed * dt;
     person.held = stands && pedestrianMoving(person) ? person.held + dt : 0;
@@ -1402,14 +1427,15 @@ export function stepPedestrians(
  * past a fence (CR-09).
  */
 function keepClear(walk: WalkGraph, person: Pedestrian, box: Box, world: PedestrianWorld) {
-  const pose = pedestrianPose(walk, person);
-  const exits = circleExits(pose.x, pose.z, PERSON_RADIUS + CAR_GAP, box);
-  const near = exits.filter(({ x, z }) => !overFence(world, pose.x, pose.z, x, z));
+  const { x: fromX, z: fromZ } = end;
+  const exits = circleExits(fromX, fromZ, PERSON_RADIUS + CAR_GAP, box);
+  const near = exits.filter(({ x, z }) => !overFence(world, fromX, fromZ, x, z));
   const [nearest] = near;
   if (!nearest) return;
   const open = near.filter((spot) => !world.insideFootprint(spot.x, spot.z));
-  const free = open.find(({ x, z }) => !fenced(person, world, pose.x, pose.z, x, z));
+  const free = open.find(({ x, z }) => !fenced(person, world, fromX, fromZ, x, z));
   const exit = free ?? open[0] ?? nearest;
-  person.dodgeX += exit.x - pose.x;
-  person.dodgeZ += exit.z - pose.z;
+  person.dodgeX += exit.x - fromX;
+  person.dodgeZ += exit.z - fromZ;
+  writePose(walk, person, end);
 }

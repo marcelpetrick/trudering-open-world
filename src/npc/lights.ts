@@ -215,6 +215,7 @@ export function planSignals(
 
 interface PeopleLights {
   readonly crossings: SignalPlan["crossings"];
+  readonly phases: SignalPlan["signals"];
   /** What the signal with this place in the list shows people now. */
   readonly light: (signal: number) => PedAspect;
 }
@@ -235,15 +236,19 @@ export function createJunctionLights(
   const junctionOf = groupNodes(centres, controlled);
   const junctionOfSignal = nearestJunctions(centres, junctionOf, signals);
   const dark = new Set<number>();
+  const groupAt = (edge: number) => people?.phases[people.crossings.get(edge) ?? -1]?.group;
+  const walkLight: WalkLight = (edge) => {
+    const signal = people?.crossings.get(edge);
+    if (people === undefined || signal === undefined) return "off";
+    return dark.has(junctionOfSignal[signal] ?? -1) ? "off" : people.light(signal);
+  };
   return {
     junctionOfSignal,
     lights: ((node, heading) =>
       dark.has(junctionOf.get(node) ?? -1) ? "off" : base(node, heading)) as TrafficLightState,
-    /** The light for people on the walking path `edge`. */
-    walkLight: ((edge) => {
-      const signal = people?.crossings.get(edge);
-      if (people === undefined || signal === undefined) return "off";
-      return dark.has(junctionOfSignal[signal] ?? -1) ? "off" : people.light(signal);
+    /** The light for people on the walking path `edge`; both halves of a crossing are in one group. */
+    walkLight: Object.assign(walkLight, {
+      goesOn: (from: number, to: number) => groupAt(from) === groupAt(to),
     }) as WalkLight,
     darken(signal: number) {
       const junction = junctionOfSignal[signal] ?? -1;

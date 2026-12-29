@@ -494,9 +494,10 @@ function linkOver(graph: RoadGraph, car: TrafficCar, node: number) {
  * is over it already, but not clear of it, counts too.
  */
 function waysMeet(graph: RoadGraph, car: TrafficCar, other: TrafficCar, node: number) {
-  const own = linkOver(graph, car, node) as number;
+  const own = linkOver(graph, car, node);
   const theirs = linkOver(graph, other, node);
-  if (theirs === undefined) return true;
+  // The way of a car can end before the junction: nobody knows then how far apart they are.
+  if (own === undefined || theirs === undefined) return true;
   return linkGap(graph, own, theirs) < halfWidth(car) + halfWidth(other) + PASSING_ROOM;
 }
 
@@ -522,7 +523,9 @@ function oncoming(
   if (!turnsLeft(graph, car, index)) return undefined;
   const lane = laneAt(graph, index);
   const own = lanePose(lane, lane.length).heading;
-  const nodes = [index, ...wayThrough(graph, car, index)].map((at) => laneAt(graph, at).node);
+  // The street after the turn ends at the next junction, which the car does not cross yet.
+  const links = wayThrough(graph, car, index).map((at) => laneAt(graph, at));
+  const nodes = links.filter(({ junction }) => junction).map(({ node }) => node);
   return cars.find((other) => {
     const at = laneAt(graph, other.lane);
     if (at.junction || !nodes.includes(at.node) || at.length - other.s > YIELD_REACH) return false;

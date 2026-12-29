@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-073: a sort of the trees costs what changes, not what stands.
-import { InstancedMesh, Texture, Vector3, type BufferAttribute, type Mesh } from "three";
+import {
+  Frustum,
+  InstancedMesh,
+  PerspectiveCamera,
+  Texture,
+  Vector3,
+  type BufferAttribute,
+  type Mesh,
+} from "three";
 import { describe, expect, it, vi } from "vitest";
 import { createTreeMeshes } from "../../../src/trees";
 import { createTreeInstances } from "../../../src/trees/instances";
@@ -121,6 +129,46 @@ describe("sorting the trees by distance (REQ-073)", () => {
     // 196 cells and the trees of the cells that a limit crosses; before, all 3,600 trees.
     expect(measured.mock.calls.length).toBeLessThan(1800);
     measured.mockRestore();
+  });
+
+  describe("with a camera", () => {
+    const view = new PerspectiveCamera(60, 16 / 9, 0.1, 3000);
+    const look = (x: number, angle: number) => {
+      view.position.set(x, 2, 0);
+      view.lookAt(x + Math.cos(angle), 2, Math.sin(angle));
+      return view;
+    };
+
+    it("draws after many turns and ways what it draws at first sight", () => {
+      const { meshes, updateLod } = createTreeMeshes(forest, flat, textures());
+      // On the spot, on the way, a jump beyond the forest and back, and always another direction.
+      const path = [0, 0, 1, 9, 9, 60, 1500, 1500, 60, 60, -300, 0, 0];
+      path.forEach((x, i) => {
+        updateLod(look(x, i * 1.3).position, view);
+        if (i % 3 !== 0) return;
+        const fresh = createTreeMeshes(forest, flat, textures());
+        fresh.updateLod(view.position, view);
+        expect(drawn(meshes)).toEqual(drawn(fresh.meshes));
+      });
+    });
+
+    it("asks only for the squares that have near trees while it turns on the spot", () => {
+      const { updateLod } = createTreeMeshes(forest, flat, textures());
+      const asked = vi.spyOn(Frustum.prototype, "intersectsSphere");
+      const count = (x: number, angle: number) => {
+        asked.mockClear();
+        updateLod(look(x, angle).position, view);
+        return asked.mock.calls.length;
+      };
+      expect(count(-440, 0)).toBe(196);
+      // A quarter of a circle of 250 m round the edge of the forest, in squares of 64 m.
+      const near = count(-440, 1);
+      expect(near).toBeGreaterThan(20);
+      expect(near).toBeLessThan(60);
+      expect(count(5000, 0)).toBeGreaterThan(0);
+      expect(count(5000, 1)).toBe(0);
+      asked.mockRestore();
+    });
   });
 
   it("does nothing on a second sort from the same place", () => {

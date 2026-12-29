@@ -8,8 +8,9 @@ import type { Camera, Texture } from "three";
 import type { HeightField } from "../game/terrainHeight";
 import { WORKER_TIME_LIMIT } from "../fx/softGround";
 import type { WorldBounds } from "../game/worldArea";
+import { optional } from "../guard/files";
 import type { FetchFile } from "../guard/worldFetch";
-import { parseRoads } from "../roads/format";
+import { parseRoads, type RoadMesh } from "../roads/format";
 import { createRoadQueries } from "../roads/height";
 import { meadowGround, type MeadowPlaces } from "./ground";
 import type { LawnRequest } from "./lawnBits";
@@ -23,11 +24,8 @@ export const COURT_FILES = ["sports", "yardTurner", "yardMarkgraf", "yardFeldber
 const NO_HEIGHTS = {} as HeightField;
 
 /** All that is drawn on these grounds, also their sand, is bare. One index for all is one question. */
-export const courtsOf = (files: readonly ArrayBuffer[]) =>
-  createRoadQueries(
-    files.flatMap((file) => parseRoads(file).meshes),
-    NO_HEIGHTS,
-  ).coverAt;
+export const courtsOf = (meshes: readonly RoadMesh[]) =>
+  createRoadQueries(meshes, NO_HEIGHTS).coverAt;
 
 /** The map of the lawns; undefined when this browser cannot read it beside the game. */
 export function readLawns(request: LawnRequest): Promise<Uint8Array | undefined> {
@@ -54,6 +52,8 @@ export interface MeadowWorld extends Omit<MeadowPlaces, "lawns" | "bounds" | "co
   readonly files: Readonly<Record<string, unknown>>;
   readonly manifestUrl: URL;
   readonly fetchFile: FetchFile;
+  /** Hears about each file with courts that is missing or broken: the grass grows without them. */
+  readonly warn: (text: string) => void;
   /** The aerial photo of the whole world. */
   readonly photo: Texture | undefined;
 }
@@ -69,7 +69,9 @@ export async function openMeadow(world: MeadowWorld) {
     load(ground).then((file) => file.blob()),
     ...COURT_FILES.flatMap((name) => {
       const file = files[name];
-      return typeof file === "string" ? [load(file).then((answer) => answer.arrayBuffer())] : [];
+      if (typeof file !== "string") return [];
+      const read = async () => parseRoads(await (await load(file)).arrayBuffer()).meshes;
+      return [optional(`The courts of ${file}`, read, [], world.warn)];
     }),
   ]);
   const lawns = await readLawns({
@@ -78,7 +80,7 @@ export async function openMeadow(world: MeadowWorld) {
   });
   if (!lawns) return undefined;
   const meadow = createMeadow(
-    meadowGround({ ...world, bounds, lawns, courtAt: courtsOf(grounds) }),
+    meadowGround({ ...world, bounds, lawns, courtAt: courtsOf(grounds.flat()) }),
     photo,
     bounds,
   );

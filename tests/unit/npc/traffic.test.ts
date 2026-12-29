@@ -591,6 +591,168 @@ describe("traffic", () => {
     }
   });
 
+  it.each([60, 200])(
+    "REQ-026 a left turn at green does not mind the next junction, %i m farther on",
+    (length) => {
+      // From the west to the north; there a street from the east crosses at a second junction.
+      const graph = graphOf([
+        lane(
+          [
+            [-100, 1.5],
+            [-8, 1.5],
+          ],
+          50,
+          [1],
+          { to: 0 },
+        ),
+        lane(
+          [
+            [-8, 1.5],
+            [0, 0],
+            [1.5, -8],
+          ],
+          30,
+          [2],
+          { j: 0 },
+        ),
+        lane(
+          [
+            [1.5, -8],
+            [1.5, -length],
+          ],
+          50,
+          [3],
+          { to: 2 },
+        ),
+        lane(
+          [
+            [1.5, -length],
+            [1.5, -length - 16],
+          ],
+          50,
+          [4],
+          { j: 2 },
+        ),
+        lane(
+          [
+            [1.5, -length - 16],
+            [1.5, -length - 200],
+          ],
+          50,
+          [],
+          { to: 1 },
+        ),
+        lane(
+          [
+            [100, -length - 8],
+            [9, -length - 8],
+          ],
+          50,
+          [6],
+          { to: 2 },
+        ),
+        lane(
+          [
+            [9, -length - 8],
+            [-9, -length - 8],
+          ],
+          50,
+          [7],
+          { j: 2 },
+        ),
+        lane(
+          [
+            [-9, -length - 8],
+            [-200, -length - 8],
+          ],
+          50,
+          [],
+          { to: 1 },
+        ),
+      ]);
+      let turned = Infinity;
+      let crossed = Infinity;
+      const cars = [car(graph, 1, 0, 88, 0), car(graph, 2, 5, 70, 0)];
+      run(graph, cars, 20, input({ trafficLightState: () => "green" }), (live, time) => {
+        const on = (id: number) => live.find((one) => one.id === id)?.lane;
+        if (on(1) === 1) turned = Math.min(turned, time);
+        if (on(2) === 6) crossed = Math.min(crossed, time);
+      });
+      // It turns at once, and does not wait until the other one is over its own junction.
+      expect(turned).toBeLessThan(2.5);
+      expect(crossed).toBeGreaterThan(turned);
+    },
+  );
+
+  it("REQ-026 waits for a car on the junction at the short end of its street", () => {
+    // Lane 2 is 3 m long and leads nowhere, so the car has no way over node 2, where another one drives.
+    const graph = graphOf([
+      lane(
+        [
+          [-100, 0],
+          [-5, 0],
+        ],
+        50,
+        [1],
+        { to: 0 },
+      ),
+      lane(
+        [
+          [-5, 0],
+          [5, 0],
+        ],
+        50,
+        [2],
+        { j: 0 },
+      ),
+      lane(
+        [
+          [5, 0],
+          [8, 0],
+        ],
+        50,
+        [],
+        { to: 2 },
+      ),
+      lane(
+        [
+          [12, 40],
+          [12, 5],
+        ],
+        50,
+        [4],
+        { to: 2 },
+      ),
+      lane(
+        [
+          [12, 5],
+          [12, -5],
+        ],
+        50,
+        [5],
+        { j: 2 },
+      ),
+      lane(
+        [
+          [12, -5],
+          [12, -60],
+        ],
+        50,
+        [],
+        { to: 1 },
+      ),
+    ]);
+    const crossing = { ...car(graph, 2, 4, 2, 0), stalled: 3 };
+    const seen: (number | undefined)[] = [];
+    const green = input({ trafficLightState: () => "green" });
+    run(graph, [car(graph, 1, 0, 90, 0), crossing], 15, green, (live) => {
+      seen.push(live.find(({ id }) => id === 1)?.lane);
+    });
+    // While the other one stands there it stays before the junction, then it drives out of the map.
+    expect(seen[Math.round(2.5 / DT)]).toBe(0);
+    expect(seen.at(-1)).toBeUndefined();
+  });
+
   it("drives on at red when it is too close to stop", () => {
     const graph = junction({ yieldTo: [] });
     const red = input({ trafficLightState: () => "red" });

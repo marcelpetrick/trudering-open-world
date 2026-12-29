@@ -143,6 +143,8 @@ export function createTreeMeshes(
     casts: false,
   }));
   const cells = treeCells(trees);
+  /** Those of them that change with the view. Most squares are far, and show the same from every side. */
+  let nearCells = cells;
 
   function sortTree(tree: (typeof trees)[number], camera: Vector3, seen: boolean) {
     const { instance, sets } = tree;
@@ -240,15 +242,18 @@ export function createTreeMeshes(
         projection.multiplyMatrices(view.projectionMatrix, view.matrixWorldInverse);
         frustum.setFromProjectionMatrix(projection);
       }
-      for (const cell of cells) {
+      for (const cell of moved ? cells : nearCells) {
         const state = moved ? sharedState(cell, eye) : cell.state;
+        // It stays far: whether it is in view changes nothing.
+        if (state === FAR_STATE && cell.state === FAR_STATE) continue;
         const seen = !view || frustum.intersectsSphere(probe.set(cell.centre, cell.extent));
         const same = state !== undefined && state === cell.state;
-        const turned = seen !== cell.seen && state !== FAR_STATE;
+        const turned = seen !== cell.seen;
         cell.seen = seen;
         cell.state = state;
         if (turned || (moved && !same)) for (const tree of cell.plants) sortTree(tree, eye, seen);
       }
+      if (moved) nearCells = cells.filter(({ state }) => state !== FAR_STATE);
     },
   };
 }

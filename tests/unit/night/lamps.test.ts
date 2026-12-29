@@ -292,6 +292,30 @@ describe("REQ-075 the traffic", () => {
       expect(map[0]?.tint?.[0]).toBeGreaterThan(5 * (map[0]?.tint?.[1] ?? 1));
     });
 
+    it("has its lamps where a dented car stands, whose mesh is at its place (REQ-082)", () => {
+      const turned = (from: Matrix4) => {
+        const mesh = drawnCar({ driver: 1 });
+        const place = new Matrix4().makeTranslation(3, GROUND, -20).multiply(from);
+        mesh.setMatrixAt(0, place);
+        return mesh;
+      };
+      const quarter = new Matrix4().makeRotationY(Math.PI / 2);
+      const own = drawnCar({ driver: 1 });
+      own.setMatrixAt(0, new Matrix4());
+      own.position.set(3, GROUND, -20);
+      own.quaternion.setFromRotationMatrix(quarter);
+      const [dented, whole] = [picture(own), picture(turned(quarter))];
+      expect(whole.glow).toHaveLength(6);
+      expect(dented.map).toHaveLength(1);
+      const numbers = ({ map, glow }: typeof whole) =>
+        [...map, ...glow].flatMap((square) => Object.values(square).flat());
+      const wanted = numbers(whole);
+      expect(numbers(dented)).toHaveLength(wanted.length);
+      numbers(dented).forEach((value, i) => {
+        expect(value).toBeCloseTo(wanted[i] as number, 5);
+      });
+    });
+
     it("is dark when nobody drives it, and when it is far away", () => {
       expect(picture(drawnCar({ driver: 0 }))).toEqual({ map: [], glow: [] });
       expect(picture(drawnCar({ driver: 1 }, -300))).toEqual({ map: [], glow: [] });

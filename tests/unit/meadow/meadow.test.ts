@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-079: the grass around the camera, in one draw call.
 import {
+  Frustum,
   PerspectiveCamera,
   Scene,
   ShaderChunk,
@@ -160,6 +161,31 @@ describe("REQ-079 the meadow", () => {
     expect(texture.updateRanges.map(({ count }) => count)).toEqual(
       Array(3).fill(TUFTS * TUFT_NUMBERS),
     );
+  });
+
+  it("lists nothing again while the camera stands still and nothing is planted (REQ-073)", () => {
+    const { meadow, listed } = meadowOn();
+    const asked = vi.spyOn(Frustum.prototype, "intersectsBox");
+    /** Whether a picture made a new list. */
+    const lists = (camera = eye(), most = ALL) => {
+      asked.mockClear();
+      meadow.update(camera, [], most);
+      return asked.mock.calls.length > 0;
+    };
+    expect(lists(eye(), 200)).toBe(true);
+    const some = listed();
+    // More squares are planted, then none is missing.
+    expect(lists()).toBe(true);
+    const all = listed();
+    expect(all.length).toBeGreaterThan(some.length);
+    expect(lists()).toBe(false);
+    expect(listed()).toEqual(all);
+    expect(meadow.mesh.visible).toBe(true);
+    expect(lists(eye(0, 0, { turn: 0.01 }))).toBe(true);
+    expect(lists(eye(0.01))).toBe(true);
+    expect(lists()).toBe(true);
+    expect(listed()).toEqual(all);
+    asked.mockRestore();
   });
 
   it("asks for each row once, however long no grass is in view", () => {

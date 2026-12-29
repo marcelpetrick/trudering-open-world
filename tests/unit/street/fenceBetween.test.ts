@@ -2,6 +2,7 @@
 // REQ-087: a fence or hedge between two places, as the map has it and as it stands now.
 import { describe, expect, it } from "vitest";
 import { createCarCollisionGrid } from "../../../src/car/collision";
+import { createRng } from "../../../src/rng";
 import { createBreakables, type Break } from "../../../src/street/breakables";
 import { createFenceBetween } from "../../../src/street/fenceBetween";
 import { emptyStreetLife, type BarrierRecord } from "../../../src/street/furniture";
@@ -111,6 +112,61 @@ describe("a fence between two places (REQ-087)", () => {
     expect([-1.1, 20].map(across)).toEqual([true, false]);
     expect(fenced(-1, 20, 1, 20, "built")).toBe(true);
     expect(fenced(8, 2, 10, 2, "standing")).toBe(true);
+  });
+
+  it("answers for every way like a look at each single piece (REQ-073)", () => {
+    const random = createRng(23);
+    const range = (from: number, to: number) => random.range(from, to);
+    const place = (reach: number) => [range(-reach, reach), range(-reach, reach)] as const;
+    const lines = Array.from({ length: 80 }, () => {
+      const [x, z] = place(60);
+      return line({
+        p: [[x, z], ...[1, 2].map(() => [x + range(-9, 9), z + range(-9, 9)])] as never,
+      });
+    });
+    const [hedges, fences] = [lines.slice(0, 30), lines.slice(30)];
+    // Two pieces for each line, the hedges first. Every fifth piece has an opening in its middle.
+    const pieces = lines.flatMap(({ p }, i) =>
+      [0, 1].map((at) => ({ a: p[at], b: p[at + 1], hedge: i < 30, ref: 2 * i + at })),
+    ) as { a: [number, number]; b: [number, number]; hedge: boolean; ref: number }[];
+    const long = ({ a, b }: (typeof pieces)[number]) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const isTorn = ({ ref }: { ref: number }) => ref % 5 === 0;
+    const breaks = pieces.filter(isTorn).map((piece): Barrier => {
+      const [ref, length] = [piece.ref, long(piece)];
+      const standing = [
+        [0, length / 3],
+        [length / 2, length],
+      ] as const;
+      return { barrier: { ref, from: [0, 0], to: [0, 0], standing } };
+    });
+    const asked = between(fences, hedges, breaks);
+    let hits = 0;
+    for (let i = 0; i < 4000; i++) {
+      const [ax, az] = place(70);
+      // Steps of a person within a cell, ways over some cells, and nowhere at all.
+      const far = [0, 0.03, 1, 20, 60][random.int(5)] as number;
+      const [bx, bz] = [ax + range(-far, far), az + range(-far, far)];
+      for (const which of ["built", "standing"] as const)
+        for (const only of [undefined, "fence"] as const) {
+          const expected = pieces.some((piece) => {
+            const { a, b, hedge } = piece;
+            if (only && hedge) return false;
+            /** On which side of the line from p to q a place is. */
+            const side = (p: readonly number[], q: readonly number[], x: number, z: number) =>
+              ((q[0] as number) - (p[0] as number)) * (z - (p[1] as number)) -
+              ((q[1] as number) - (p[1] as number)) * (x - (p[0] as number));
+            const [from, to] = [side(a, b, ax, az), side(a, b, bx, bz)];
+            const way = [[ax, az] as const, [bx, bz] as const] as const;
+            const [start, end] = [side(...way, ...a), side(...way, ...b)];
+            if (from * to >= 0 || start * end >= 0) return false;
+            const share = start / (start - end);
+            return which === "built" || !isTorn(piece) || share <= 1 / 3 || share >= 1 / 2;
+          });
+          expect(asked(ax, az, bx, bz, which, only)).toBe(expected);
+          if (expected) hits += 1;
+        }
+    }
+    expect(hits).toBeGreaterThan(1000);
   });
 
   it("follows a car that drives through a fence (breakables.ts)", () => {

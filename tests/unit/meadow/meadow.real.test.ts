@@ -28,8 +28,8 @@ describe("REQ-079 the meadow on the shipped map", () => {
   data.forEach((kind, cell) => {
     if (kind <= 1) lawns[cell >> 3] = (lawns[cell >> 3] as number) | (1 << (cell & 7));
   });
-  const files = COURT_FILES.map((name) => worldFile(manifest.files[name] as string));
-  const courtAt = courtsOf(files);
+  const courts = COURT_FILES.map((name) => parseRoads(worldFile(manifest.files[name] as string)));
+  const courtAt = courtsOf(courts.flatMap(({ meshes }) => meshes));
   const ground = meadowGround({
     ...{ lawns, bounds: manifest.bounds as NonNullable<Manifest["bounds"]>, courtAt },
     coverAt: roads.coverAt,

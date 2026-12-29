@@ -160,21 +160,26 @@ export function createLamps(
     glow.halo(at, 0.6, times(TAIL, AIR.tail * by), facing);
   };
 
-  /** The lamps of the cars in view: their numbers are in the buffers that draw the cars. */
+  /**
+   * The lamps of the cars in view: their numbers are in the buffers that draw the cars. A dented car
+   * has a mesh of its own, which stands at the place of the car (REQ-082).
+   */
   function carsInView(meshes: readonly Object3D[], eye: Place) {
     for (const mesh of meshes) {
       if (!(mesh instanceof InstancedMesh) || !mesh.visible) continue;
       const { instanceLamps, instanceVariant } = (mesh as InstancedMesh).geometry.attributes;
       if (!instanceLamps || !instanceVariant) continue;
-      const places = (mesh as InstancedMesh).instanceMatrix.array;
+      mesh.updateWorldMatrix(true, false);
+      const { elements } = slotPlace;
       for (let slot = 0; slot < mesh.count; slot++) {
         const driver = instanceLamps.getW(slot);
         if (driver < 0.5) continue;
-        const number = (k: number) => places[16 * slot + k] as number;
-        const [x, y, z] = [number(12), number(13), number(14)];
+        mesh.getMatrixAt(slot, slotPlace);
+        slotPlace.premultiply(mesh.matrixWorld);
+        const [x, y, z] = [elements[12], elements[13], elements[14]];
         const far = Math.hypot(x - eye.x, y - eye.y, z - eye.z);
         if (far > SEEN.car) continue;
-        const ahead = { x: number(8), y: 0, z: number(0) };
+        const ahead = { x: elements[8], y: 0, z: elements[10] };
         const behind = { x: -ahead.x, y: 0, z: -ahead.z };
         const variant = instanceVariant.getX(slot);
         const { front, rear } = STREET_LAMPS[variant] as (typeof STREET_LAMPS)[number];

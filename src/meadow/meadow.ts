@@ -63,6 +63,9 @@ export function createMeadow(ground: MeadowGround, photo: Texture, bounds: World
   }));
   const frustum = new Frustum();
   const view = new Matrix4();
+  /** The view of the last list, and how many groups it has; -1 when squares were planted since. */
+  const listedView = new Matrix4();
+  let listed = -1;
   const box = new Box3();
   const seen: Square[] = [];
   const missing: { cx: number; cz: number; away: number }[] = [];
@@ -82,6 +85,7 @@ export function createMeadow(ground: MeadowGround, photo: Texture, bounds: World
     const rest = planted.count * TUFT_NUMBERS;
     row.fill(0, rest, Math.ceil(rest / CHUNK_NUMBERS) * CHUNK_NUMBERS);
     Object.assign(squares[slot] as Square, { cx, cz, ...planted });
+    listed = -1;
     if (planted.count === 0) return;
     tufts.needsUpdate = true;
     send(slot);
@@ -117,6 +121,9 @@ export function createMeadow(ground: MeadowGround, photo: Texture, bounds: World
     frustum.setFromProjectionMatrix(
       view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
     );
+    // A camera that stands still sees the same groups as in the last picture.
+    if (listed >= 0 && view.equals(listedView)) return listed;
+    listedView.copy(view);
     seen.length = 0;
     for (const square of squares) {
       const { cx, cz, count, low, high } = square;
@@ -141,6 +148,7 @@ export function createMeadow(ground: MeadowGround, photo: Texture, bounds: World
       }
     }
     if (changed) chunk.needsUpdate = true;
+    listed = used;
     return used;
   }
 

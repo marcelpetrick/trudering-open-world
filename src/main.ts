@@ -597,6 +597,7 @@ async function start() {
     ).openMeadow({
       ...{ ...world, ramps, coverAt: world.roads.coverAt, inHouse: world.collider.insideFootprint },
       ...{ houses: world.outlines, goals: streetObjects.goals, photo: world.look?.pictures[0] },
+      warn: guard.missing,
     });
     if (!made) return;
     await compile(made.mesh);
@@ -715,7 +716,7 @@ async function start() {
       (node, heading) => streetLife?.trafficLightState(node, heading) ?? "off",
       signalPlan &&
         streetLife && {
-          crossings: signalPlan.crossings,
+          ...{ crossings: signalPlan.crossings, phases: signalPlan.signals },
           light: (head) => streetLife.walkLight(head),
         },
     );

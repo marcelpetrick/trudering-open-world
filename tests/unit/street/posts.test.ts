@@ -112,6 +112,7 @@ describe("REQ-041 posts of the street", () => {
     street.signals.push(
       { x: 7, z: 8, heading: 2, kind: "car", group: 0 },
       { x: 9, z: 10, heading: 3, kind: "ped", group: 1 },
+      { x: 9, z: 12, heading: 1, kind: "car", group: 1, arm: 4 },
     );
     const posts = collectPosts(street, [{ x: 11, z: 12, plates: [{ name: "A", heading: 0 }] }]);
     expect(posts).toEqual([
@@ -120,6 +121,8 @@ describe("REQ-041 posts of the street", () => {
       { kind: "bollard", ref: 0, x: 5, z: 6, radius: 0.08, height: 0.9 },
       { kind: "signal", ref: 0, x: 7, z: 8, radius: 0.075, height: 3.9, arm: 2 },
       { kind: "signal", ref: 1, x: 9, z: 10, radius: 0.075, height: 2.9, arm: 3 },
+      // A mast with a second head over the road.
+      { kind: "signal", ref: 2, x: 9, z: 12, radius: 0.075, height: 6.1, arm: 1 },
       { kind: "streetName", ref: 0, x: 11, z: 12, radius: 0.03, height: 2.83 },
     ]);
   });

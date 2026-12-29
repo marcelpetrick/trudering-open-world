@@ -118,6 +118,23 @@ describe("pedestrians", () => {
     expect(walker.t).toBeGreaterThan(1);
   });
 
+  it("REQ-026 wait at red between two crossings round a corner, which have lights of their own", () => {
+    const { walk: round } = graphOf([], {
+      xz: [0, 0, 100, 0, 150, 0, 150, 50],
+      e: [0, 1, 0, 1, 2, 1, 2, 3, 1],
+    });
+    const asked: [number, number][] = [];
+    const goesOn = (from: number, to: number) => {
+      asked.push([from, to]);
+      return false;
+    };
+    const walkLight = Object.assign(() => "red" as const, { goesOn });
+    const walker = person(1, 4.9, true);
+    for (let i = 0; i < 30; i++) stepPedestrians(round, [walker], DT, world({ walkLight }));
+    expect([walker.edge, walker.t, walker.waited > 0.9]).toEqual([2, 0, true]);
+    expect(asked).toEqual([[1, 2]]);
+  });
+
   it("cross anyway after waiting too long", () => {
     const walker = person(4, 0, true, { waited: 0.01 });
     run([walker], 9, world({ cars: [{ x: 40, z: -5, speed: 5 }] }));

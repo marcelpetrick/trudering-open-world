@@ -827,7 +827,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
 
   /** One fixed step of the thrown cars; the cars they knock away leave the traffic. */
   function stepWrecks() {
-    const knocked = pileup.step(laneCars());
+    const knocked = pileup.step(pileup.wrecks.length > 0 ? laneCars() : []);
     if (knocked.length > 0) cars = cars.filter(({ id }) => !knocked.includes(id));
   }
 
@@ -988,14 +988,18 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
       }
       const walkers = [...peopleInTheWay(), ...guestsInTheWay()];
       stepMarks(dt);
+      // Only drivers and hit cars look at what is around: mostly there are none.
+      const isCalm =
+        pileup.wrecks.length === 0 && standing.size === 0 && aftermath.taken.length === 0;
+      const boxesAround = () => [
+        ...carBoxes(),
+        ...(playerBox ? [playerBox] : []),
+        ...police,
+        ...(view.walker ? [{ ...view.walker, ...WALKER_BOX }] : []),
+        ...lying.map((box) => ({ ...box, speed: 0, vx: box.sliding?.vx, vz: box.sliding?.vz })),
+      ];
       stepAftermath(dt, {
-        boxes: [
-          ...carBoxes(),
-          ...(playerBox ? [playerBox] : []),
-          ...police,
-          ...(view.walker ? [{ ...view.walker, ...WALKER_BOX }] : []),
-          ...lying.map((box) => ({ ...box, speed: 0, vx: box.sliding?.vx, vz: box.sliding?.vz })),
-        ],
+        boxes: isCalm ? [] : boxesAround(),
         people: walkers,
         player: view,
       });
@@ -1005,7 +1009,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
         ...walkers,
         ...drivers.map((driver): Obstacle => ({ ...driver, speed: 0, wreck: true })),
       ];
-      for (const box of wrecksInWay()) {
+      for (const box of wrecks.filter(({ flat }) => !flat)) {
         obstacles.push({
           x: box.x,
           z: box.z,
@@ -1053,7 +1057,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
         closed,
         fenceBetween,
         laneRoom,
-        cars: carBoxes(),
+        cars: cars.map((car, i) => laneBox(car, poses[i] as Pose)),
         pushers: [...(view.walker ? [{ ...view.walker, radius: PERSON_RADIUS }] : []), ...drivers],
         boxes: [
           ...(playerBox ? [playerBox] : []),

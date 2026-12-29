@@ -22,25 +22,20 @@ export type FenceBetween = (
   only?: "fence",
 ) => boolean;
 
+type Question = Parameters<FenceBetween>;
+
 /** Edge (m) of a cell of the grid with the pieces. */
 const CELL = 16;
 
-/** Calls `visit` with each cell of the rectangle round two places, until it returns true. */
-function someCell(
-  ax: number,
-  az: number,
-  bx: number,
-  bz: number,
-  visit: (key: number) => boolean,
-): boolean {
+/** Calls `visit` with each cell of the rectangle round two places. */
+function eachCell(ax: number, az: number, bx: number, bz: number, visit: (key: number) => void) {
   const toX = Math.floor(Math.max(ax, bx) / CELL);
   const toZ = Math.floor(Math.max(az, bz) / CELL);
   for (let cx = Math.floor(Math.min(ax, bx) / CELL); cx <= toX; cx++) {
     for (let cz = Math.floor(Math.min(az, bz) / CELL); cz <= toZ; cz++) {
-      if (visit(cellKey(cx, cz))) return true;
+      visit(cellKey(cx, cz));
     }
   }
-  return false;
 }
 
 /** How far along the piece (m) the way from a to b crosses it; undefined when it does not. */
@@ -73,11 +68,10 @@ export function createFenceBetween(
   pieces.forEach(({ a, b, halfWidth }, ref) => {
     // What is too low to stop a car stops nobody else either.
     if (halfWidth === undefined) return;
-    someCell(...a, ...b, (key) => {
+    eachCell(...a, ...b, (key) => {
       const cell = cells.get(key);
       if (cell) cell.push(ref);
       else cells.set(key, [ref]);
-      return false;
     });
   });
   /** What stands of each piece that was torn, and how many breaks were read. */
@@ -90,17 +84,28 @@ export function createFenceBetween(
       if (barrier) torn.set(barrier.ref, barrier.standing);
     }
   }
-  return (ax, az, bx, bz, which, only) => {
+  /** True when the way crosses one of these pieces where it stands. */
+  function crosses(refs: readonly number[], ...[ax, az, bx, bz, which, only]: Question): boolean {
     readBreaks();
-    return someCell(ax, az, bx, bz, (key) =>
-      (cells.get(key) ?? []).some((ref) => {
-        const piece = pieces[ref] as BarrierPiece;
-        if (only && piece.kind !== only) return false;
-        const at = crossedAt(piece, ax, az, bx, bz);
-        if (at === undefined) return false;
-        const left = which === "standing" ? torn.get(ref) : undefined;
-        return !left || left.some(([from, to]) => at >= from && at <= to);
-      }),
-    );
+    return refs.some((ref) => {
+      const piece = pieces[ref] as BarrierPiece;
+      if (only && piece.kind !== only) return false;
+      const at = crossedAt(piece, ax, az, bx, bz);
+      if (at === undefined) return false;
+      const left = which === "standing" ? torn.get(ref) : undefined;
+      return !left || left.some(([from, to]) => at >= from && at <= to);
+    });
+  }
+  // REQ-073: every step of every person asks. Most cells are empty, so one look-up is all it takes.
+  return (ax, az, bx, bz, which, only) => {
+    const toX = Math.floor(Math.max(ax, bx) / CELL);
+    const toZ = Math.floor(Math.max(az, bz) / CELL);
+    for (let cx = Math.floor(Math.min(ax, bx) / CELL); cx <= toX; cx++) {
+      for (let cz = Math.floor(Math.min(az, bz) / CELL); cz <= toZ; cz++) {
+        const refs = cells.get(cellKey(cx, cz));
+        if (refs && crosses(refs, ax, az, bx, bz, which, only)) return true;
+      }
+    }
+    return false;
   };
 }

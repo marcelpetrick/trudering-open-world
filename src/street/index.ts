@@ -318,7 +318,6 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
       for (const { lens, center } of lamps)
         if (!dark.has(lens.post as string)) visit(center.x, center.y, center.z);
     },
-    /** The car aspect of signal group 0 and group 1. */
     /** The car aspect of signal group 0 and group 1 where the lights follow the clock itself. */
     get aspect() {
       return stateAt().car;

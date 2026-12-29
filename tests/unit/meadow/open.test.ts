@@ -45,10 +45,12 @@ function world(files: MeadowWorld["files"], photo: Texture | undefined = new Tex
     ...{ files, photo, fetchFile, area: { bounds: BOUNDS } },
     ...{ manifestUrl: new URL("https://game.example/world/manifest.json") },
     ...{ coverAt: () => undefined, inHouse: () => false, heightAt: () => 0 },
-    ...{ ramps: [], houses: [], goals: [] },
+    ...{ ramps: [], houses: [], goals: [], warn: vi.fn() },
   };
   return { of, asked };
 }
+/** The middle of the yard in yard-turner.bin. */
+const YARD = { x: 70, z: 70 };
 const FILES = { landclass: "landclass.png", ground: "ground.webp" };
 const WHO = {
   ...{ figure: undefined, blanket: undefined, car: { x: 0, z: 0, heading: 0 } },
@@ -71,6 +73,34 @@ it("REQ-079 the meadow shows its grass once the map is there", async () => {
   meadow.show(camera, WHO, Infinity);
   expect(meadow.mesh.visible).toBe(true);
   meadow.dispose();
+});
+
+it.each([
+  ["is missing", () => Promise.reject(new Error("404"))],
+  ["is broken", () => Promise.resolve(new Response("no roads"))],
+])("REQ-080 a file with courts that %s leaves out only its own courts", async (_, load) => {
+  /** The groups of tufts in view over the yard of the school. */
+  const shown = async (files: MeadowWorld["files"], warn = vi.fn()) => {
+    const { of } = world(files);
+    const fetchFile = (url: URL) => (url.href.endsWith("sports.bin") ? load() : of.fetchFile(url));
+    const bounds = { xMin: YARD.x - 40, zMin: YARD.z - 40, xMax: YARD.x + 40, zMax: YARD.z + 40 };
+    const meadow = await openMeadow({ ...of, fetchFile, warn, area: { bounds } });
+    if (!meadow) throw new Error("There is no meadow");
+    const camera = new PerspectiveCamera(60, 16 / 9);
+    camera.position.set(YARD.x, 2, YARD.z);
+    camera.rotation.x = -0.3;
+    meadow.show(camera, WHO, Infinity);
+    const { geometry } = meadow.mesh;
+    meadow.dispose();
+    return { groups: geometry.instanceCount, warnings: warn.mock.calls.flat() };
+  };
+  const yard = { ...FILES, yardTurner: "yard-turner.bin" };
+  const [all, free] = [await shown(yard), await shown(FILES)];
+  expect(all.groups).toBeLessThan(free.groups);
+  const broken = await shown({ ...yard, sports: "sports.bin" });
+  expect(broken.groups).toBe(all.groups);
+  expect(broken.warnings).toEqual([expect.stringContaining("The courts of sports.bin")]);
+  expect(all.warnings).toEqual([]);
 });
 
 it.each([

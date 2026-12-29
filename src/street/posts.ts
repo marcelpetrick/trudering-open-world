@@ -7,7 +7,7 @@
  */
 import type { StreetSignRecord } from "../signs/instances";
 import type { StreetLifeData } from "./furniture";
-import { SIGNAL_HEIGHT } from "./furniture";
+import { signalHeight } from "./furniture";
 import { signSize } from "./signFaces";
 
 export type PointXZ = readonly [x: number, z: number];
@@ -121,14 +121,14 @@ export function collectPosts(street: StreetLifeData, names: readonly StreetSignR
       radius: 0.08,
       height: 0.9,
     })),
-    ...street.signals.map(({ x, z, heading, kind }, ref): Post => ({
+    ...street.signals.map((signal, ref): Post => ({
       kind: "signal",
       ref,
-      x,
-      z,
+      x: signal.x,
+      z: signal.z,
       radius: 0.075,
-      height: SIGNAL_HEIGHT[kind],
-      arm: heading,
+      height: signalHeight(signal),
+      arm: signal.heading,
     })),
     ...names.map(({ x, z }, ref): Post => ({
       kind: "streetName",

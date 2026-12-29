@@ -12,6 +12,7 @@ import {
 import { lanePose } from "../../../src/npc/graph";
 import { signalGroups } from "../../../src/street/approaches";
 import { carAspect } from "../../../src/street/signals";
+import { createPedestrian, stepPedestrians } from "../../../src/npc/pedestrians";
 import { createCar, stepTraffic, type TrafficLightState } from "../../../src/npc/traffic";
 import { graphOf, junction, lane } from "./fixtures";
 
@@ -201,7 +202,7 @@ describe("REQ-021 the plan of the lights on the shipped map", () => {
 
   it("gives people the light of the crossing that they stand at, and none at a dark junction", () => {
     const lit = createJunctionLights(roads, nodes, street.signals, base, {
-      crossings: plan.crossings,
+      ...{ crossings: plan.crossings, phases: plan.signals },
       light: (signal) => (signal % 2 === 0 ? "red" : "green"),
     });
     const [[edge, signal]] = [...plan.crossings] as [[number, number]];
@@ -211,6 +212,45 @@ describe("REQ-021 the plan of the lights on the shipped map", () => {
     lit.darken(signal);
     expect(lit.walkLight(edge)).toBe("off");
     expect(createJunctionLights(roads, nodes, street.signals, base).walkLight(edge)).toBe("off");
+  });
+
+  it("lets nobody go on at red over the crossing of the other road at a corner", () => {
+    // It is red for all people, so whoever comes to a second crossing goes on only over its other half.
+    const lit = createJunctionLights(roads, nodes, street.signals, base, {
+      ...{ crossings: plan.crossings, phases: plan.signals },
+      light: () => "red",
+    });
+    const { walk } = roads;
+    /** How many people stop between two crossings, by the turn between them. */
+    const count = { straight: { stop: 0, goOn: 0 }, corner: { stop: 0, goOn: 0 } };
+    walk.links.forEach((edges, vertex) => {
+      const lights = edges.filter((edge) => plan.crossings.has(edge));
+      const crossings = edges.filter((edge) => walk.edges[edge]?.crossing);
+      const from = (edge: number) => {
+        const { a, b } = walk.edges[edge] as (typeof walk.edges)[number];
+        const other = a === vertex ? b : a;
+        const [x, z] = [walk.xs[other] as number, walk.zs[other] as number];
+        return Math.atan2(x - (walk.xs[vertex] as number), z - (walk.zs[vertex] as number));
+      };
+      for (const to of lights)
+        for (const edge of crossings) {
+          if (edge === to) continue;
+          const { b, length } = walk.edges[edge] as (typeof walk.edges)[number];
+          // The other ways are closed, so everybody comes to the second crossing.
+          const closed = (one: number) => one !== to;
+          const person = createPedestrian(1, edge, length - 0.01, b === vertex, 1.4, 0.3, 7);
+          stepPedestrians(walk, [person], 1 / 30, {
+            ...{ random: () => 0.5, walkLight: lit.walkLight, closed },
+            ...{ insideFootprint: () => false, cars: [], pushers: [], boxes: [] },
+          });
+          expect(person.edge).toBe(to);
+          const kind = Math.cos(from(to) - from(edge)) < -0.8 ? "straight" : "corner";
+          count[kind][person.waited > 0 ? "stop" : "goOn"]++;
+        }
+    });
+    // 30 crossings in two halves, from both sides; two corners from both sides, and one with a light on
+    // one side only.
+    expect(count).toEqual({ straight: { stop: 0, goOn: 60 }, corner: { stop: 5, goOn: 0 } });
   });
 
   it("takes lights as they are where no road graph or main road helps", () => {
