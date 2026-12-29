@@ -76,7 +76,7 @@ Press **H** in the game for this list. [How to play](docs/playing.md) explains t
 | B | on the pogo stick: honk | honk; on the bicycle: ring the bell | honk |
 | T | | in the tank: fire a paint shot | drop a balloon |
 | X | | | water or paint in the balloons |
-| F or Enter | get in (within 4 m of the car, also from the pogo stick) | get out | |
+| F or Enter | get in (within 4 m of the car, also from the pogo stick); take a car that stands | get out | |
 | G | choose the red car, the buggy, the tank, the school bus or the bicycle, and its colour (while it stands) | choose the red car, the buggy, the tank, the school bus or the bicycle, and its colour (while it stands) | choose the red car, the buggy, the tank, the school bus or the bicycle, and its colour (while it stands) |
 | J | get on or off the pogo stick | | |
 | P | set up or pack away a picnic (gets off the pogo stick first) | | |

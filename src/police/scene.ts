@@ -100,6 +100,8 @@ export interface PoliceParts {
 export interface StreetChecks extends Parked {
   /** One fixed step, after that of the player's vehicle. */
   step(view: ChecksView): CheckNews | undefined;
+  /** Where the officer of the open check stands (REQ-098). */
+  officer?(): Spot | undefined;
   /** How strong the red flash on the screen is, 0 to 1. */
   flash(): number;
   /** The police start again: no check is open. */
@@ -182,6 +184,7 @@ export function createPoliceScene(game: PoliceGame, { squad, model, stage, banne
         sirens: () => [],
         stopCar: () => undefined,
         takeKnocks: () => [],
+        empty: () => [],
       },
     );
     custody = part.wrap(
@@ -482,6 +485,24 @@ export function createPoliceScene(game: PoliceGame, { squad, model, stage, banne
     /** REQ-051: a hit of the player's car; the fourth one within 30 s starts a police chase. */
     hit(kind: HitKind, id: number) {
       patrol?.hit(kind, id, player().state === "car");
+    },
+    /** REQ-098: the police cars that stand without an officer, which the player can take. */
+    empty: () => {
+      const out = officer && officer.state !== "watch" ? officer.from : undefined;
+      return (patrol?.empty(out) ?? []).map(({ slot, pose }) => ({ slot, box: bodyOf(pose) }));
+    },
+    /** REQ-098: the player drives off with one of them. */
+    takeAway(slot: number) {
+      patrol?.takeAway(slot);
+    },
+    /** REQ-098: where the officers are: in their cars, at a speed check and at a tank. */
+    officers(): readonly Spot[] {
+      const inCars = patrol?.nearestTo(player()) ?? [];
+      return [...inCars, checks?.officer?.(), seen(1)].filter((one) => one !== undefined);
+    },
+    /** REQ-098: an officer has seen the player take a car. */
+    alarm() {
+      patrol?.alarm();
     },
     /** REQ-067: the player's vehicle comes down on the police car with this place in `patrol.boxes`. */
     land(id: number, speed: number) {

@@ -127,6 +127,7 @@ export function createMenus(options: MenusOptions) {
       if (openName() || sourcesOpen()) return;
       // showModal remembers this focus and restores it when the dialog closes.
       if (name === "sources") sourcesButton.focus();
+      if (name === "vehicles") loaded.vehicles.refresh();
       show(loaded[name]);
     });
   }

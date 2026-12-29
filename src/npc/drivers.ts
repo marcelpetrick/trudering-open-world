@@ -33,6 +33,8 @@ export interface DriverCar {
   readonly hitAt: number;
   /** The crash with the player's vehicle; undefined when only other cars hit this one. */
   readonly crash?: CrashMemory | undefined;
+  /** REQ-098: the player takes this car. The driver gets out at once and never gets in again. */
+  readonly taken?: true;
 }
 
 /**
@@ -132,11 +134,17 @@ export const driverWords = (id: DriverLineId): DriverLine => WORDS[id];
 /** All IDs and their words, in the order of the rows of the speech bubbles. */
 export const DRIVER_LINE_IDS = Object.keys(WORDS) as DriverLineId[];
 export const DRIVER_LINES: readonly DriverLine[] = DRIVER_LINE_IDS.map(driverWords);
+/** REQ-098: what the driver of a taken car says; the other lines are about a crash. */
+const TAKEN_LINES = (["driver.car", "driver.bro", "driver.lease", "driver.darn"] as const).map(
+  (id) => DRIVER_LINE_IDS.indexOf(id),
+);
 
 /** Radius (m) that stays free around a driver. */
 export const DRIVER_RADIUS = 0.35;
 /** The car stands so long (s) before they get out; they look so long before they get in again. */
 export const GET_OUT_SECONDS = 1.2;
+/** REQ-098: ... and so long when the player opens the door. */
+export const TAKEN_SECONDS = 0.5;
 export const LOOK_SECONDS = 9;
 /** REQ-088: they yell for so long (s) at a player who is at most this far (m) away. */
 export const YELL_SECONDS = 4;
@@ -155,6 +163,8 @@ const TURN = 9;
 const STEP_RATE = 4.5;
 /** They stand and walk this far (m) from the side of the car. */
 const ROOM = 0.65;
+/** REQ-098: whose car is gone waits this far (m) from where its side was: the lane is free there. */
+const KERB = 1.3;
 /** A thing faster than this (m/s) is a danger for this long ahead (s) and this far aside (m). */
 const FAST = 1.2;
 const AHEAD = 1.3;
@@ -248,8 +258,9 @@ export function wayRound(
 }
 
 /** The line of the `count`-th complaint of driver `id`: another one each time. */
-export function driverLine(id: number, count: number): number {
-  return ((Math.imul(id, 0x9e3779b1) >>> 16) + 5 * count) % DRIVER_LINES.length;
+export function driverLine(id: number, count: number, taken = false): number {
+  const pick = (Math.imul(id, 0x9e3779b1) >>> 16) + 5 * count;
+  return taken ? (TAKEN_LINES[pick % TAKEN_LINES.length] as number) : pick % DRIVER_LINES.length;
 }
 
 /** The way (unit) out of the path of what comes nearest, or undefined when nothing does. */
@@ -353,10 +364,10 @@ export function createDrivers() {
     return open ?? (crushed ? (exits[0] ?? "left") : undefined);
   }
 
-  function say(driver: Driver, kind: DriverCue["kind"], { crash }: DriverCar) {
+  function say(driver: Driver, kind: DriverCue["kind"], { crash, taken }: DriverCar) {
     const said = driver.said + 1;
     const seconds = kind === "yell" ? YELL_SECONDS : SAY_SECONDS;
-    const line = driverLine(driver.id, said);
+    const line = driverLine(driver.id, said, taken);
     Object.assign(driver, { said, line, silent: 0, shouting: seconds, waving: seconds });
     cues.push({ kind, driver, rear: crash?.rear ?? false, again: crash?.again ?? false });
   }
@@ -413,7 +424,10 @@ export function createDrivers() {
       const place =
         driver.stage === "back"
           ? exitPlace(box, driver.exit)
-          : { side: -(box.halfWidth + ROOM), along: car.hitAt * (box.halfLength - 0.4) };
+          : {
+              side: -(box.halfWidth + (car.taken ? KERB : ROOM)),
+              along: car.hitAt * (box.halfLength - 0.4),
+            };
       if (!car.still) driver.settled = false;
       const at = toLocal(box, driver);
       const next = wayRound(box, at, place, driver.end);
@@ -422,7 +436,9 @@ export function createDrivers() {
         (walk(driver, toWorld(box, next), WALK, dt, world.inside) && next === place);
       if (!there) near = nearEnd(box, at, place);
       if (driver.stage === "look") {
-        face(driver, Math.atan2(box.x - driver.x, box.z - driver.z), dt);
+        // Their car is with the player, wherever that is.
+        const at = car.taken ? (world.player ?? box) : box;
+        face(driver, Math.atan2(at.x - driver.x, at.z - driver.z), dt);
         if (!there) seek(driver, "out");
         else if (car.drives && car.still && driver.seconds >= LOOK_SECONDS) seek(driver, "back");
       } else if (there && driver.stage === "out") arrive(driver, car);
@@ -462,7 +478,7 @@ export function createDrivers() {
     Object.assign(driver, { x: box.x, z: box.z });
     if (driver.stage === "ready") return;
     if (!car.still) driver.seconds = 0;
-    if (driver.seconds < GET_OUT_SECONDS && !crushed) return;
+    if (driver.seconds < (car.taken ? TAKEN_SECONDS : GET_OUT_SECONDS) && !crushed) return;
     const exit = openExit(car, world);
     if (exit === undefined) {
       // Nobody can get out: they call from inside, and drive on when they can.
@@ -529,6 +545,17 @@ export function createDrivers() {
         else insideCar(driver, car, world);
       }
       return cues;
+    },
+    /** REQ-098: somebody goes from one list of drivers to another, as they are. */
+    release(id: number): Driver | undefined {
+      const driver = drivers.get(id);
+      drivers.delete(id);
+      return driver;
+    },
+    adopt(driver: Driver) {
+      drivers.set(driver.id, driver);
+      if (outOfCar(driver)) seek(driver, "out");
+      else enter(driver, "in");
     },
     /** The car was hit again or stays where it is: its driver gets out again. */
     getOut(id: number) {

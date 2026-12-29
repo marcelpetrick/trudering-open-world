@@ -253,6 +253,11 @@ interface Window {
       readonly guests?: readonly { readonly id: number; readonly x: number; readonly z: number }[];
       readonly adopted?: readonly number[];
     };
+    /**
+     * REQ-098: the kind of car that F takes now, the car whose driver gets out, and the vehicles that
+     * the player has left.
+     */
+    readonly take?: import("./game/takeCar").TakeCar["state"];
     /** REQ-029: the last frames-per-second reading; undefined before the first 0.5 s. */
     readonly fps: { readonly fps: number; readonly ms: number } | undefined;
     /**

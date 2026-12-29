@@ -1,0 +1,349 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// REQ-098: F takes a standing car of the street: from the traffic, from a parking place or from the
+// police. The vehicle of the player stays behind.
+import { Group } from "three";
+import { describe, expect, it, vi } from "vitest";
+import { newCarSession, WRECK_SECONDS } from "../../../src/car/session";
+import type { Box } from "../../../src/cars/collision";
+import { createTakeCar, type TakeGame, type TakeOptions } from "../../../src/game/takeCar";
+import type { NpcSimulation, TakeableCar } from "../../../src/npc/simulation";
+import { asVehicle, fakeVehicle, flatGame } from "./flatGame";
+
+const boxAt = (x: number, z = 0): Box => ({ x, z, heading: 0, halfLength: 2, halfWidth: 1 });
+/** The player stands at x = 20 (flatGame), 1 m beside this car; their own is far away at x = 0. */
+const NEXT = 22;
+const SPAWN = { x: 60, z: 60, heading: 0 };
+
+function setup(more: Partial<TakeOptions> = {}) {
+  const vehicle = () => asVehicle(Object.assign(fakeVehicle(), { seat: vi.fn() }));
+  const own = vehicle();
+  const base = flatGame({}, { vehicle: own });
+  const { play } = base;
+  const street = {
+    traffic: [] as TakeableCar[],
+    parked: [] as Box[],
+    police: [] as { slot: number; box: Box & { speed: number; height: number } }[],
+    officers: [] as { x: number; z: number }[],
+    out: false,
+    seen: false,
+    house: (() => false) as (x: number, z: number) => boolean,
+    solid: new Set<Box>(),
+  };
+  const simulation = {
+    takeable: (x: number, z: number, reach: number) =>
+      street.traffic.filter(({ box }) => Math.hypot(box.x - x, box.z - z) < reach),
+    ...{ rob: vi.fn(), letGo: vi.fn() },
+    takeCar: vi.fn((id: number) => {
+      street.traffic = street.traffic.filter((car) => car.id !== id);
+    }),
+    aftermath: { isOut: () => street.out },
+  };
+  const npcs = { now: { simulation: simulation as unknown as NpcSimulation } };
+  const police = {
+    holds: false,
+    empty: () => street.police,
+    takeAway: vi.fn((slot: number) => {
+      street.police = street.police.filter((car) => car.slot !== slot);
+    }),
+    officers: () => street.officers,
+    alarm: vi.fn(),
+  };
+  const calls = {
+    cancelCall: vi.fn(),
+    placeCar: vi.fn(),
+    hideParked: vi.fn(),
+    showShoved: vi.fn(),
+  };
+  const inside = { now: false };
+  const game = {
+    ...base,
+    npcs: npcs as TakeGame["npcs"],
+    sight: { canSee: () => street.seen },
+    world: { collider: { insideFootprint: (x: number, z: number) => street.house(x, z) } },
+  };
+  const group = new Group();
+  group.add(own.root);
+  const take = createTakeCar(game, {
+    ...{ on: true, group, carSpawn: SPAWN, otherShapes: () => 0, indoors: () => inside.now },
+    ...{ police, cancelCall: calls.cancelCall, placeCar: calls.placeCar },
+    breakables: {
+      standVehicle(box) {
+        street.solid.add(box);
+        return () => street.solid.delete(box);
+      },
+      parkedCars: () => street.parked,
+      parkedWhole: () => true,
+      takeParked: vi.fn(() => (street.parked = [])),
+      shoved: () => [],
+      breaks: [{ parked: 0, speed: 10 }] as unknown as TakeOptions["breakables"]["breaks"],
+    },
+    streetLife: calls,
+    getIn: () => (play.mode = { ground: "car", flying: false }),
+    ...more,
+  });
+  const run = (seconds: number) => {
+    for (let i = 0; i < Math.round(seconds * 60); i++) take.step(1);
+  };
+  /** The player gets out and stands somewhere. */
+  const stand = (x: number, z = 0) => {
+    play.mode = { ground: "walk", flying: false };
+    play.walker = { ...play.walker, x, z };
+  };
+  const queue = (x = NEXT) =>
+    street.traffic.push({ id: 7, variant: 2, paint: 0x123456, box: boxAt(x), health: 60 });
+  const all = { ...game, ...calls, take, run, stand, queue, street, simulation, npcs };
+  return { ...all, police, inside, group, own, vehicle };
+}
+
+describe("REQ-098 a car of the traffic", () => {
+  it("is the player's once the driver is out, with its place, paint and damage", () => {
+    const all = setup();
+    const { take, run, play, street, simulation, own, queue, police } = all;
+    queue();
+    run(0.1);
+    expect([take.offers, take.state.offers, take.hint(false)]).toEqual([
+      true,
+      "traffic",
+      "Press F to take this car",
+    ]);
+    expect(take.hint(true)).toBe("Tap Take car to take this car");
+    expect(take.text).toEqual({ name: "touch.takeCar.name", label: "touch.takeCar.label" });
+    expect(take.press()).toBe(true);
+    // A second press does nothing new.
+    expect(take.press()).toBe(true);
+    expect(simulation.rob).toHaveBeenCalledExactlyOnceWith(7, boxAt(NEXT));
+    run(2);
+    expect([play.vehicle, take.state.waits, take.offers]).toEqual([own, 7, true]);
+    street.out = true;
+    run(0.5);
+    expect(play.vehicle).toBe(own);
+    run(0.3);
+    expect(simulation.takeCar).toHaveBeenCalledExactlyOnceWith(7);
+    expect(play.mode.ground).toBe("car");
+    expect(play.car).toMatchObject({ x: NEXT, z: 0, heading: 0, speed: 0 });
+    expect(play.session.damage.health).toBe(60);
+    expect(play.vehicle.wear.looks[0]?.material.color.getHex()).toBe(0x123456);
+    expect(take.state.left).toEqual([
+      { x: 0, z: 0, heading: 0, vehicle: "hatchback", health: 100 },
+    ]);
+    expect(street.solid.size).toBe(1);
+    // Nobody of the police was there.
+    expect(police.alarm).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["the player walks away", (all: ReturnType<typeof setup>) => all.stand(10)],
+    ["the police hold the player", (all) => (all.police.holds = true)],
+    ["the player goes into a house", (all) => (all.inside.now = true)],
+    ["the car is thrown away", (all) => (all.street.traffic = [])],
+    ["the driver does not get out", (all) => all.run(5)],
+  ] satisfies [string, (all: ReturnType<typeof setup>) => unknown][])(
+    "stays with its driver when %s",
+    (_name, happens) => {
+      const all = setup();
+      all.queue();
+      all.take.press();
+      all.run(0.5);
+      happens(all);
+      all.run(0.1);
+      all.street.out = true;
+      all.run(2);
+      expect(all.simulation.letGo).toHaveBeenCalledExactlyOnceWith(7);
+      expect([all.play.vehicle, all.take.state.waits]).toEqual([all.own, undefined]);
+    },
+  );
+
+  it("stays with its driver after an error, and F works again (REQ-080)", () => {
+    const { take, queue, run, simulation, play, own, parts, street } = setup();
+    queue();
+    take.press();
+    parts.breakNext("taking cars");
+    run(0.1);
+    expect(simulation.letGo).toHaveBeenCalledExactlyOnceWith(7);
+    expect([take.state.waits, play.vehicle]).toEqual([undefined, own]);
+    take.press();
+    street.out = true;
+    run(1);
+    expect(play.car.x).toBe(NEXT);
+  });
+
+  it("is forgotten when the people start anew", () => {
+    const { take, run, queue, npcs, simulation, play, own } = setup();
+    queue();
+    take.press();
+    npcs.now = { simulation: { ...simulation } as unknown as NpcSimulation };
+    run(1);
+    expect(simulation.letGo).not.toHaveBeenCalled();
+    expect([take.state.waits, play.vehicle]).toEqual([undefined, own]);
+  });
+});
+
+describe("REQ-098 what F does not take", () => {
+  it("nothing near, the own vehicle as near, in a house, in a car, or in the scenes", () => {
+    const { take, run, queue, play, inside, stand } = setup();
+    run(0.1);
+    expect([take.press(), take.offers, take.hint(false), take.text]).toEqual([
+      ...[false, false, "", undefined],
+    ]);
+    queue();
+    play.session = newCarSession({ x: 18.5, z: 0, heading: 0 });
+    expect(take.press()).toBe(false);
+    play.session = newCarSession({ x: 0, z: 0, heading: 0 });
+    inside.now = true;
+    expect(take.press()).toBe(false);
+    inside.now = false;
+    play.mode = { ground: "car", flying: false };
+    expect(take.press()).toBe(false);
+    stand(20);
+    expect(take.press()).toBe(true);
+
+    const scene = setup({ on: false });
+    scene.queue();
+    scene.run(0.1);
+    expect([scene.take.press(), scene.take.offers]).toEqual([false, false]);
+  });
+
+  it("says nothing on the page from farther away, but F takes the car", () => {
+    const { take, run, queue } = setup();
+    queue(20 + 1 + 3);
+    run(0.1);
+    expect([take.hint(false), take.offers]).toEqual(["", true]);
+  });
+});
+
+describe("REQ-098 parked cars and police cars", () => {
+  it("a parked car has no driver: the player gets in at once, and its place is free", () => {
+    const { take, play, street, hideParked, showShoved, police } = setup();
+    street.parked = [boxAt(NEXT)];
+    street.officers = [{ x: NEXT, z: 10 }];
+    street.house = (_x, z) => z > 4 && z < 6;
+    expect(take.press()).toBe(true);
+    expect([play.car.x, play.mode.ground]).toEqual([NEXT, "car"]);
+    expect([hideParked.mock.calls, showShoved.mock.calls]).toEqual([[[0]], [[[], 0]]]);
+    // It was hit before, and a house hides the player from the officer.
+    expect(play.session.damage.health).toBeLessThan(100);
+    expect(police.alarm).not.toHaveBeenCalled();
+  });
+
+  it("in view of an officer, a chase starts", () => {
+    const { take, street, police } = setup();
+    street.parked = [boxAt(NEXT)];
+    street.officers = [{ x: NEXT, z: 10 }];
+    take.press();
+    expect(police.alarm).toHaveBeenCalledOnce();
+  });
+
+  it("a police car always starts a chase", () => {
+    const { take, play, street, police } = setup();
+    street.police = [{ slot: 9, box: { ...boxAt(NEXT), speed: 0, height: 1.5 } }];
+    take.press();
+    expect(police.takeAway).toHaveBeenCalledExactlyOnceWith(9);
+    expect(police.alarm).toHaveBeenCalledOnce();
+    expect(play.car.x).toBe(NEXT);
+  });
+});
+
+describe("REQ-098 the vehicles that the player leaves", () => {
+  /** Takes parked cars one after the other, each so far from the last one. */
+  function takeMany(count: number, apart = 100) {
+    const all = setup();
+    for (let i = 1; i <= count; i++) {
+      all.street.parked = [boxAt(i * apart)];
+      all.stand(i * apart - 2);
+      all.take.press();
+      all.run(1 / 60);
+    }
+    return all;
+  }
+
+  it("can be taken back with F, with the same model", () => {
+    const { take, play, own, stand, street, run } = takeMany(1);
+    const taken = play.vehicle;
+    stand(2);
+    run(0.1);
+    expect([take.state.offers, take.hint(false), take.text]).toEqual(["left", "", undefined]);
+    expect(take.press()).toBe(true);
+    expect([play.vehicle, play.car.x, play.mode.ground]).toEqual([own, 0, "car"]);
+    expect(take.left.map(({ vehicle }) => vehicle)).toEqual([taken]);
+    expect(street.solid.size).toBe(1);
+  });
+
+  it("are two at most: the oldest goes out of view", () => {
+    const { take, group, own, street, run } = takeMany(2);
+    expect(take.left).toHaveLength(2);
+    const more = takeMany(3);
+    expect(more.take.left.map(({ box }) => box.x)).toEqual([100, 200]);
+    expect(more.street.solid.size).toBe(2);
+    expect(more.group.children).not.toContain(more.own.root);
+    // In view it stays.
+    street.seen = true;
+    street.parked = [boxAt(300)];
+    take.press();
+    run(0.1);
+    expect(group.children).toContain(own.root);
+  });
+
+  it("are the player's again when the menu takes the same model", () => {
+    const { take, play, own, street, run, group } = takeMany(1);
+    const taken = play.vehicle;
+    play.vehicle = own;
+    run(1 / 60);
+    // The taken one has nobody any more: its model is freed.
+    expect([take.left, street.solid.size]).toEqual([[], 0]);
+    expect(group.children).not.toContain(taken.root);
+  });
+});
+
+describe("REQ-098 after an explosion", () => {
+  const explode = (all: ReturnType<typeof setup>, wreck: number) => {
+    all.play.session = { ...all.play.session, wreck };
+    all.run(1 / 60);
+  };
+  /** The own vehicle stands where new cars appear, and the player drives another one. */
+  function atSpawn(burnt = false) {
+    const all = setup();
+    const { play, street, stand, take } = all;
+    play.session = newCarSession(SPAWN);
+    if (burnt) play.session = { ...play.session, wreck: WRECK_SECONDS };
+    street.parked = [boxAt(NEXT)];
+    stand(20);
+    take.press();
+    return all;
+  }
+
+  it("the car that the player left at the start is the new car", () => {
+    const all = atSpawn();
+    const { play, own, take } = all;
+    const burnt = play.vehicle;
+    explode(all, 1);
+    expect(play.vehicle).toBe(burnt);
+    explode(all, WRECK_SECONDS - 0.1);
+    expect([play.vehicle, play.car.x]).toEqual([own, SPAWN.x]);
+    // The burnt one stays, and nobody can take it.
+    expect(take.left.map(({ vehicle }) => vehicle)).toEqual([burnt]);
+    all.stand(20);
+    expect(take.press()).toBe(false);
+  });
+
+  it("a burnt one makes room for the new car", () => {
+    const all = atSpawn(true);
+    const taken = all.play.vehicle;
+    explode(all, WRECK_SECONDS - 0.1);
+    expect([all.play.vehicle, all.take.left]).toEqual([taken, []]);
+    expect(all.group.children).not.toContain(all.own.root);
+  });
+
+  it("with nothing there the new car comes as before", () => {
+    const all = takeOne();
+    const taken = all.play.vehicle;
+    explode(all, WRECK_SECONDS - 0.1);
+    expect([all.play.vehicle, all.take.left.length]).toEqual([taken, 1]);
+  });
+
+  function takeOne() {
+    const all = setup();
+    all.street.parked = [boxAt(NEXT)];
+    all.take.press();
+    return all;
+  }
+});

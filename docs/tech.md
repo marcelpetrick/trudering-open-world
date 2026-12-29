@@ -3484,3 +3484,34 @@ Check: `npx vitest run tests/unit/riders`.
 1. Run `npx vitest run tests/unit/meadow tests/unit/trees`. All tests pass. One of them plants the shipped map and finds no tuft on a street, in a house or on a court.
 2. Run `npm run build`, then `npx playwright test tests/e2e/meadow.spec.ts --workers 1`. Both tests pass.
 3. Open the game with `?quality=high` and walk onto a lawn. Read `window.__game.grass` for the number of tufts; it is 0 on low quality.
+
+### B63. Taking a car of the street (REQ-098)
+
+**Purpose.** F takes a car that stands: from the traffic, from a parking place, from the police, or one that the player left before ([REQ-098](requirements.md#requirements), [A-257 to A-265](requirements.md#assumptions-to-confirm)).
+
+| File | Job |
+|---|---|
+| [takeRules.ts](../src/game/takeRules.ts) | Which car is the nearest, which left cars go, and whether an officer sees it. Pure. |
+| [takeCar.ts](../src/game/takeCar.ts) | F, the wait for the driver, the change of the vehicle and the left cars. |
+| [taken.ts](../src/car/taken.ts) | The model and the numbers of a taken car. For now it is the red car in the paint of the taken one. |
+
+**One way for all.** The table `kinds` in [takeCar.ts](../src/game/takeCar.ts) has a line for each kind of car: `find` lists those that stand near the player, `detach` takes one out of its old place. The rest is the same: the vehicle of the player stays where it is, and the player gets the taken one at its place.
+
+| Kind | Who finds it | How it leaves |
+|---|---|---|
+| Traffic | `takeable` in [simulation.ts](../src/npc/simulation.ts): cars on a lane and hit cars that still drive | `takeCar` removes it from the lanes and the pile-up, so the cars behind it drive on |
+| Parked | the boxes of [breakables.ts](../src/street/breakables.ts) that stand whole | `takeParked` frees the place, and the street hides the model |
+| Police | `empty` in [patrol.ts](../src/police/patrol.ts) | `takeAway`: the speed check or the squad gives it up |
+| Left by the player | [takeCar.ts](../src/game/takeCar.ts) | it gets back the same model with its dents |
+
+**The driver.** `rob` in [aftermath.ts](../src/npc/aftermath.ts) moves the driver to a second list of [drivers.ts](../src/npc/drivers.ts), with a copy of where the car stood. They get out on the free side, walk to the kerb, look at the player and complain with one of four lines. The car waits meanwhile. `letGo` puts the driver back into the first list, and the car drives on.
+
+**A left car** is in the grid of the solid things through `standVehicle` in [breakables.ts](../src/street/breakables.ts). So cars, people, the police and the called car keep clear of it without more code. The function that it returns takes it out again.
+
+**Models.** The menu has one model of each vehicle, a taken car has its own. In each picture `step` compares: a left model that the player has again is no left car, and a taken model that nobody has is freed. The vehicle menu asks for the present vehicle each time it opens, and marks none for a taken car, so each vehicle can be chosen.
+
+**Check it.**
+
+1. Run `npx vitest run tests/unit/game/takeRules.test.ts tests/unit/game/takeCar.test.ts tests/unit/npc/takenCars.test.ts tests/unit/street/takenParked.test.ts`. All tests pass.
+2. Run `npm run build`, then `npx playwright test tests/e2e/car_take.spec.ts`. The test passes.
+3. Press **F** beside a car at a red light. The driver gets out, and you drive the car. `window.__game.take` lists the vehicle that you left.

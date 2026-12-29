@@ -99,7 +99,7 @@ export const enMenus = {
       load: { keys: "X", fly: "water or paint in the balloons" },
       enter: {
         keys: "F or Enter",
-        walk: "get in (within 4 m of the car, also from the pogo stick)",
+        walk: "get in (within 4 m of the car, also from the pogo stick); take a car that stands",
         car: "get out",
       },
       vehicles: { keys: "G", ...everywhere(vehicles) },

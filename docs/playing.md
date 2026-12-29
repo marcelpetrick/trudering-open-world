@@ -14,6 +14,7 @@ Press **G** while the vehicle stands to choose one of them, one of ten colours, 
 
 - **Repair.** Hold **R**, or **Fix**, in the car or within 4 m of it. From 0 to 100 % takes 3 s.
 - **Call the car.** Tap **S** on foot, or tap **Call car**. It drives up to you and stops within 4 m. Hold **S** to walk backwards.
+- **Take a car.** Walk up to a car that stands, at a light, in a queue or at the kerb, and press **F** or tap **Take car**. The driver gets out, complains, and the car is yours, with its colour and its damage. Your old vehicle waits where you left it: press **F** there to take it back. An empty police car works, too, but then the police come.
 - **Dial.** It shows the speed, the gear, the engine speed and the kilometres; the 50 km/h mark is red. The airplane has a scale of its own, up to 220 km/h.
 
 ## Driving

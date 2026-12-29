@@ -61,6 +61,7 @@ export function bringChecks(game: Game, graph: RoadGraph, seed: number, start: S
         clear: () => {
           now.clear();
         },
+        officer: () => now.live?.site.officer,
         flash: () => now.flash(calm.matches),
         step(view) {
           const news = now.step(view);

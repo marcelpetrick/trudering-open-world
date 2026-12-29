@@ -352,6 +352,20 @@ describe("the player rams police cars (REQ-061)", () => {
   });
 });
 
+describe("the car of an officer who is on foot (REQ-098)", () => {
+  it("can be taken while it stands; the other cars, with their officers, cannot", () => {
+    const { patrol, left, world, view } = chased(POSE, [{ ...POSE, x: 30 }]);
+    expect(patrol.empty(undefined)).toEqual([]);
+    expect(patrol.empty(1)).toEqual([{ slot: 1, pose: POSE }]);
+    world.pose = { ...POSE, speed: 3 };
+    patrol.step(view);
+    expect(patrol.empty(1)).toEqual([]);
+    patrol.takeAway(1);
+    expect([left, patrol.places[1]]).toEqual([[1], undefined]);
+    expect(patrol.nearestTo(POSE)).toMatchObject([{ x: 30 }]);
+  });
+});
+
 describe("the patrol car of a speed check (REQ-094)", () => {
   const PARKED: PolicePose = { x: 0, z: 20, heading: 0, speed: 0, y: 1 };
   const into = (speed: number) => ({ x: 0, z: 16.2, heading: 0, speed });
@@ -387,6 +401,26 @@ describe("the patrol car of a speed check (REQ-094)", () => {
     expect([check.car, begun.map(({ pose }) => pose)]).toEqual([undefined, [PARKED]]);
     patrol.step(view);
     expect(begun).toHaveLength(1);
+  });
+
+  it("can be taken by the player, and only that one starts a chase (REQ-098)", () => {
+    const { patrol, view, check, begun } = parked();
+    expect(patrol.empty(undefined)).toEqual([{ slot: PARKED_SLOT, pose: PARKED }]);
+    patrol.takeAway(PARKED_SLOT);
+    expect([check.car, patrol.empty(undefined), patrol.phase]).toEqual([undefined, [], "idle"]);
+    patrol.alarm();
+    expect(patrol.phase).toBe("chasing");
+    patrol.step(view);
+    // The car of the player is none of the police any more.
+    expect(begun).toEqual([]);
+  });
+
+  it("can be taken without a chase while the player allows none (REQ-098)", () => {
+    const { patrol, world } = parked();
+    world.enabled = false;
+    patrol.takeAway(PARKED_SLOT);
+    patrol.alarm();
+    expect(patrol.phase).toBe("idle");
   });
 
   it("is rammed without a chase while the player allows none", () => {

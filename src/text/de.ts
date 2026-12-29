@@ -140,6 +140,11 @@ const start: Texts = {
     asNear: "Dein Auto wartet so nah wie möglich.",
     nowhere: "Hier ist kein Platz für dein Auto.",
   },
+  /** The hint beside a car of the street (REQ-098). */
+  take: {
+    keys: "Drück F, um dieses Auto zu nehmen",
+    touch: "Tipp auf Nehmen: dieses Auto gehört dir",
+  },
   door: {
     in: { keys: "Drück E zum Hineingehen", touch: "Tipp auf Tür zum Hineingehen" },
     out: { keys: "Drück E zum Hinausgehen", touch: "Tipp auf Tür zum Hinausgehen" },
@@ -279,6 +284,7 @@ const start: Texts = {
     ascend: { name: "▲", label: "Höher fliegen" },
     descend: { name: "▼", label: "Tiefer fliegen" },
     enterCar: { name: "Auto", label: "Ins Auto einsteigen" },
+    takeCar: { name: "Nehmen", label: "Dieses Auto nehmen" },
     exitCar: { name: "Raus", label: "Aus dem Auto aussteigen" },
     accelerate: { name: "Gas", label: "Gaspedal" },
     brake: { name: "Bremse", label: "Bremspedal" },

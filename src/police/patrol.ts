@@ -210,6 +210,33 @@ export function createPatrol(
     hit(kind: HitKind, id: number, driving: boolean): void {
       chase = recordHit(chase, hitKey(kind, id), { enabled, driving });
     },
+    /**
+     * REQ-098: the police cars that stand and have nobody in them, with their places in the list: the
+     * parked one of a speed check, and the one whose officer (`out`) is on foot.
+     */
+    empty(
+      out: number | undefined,
+    ): readonly { readonly slot: number; readonly pose: PolicePose }[] {
+      if (chase.phase === "caught") return [];
+      const own = parkedCar();
+      return everyPlace().flatMap((pose, slot) => {
+        const stands = pose && !pose.dead && Math.abs(pose.speed) < POLICE.standing;
+        return stands && (pose === own || slot === out) ? [{ slot, pose }] : [];
+      });
+    },
+    /** REQ-098: the player drives off with this police car. */
+    takeAway(slot: number): void {
+      const pose = everyPlace()[slot];
+      if (pose && pose === parkedCar()) parked()?.takeCar();
+      else squad.leave(slot);
+      incidents.clear(slot);
+      show(places.map((one, other) => (other === slot ? undefined : one)));
+      [nearest] = pose ? nearestTo(pose) : [];
+    },
+    /** REQ-098: an officer sees the player take a car: a chase starts, also while they drive off. */
+    alarm(): void {
+      if (enabled()) chase = recordIncident(chase);
+    },
     /** REQ-094: a ticket of a speed check starts a chase at once. */
     call(): void {
       chase = callPolice(chase, enabled);

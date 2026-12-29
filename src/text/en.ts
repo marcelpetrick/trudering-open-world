@@ -145,6 +145,11 @@ export const en = {
     asNear: "Your car waits as near as it can.",
     nowhere: "There is no room for your car here.",
   },
+  /** The hint beside a car of the street (REQ-098). */
+  take: {
+    keys: "Press F to take this car",
+    touch: "Tap Take car to take this car",
+  } satisfies Press,
   /** The hint box at a door and at the crows (REQ-065, REQ-070). */
   door: {
     in: { keys: "Press E to go in", touch: "Tap Door to go in" } satisfies Press,
@@ -295,6 +300,7 @@ export const en = {
     ascend: { name: "▲", label: "Fly up" },
     descend: { name: "▼", label: "Fly down" },
     enterCar: { name: "Car", label: "Get in the car" },
+    takeCar: { name: "Take car", label: "Take this car" },
     exitCar: { name: "Exit", label: "Get out of the car" },
     accelerate: { name: "Gas", label: "Gas pedal" },
     brake: { name: "Brake", label: "Brake pedal" },

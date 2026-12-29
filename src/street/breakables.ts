@@ -37,6 +37,7 @@ import {
 } from "./breakRules";
 import { bumperHeight, createHurtTrees, type HurtTree, type TreeSite } from "./breakTrees";
 import type { StreetLifeData } from "./furniture";
+import { ringOf } from "./parkedCars";
 import type { Standing } from "./postPose";
 import { LYING, stepPost, UPRIGHT, type PointXZ, type PostState } from "./posts";
 import { collectThings } from "./things";
@@ -50,7 +51,7 @@ import {
   type Aside,
   type Hull,
 } from "./trunk";
-import { circleOutOfBox, isOver, travelOf, type Box } from "../cars/collision";
+import { circleOutOfBox, isOver, travelOf, type Box, type CarBox } from "../cars/collision";
 import type { Wreck } from "../cars/pileup";
 import type { Lying } from "../npc/simulation";
 
@@ -318,6 +319,8 @@ export function createBreakables(options: {
     if (item) things.set(item, thing);
   }
   const parked = createParkedField(street.parkedCars, solids, groundAt);
+  /** REQ-098: the vehicles that the player has left. */
+  const left = new Set<CarBox>();
   const treeAt = new Map(trees.map(({ x, z }, index) => [placeKey(x, z), index]));
   const hurt = createHurtTrees(trees);
   /** The torn bark that nobody has shown yet. */
@@ -517,6 +520,17 @@ export function createBreakables(options: {
     addSolid(ring: CollisionRing, passing: Passing) {
       solids.add(ring, 0, 0, "fence", passing);
     },
+    /**
+     * REQ-098: a vehicle that the player has left stands here, solid for everybody, until the result
+     * runs.
+     */
+    standVehicle(box: CarBox): () => void {
+      const item = solids.add(ringOf(box), 0, 0, "fence", { top: box.height });
+      left.add(box);
+      return () => {
+        if (left.delete(box) && item) solids.remove(item);
+      };
+    },
     /** What the traffic must not drive through: the trunks on a street, in short pieces. */
     trunks: onStreets,
     /** Takes the trunks off the streets that have lain there for 30 s and that nobody sees. */
@@ -539,6 +553,16 @@ export function createBreakables(options: {
       }
       return gone;
     },
+    /** REQ-098: the player drives off with a parked car. Its place is free from now on. */
+    takeParked(row: number) {
+      parked.tow(row);
+      blocking.delete(row);
+    },
+    /** True for a parked car that stands whole: it does not slide, and no tank has pressed it. */
+    parkedWhole(row: number): boolean {
+      const car = parked.shoved.find(({ id }) => id === row);
+      return parked.stands(row) && (!car || (car.body.resting && !car.press));
+    },
     /** Where each parked car is now, by its row in the street data. */
     parkedCars: () => parked.boxes,
     /**
@@ -547,6 +571,7 @@ export function createBreakables(options: {
      */
     standingCars: (): readonly Box[] => [
       ...parked.boxes.filter((_, index) => parked.stands(index)),
+      ...left,
       ...railings(),
     ],
     /** What stands of the railings of the bridges. */
@@ -560,6 +585,7 @@ export function createBreakables(options: {
     lying: (): readonly Lying[] => [
       ...onStreets(),
       ...(beside ??= felled.flatMap((one) => one.beside)),
+      ...left,
       ...parked.shoved
         .filter(({ id }) => parked.stands(id))
         .map(({ id, body }) => ({

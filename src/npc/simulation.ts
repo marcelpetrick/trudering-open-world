@@ -66,6 +66,7 @@ import {
   type DriverCue,
   type DriverStage,
 } from "./drivers";
+import { drives } from "../cars/crashDamage";
 import type { Hit } from "../cars/impact";
 import type { Probe } from "../perf/frameProfile";
 import type { Lane, Pose, RoadGraph, WalkEdge } from "./graph";
@@ -283,6 +284,17 @@ export interface NpcView {
   readonly canSee?: ((x: number, z: number) => boolean) | undefined;
 }
 
+/** REQ-098: a car of the street that the player can take. */
+export interface TakeableCar {
+  readonly id: number;
+  /** Its place in the list of src/cars/carShapes.ts, and its paint as sRGB hex. */
+  readonly variant: number;
+  readonly paint: number;
+  readonly box: Box;
+  /** 100 for a whole car, less for each hit that it had. */
+  readonly health: number;
+}
+
 /** A car that a tank has begun to roll over: the contact and its id. */
 export interface CrushedCar extends Push {
   readonly id: number;
@@ -338,6 +350,10 @@ const SOFT_TOUCH = 0.5;
 const STALL_SECONDS = 3;
 /** ... and at least so long after its driver is in the car again (REQ-088). */
 const START_SECONDS = 1;
+/** REQ-098: a slower car (m/s) stands for the player who takes it. */
+export const TAKE_SPEED = 3 / 3.6;
+/** REQ-098: a driver without a car stays while the player is this near (m). */
+const ROBBED_STAYS = 60;
 /** The event list keeps this many of the latest events. */
 const MAX_EVENTS = 64;
 
@@ -445,10 +461,11 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
   );
   let flightClock = 0;
   // REQ-068: the damage, the drivers and the way back into the traffic.
-  const aftermath = createAftermath(graph, flightWorld, inside, (cue) => {
+  const aftermath = createAftermath(graph, flightWorld, inside, (cue, taken) => {
     const { driver } = cue;
     const { id, x, z } = driver;
-    if (hear?.(cue)) {
+    // The long lines are about a crash, not about a car that is gone (REQ-098).
+    if (!taken && hear?.(cue)) {
       driver.shouting = 0;
       record("complain", id, x, z);
     } else options.onShout?.(record("complain", id, x, z, { line: DRIVER_LINES[driver.line] }));
@@ -813,8 +830,12 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
 
   /** REQ-068: the drivers of the hit cars, and the hit cars that join the traffic again. */
   function stepAftermath(dt: number, around: Omit<Around, "railings">) {
+    // REQ-098: a car waits while its driver gets out for the player.
+    for (const car of cars)
+      if (aftermath.isTaken(car.id)) Object.assign(car, { stalled: START_SECONDS, speed: 0 });
     const halted = standingCars();
     const places = [
+      ...aftermath.taken,
       ...pileup.wrecks.map(({ body }) => body),
       ...halted.map(({ box }) => box),
       ...aftermath.drivers,
@@ -1049,6 +1070,13 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
       crashes = [];
     }
     const canSee = view.canSee ?? (() => false);
+    // REQ-098: who has lost their car goes home once nobody looks.
+    aftermath.forgetTaken(({ id, x, z }) => {
+      if (cars.some((car) => car.id === id) || pileup.wrecks.some((car) => car.id === id))
+        return false;
+      const away = Math.hypot(x - view.x, z - view.z);
+      return away > personRing.despawn || (away > ROBBED_STAYS && !canSee(x, z));
+    });
     // REQ-088: a driver who is in view or busy with the player needs the car.
     pileup.sweep(seconds, canSee, (id) => {
       const driver = aftermath.driverOf(id);
@@ -1363,6 +1391,41 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     /** Takes a car off the road at once. */
     removeCar(id: number) {
       cars = cars.filter((car) => car.id !== id);
+    },
+    /**
+     * REQ-098: the cars less than `reach` m from a place (to their middle) that the player can take:
+     * they stand, and a hit one still drives.
+     */
+    takeable(x: number, z: number, reach: number): TakeableCar[] {
+      const near = (box: Box) => Math.hypot(box.x - x, box.z - z) < reach;
+      const healthOf = (id: number) =>
+        Math.max(1, Math.round(100 - (aftermath.damageOf(id)?.wear ?? 0)));
+      const lanes = laneCars().filter(({ car, box }) => car.speed < TAKE_SPEED && near(box));
+      const wrecks = pileup.wrecks.filter(({ id, body, press }) => {
+        const damage = aftermath.damageOf(id);
+        const whole = id >= 0 && !press && body.face === "wheels" && (!damage || drives(damage));
+        return whole && body.resting && aftermath.waits(id) && near(bodyBox(body));
+      });
+      return [
+        ...lanes.map(({ car, box }) => ({ ...car, box })),
+        ...wrecks.map((wreck) => ({ ...wreck, box: bodyBox(wreck.body) })),
+      ].map(({ id, variant, paint, box }) => ({ id, variant, paint, box, health: healthOf(id) }));
+    },
+    /** REQ-098: the driver of this car gets out for the player, and the car waits. */
+    rob(id: number, box: Box) {
+      aftermath.rob(id, box);
+    },
+    /** REQ-098: the player went away: the driver looks after the car and drives on. */
+    letGo(id: number) {
+      const out = aftermath.isOut(id);
+      aftermath.letGo(id);
+      if (out && cars.some((car) => car.id === id) && !standing.has(id)) standing.set(id, 0);
+    },
+    /** REQ-098: the car belongs to the player now. Its driver stays in the street. */
+    takeCar(id: number) {
+      cars = cars.filter((car) => car.id !== id);
+      standing.delete(id);
+      pileup.remove(id);
     },
   };
 }

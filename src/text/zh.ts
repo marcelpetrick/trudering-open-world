@@ -129,6 +129,8 @@ const start: Texts = {
     asNear: "你的车已停在离你尽可能近的地方。",
     nowhere: "这里没有地方停你的车。",
   },
+  /** The hint beside a car of the street (REQ-098). */
+  take: { keys: "按 F 开走这辆车", touch: "点“开走”开走这辆车" },
   door: {
     in: { keys: "按 E 进去", touch: "点“门”进去" },
     out: { keys: "按 E 出去", touch: "点“门”出去" },
@@ -252,6 +254,7 @@ const start: Texts = {
     ascend: { name: "▲", label: "上升" },
     descend: { name: "▼", label: "下降" },
     enterCar: { name: "上车", label: "坐进车里" },
+    takeCar: { name: "开走", label: "开走这辆车" },
     exitCar: { name: "下车", label: "从车里出来" },
     accelerate: { name: "油门", label: "油门踏板" },
     brake: { name: "刹车", label: "刹车踏板" },

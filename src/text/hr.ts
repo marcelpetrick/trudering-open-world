@@ -141,6 +141,8 @@ const start: Texts = {
     asNear: "Tvoj auto čeka što je moguće bliže.",
     nowhere: "Ovdje nema mjesta za tvoj auto.",
   },
+  /** The hint beside a car of the street (REQ-098). */
+  take: { keys: "Pritisni F i uzmi ovaj auto", touch: "Dodirni Uzmi: ovaj auto je tvoj" },
   door: {
     in: { keys: "Pritisni E za ulaz", touch: "Dodirni Vrata i uđi" },
     out: { keys: "Pritisni E za izlaz", touch: "Dodirni Vrata i izađi" },
@@ -274,6 +276,7 @@ const start: Texts = {
     ascend: { name: "▲", label: "Leti gore" },
     descend: { name: "▼", label: "Leti dolje" },
     enterCar: { name: "Auto", label: "Uđi u auto" },
+    takeCar: { name: "Uzmi", label: "Uzmi ovaj auto" },
     exitCar: { name: "Izađi", label: "Izađi iz auta" },
     accelerate: { name: "Gas", label: "Papučica gasa" },
     brake: { name: "Koč\u00adnica", label: "Papučica kočnice" },

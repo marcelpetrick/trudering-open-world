@@ -147,6 +147,7 @@ import { collectPosts, createPostField } from "./street/posts";
 import { createFrameProfile } from "./perf/frameProfile";
 import { createPicnicModel } from "./picnic/model";
 import { createCarCall } from "./game/carCall";
+import { createTakeCar } from "./game/takeCar";
 import { typing } from "./game/shortTap";
 import { createChuteModel } from "./plane/chuteModel";
 import { createPlaneModel } from "./plane/model";
@@ -1018,6 +1019,22 @@ async function start() {
     lookAt.set(target.x, target.y, target.z);
     camera.lookAt(lookAt);
   }
+  // REQ-098: the cars of the street. In the scenes of the tests F only gets in as before.
+  const taking = createTakeCar(host, {
+    ...{ on: !manual, group: garage.group, police, breakables, streetLife, otherShapes, carSpawn },
+    indoors: () => porch?.house !== undefined,
+    cancelCall: () => {
+      call.cancel();
+    },
+    placeCar: () => {
+      driving.place(0);
+    },
+    getIn() {
+      air.stand();
+      leavePogo();
+      setMode({ ground: "car", flying: false });
+    },
+  });
   const changeVehicle = createVehicleChange(host, {
     ...{ garage, police, breakables, breaking },
     canStand: (x, z) => canReach(play.walker)(x, z),
@@ -1271,7 +1288,8 @@ async function start() {
   actions.give("pogo", { press: togglePogo });
   actions.give("enter", {
     press: useCar,
-    button: (button) => button !== "enterCar" || play.session.wreck === undefined,
+    button: (button) => button !== "enterCar" || play.session.wreck === undefined || taking.offers,
+    text: (button) => (button === "enterCar" ? taking.text : undefined),
   });
   actions.give("paint", {
     press: () => menus.openPaint(),
@@ -1310,6 +1328,7 @@ async function start() {
     if (police.busy || play.chute) return;
     if (porch?.refuse()) return;
     if (play.mode.ground === "walk") {
+      if (taking.press()) return;
       // A wreck cannot be driven. Getting in leaves the pogo stick behind (REQ-047).
       const next = pressUse(
         play.mode,
@@ -1368,7 +1387,7 @@ async function start() {
         ...(time.menu && { time: { now: timeOfDay.now, set: timeOfDay.choose } }),
       },
       vehicles: VEHICLES,
-      chosen: play.vehicle.spec.id,
+      chosen: () => (VEHICLES.includes(play.vehicle.spec) ? play.vehicle.spec.id : ""),
       colour: () => garage.carPaint.of(play.vehicle.spec)?.id ?? "",
       colours: CAR_COLOURS,
       onVehicle: changeVehicle,
@@ -1734,7 +1753,8 @@ async function start() {
     const crows = yard?.feeds === true;
     const waits = errands?.phase === "offered" || errands?.confirming === true;
     const feeds = useKey({ door: undefined, crows, errand: errandWaits(errands) }) === "crows";
-    porchView?.show(porch.text(waits, housePart.run(touchShown, false), feeds), porch.dark);
+    const touch = housePart.run(touchShown, false);
+    porchView?.show(porch.text(waits, touch, feeds) || taking.hint(touch), porch.dark);
   }
 
   // REQ-080: what the maps, the dial and the errands show is read outside their guards. An error
@@ -1825,6 +1845,8 @@ async function start() {
     if (!contact) return;
     contact.begin(camera.position);
     contact.vehicle(play.vehicle.root.position, play.car.heading, play.vehicle.spec);
+    for (const { vehicle, box } of taking.left)
+      contact.vehicle(vehicle.root.position, box.heading, vehicle.spec);
     if (character.group.visible) contact.person(character.group.position);
     if (arrestStage?.group.visible)
       for (const { visible, position } of arrestStage.officers)
@@ -1900,7 +1922,12 @@ async function start() {
           air.fly(now, moveInput(keys, touch), flyRise(keys, touch));
         },
       },
-      solids: { run: air.warmUp },
+      solids: {
+        run(now) {
+          air.warmUp(now);
+          taking.step(now.steps);
+        },
+      },
       car: { run: driving.move },
       rooms: { run: (now) => porch?.house && walkInside(porch.house, now) },
       chase: { run: driving.chase },
@@ -2085,6 +2112,9 @@ async function start() {
     run: () => speedometer?.beside(gauges.draw),
   });
   view.add({
+    get take() {
+      return taking.state;
+    },
     get loading() {
       return late.left;
     },

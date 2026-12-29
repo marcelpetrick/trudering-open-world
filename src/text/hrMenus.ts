@@ -85,7 +85,7 @@ export const hrMenus: MenuTexts = {
       load: { keys: "X", fly: "voda ili boja u balonima" },
       enter: {
         keys: "F ili Enter",
-        walk: "uđi u auto (najviše 4 m od njega, i s pogo štapa)",
+        walk: "uđi u auto (najviše 4 m od njega, i s pogo štapa); uzmi auto koji stoji",
         car: "izađi",
       },
       vehicles: { keys: "G", ...everywhere(vehicles) },

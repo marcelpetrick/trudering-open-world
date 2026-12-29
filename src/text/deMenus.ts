@@ -92,7 +92,7 @@ export const deMenus: MenuTexts = {
       load: { keys: "X", fly: "Wasser oder Farbe in den Ballons" },
       enter: {
         keys: "F oder Enter",
-        walk: "einsteigen (höchstens 4 m vom Auto, auch vom Pogostab aus)",
+        walk: "einsteigen (höchstens 4 m vom Auto, auch vom Pogostab aus); ein stehendes Auto nehmen",
         car: "aussteigen",
       },
       vehicles: { keys: "G", ...everywhere(vehicles) },

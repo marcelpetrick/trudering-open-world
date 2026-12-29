@@ -259,6 +259,33 @@ describe("REQ-094 the speed checks in the chase", () => {
     expect(now().people()).toEqual(everybody());
   });
 
+  it("have a car that the player can take, and an officer who sees it (REQ-098)", () => {
+    const { police, checks, options } = withChecks();
+    const at = { x: 44, z: 3 };
+    Object.assign(checks, { officer: () => at });
+    police.step();
+    const [car, ...more] = police.empty();
+    expect(car?.box).toMatchObject({ x: 40, z: 0, halfLength: 2.05 });
+    expect(more).toEqual([]);
+    // The parked car is no police car of a chase: nobody sits in it.
+    expect(police.officers()).toEqual([at]);
+    police.takeAway(car?.slot ?? NaN);
+    expect([checks.car, police.empty()]).toEqual([undefined, []]);
+    options.policeChases = false;
+    police.alarm();
+    expect(police.patrol?.phase).toBe("idle");
+    options.policeChases = true;
+    police.alarm();
+    expect(police.patrol?.phase).toBe("chasing");
+  });
+
+  it("without the lanes of the streets there is no police car to take (REQ-098)", () => {
+    const { police } = setup({ squad: false });
+    police.takeAway(1);
+    police.alarm();
+    expect([police.empty(), police.officers(), police.patrol]).toEqual([[], [], undefined]);
+  });
+
   it("measure nobody on foot, in the air or in a wreck; the left vehicle can touch the camera", () => {
     const { police, play, now } = withChecks();
     const { session } = play;
@@ -400,6 +427,16 @@ describe("REQ-095 an officer at a tank in the game", () => {
     police.step();
     const [, back] = cars.step.mock.lastCall as [string, { player: { speed: number } }];
     expect(back.player.speed).toBeCloseTo(-1.8, 9);
+  });
+
+  it("leaves an empty car that the player can take; the other one stays theirs (REQ-098)", () => {
+    const { police, alert, officer, at } = withOfficer({ poses: [FAR, BESIDE] });
+    alert();
+    police.step();
+    expect(police.empty()).toEqual([]);
+    officer.state = "run";
+    expect(police.empty()).toMatchObject([{ slot: 1, box: { x: 8, z: 0 } }]);
+    expect(police.officers()).toContainEqual(expect.objectContaining({ x: at.x, z: at.z }));
   });
 
   it("is not for the other vehicles, whose rule stays as it was", () => {

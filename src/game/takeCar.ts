@@ -1,0 +1,361 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/**
+ * REQ-098: the player takes a standing car of the street with F. Each kind of car has a line in
+ * `kinds`: how it is found and how it leaves its old place. The rest is the same for all: the vehicle
+ * of the player stays where it stands, and the player drives the taken car from its place. The rules
+ * are in takeRules.ts.
+ */
+import type { Group } from "three";
+import { carAudioOptions } from "../audio/bridge";
+import type { GameAudio } from "../audio/facade";
+import { impactCost } from "../car/damage";
+import { newCarSession, WRECK_SECONDS, type CarPose, type CarSession } from "../car/session";
+import { keepDamage } from "../car/swap";
+import { createTakenModel, type TakenCar } from "../car/taken";
+import type { VehicleModel } from "../car/vehicleModel";
+import { plateOf } from "../cars/carFleet";
+import { paintOf, POLICE_VARIANT } from "../cars/carShapes";
+import { boxContact, type Box, type CarBox } from "../cars/collision";
+import type { createGuard } from "../guard";
+import type { PeopleScene } from "../npc/scene";
+import type { NpcSimulation } from "../npc/simulation";
+import type { PoliceScene } from "../police/scene";
+import { markMovers } from "../shadows";
+import type { StreetLife } from "../street";
+import type { Breakables } from "../street/breakables";
+import { variantAt } from "../street/parkedCars";
+import { takeAway } from "../takeAway";
+import { say } from "../text/language";
+import type { ButtonText } from "./actionTable";
+import { canEnterCar, currentMode, distanceToCar, ENTER_DISTANCE } from "./mode";
+import type { Play } from "./play";
+import { STEP } from "./walker";
+import { carsToGo, gapTo, nearestCar, sees } from "./takeRules";
+
+/** The longest car is this much longer (m) than its half, so its middle is within this of F. */
+const NEAR = ENTER_DISTANCE + 8;
+/** The driver is out for this long (s) before the player sits down. */
+const SIT_DOWN = 0.7;
+/** Who goes this far (m) from the car, or waits so long (s) for its driver, does not want it. */
+const GIVES_UP = ENTER_DISTANCE + 1.5;
+const PATIENCE = 5;
+/** So near (m) to a car the page says that F takes it. */
+const HINT = 2.5;
+const TAKE_TEXT: ButtonText = { name: "touch.takeCar.name", label: "touch.takeCar.label" };
+
+/** A vehicle that the player has left. A burnt one has a `wreck` in its session. */
+interface Left {
+  readonly vehicle: VehicleModel;
+  readonly session: CarSession;
+  readonly box: CarBox;
+  /** Takes it out of the way. */
+  readonly clear: () => void;
+}
+
+type Kind = "left" | "traffic" | "parked" | "police";
+
+/** A car that F takes now. */
+interface Target {
+  readonly kind: Kind;
+  /** Its number among those of its kind. */
+  readonly id: number;
+  readonly box: Box;
+  /** What it is in the street, or the vehicle that the player has left there. */
+  readonly car: TakenCar | Left;
+}
+
+/** The driver gets out. */
+interface Waiting {
+  readonly target: Target;
+  /** A new start of the people (REQ-080) has other cars. */
+  readonly people: NpcSimulation;
+  seconds: number;
+  /** Since when the driver is out (s). */
+  out: number;
+}
+
+export interface TakeGame {
+  readonly guard: Pick<ReturnType<typeof createGuard>, "part">;
+  readonly play: Play;
+  readonly npcs: Pick<PeopleScene, "now">;
+  readonly audio: Pick<GameAudio, "vehicle">;
+  readonly sight: { readonly canSee: (x: number, z: number) => boolean };
+  readonly world: {
+    readonly collider: { readonly insideFootprint: (x: number, z: number) => boolean };
+  };
+}
+
+export interface TakeOptions {
+  /** False in the scenes of the tests, whose pictures stay the same. */
+  readonly on: boolean;
+  /** The vehicles of the player are in it. */
+  readonly group: Group;
+  readonly police: Pick<PoliceScene, "holds" | "empty" | "takeAway" | "officers" | "alarm">;
+  readonly breakables: Pick<
+    Breakables,
+    "standVehicle" | "parkedCars" | "parkedWhole" | "takeParked" | "shoved" | "breaks"
+  >;
+  readonly streetLife: Pick<StreetLife, "hideParked" | "showShoved"> | undefined;
+  readonly otherShapes: () => number;
+  /** Where a new car appears after an explosion. */
+  readonly carSpawn: CarPose;
+  readonly cancelCall: () => void;
+  /** Draws the vehicle where it is. */
+  readonly placeCar: () => void;
+  /** The player gets in, off the pogo stick and out of a picnic. */
+  readonly getIn: () => void;
+  /** The player is in a house. */
+  readonly indoors: () => boolean;
+}
+
+const poseOf = ({ x, z, heading }: CarPose): CarPose => ({ x, z, heading });
+const isLeft = (car: TakenCar | Left): car is Left => "vehicle" in car;
+
+export function createTakeCar(game: TakeGame, options: TakeOptions) {
+  const { play, npcs } = game;
+  const { breakables, police, streetLife, group } = options;
+  const { insideFootprint } = game.world.collider;
+  let left: readonly Left[] = [];
+  /** The models that were made here: they go when nobody has them any more. */
+  const made = new Set<VehicleModel>();
+  let waiting: Waiting | undefined;
+  let target: Target | undefined;
+  const part = game.guard.part("taking cars", {
+    off() {
+      // The driver does not wait for ever beside a car that nobody takes.
+      const left = waiting;
+      waiting = target = undefined;
+      left?.people.letGo(left.target.id);
+    },
+    restart: () => undefined,
+  });
+
+  /** What the hits on a parked car have left of it. */
+  const parkedHealth = (row: number) =>
+    breakables.breaks.reduce(
+      (health, { parked, speed }) => (parked === row ? health - impactCost(speed * 3.6) : health),
+      100,
+    );
+
+  interface Source {
+    /** Those near the player that stand. */
+    find(at: Play["walker"]): readonly Target[];
+    /** The car leaves its place in the street. */
+    detach(id: number): void;
+  }
+  const kinds: Readonly<Record<Exclude<Kind, "left">, Source>> = {
+    traffic: {
+      find: ({ x, z }) =>
+        (npcs.now?.simulation.takeable(x, z, NEAR) ?? []).map(
+          ({ id, box, variant, paint, health }) => ({
+            ...{ kind: "traffic", id, box },
+            car: { type: variant, colour: paint, plate: plateOf(id), health },
+          }),
+        ),
+      detach: (id) => npcs.now?.simulation.takeCar(id),
+    },
+    parked: {
+      find: ({ x, z }) =>
+        breakables.parkedCars().flatMap((box, id) => {
+          if (Math.abs(box.x - x) > NEAR || Math.abs(box.z - z) > NEAR) return [];
+          if (!breakables.parkedWhole(id)) return [];
+          const type = variantAt(id);
+          const health = Math.max(1, parkedHealth(id));
+          const car = { type, colour: paintOf(type, id), plate: plateOf(id), health };
+          return [{ kind: "parked", id, box, car }];
+        }),
+      detach(id) {
+        breakables.takeParked(id);
+        streetLife?.hideParked(id);
+        streetLife?.showShoved(breakables.shoved(), options.otherShapes());
+      },
+    },
+    police: {
+      find: () =>
+        police.empty().map(({ slot, box }) => ({
+          ...{ kind: "police", id: slot, box },
+          car: { type: "police", colour: paintOf(POLICE_VARIANT, slot), health: 100 },
+        })),
+      detach: (id) => police.takeAway(id),
+    },
+  };
+  const leftOnes = () =>
+    left
+      .filter(({ session }) => session.wreck === undefined)
+      .map((car, id): Target => ({ kind: "left", id, box: car.box, car }));
+
+  const afoot = () =>
+    options.on &&
+    currentMode(play.mode) === "walk" &&
+    !play.chute &&
+    !play.flight &&
+    !options.indoors() &&
+    !police.holds;
+
+  /** The car that F takes now; undefined when F does what it did before. */
+  function find(): Target | undefined {
+    if (!afoot()) return undefined;
+    const { walker, car, vehicle, session } = play;
+    const enters = canEnterCar(walker, car, vehicle.spec) && session.wreck === undefined;
+    const own = enters ? distanceToCar(walker, car, vehicle.spec) : undefined;
+    const cars = [...leftOnes(), ...Object.values(kinds).flatMap((kind) => kind.find(walker))];
+    return nearestCar(walker, cars, own);
+  }
+
+  /** The vehicle of the player stays where it is. */
+  function leave() {
+    const { vehicle, session } = play;
+    const car = { ...session.car, speed: 0 };
+    delete car.flight;
+    delete car.tyres;
+    const { length, width, height } = vehicle.spec;
+    const box = { ...poseOf(car), halfLength: length / 2, halfWidth: width / 2, height };
+    vehicle.seat(false);
+    const clear = breakables.standVehicle(box);
+    left = [...left, { vehicle, session: { ...session, car }, box, clear }];
+  }
+
+  /** It is none of the left ones any more. */
+  function forget(one: Left) {
+    one.clear();
+    left = left.filter((other) => other !== one);
+  }
+
+  /** This one is the vehicle of the player from now on. */
+  function change(vehicle: VehicleModel, session: CarSession) {
+    options.cancelCall();
+    leave();
+    play.vehicle = vehicle;
+    play.session = session;
+    group.add(vehicle.root);
+    game.audio.vehicle(carAudioOptions(vehicle.spec));
+    options.placeCar();
+    play.chase = undefined;
+  }
+
+  function pickUp(one: Left) {
+    forget(one);
+    change(one.vehicle, one.session);
+  }
+
+  function take({ kind, id, box, car }: Target) {
+    waiting = target = undefined;
+    if (kind === "left" || isLeft(car)) {
+      pickUp(car as Left);
+      options.getIn();
+      return;
+    }
+    const seen =
+      kind === "police" || police.officers().some((one) => sees(one, box, insideFootprint));
+    kinds[kind].detach(id);
+    const vehicle = createTakenModel(car);
+    made.add(vehicle);
+    markMovers(vehicle.root);
+    const session = newCarSession(poseOf(box));
+    change(vehicle, keepDamage(session, { ...session.damage, health: car.health }));
+    options.getIn();
+    if (seen) police.alarm();
+  }
+
+  /** The driver gets out, or the player goes away. */
+  function wait(seconds: number) {
+    if (!waiting) return;
+    const { target: wanted, people } = waiting;
+    const { id, box } = wanted;
+    const same = npcs.now?.simulation === people;
+    const now = same && people.takeable(box.x, box.z, 1).find((car) => car.id === id);
+    waiting.seconds += seconds;
+    if (now && people.aftermath.isOut(id)) waiting.out += seconds;
+    const wants = afoot() && gapTo(play.walker, box) <= GIVES_UP && waiting.seconds < PATIENCE;
+    if (!now || !wants) {
+      if (same) people.letGo(id);
+      waiting = undefined;
+    } else if (waiting.out >= SIT_DOWN) take(wanted);
+  }
+
+  /** The left cars that are too many or that somebody has again, and the models that nobody has. */
+  function tidy() {
+    for (const one of left) if (one.vehicle === play.vehicle) forget(one);
+    for (const one of carsToGo(left, play.walker, game.sight.canSee)) {
+      forget(one);
+      group.remove(one.vehicle.root);
+    }
+    for (const model of made) {
+      if (model === play.vehicle || left.some(({ vehicle }) => vehicle === model)) continue;
+      made.delete(model);
+      takeAway(model.root);
+    }
+  }
+
+  /** The new car after an explosion never appears in a left one: that one is the new car then. */
+  function clearSpawn() {
+    const { wreck } = play.session;
+    if (wreck === undefined || wreck < WRECK_SECONDS - 0.5) return;
+    const { length, width } = play.vehicle.spec;
+    const spawn = { ...options.carSpawn, halfLength: length / 2, halfWidth: width / 2 };
+    const there = left.find(({ box }) => boxContact(spawn, box));
+    if (!there) return;
+    if (there.session.wreck === undefined) pickUp(there);
+    else {
+      forget(there);
+      group.remove(there.vehicle.root);
+    }
+  }
+
+  return {
+    /** F on foot, outside. False when it does what it did before. */
+    press: (): boolean =>
+      part.run(() => {
+        if (waiting) return true;
+        const wanted = find();
+        if (!wanted) return false;
+        const people = npcs.now?.simulation;
+        if (wanted.kind !== "traffic" || !people) take(wanted);
+        else {
+          people.rob(wanted.id, wanted.box);
+          waiting = { target: wanted, people, seconds: 0, out: 0 };
+        }
+        return true;
+      }, false),
+    /** Once per picture, before the vehicle moves. */
+    step(steps: number) {
+      if (!options.on) return;
+      part.run(() => {
+        clearSpawn();
+        wait(steps * STEP);
+        tidy();
+        target = waiting ? undefined : find();
+      }, undefined);
+    },
+    /** True when F takes a car now, also while its driver gets out. */
+    get offers(): boolean {
+      return target !== undefined || waiting !== undefined;
+    },
+    /** What stands on the touch button; undefined for the text of the own vehicle. */
+    get text(): ButtonText | undefined {
+      return target && target.kind !== "left" ? TAKE_TEXT : undefined;
+    },
+    /** What the page says beside a car of the street, "" elsewhere. */
+    hint(touch: boolean): string {
+      if (!target || target.kind === "left" || gapTo(play.walker, target.box) > HINT) return "";
+      return say().take[touch ? "touch" : "keys"];
+    },
+    /** The vehicles that the player has left, for the shade under them. */
+    get left(): readonly Left[] {
+      return left;
+    },
+    /** For the tests. */
+    get state() {
+      return {
+        offers: target?.kind,
+        waits: waiting?.target.id,
+        left: left.map(({ box, vehicle, session }) => ({
+          ...poseOf(box),
+          vehicle: vehicle.spec.id,
+          health: session.damage.health,
+        })),
+      };
+    },
+  };
+}
+export type TakeCar = ReturnType<typeof createTakeCar>;

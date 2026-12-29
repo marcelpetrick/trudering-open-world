@@ -15,6 +15,7 @@ import {
   type Driver,
   type DriverCar,
   type DriverCue,
+  type DriverWorld,
 } from "./drivers";
 import { bodyBox, bodyHeading, toBodyFrame, type Body, type FlightWorld } from "../cars/flight";
 import type { Pose, RoadGraph } from "./graph";
@@ -84,12 +85,15 @@ export function createAftermath(
   graph: RoadGraph,
   world: FlightWorld,
   inside: (x: number, z: number) => boolean,
-  onCue: (cue: DriverCue) => void,
+  onCue: (cue: DriverCue, taken: boolean) => void,
 ) {
   const records = new Map<number, CrashRecord>();
   /** Apart from the damage: a car that is whole again for the picture still knows the player. */
   const crashes = new Map<number, Crash>();
   const drivers = createDrivers();
+  /** REQ-098: those whose car the player takes, and the cars as they stood. */
+  const robbed = createDrivers();
+  const taken = new Map<number, DriverCar>();
   let time = 0;
   /** The damaged cars that drive in the traffic again. */
   const battered = new Map<number, Wreck>();
@@ -151,11 +155,41 @@ export function createAftermath(
   return {
     /** The drivers who stand and walk outside. */
     get drivers(): readonly Driver[] {
-      return drivers.out;
+      return taken.size > 0 ? [...drivers.out, ...robbed.out] : drivers.out;
     },
-    driverOf: drivers.of,
+    driverOf: (id: number): Driver | undefined => drivers.of(id) ?? robbed.of(id),
     /** True while the driver of this car is outside. */
-    isOut: (id: number): boolean => drivers.isOut(id),
+    isOut: (id: number): boolean => drivers.isOut(id) || robbed.isOut(id),
+    /** REQ-098: the player takes this car, or has taken it. */
+    isTaken: (id: number): boolean => taken.has(id),
+    /** REQ-098: where the cars stood whose drivers have to get out for the player. */
+    get taken(): readonly Box[] {
+      return [...taken.values()].map(({ box }) => box);
+    },
+    /**
+     * REQ-098: the player takes the car that stands here. Its driver gets out, or leaves the damage
+     * that they look at, and complains.
+     */
+    rob(id: number, box: Box) {
+      if (taken.has(id)) return;
+      const crash = { rear: false, again: false, yelled: false, looked: false, smoked: false };
+      taken.set(id, { id, box, still: true, drives: false, hitAt: 0, crash, taken: true });
+      const driver = drivers.release(id);
+      if (driver) robbed.adopt(driver);
+    },
+    /** REQ-098: the player has gone before the car was theirs. Its driver is one as before. */
+    letGo(id: number) {
+      taken.delete(id);
+      const driver = robbed.release(id);
+      if (driver) drivers.adopt(driver);
+    },
+    /** REQ-098: takes the drivers without a car away for whom this is true. */
+    forgetTaken(gone: (driver: Driver) => boolean) {
+      for (const id of taken.keys()) {
+        const driver = robbed.of(id);
+        if (driver && robbed.isOut(id) && gone(driver)) taken.delete(id);
+      }
+    },
     /** True once they are back in the car and it may drive on. */
     ready: drivers.ready,
     /** REQ-088: true while the driver has something to do with a player at this place. */
@@ -239,7 +273,8 @@ export function createAftermath(
       const boxOf = ({ body }: Wreck) => ({ ...bodyBox(body), speed: 0, vx: body.vx, vz: body.vz });
       // The first cars in the list that can drive get the free places in the traffic.
       let places = MAX_BATTERED - battered.size;
-      const cars = wrecks.map((wreck): DriverCar => {
+      const own = wrecks.filter(({ id }) => !taken.has(id));
+      const cars = own.map((wreck): DriverCar => {
         const { id, body } = wreck;
         const { damage, hitAt, stranded, drive } = recordOf(id);
         const crushed = wreck.press !== undefined;
@@ -250,15 +285,16 @@ export function createAftermath(
         const crash = crashes.get(id);
         return { id, box, still, hitAt, crushed, drives: able && places >= 0, crash };
       });
-      for (const car of standing)
+      for (const car of standing.filter(({ id }) => !taken.has(id)))
         cars.push({
           ...{ ...car, still: true, crushed: false, drives: true },
           crash: crashes.get(car.id),
         });
       const all = [...around.boxes, ...wrecks.map(boxOf)];
       const { railings, player } = around;
-      for (const cue of drivers.step(dt, cars, { boxes: all, inside, railings, player }))
-        onCue(cue);
+      const seen: DriverWorld = { boxes: all, inside, railings, player };
+      for (const cue of drivers.step(dt, cars, seen)) onCue(cue, false);
+      for (const cue of robbed.step(dt, [...taken.values()], seen)) onCue(cue, true);
       for (const wreck of wrecks) {
         const { id, body } = wreck;
         const record = recordOf(id);

@@ -72,7 +72,7 @@ export const zhMenus: MenuTexts = {
       load: { keys: "X", fly: "气球里装水或颜料" },
       enter: {
         keys: "F 或回车",
-        walk: "上车（离车 4 m 以内，在弹跳杆上也可以）",
+        walk: "上车（离车 4 m 以内，在弹跳杆上也可以）；开走停着的车",
         car: "下车",
       },
       vehicles: { keys: "G", ...everywhere(vehicles) },

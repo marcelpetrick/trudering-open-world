@@ -25,8 +25,8 @@ export interface DialogsModel {
   readonly open: HelpModel;
   readonly options: Omit<OptionsModel, "version">;
   readonly vehicles: readonly VehicleSpec[];
-  /** The ID of the vehicle that the player has when the dialogs are mounted. */
-  readonly chosen: string;
+  /** The ID of the vehicle that the player has now; "" for a car of the street (REQ-098). */
+  readonly chosen: () => string;
   /** The ID of the colour that the vehicle has now. */
   readonly colour: () => string;
   readonly colours: readonly CarColour[];
@@ -43,7 +43,7 @@ export interface DialogsModel {
 
 /** Mounts the dialogs, all closed. Open one with showModal(). */
 export function createDialogs(model: DialogsModel) {
-  const { containers, version, options, vehicles, chosen, attribution, onColour } = model;
+  const { containers, version, options, vehicles, attribution, onColour } = model;
   let last = containers.help;
   /** The dialogs stand in the page in the order in which they are made. */
   const container = (id: string) => {
@@ -81,6 +81,10 @@ export function createDialogs(model: DialogsModel) {
     paint.showDecal(id, finish);
     menu.showDecal(id, finish);
   }
+  function dress() {
+    showColour();
+    showDecal();
+  }
   const help = renderHelp(containers.help, model.open);
   const about = renderAbout(container("about"), {
     version: `v${version}`,
@@ -94,13 +98,9 @@ export function createDialogs(model: DialogsModel) {
   const paint = renderPaint(container("paint"), colour, decal);
   const menu = renderVehicles(container("vehicles"), {
     vehicles,
-    chosen,
+    chosen: model.chosen(),
     onVehicle(id) {
       const answer = model.onVehicle(id);
-      const dress = () => {
-        showColour();
-        showDecal();
-      };
       // A late vehicle has its paint and its decal when it is there.
       if (answer instanceof Promise) void answer.then(dress);
       else dress();
@@ -110,7 +110,20 @@ export function createDialogs(model: DialogsModel) {
     decal,
   });
   showDecal();
+  /** REQ-098: the player may have another vehicle than at the last look into the menu. */
+  function refresh() {
+    menu.showVehicle(model.chosen());
+    dress();
+  }
   const sources = renderSources(containers.sources, collectSources({ attribution }));
-  return { help, about, options: optionsMenu, changelog, paint, vehicles: menu, sources };
+  return {
+    help,
+    about,
+    options: optionsMenu,
+    changelog,
+    paint,
+    sources,
+    vehicles: Object.assign(menu, { refresh }),
+  };
 }
 export type Dialogs = ReturnType<typeof createDialogs>;

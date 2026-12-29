@@ -357,6 +357,10 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
         for (const step of undo) step?.();
       };
     },
+    /** REQ-098: a parked car that nobody has touched has left its place for good. */
+    hideParked(row: number) {
+      parked?.take([row]);
+    },
     /** REQ-059: draws the parked cars that were shoved away or pressed where they are now. */
     showShoved(cars: readonly Wreck[], ownShapes = 0) {
       shoved?.show(cars, viewer, ownShapes);

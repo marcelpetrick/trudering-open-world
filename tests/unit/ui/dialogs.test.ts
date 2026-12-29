@@ -64,7 +64,7 @@ function mount() {
       display: { current: DEFAULT_DISPLAY, onChange: vi.fn(), watchNote: vi.fn() },
     },
     vehicles: VEHICLES,
-    chosen: "tank",
+    chosen: () => vehicle,
     colour: () => painted || (vehicle === "bus" ? "yellow" : "green"),
     colours: CAR_COLOURS,
     ...{ onVehicle, onColour, onDecal },
@@ -84,8 +84,25 @@ function mount() {
     inputs(name, group)
       .find(({ attributes }) => attributes.get("value") === value)
       ?.listeners.get("change")?.();
-  return { dialogs, at, sources, open, onColour, onVehicle, onDecal, inputs, marked, choose };
+  /** The player gets another vehicle, but not from the menu. */
+  const get = (id: string) => void (vehicle = id);
+  return { dialogs, at, sources, open, onColour, onVehicle, onDecal, inputs, marked, choose, get };
 }
+
+it("shows the vehicle of now when it opens, and none for a car of the street (REQ-098)", () => {
+  const { dialogs, marked, get, choose, onVehicle } = mount();
+  get("");
+  dialogs.vehicles.refresh();
+  expect(marked("vehicles", "vehicle")).toEqual([]);
+  // The tank was the last choice, and can be chosen again.
+  choose("vehicles", "vehicle", "tank");
+  expect(onVehicle).toHaveBeenCalledExactlyOnceWith("tank");
+  expect(marked("vehicles", "vehicle")).toEqual(["tank"]);
+  get("buggy");
+  dialogs.vehicles.refresh();
+  expect(marked("vehicles", "vehicle")).toEqual(["buggy"]);
+  expect(marked("vehicles", "vehicle-decal")).toEqual(["none"]);
+});
 
 it("puts the dialogs behind the help and before the big map, each in its container", () => {
   const { dialogs, sources } = mount();

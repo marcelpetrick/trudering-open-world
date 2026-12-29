@@ -51,6 +51,8 @@ function setup({ withMaps = true, refuses = false, workshop = true } = {}) {
   const dialogs = Object.fromEntries(
     NAMES.map((name) => [name, new FakeDialog("dialog")]),
   ) as Record<Name, FakeDialog>;
+  const refresh = vi.fn();
+  Object.assign(dialogs.vehicles, { refresh });
   vi.mocked(createDialogs).mockReturnValue(dialogs as never);
   const map = new FakeDialog("dialog");
   const minimap = { state: { shown: true }, toggle: vi.fn() };
@@ -91,7 +93,7 @@ function setup({ withMaps = true, refuses = false, workshop = true } = {}) {
   ];
   return {
     ...{ menus, dialogs, map, maps, minimap, page, parts, removed, state, key, open },
-    ...{ help, sources, button, header, anchor, letGo, hint, missing },
+    ...{ help, sources, button, header, anchor, letGo, hint, missing, refresh },
   };
 }
 
@@ -120,7 +122,7 @@ describe("the menus", () => {
   });
 
   it("open one at a time: the help closes for the others, and nothing opens over them", async () => {
-    const { menus, dialogs, open, state } = setup();
+    const { menus, dialogs, open, state, refresh } = setup();
     await menus.ahead();
     const ways = [
       ["about", menus.openAbout],
@@ -139,6 +141,8 @@ describe("the menus", () => {
       expect(open()).toEqual([name]);
       dialogs[name].close();
     }
+    // The vehicle menu looks at the vehicle of now each time (REQ-098).
+    expect(refresh).toHaveBeenCalledOnce();
     state.refuses = true;
     menus.openVehicles();
     expect(open()).toEqual([]);
