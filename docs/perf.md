@@ -480,7 +480,7 @@ The triangles before are from version 0.30.8; the roofs of the houses have a few
 
 ### The time that the light may take (REQ-079)
 
-On 2026-12-29 the owner allowed the light up to 1.5 ms per picture on high at 1920 × 1080 on an Intel Iris Xe ([D-035](decisions.md#d-035-the-light-of-a-summer-day)). The aim is 1.0 ms. Each part has one switch in [extras.ts](../src/look/extras.ts). To take a part out, set it to its second value and build again. **The time on a graphics card is not measured yet.** Counted without and with all parts:
+On 2026-12-29 the owner allowed the light up to 1.5 ms per picture on high at 1920 × 1080 on an Intel Iris Xe ([D-035](decisions.md#d-035-the-light-of-a-summer-day)). The aim is 1.0 ms. Each part has one switch in [extras.ts](../src/look/extras.ts). To take a part out, set it to its second value and build again. **On the graphics card the limit holds:** in seven scenes by day v0.40.0 takes at most 0.41 ms more than v0.39.0 at 1280 × 720, at the junction ([table](#v0400-against-v0390)). At 1920 × 1080 that is 0.9 ms at most (calculated, 2.25 times as many pixels). At night the mean is 10.5 ms at most, and the limit is 13 ms. So all parts stay on. Counted without and with all parts:
 
 | Part | Switch | Work for each picture |
 |---|---|---|
@@ -515,7 +515,7 @@ The last two rows are from a build in which all people of the picture were in th
 - **Shaders:** three more (38 → 41 at a crossing), one each for the cars, the people and the fences in the shadow maps. They are built while the game loads: a new stand-in goes through the shadow pass once with nobody in it. The [test of the first crash](../tests/e2e/first_crash.spec.ts) fails when play needs a new one.
 - **Download:** the start code grew by 245 bytes. The part with the contact shade and the shadows, which only high loads, grew from 6,939 to 12,356 bytes.
 
-**Measure it on the graphics card:**
+**Measure it again on the graphics card:**
 
 1. Build both versions, each from its own checkout: `npx vite build --outDir /tmp/light-before --emptyOutDir` and the same with `/tmp/light-now`.
 2. Run both in turn, four times each, on an idle machine. Change the names of the files with each turn:
@@ -529,7 +529,7 @@ The last two rows are from a build in which all people of the picture were in th
 3. Repeat step 2 with `--query "time=night"`. The mean at night must stay at or below 13 ms.
 4. Compare the lowest run of each build. The benchmark draws 1280 × 720 pixels, and 1920 × 1080 has 2.25 times as many. Take 2.25 times the difference as the upper end: the maps themselves do not grow with the picture. So a difference of 0.67 ms or less keeps the limit of 1.5 ms, and 0.44 ms or less meets the aim.
 
-The measurement is complete when the numbers stand here.
+The measurement is complete when the numbers stand in a table like [this one](#v0400-against-v0390).
 
 ## The ground near the player (REQ-079)
 
@@ -1378,6 +1378,25 @@ On 2026-12-28 three builds ran in turn on the same idle laptop (load about 1), t
 | forest | 4.67 → 4.60 → 4.55 | 5.8 → 5.7 → 5.7 | 10.7 → 10.6 → 10.6 |
 
 All three hold 60 pictures per second in all five scenes: the median interval is 16.67 ms, and 95 % are below 17 ms. The gain of v0.34.0 is smaller here than in the two runs above: traffic and people need about 0.35 ms less in the streets, and other parts take most of that again. In a third round of the night before, the junction once took 7.36 ms with v0.34.0 while other programs ran; it did not come back in these three rounds.
+
+### v0.40.0 against v0.39.0
+
+On 2026-12-29 both builds ran in turn on the same laptop with its graphics card, three runs each by day and two at night, with nothing else running (load about 1). v0.40.0 is the build of 0.39.31. The columns are as in the [section on v0.38.0](#v0380-against-v0370), in ms per picture:
+
+| Scene | Graphics card: v0.39.0 → v0.40.0 | Processor, lowest run |
+|---|---|---|
+| start | 10.5 → 10.3 | 4.9 → 5.2 |
+| drive50 | 10.1 → 10.2 | 5.0 → 5.0 |
+| junction | 10.3 → 10.7 | 5.1 → 5.1 |
+| tenCars | 10.3 → 10.5 | 5.9 → 6.0 |
+| planeLow | 9.8 → 9.8 | 4.4 → 4.4 |
+| forest | 10.5 → 10.6 | 4.3 → 4.1 |
+| crash | 9.9 → 9.9 | 5.3 → 5.3 |
+| start, at night | 10.7 → 10.4 | 5.3 → 5.3 |
+| drive50, at night | 10.5 → 10.4 | 5.0 → 5.1 |
+| junction, at night | 10.8 → 10.5 | 5.1 → 5.3 |
+
+The largest difference is at the junction: 0.4 ms more of the graphics card, for the [new shadows](#the-time-that-the-light-may-take-req-079). In all other scenes it is below 0.2 ms, which is less than two runs of one build differ. Both builds hold 60 pictures per second in all scenes. One fault is still open and the same in both: at the junction one picture comes 66 to 84 ms after the one before ([known since v0.35.0](#people-and-cars-apart-and-the-finished-game-against-the-first-numbers-req-091)). In all other scenes the work for each picture stays below 27 ms.
 
 ### v0.39.0 against v0.38.0
 
