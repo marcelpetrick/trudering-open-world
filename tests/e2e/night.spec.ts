@@ -38,7 +38,7 @@ async function brightness(page: Page) {
     const greens = (...box: [x: number, y: number, width: number, height: number]) =>
       context.getImageData(...box).data.filter((_, i) => i % 4 === 1);
     const mean = (values: Uint8ClampedArray) => values.reduce((a, b) => a + b, 0) / values.length;
-    const sky = greens(132, 25, 56, 100);
+    const sky = greens(95, 38, 105, 82);
     const middle = sky.toSorted()[sky.length >> 1] ?? 0;
     return {
       upper: mean(greens(0, 0, width, height / 2)),
