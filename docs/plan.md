@@ -419,6 +419,16 @@ What was left open, for v0.40.0. A hard shutdown of the computer on 2026-12-29 a
 | 66 | The browser test of the school bus failed twice in one run (REQ-090) | the cause is found and mended | done (0.39.11): the test put the bus on top of a car, which pushed it out of the stop |
 | 67 | Small faults that the plan and the reviews left open, and the findings of [review 25](reviews/2026-12-29.md#review-25-what-no-review-had-seen-and-the-architecture) | each is mended, or written down with the reason | done (0.39.8 to 0.39.31): the findings of the [reviews 25 to 32](reviews/2026-12-29.md) are mended |
 
+#### After v0.40.0
+
+The wish of the owner of 2026-12-29, for v0.41.0. Bicycles to borrow (REQ-101) and F at a standing car (REQ-098) are in the game since v0.38.0, so only the three vehicles are new.
+
+| Step | What | Done when | State |
+|---|---|---|---|
+| 68 | The red car, the buggy and the school bus in the traffic (REQ-103) | each one drives, is hit, and is taken with F in a browser test; the scenes are not slower | in work |
+
+**Risks:** all traffic cars share one mesh with the same triangles, and neither an open buggy nor a bus of 10 m fits into it, so they need a mesh of their own. The bus is twice as long as the longest car: bends, junctions, queues and the places where cars appear all reckon with the length.
+
 #### After v0.24.0
 
 1. Load time over a 50 Mbit/s line (REQ-001): 17.2 s measured on a busy laptop with a graphics card, the goal is 15 s ([perf.md](perf.md#cold-load-with-the-markgrafenschule-area-req-049)); load the far area after the start. Then fewer draw calls (D-025): the start view needed 175 on 2026-12-21 and 153 on 2026-12-25; merging the undamaged car into one mesh is the next option in [perf.md](perf.md#where-the-time-goes-2026-12-21), after the owner's choice.
@@ -639,6 +649,7 @@ What was left open, for v0.40.0. A hard shutdown of the computer on 2026-12-29 a
 | 2026-12-29 | "Yes" to the ten free car sounds from freesound.org and to a free German voice with its speech program. | step 51, REQ-042, REQ-088; downloaded on 2026-12-29, all CC0, for v0.40.0 |
 | 2026-12-29 | "Yes": painting a taken car also paints your own car. | stays as it is, [D-053](decisions.md#decisions) |
 | 2026-12-29 | "Yes": the prettier light may cost up to 1.5 ms for each picture. | step 62, REQ-079, [D-054](decisions.md#decisions) |
+| 2026-12-29 | "Add also the bus and the buggy and our 'red car' as regular cars to the traffic. We will be able to pull people out with F and use their car. And there are bicycles standing around and we can use them." | step 68, REQ-103. The bicycles are in the game since v0.38.0 (REQ-101) |
 | 2026-12-29 | "Get all done": what was left after v0.39.0, the maintenance, the documents and the release. | [steps 62 to 67](#after-v0390) |
 | 2026-12-26 | "Hold to repair in three seconds" (CR-01) | REQ-030, REQ-036; tasks T1 in the [plan of the change requests](#change-requests-of-2026-12-26) |
 | 2026-12-26 | "Random roadside speed checks" (CR-02) | REQ-094, REQ-022; tasks PO2, PO4 in the [plan of the change requests](#change-requests-of-2026-12-26) |
