@@ -38,7 +38,6 @@ const SCENE = {
   workers: 1,
   // Generous limits for a loaded machine; a scene still stops after 5 s of game time.
   timeout: 120_000,
-  expect: { timeout: 30_000 },
   dependencies: ["scene-build"],
   snapshotPathTemplate: "{testDir}/golden/{arg}{ext}",
   use: {
@@ -61,6 +60,8 @@ const config = defineConfig({
   // The hosted CI runner is slow and uneven; timing-based browser tests get one retry there.
   // The flaky tests are listed in docs/plan.md and are to be made robust.
   retries: process.env["CI"] ? 1 : 0,
+  // Waits count real time. A slow machine needs more than the usual 5 s for half a second of the game.
+  expect: { timeout: 30_000 },
   fullyParallel: true,
   workers: 2,
   reporter: [["list"], ["html", { open: "never", outputFolder: "playwright-report" }]],
