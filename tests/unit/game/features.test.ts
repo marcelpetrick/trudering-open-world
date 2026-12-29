@@ -10,6 +10,7 @@ import { crowdGovernor } from "../../../src/npc/governorFeature";
 import { streetLife } from "../../../src/npc/street/feature";
 import { subtitles } from "../../../src/ui/subtitlesFeature";
 import { policeFeature } from "../../../src/police/feature";
+import { races } from "../../../src/race/scene";
 import { busRiders } from "../../../src/riders/scene";
 import { installThrows } from "../../../src/throws/scene";
 
@@ -36,6 +37,7 @@ it("takes the list of the game when it gets no other, each feature once", () => 
     crowdGovernor,
     installHonk,
     busRiders,
+    races,
   ];
   expect(FEATURES).toEqual(expect.arrayContaining(all));
   expect(FEATURES).toHaveLength(all.length);

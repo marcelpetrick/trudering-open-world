@@ -121,7 +121,10 @@ export const ACTIONS = {
     ...{ codes: ["KeyP"], press: "once", seats: AFOOT, help: "picnic" },
     line: { walk: "picnic" },
   },
-  /** The door, the crows or the errand: src/inside/doorKey.ts has the one rule. */
+  /**
+   * The race in a vehicle at a start line and while one runs (REQ-099); else the door, the crows or the
+   * errand: src/inside/doorKey.ts has the one rule.
+   */
   use: { codes: ["KeyE"], press: "once", seats: SEATS, help: "errand" },
   paint: { codes: ["KeyC"], press: "once", seats: ALL_VEHICLES, help: "paint" },
   sink: { codes: ["KeyC"], press: "read", seats: ["fly"], help: "paint", line: { fly: "sink" } },
@@ -186,8 +189,9 @@ const spot = <Button extends string>(button: Button, action: ActionId, text = wo
 const HONK = spot("honk", "honk", { name: "honk", label: "honk" });
 const primary = { primary: true } as const;
 
-/** The errand button while an errand runs. */
+/** The errand button while an errand runs, and the race button while a race runs. */
 export const STOP_ERRAND = words("stop");
+export const STOP_RACE = words("stopRace");
 
 /** The buttons of each touch mode in reading order; `top` is the row at the upper right. */
 export const TOUCH_GROUPS = {
@@ -229,7 +233,8 @@ export const TOUCH_GROUPS = {
     { ...spot("brake", "move"), ...primary },
     { ...spot("accelerate", "move"), ...primary },
   ],
-  top: [spot("errand", "use", words("accept"))],
+  // In a race the errand waits, so its button makes room (REQ-099).
+  top: [{ ...spot("race", "use"), cell: "errand" }, spot("errand", "use", words("accept"))],
 } as const satisfies Readonly<Record<TouchMode | "top", readonly Spot[]>>;
 
 export type TouchGroup = keyof typeof TOUCH_GROUPS;

@@ -126,7 +126,7 @@ describe("the shared controls table", () => {
       codes: ["KeyE"],
       does: {
         walk: `accept the offered errand; ${again}; ${DOOR_RULE}; ${CROW_RULE}`,
-        car: `accept the offered errand; ${again}`,
+        car: `accept the offered errand; ${again}; at the start of a race: start it, and in a race: stop it, before any errand`,
         fly: again,
       },
     });
@@ -229,7 +229,7 @@ describe("the shared controls table", () => {
       "? button",
     ]);
     expect(TOUCH_ROWS.find((row) => row.gesture === "Errand button")?.effect).toBe(
-      "accept the offered errand; Stop, tapped twice within 3 s, ends the running one",
+      "accept the offered errand; Stop, tapped twice within 3 s, ends the running one; at the start of a race it is Race",
     );
     expect(TOUCH_ROWS.find((row) => row.gesture === "Door button")?.effect).toBe(
       "at a house door you face: go in, or out again; it stands in the place of Picnic",

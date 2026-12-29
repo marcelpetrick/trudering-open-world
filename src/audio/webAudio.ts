@@ -533,6 +533,7 @@ export function createAudio(
     ride: (sound) => play(({ ride }) => ride.play(sound)),
     burst: (sound, level) => play(({ throws }) => throws.burst(sound, level)),
     rustle: (level) => play(({ throws }) => throws.rustle(level)),
+    race: (sound) => play(({ race }) => race(sound)),
     crash(kind, level) {
       const at = now();
       for (const part of crashSound(kind, level)) {

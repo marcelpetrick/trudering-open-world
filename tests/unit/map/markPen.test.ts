@@ -6,9 +6,11 @@ import {
   OWN_GOAL,
   PLACE,
   POLICE,
+  RACE,
   STOP,
   createMarkPen,
   plateSize,
+  routeColour,
   stopSize,
   type MarkPen,
 } from "../../../src/map/markPen";
@@ -50,6 +52,7 @@ const MARKS: Readonly<Record<string, (pen: MarkPen) => void>> = {
   own: (pen) => pen.goal(0, 0, true),
   start: (pen) => pen.start(0, 0),
   end: (pen) => pen.end(0, 0),
+  race: (pen) => pen.flag(0, 0),
   car: (pen) => pen.car(0, 0, 0),
   police: (pen) => pen.police(0, 0),
   player: (pen) => pen.player(0, 0, 0),
@@ -95,6 +98,10 @@ describe("the edge of the marks", () => {
     expect(lamps).toHaveLength(3);
   });
 
+  it("gives each kind of goal its own colour for the way there (REQ-099)", () => {
+    expect([{}, { own: true }, { race: true }].map(routeColour)).toEqual([ERRAND, OWN_GOAL, RACE]);
+  });
+
   it("has contrast on streets and on dark ground", () => {
     expect(contrast(OUTLINE, STREET)).toBeGreaterThan(7);
     expect(contrast(TEXT, "#26343a")).toBeGreaterThan(7);
@@ -114,6 +121,7 @@ describe("the size of the marks", () => {
     ["own", 7],
     ["start", 6],
     ["end", 6],
+    ["race", 12],
     ["car", 8],
     ["police", 5],
     ["player", 12],

@@ -28,6 +28,7 @@ import type { PoliceScene } from "../police/scene";
 import type { WayHome } from "../police/sendHome";
 import type { StreetLifeData } from "../street/furniture";
 import type { Ramp } from "../street/ramps";
+import { races } from "../race/scene";
 import type { Breakables } from "../street/breakables";
 import type { PostField } from "../street/posts";
 import { installThrows } from "../throws/scene";
@@ -150,6 +151,7 @@ export const FEATURES: readonly Feature[] = [
   crowdGovernor,
   installHonk,
   busRiders,
+  races,
 ];
 
 export function installFeatures(game: Game, features: readonly Feature[] = FEATURES) {

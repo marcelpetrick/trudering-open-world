@@ -8,7 +8,7 @@ import {
   type BigMapModel,
   type BigMapNow,
 } from "../../../src/ui/bigMap";
-import { OWN_GOAL, PLACE, POLICE, STOP } from "../../../src/map/markPen";
+import { OWN_GOAL, PLACE, POLICE, RACE, STOP } from "../../../src/map/markPen";
 import type { Place, PlaceKind } from "../../../src/missions/places";
 import { setLanguage } from "../../../src/text/language";
 import { CAR, ERRAND, OUTLINE, PLAYER } from "../../../src/ui/mapInk";
@@ -136,6 +136,7 @@ describe("the dialog of the big map (REQ-063)", () => {
       "● police",
       "◆ errand",
       "◇ your goal",
+      "⚑ race start",
       "B bakery",
       "S supermarket",
       "P pharmacy",
@@ -363,6 +364,18 @@ describe("what the big map shows", () => {
     open({ ...NOW, errand });
     expect(canvas.named("moveTo")[0]?.slice(0, 2)).toEqual([400, 305]);
     expect(lines()[1]).toBe(ERRAND);
+  });
+
+  it("REQ-099 has the start lines of the races, or the next gate with the way through the rest", () => {
+    const { open, canvas } = setup();
+    const goal = { x: 100, z: 0 };
+    open({ ...NOW, flags: [{ x: 10, z: 20 }, goal] });
+    expect(marksOf(canvas, RACE)).toHaveLength(2);
+    const errand = { goal, route: [goal, { x: 50, z: 5 }], race: true };
+    open({ ...NOW, flags: [], errand });
+    expect(marksOf(canvas, RACE)).toHaveLength(1);
+    expect(marksOf(canvas, ERRAND)).toHaveLength(0);
+    expect(canvas.named("stroke").map(([colour]) => colour)[1]).toBe(RACE);
   });
 
   it("says where the way leads, and writes only when that changes", () => {

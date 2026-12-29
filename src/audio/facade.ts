@@ -12,6 +12,7 @@ import type { Surface } from "./footsteps";
 import type { HonkingCar, HornEar, HornPlace } from "./horn";
 import type { HornId, HornStarts } from "./ownHorn";
 import { propellerLevel } from "./propeller";
+import type { RaceSound } from "./raceSound";
 import type { RideSound } from "./rideSound";
 import { sirenGain, type SirenVoice } from "./siren";
 import type { SmokeVoice } from "./smokeLine";
@@ -60,6 +61,8 @@ export interface AudioApi {
   ride(sound: RideSound): void;
   /** REQ-096, REQ-097: a sound of a balloon at a level 0..1 (throwLevel in throwSound.ts). */
   burst(sound: ThrowSound, gain: number): void;
+  /** REQ-099: the countdown, a gate, or the end of a race. */
+  race(sound: RaceSound): void;
   /** REQ-092: an animal runs off at a level 0..1 (rustleLevel in throwSound.ts). */
   rustle(gain: number): void;
   picnic(sound: PicnicSound): void;
@@ -134,6 +137,9 @@ export interface AudioStats {
   readonly lastBurst: ThrowSound | undefined;
   /** REQ-092: animals that ran off. */
   readonly rustles: number;
+  /** REQ-099: sounds of races, and the last one. */
+  readonly races: number;
+  readonly lastRace: RaceSound | undefined;
   readonly picnicClinks: number;
   readonly picnicPours: number;
   readonly boings: number;
@@ -229,6 +235,8 @@ export function createGameAudio(
     bursts: 0,
     lastBurst: undefined,
     rustles: 0,
+    races: 0,
+    lastRace: undefined,
     picnicClinks: 0,
     picnicPours: 0,
     boings: 0,
@@ -383,6 +391,10 @@ export function createGameAudio(
     burst(sound, gain) {
       stats = { ...stats, bursts: stats.bursts + 1, lastBurst: sound };
       heard()?.burst(sound, gain);
+    },
+    race(sound) {
+      stats = { ...stats, races: stats.races + 1, lastRace: sound };
+      heard()?.race(sound);
     },
     rustle(gain) {
       stats = { ...stats, rustles: stats.rustles + 1 };

@@ -56,6 +56,7 @@ describe("the later part of the sound", () => {
     ["REQ-086 the bell", (audio) => audio.ownHorn("bicycle"), 3],
     ["REQ-090 the brake of the bus", (audio) => audio.ride("airBrake"), 1],
     ["REQ-096 a balloon", (audio) => audio.burst("drop", 1), 1],
+    ["REQ-099 the end of a race", (audio) => audio.race("finish"), 4],
     ["REQ-091 the leaves", (audio) => audio.rustle(1), 1],
   ])("plays %s", async (_, play, sources) => {
     const { audio, started } = await loaded();

@@ -104,7 +104,7 @@ export const deMenus: MenuTexts = {
       errand: {
         keys: "E",
         walk: `den angebotenen Auftrag annehmen; ${errand}; vor einer Haustür: hineingehen oder wieder hinaus; dort ist E nur die Tür, also geh für einen Auftrag ein Stück weg; auf dem Sportplatz: den Krähen Erdnüsse zuwerfen, außer ein Auftrag ist angeboten oder erledigt; um einen laufenden Auftrag abzubrechen, geh erst vom Platz`,
-        car: `den angebotenen Auftrag annehmen; ${errand}`,
+        car: `den angebotenen Auftrag annehmen; ${errand}; am Start eines Rennens: es starten, und im Rennen: es abbrechen, jeweils vor jedem Auftrag`,
         fly: errand,
       },
       paint: {
@@ -170,7 +170,7 @@ export const deMenus: MenuTexts = {
       errand: {
         gesture: "Taste Auftrag",
         effect:
-          "den angebotenen Auftrag annehmen; Stopp, zweimal innerhalb von 3 s, bricht den laufenden ab",
+          "den angebotenen Auftrag annehmen; Stopp, zweimal innerhalb von 3 s, bricht den laufenden ab; am Start eines Rennens heißt sie Rennen",
       },
       door: {
         gesture: "Taste Tür",

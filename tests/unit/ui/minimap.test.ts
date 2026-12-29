@@ -22,7 +22,7 @@ import {
   type MinimapOptions,
 } from "../../../src/ui/minimap";
 import { setLanguage } from "../../../src/text/language";
-import { OWN_GOAL, POLICE } from "../../../src/map/markPen";
+import { OWN_GOAL, POLICE, RACE } from "../../../src/map/markPen";
 import { CAR, OUTLINE, PLAYER, TEXT } from "../../../src/ui/mapInk";
 import { fixtureBuffer } from "../roads/fixture";
 import { MARKED } from "../text/marked";
@@ -531,6 +531,29 @@ describe("the map with the way ahead up (REQ-062)", () => {
     const own = colours(true);
     expect(own).not.toBe(violet);
     expect(context.named("fill").map(([colour]) => colour)).toContain(own);
+  });
+
+  it("REQ-099 has a flag at the next gate of a race, and one for each start line in reach", () => {
+    const { minimap, canvas } = setup();
+    const { context } = canvas;
+    const flags = () => placesOf(context, "fill", RACE);
+    const errand = { goal: { x: 90, z: 0 }, route: [{ x: 90, z: 0 }], race: true };
+    minimap.update(at(0, 0), at(0, 0), undefined, errand);
+    expect(flags()).toEqual([[100 + 90 * 0.335, 100]]);
+    expect(context.named("stroke").map(([ink]) => ink)).toContain(RACE);
+    context.calls.length = 0;
+    const starts = [
+      { x: 60, z: 0 },
+      { x: 900, z: 0 },
+    ];
+    minimap.update(at(0, 0), at(0, 0), undefined, undefined, undefined, starts);
+    expect(flags()).toEqual([[100 + 60 * 0.335, 100]]);
+    context.calls.length = 0;
+    minimap.update(at(0, 0), at(0, 0), undefined, undefined, undefined, starts);
+    expect(context.calls).toEqual([]);
+    minimap.update(at(0, 0), at(0, 0));
+    expect(context.named("clearRect").length).toBeGreaterThan(0);
+    expect(flags()).toEqual([]);
   });
 
   it("swings to a new heading over some frames, then stops drawing", () => {

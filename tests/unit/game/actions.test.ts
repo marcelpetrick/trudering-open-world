@@ -380,9 +380,9 @@ describe("the touch buttons", () => {
     actions.give("use", { button, text: (name) => (name === "errand" ? text : undefined) });
     expect(actions.shown("walk")).toEqual([]);
     expect(actions.shown("top")).toEqual([{ button: "errand", text }]);
-    expect(button.mock.calls).toEqual([["door"], ["feed"], ["errand"]]);
+    expect(button.mock.calls).toEqual([["door"], ["feed"], ["race"], ["errand"]]);
     actions.give("use", { text: () => undefined });
-    expect(group("top")).toEqual([["errand", "touch.accept.name"]]);
+    expect(group("top")).toEqual([["race", "touch.race.name"]]);
   });
 
   it("do not depend on the seat of the moment for a key alone: a drop is only in the airplane", () => {

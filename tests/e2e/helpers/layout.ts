@@ -81,7 +81,7 @@ export function outsideScreen(page: Page, parts: readonly Part[]): string[] {
 /** Every part that can stand over the picture. */
 export const HUD_PARTS =
   "h1, #street, #mode, #mission, #car-health, #minimap, #speedometer, #gauges, #fps, #key-hint, " +
-  "footer, #police-banner, #call-hint, #jump-notice, #load-notice, #bus-notice, #ticket, #door-hint, " +
+  "footer, #race, #race-result, #race-call, #police-banner, #call-hint, #jump-notice, #load-notice, #bus-notice, #ticket, #door-hint, " +
   ".touch-rotate, .touch-controls :is(button, summary), #minimap-button";
 
 /**

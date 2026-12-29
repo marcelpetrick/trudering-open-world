@@ -81,7 +81,7 @@ export const zhMenus: MenuTexts = {
       errand: {
         keys: "E",
         walk: `接受新任务；${errand}；面对房门时：进去或出去；在那里 E 只管门，要接任务请离开门口；在运动场：给乌鸦扔花生，除非有任务可接或刚完成；要停止正在进行的任务，请先离开场地`,
-        car: `接受新任务；${errand}`,
+        car: `接受新任务；${errand}；在比赛起点：开始比赛；比赛中：停止比赛，都优先于任务`,
         fly: errand,
       },
       paint: { keys: "C", car: "在修车厂旁给车喷漆", fly: "下降（按住）" },
@@ -125,7 +125,7 @@ export const zhMenus: MenuTexts = {
       },
       errand: {
         gesture: "“任务”按钮",
-        effect: "接受新任务；3 秒内点两次“停止”会停止正在进行的任务",
+        effect: "接受新任务；3 秒内点两次“停止”会停止正在进行的任务；在比赛起点它变成“比赛”",
       },
       door: {
         gesture: "“门”按钮",

@@ -19,8 +19,16 @@ export class TestElement {
 
   constructor(readonly tag: string) {}
 
+  private parent: TestElement | undefined;
+
   append(...children: TestElement[]) {
+    for (const child of children) child.parent = this;
     this.children.push(...children);
+  }
+
+  remove() {
+    const list = this.parent?.children ?? [];
+    list.splice(list.indexOf(this), 1);
   }
 
   insertBefore(child: TestElement, next: TestElement) {

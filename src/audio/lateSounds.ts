@@ -4,6 +4,7 @@
  * the start of the game. Without it they are silent, and everything else goes on. webAudio.ts loads it.
  */
 import { createApplause } from "./applause";
+import { createRaceSounds } from "./raceSound";
 import type { OneShots } from "./oneShots";
 import type { HornId, HornStarts } from "./ownHorn";
 import { createOwnHorn } from "./ownHornSound";
@@ -64,6 +65,7 @@ export function createLateSounds(graph: LateGraph, pressed: PressedHorn | undefi
     smokeLine,
     ride: createRideSounds(ctx, output, shots),
     throws: createThrowSounds(ctx, shots, random),
+    race: createRaceSounds(ctx, shots),
     /** Mute, hidden page: ends what would go on after it. */
     stop(): void {
       own.cut();

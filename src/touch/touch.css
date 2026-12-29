@@ -160,10 +160,15 @@ body.touch-active {
     "descend ascend drop";
 }
 
-/* The errand button (REQ-050) stands left of the round buttons, as high as they are. */
-.touch-top > [data-touch-button="errand"] {
+/* The errand button (REQ-050) stands left of the round buttons, as high as they are. The one of a race
+   (REQ-099) takes its place. */
+.touch-top > :is([data-touch-button="errand"], [data-touch-button="race"]) {
   min-height: max(44px, 3rem);
   border-color: #b45cff;
+}
+
+.touch-top > [data-touch-button="race"] {
+  border-color: #ff7a00;
 }
 
 /* A phone held upright leaves the left side to the stick: three narrow columns and three rows. The

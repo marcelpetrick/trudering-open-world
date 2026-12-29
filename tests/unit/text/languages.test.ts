@@ -81,13 +81,16 @@ describe.each(ALL.map((one) => [one.language, one] as const))("%s (REQ-084)", (_
   it("calls the buttons by the words that stand on them", () => {
     const { start, menus } = language;
     if (!menus) throw new Error("no menus");
-    const { touch, door, mission } = start;
+    const { touch, door, mission, race } = start;
     const { gestures, buttons } = menus.help;
     const { options } = menus;
     const uses: [string, string[]][] = [
       [door.in.touch, [touch.door.name]],
       [door.out.touch, [touch.door.name]],
       [door.feed.touch, [touch.feed.name]],
+      [race.start.touch, [touch.race.name]],
+      [race.stop.touch, [touch.stopRace.name]],
+      [gestures.errand.effect, [touch.race.name]],
       [mission.accept.touch, [touch.accept.name]],
       [mission.stop.touch, [touch.stop.name]],
       [mission.paint.touch, [touch.paint.name]],

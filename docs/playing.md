@@ -69,6 +69,18 @@ Errands wait at your start place: bread from the bakery, groceries or medicine, 
 
 ![On an errand on Wasserburger Landstraße: the violet beam at the next stop, the sign of the bakery, the clock and the distance below the street name, and the walker with the two cats](img/errand.png)
 
+## Races
+
+Three tracks have a start line: a **short round** through the streets near the start, a **long round** over the wide streets, and a **field round** past wooden ramps. The orange flags on both maps show where.
+
+1. Drive any vehicle to a start line. The box at the top names the track, its length and your best time.
+2. Press **E**, or tap **Race**. The vehicle waits on the line: 3, 2, 1, go.
+3. Drive through the orange gate. The next one is orange then, and the pale one follows it. When the gate is far away or out of view, an orange arrow above the roof points to it. Both maps show the way.
+4. Miss no gate: a note names the one that you have missed. Drive back and through it, from the right side.
+5. Cross the start line again. You see your time, your best time with this vehicle and the difference.
+
+Press **E** again, or tap **Stop**, to stop the race. It also stops when you get out, take off, wreck the vehicle or get caught. An errand waits until the race is over.
+
 ## Maps
 
 - **The small map** turns with you, so the way ahead is up. The arrow is you, the red mark is your car. Press **N** to show or hide it. On a phone it starts hidden: tap **Map** at the top.

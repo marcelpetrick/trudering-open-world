@@ -219,9 +219,11 @@ export function createDriving(game: DrivingGame, options: DrivingOptions) {
   /** The touch controls; the button of the boost presses the gas pedal too (REQ-085). */
   const pedals = (): TouchInput =>
     play.boost?.gas ? { ...touch, held: new Set([...touch.held, "accelerate"]) } : touch;
-  /** The keys while the player sits at the wheel and the police do not hold them. */
+  /** The keys while the player sits at the wheel, and neither the police nor a countdown holds them. */
   const input = (atWheel: boolean) =>
-    atWheel && !police.patrol?.held ? carInput(keys, play.car.speed, pedals()) : DRIVERLESS;
+    atWheel && !police.patrol?.held && !play.race?.holds
+      ? carInput(keys, play.car.speed, pedals())
+      : DRIVERLESS;
   /** Nothing hurts the bicycle (REQ-093), so it has no health to show or to repair. */
   const canBreak = () => play.vehicle.spec.damageShare > 0;
 

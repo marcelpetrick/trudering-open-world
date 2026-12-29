@@ -10,7 +10,7 @@
  */
 import { onLanguage } from "../text/language";
 
-export type NoteId = "ticket" | "call" | "jump" | "load" | "bus";
+export type NoteId = "race" | "ticket" | "call" | "jump" | "load" | "bus";
 
 /** Says the words of a note, also again when the player chooses another language (REQ-084). */
 export type NoteText = () => string;
@@ -31,6 +31,8 @@ interface Look {
 }
 /** In the order of the lane. */
 const LOOKS: readonly Look[] = [
+  // The countdown and the calls of a race (REQ-099).
+  { id: "race", element: "race-call", ms: 3000 },
   // A speed camera (REQ-022).
   { id: "ticket", element: "ticket", ms: 3000 },
   // Why the called car does not come (REQ-071), and that a newer release is there (REQ-080).

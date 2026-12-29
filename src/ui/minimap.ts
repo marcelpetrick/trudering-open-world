@@ -5,10 +5,10 @@
 // (REQ-050). It is a 2D canvas over the page, so it adds no draw call to the 3D view. The streets are the carriageway triangles
 // of the loaded road file; each road tile is drawn once into a bitmap of its own and then only
 // copied.
-import { OWN_GOAL, createMarkPen } from "../map/markPen";
+import { createMarkPen, routeColour } from "../map/markPen";
 import type { RoadData, RoadMesh } from "../roads/format";
 import { inLanguage, say } from "../text/language";
-import { ERRAND, context2d, createPen, fillStreets } from "./mapInk";
+import { context2d, createPen, fillStreets } from "./mapInk";
 
 /** The key that shows or hides the map (A-48). It is not a game key: the game never reads it. */
 export const MAP_KEY = "KeyN";
@@ -28,6 +28,7 @@ const SMALL_MARKS = 0.8;
 /** The police and a goal have this share of their size on the big map. */
 const POLICE_SHARE = 12 / 14;
 const GOAL_SHARE = 13 / 20;
+const FLAG_SHARE = 0.8;
 /** REQ-062: the turning map has the player this far below its top edge, so more shows ahead. */
 const PLAYER_HEIGHT = 0.62;
 /** The turning map follows a turn in about this time (s); a jump of the heading becomes a swing. */
@@ -59,6 +60,8 @@ export interface MapErrand {
   readonly from?: MapPoint | undefined;
   /** True for the player's own goal. */
   readonly own?: boolean;
+  /** REQ-099: true for the next gate of a race. */
+  readonly race?: boolean;
 }
 
 /** The streets of one road tile: x and z of each triangle corner in metres from its corner. */
@@ -119,7 +122,8 @@ export interface Minimap {
   toggle(): void;
   /**
    * Call it once per drawn frame; it draws only when something on the map moved. `up` is the
-   * heading to turn to the top (REQ-062); without it north is up.
+   * heading to turn to the top (REQ-062); without it north is up. `flags` are the start lines of the
+   * races (REQ-099); one out of reach has no mark.
    */
   update(
     player: MapPose,
@@ -127,6 +131,7 @@ export interface Minimap {
     police?: readonly MapPoint[],
     errand?: MapErrand,
     up?: number,
+    flags?: readonly MapPoint[],
   ): void;
 }
 
@@ -306,6 +311,7 @@ export function createMinimap(options: MinimapOptions): Minimap {
         car: MapPose | undefined;
         police: readonly MapPoint[];
         errand: MapErrand | undefined;
+        flags: readonly MapPoint[];
       }
     | undefined;
   let painted = "";
@@ -365,14 +371,15 @@ export function createMinimap(options: MinimapOptions): Minimap {
   }
 
   /** Draws the way of an errand with a dark outline, below the markers. */
-  function drawRoute(player: MapPose, { from, route = [], own }: MapErrand) {
+  function drawRoute(player: MapPose, errand: MapErrand) {
+    const { from, route = [] } = errand;
     turnCanvas();
     pen.route(
       (from ? [from, ...route] : route).map(({ x, z }) => [
         middle + (x - player.x) * scale,
         middle + (z - player.z) * scale,
       ]),
-      own ? OWN_GOAL : ERRAND,
+      routeColour(errand),
     );
   }
 
@@ -443,7 +450,7 @@ export function createMinimap(options: MinimapOptions): Minimap {
   function paint() {
     fit();
     if (!latest || !shown) return;
-    const { player, car, police, errand } = latest;
+    const { player, car, police, errand, flags } = latest;
     // Whole pixels keep the streets sharp with north up; on the turning map half ones move calmer.
     const steps = up === undefined ? 1 : 2;
     const left = Math.round((player.x - origin.x) * scale * steps) / steps;
@@ -462,6 +469,7 @@ export function createMinimap(options: MinimapOptions): Minimap {
         : `up ${Math.round(up * TURN_STEPS)}`,
       ...patrol.flatMap(({ x, y }) => [Math.round(x), Math.round(y)]),
       ...(goal ? [errand.own ? "own" : "goal", Math.round(goal.x), Math.round(goal.y)] : []),
+      flags.length,
     ].join();
     if (next === painted && errand?.route === paintedRoute) return;
     painted = next;
@@ -478,7 +486,12 @@ export function createMinimap(options: MinimapOptions): Minimap {
       marks.light(x, y);
     }
     if (errand?.route) drawRoute(player, errand);
+    for (const flag of flags) {
+      const { x, y, inside } = onMap(offset(player, flag), 0);
+      if (inside) marks.flag(x, y, FLAG_SHARE);
     if (goal) marks.goal(goal.x, goal.y, errand.own === true, GOAL_SHARE);
+    if (goal && errand.race) marks.flag(goal.x, goal.y, FLAG_SHARE);
+    else if (goal) marks.goal(goal.x, goal.y, errand.own === true, GOAL_SHARE);
     if (marker?.inside) marks.car(marker.x, marker.y, canvasAngle(marker.heading) + turn());
     else if (marker) marks.dot(marker.x, marker.y);
     for (const { x, y } of patrol) marks.police(x, y, POLICE_SHARE);
@@ -537,8 +550,8 @@ export function createMinimap(options: MinimapOptions): Minimap {
       };
     },
     toggle,
-    update(player, car, police = [], errand, wanted) {
-      latest = { player, car, police, errand };
+    update(player, car, police = [], errand, wanted, flags = []) {
+      latest = { player, car, police, errand, flags };
       const before = up;
       const time = now();
       up =

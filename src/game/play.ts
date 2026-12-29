@@ -15,6 +15,7 @@ import type { PlaneCamera } from "../plane/camera";
 import type { Chute } from "../plane/chute";
 import type { Plane, PlanePose } from "../plane/flight";
 import type { PogoState } from "../pogo/physics";
+import type { RaceDesk } from "../race/desk";
 import type { ModeState } from "./mode";
 import type { Orbit } from "./orbitCamera";
 import type { PlayerState } from "./playerPlace";
@@ -53,6 +54,8 @@ export interface Play {
   mode: ModeState;
   /** The boost of the vehicle (REQ-085); undefined without that part of the game. */
   boost?: BoostPedal | undefined;
+  /** The races (REQ-099); undefined until they have loaded, and without them. */
+  race?: RaceDesk | undefined;
 }
 
 export function createPlay(start: Omit<Play, "car">): Play {

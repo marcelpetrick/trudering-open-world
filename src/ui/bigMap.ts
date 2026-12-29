@@ -5,7 +5,17 @@
 import type { WorldBounds } from "../game/worldArea";
 import type { createBackdrop } from "../map/backdrop";
 import { layoutLabels, type Label } from "../map/labels";
-import { OWN_GOAL, PLACE, POLICE, STOP, createMarkPen, plateSize, stopSize } from "../map/markPen";
+import {
+  OWN_GOAL,
+  PLACE,
+  POLICE,
+  RACE,
+  STOP,
+  createMarkPen,
+  plateSize,
+  routeColour,
+  stopSize,
+} from "../map/markPen";
 import { PLACE_LETTERS, STOP_LETTER } from "../map/mapText";
 import { CROWDED, follow, markFactor, spreadMarks, thinOut } from "../map/marks";
 import {
@@ -38,6 +48,8 @@ export interface BigMapNow {
   readonly ends: { readonly start: MapPoint; readonly end: MapPoint } | undefined;
   /** The goal and the route to it. */
   readonly errand: MapErrand | undefined;
+  /** REQ-099: the start lines of the races. */
+  readonly flags?: readonly MapPoint[] | undefined;
   /** What the line below the title says: the goal, the length and the next street. */
   readonly text: string;
 }
@@ -113,6 +125,7 @@ const LEGEND: readonly (readonly [sign: string, mark: Mark, colour: string, back
   ["●", "police", POLICE, TEXT],
   ["◆", "errand", ERRAND],
   ["◇", "own", OWN_GOAL],
+  ["⚑", "race", RACE],
   ...(Object.keys(PLACE_LETTERS) as PlaceKind[]).map(
     (kind) => [PLACE_LETTERS[kind], kind, OUTLINE, PLACE] as const,
   ),
@@ -437,7 +450,7 @@ export function renderBigMap(container: HTMLElement, model: BigMapModel): BigMap
     }
   }
 
-  function drawMarks(now: View, { player, car, police, ends, errand }: BigMapNow) {
+  function drawMarks(now: View, { player, car, police, ends, errand, flags = [] }: BigMapNow) {
     const pen = createMarkPen(context, ratio, markFactor(now.scale));
     const at = (spot: MapPoint): [x: number, y: number] => {
       const [x, y] = toScreen(now, size, spot);
@@ -451,7 +464,7 @@ export function renderBigMap(container: HTMLElement, model: BigMapModel): BigMap
       if (Math.hypot(...shift) > LEADER)
         pen.leader(...at(place), ...at(moved(place, shift, now.scale)));
     }
-    if (errand) pen.goal(...at(errand.goal), errand.own === true);
+    if (errand && !errand.race) pen.goal(...at(errand.goal), errand.own === true);
     for (const { place, shift } of plates) {
       pen.plate(...at(moved(place, shift, now.scale)), place.kind);
     }
@@ -459,6 +472,7 @@ export function renderBigMap(container: HTMLElement, model: BigMapModel): BigMap
       pen.start(...at(ends.start));
       pen.end(...at(ends.end));
     }
+    for (const flag of errand?.race ? [errand.goal] : flags) pen.flag(...at(flag));
     if (car) pen.car(...at(car), canvasAngle(car.heading));
     for (const one of police) pen.police(...at(one));
     pen.player(...at(player), canvasAngle(player.heading));
@@ -475,7 +489,7 @@ export function renderBigMap(container: HTMLElement, model: BigMapModel): BigMap
           const [x, y] = toScreen(now, size, spot);
           return [x * ratio, y * ratio];
         }),
-        errand.own ? OWN_GOAL : ERRAND,
+        routeColour(errand),
       );
     }
     drawMarks(now, state);
@@ -526,7 +540,7 @@ export function renderBigMap(container: HTMLElement, model: BigMapModel): BigMap
         ...now.police,
       ];
       const next = [
-        ...[x, z, scale, size.width, size.height, ratio, aiming, errand?.own],
+        ...[x, z, scale, size.width, size.height, ratio, aiming, errand?.own, now.flags?.length],
         // Half a pixel, and about three degrees.
         ...spots.map(
           (spot) => spot && `${Math.round(spot.x * scale * 2)} ${Math.round(spot.z * scale * 2)}`,

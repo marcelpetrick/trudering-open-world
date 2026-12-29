@@ -8,6 +8,7 @@ import { carNetwork, footNetwork, type Spot } from "../map/network";
 import type { MissionView } from "../missions/director";
 import type { Place } from "../missions/places";
 import type { RoadGraph } from "../npc/graph";
+import type { MapRace } from "../race/desk";
 import type { RoadData } from "../roads/format";
 import { createStreetLookup, type StreetLine } from "../signs/streetLookup";
 import { say } from "../text/language";
@@ -51,6 +52,8 @@ export interface MapsFrame {
   readonly mission: MissionView | undefined;
   /** What the missions show on a map: the next stop, or the place where an errand waits. */
   readonly errand: MapErrand | undefined;
+  /** REQ-099: the start lines, or the next gate while a race runs; undefined without races. */
+  readonly race?: MapRace | undefined;
   readonly travel: Travel;
   /** The heading that is up on the minimap; undefined for north. */
   readonly up: number | undefined;
@@ -115,6 +118,7 @@ export function createMaps(options: MapsOptions): Maps {
   });
   let own: (Spot & { readonly reach: number }) | undefined;
   let running = false;
+  let racing = false;
   let goal: Spot | undefined;
   let guide: Guide | undefined;
   let text = "";
@@ -138,6 +142,7 @@ export function createMaps(options: MapsOptions): Maps {
       },
     },
     onChoose(place, reach) {
+      if (racing) return say().map.raceFirst;
       if (running) return say().map.errandFirst;
       if (own && Math.hypot(own.x - place.x, own.z - place.z) <= reach) {
         own = undefined;
@@ -149,8 +154,9 @@ export function createMaps(options: MapsOptions): Maps {
     },
   });
 
-  function describe(mission: MissionView | undefined): string {
+  function describe(mission: MissionView | undefined, race: MapRace["round"]): string {
     const { map } = say();
+    if (race) return race.text;
     if (!goal) return map.choose;
     const line = wayText(running && mission?.target ? nameOf(mission.target) : map.yourGoal, guide);
     return running && own ? `${line} · ${map.ownWaits}` : line;
@@ -159,33 +165,46 @@ export function createMaps(options: MapsOptions): Maps {
   return {
     dialog: bigMap.dialog,
     get state() {
-      return { ...bigMap.state, goal, own: goal !== undefined && !running, guide, text };
+      return { ...bigMap.state, goal, own: goal !== undefined && !running && !racing, guide, text };
     },
-    frame({ player, car, police, mission, travel, up, ...now }) {
+    frame({ player, car, police, mission, race, travel, up, ...now }) {
+      const round = race?.round;
+      racing = round !== undefined;
       const target = mission?.phase === "running" ? mission.target : undefined;
       running = target !== undefined;
-      if (own && !running && Math.hypot(own.x - player.x, own.z - player.z) <= own.reach) {
+      if (
+        own &&
+        !running &&
+        !racing &&
+        Math.hypot(own.x - player.x, own.z - player.z) <= own.reach
+      ) {
         own = undefined;
       }
-      goal = target ?? own;
-      // Without a map on the page the route waits.
-      if (minimap.state.shown || bigMap.dialog.open) {
+      goal = round?.goal ?? target ?? own;
+      // Without a map on the page the route waits. A race has a way of its own.
+      if (racing) guide = undefined;
+      else if (minimap.state.shown || bigMap.dialog.open) {
         guide = navigator.update(player, goal, travel);
       }
-      text = describe(mission);
+      text = describe(mission, round);
       let { errand } = now;
-      if (goal) {
+      if (round) errand = { goal: round.goal, route: round.route, from: player, race: true };
+      else if (goal) {
         // The missions have a way of their own; it shows until the shortest one is found.
         const route = guide ? guide.points : target && errand?.route;
         errand = { goal, route, from: guide?.at, own: !running };
       }
-      minimap.update(player, car, police, errand, up);
+      const flags = race?.starts;
+      minimap.update(player, car, police, errand, up, flags);
       const checkpoints = mission?.errand?.checkpoints;
       const end = checkpoints?.at(-1);
       const shown = mission?.phase === "running" || mission?.phase === "offered";
       bigMap.draw({
-        ...{ player, car, police, errand, text },
-        ends: shown && mission.errand && end ? { start: mission.errand.start, end } : undefined,
+        ...{ player, car, police, errand, flags, text },
+        ends:
+          shown && !round && mission.errand && end
+            ? { start: mission.errand.start, end }
+            : undefined,
       });
     },
   };

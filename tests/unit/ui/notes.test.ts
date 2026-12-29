@@ -26,7 +26,9 @@ function setup() {
 
 it("has an empty status region for each note, the most important one first", () => {
   const { lane, ids } = setup();
-  expect(ids()).toEqual(["ticket", "call-hint", "jump-notice", "load-notice", "bus-notice"]);
+  expect(ids()).toEqual([
+    ...["race-call", "ticket", "call-hint", "jump-notice", "load-notice", "bus-notice"],
+  ]);
   for (const { attributes, textContent } of lane.children)
     expect([attributes.get("role"), textContent]).toEqual(["status", ""]);
 });
@@ -36,10 +38,11 @@ it("keeps the place of the hint at a door between the car call and the jump", ()
   const hint = new TestElement("div");
   hint.setAttribute("id", "door-hint");
   notes.door.append(hint as unknown as HTMLElement);
-  expect(ids().slice(0, 4)).toEqual(["ticket", "call-hint", "door-hint", "jump-notice"]);
+  expect(ids().slice(1, 5)).toEqual(["ticket", "call-hint", "door-hint", "jump-notice"]);
 });
 
 it.each<[NoteId, string, number]>([
+  ["race", "race-call", 3000],
   ["ticket", "ticket", 3000],
   ["call", "call-hint", 3000],
   ["jump", "jump-notice", 4000],
@@ -95,7 +98,7 @@ it("says every note at once in another language (REQ-084)", () => {
 
 it("writes to the page only when a note comes or goes (REQ-073)", () => {
   const { lane, notes, after } = setup();
-  const [ticket] = lane.children as [TestElement];
+  const [, ticket] = lane.children as [TestElement, TestElement];
   const writes: string[] = [];
   let text = "";
   Object.defineProperty(ticket, "textContent", {

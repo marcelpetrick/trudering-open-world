@@ -20,6 +20,7 @@ import { STEP } from "../../../src/game/walker";
 import type { Solids } from "../../../src/plane/solids";
 import type { RoadSurface } from "../../../src/roads/height";
 import { say } from "../../../src/text/language";
+import type { RaceDesk } from "../../../src/race/desk";
 import { asVehicle, fakeVehicle, flatGame, GROUND, heightAt } from "./flatGame";
 import { wordsOf } from "../text/lines";
 
@@ -202,6 +203,15 @@ describe("a step of the vehicle", () => {
   });
 
   it("obeys nobody while the police hold the vehicle, or once the player is out (REQ-061)", () => {
+    // REQ-099: the countdown of a race.
+    const waits = setup({ keys: ["KeyW"] });
+    const race = { holds: true };
+    waits.play.race = race as RaceDesk;
+    waits.move(5);
+    expect(waits.play.car.speed).toBe(0);
+    race.holds = false;
+    waits.move(5);
+    expect(waits.play.car.speed).toBeGreaterThan(0);
     const held = setup({ keys: ["KeyW"] });
     held.patrol.held = true;
     held.move(5);

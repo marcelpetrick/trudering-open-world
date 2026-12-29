@@ -112,7 +112,7 @@ export const enMenus = {
       errand: {
         keys: "E",
         walk: `accept the offered errand; ${errand}; at a house door you face: go in, or out again; there E is only the door, so step away from it for an errand; on the sports ground: throw peanuts to the crows, unless an errand is offered or done; leave the ground first to stop a running errand`,
-        car: `accept the offered errand; ${errand}`,
+        car: `accept the offered errand; ${errand}; at the start of a race: start it, and in a race: stop it, before any errand`,
         fly: errand,
       },
       paint: { keys: "C", car: "paint the car at a car repair shop", fly: "sink (hold)" },
@@ -162,7 +162,8 @@ export const enMenus = {
       },
       errand: {
         gesture: "Errand button",
-        effect: "accept the offered errand; Stop, tapped twice within 3 s, ends the running one",
+        effect:
+          "accept the offered errand; Stop, tapped twice within 3 s, ends the running one; at the start of a race it is Race",
       },
       door: {
         gesture: "Door button",

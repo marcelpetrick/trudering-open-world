@@ -170,6 +170,8 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 | `car/`, `fx/` | the red car, the buggy, the tank, the [school bus](#school-bus-req-090) and the [bicycle](#riding-the-bicycle-req-093): physics, damage, repair; the boost on Shift ([boost.ts](../src/car/boost.ts) has its rules, [boostFeature.ts](../src/car/boostFeature.ts) its key, its bar and its button, REQ-085); sparks, smoke and explosion ([B9](#b9-vehicles)) |
 | `plane/` | the toy airplane ([B42](#b42-toy-airplane-req-057)) and the parachute with its landing ([B47](#b47-leaving-the-airplane-and-calling-the-car-req-071)) |
 | `throws/` | water balloons and paint shots: flight, first contact, burst, reload, marks and the drawn balloons ([B59](#b59-balloons-and-marks-of-paint-req-096-and-req-097)) |
+| `race/` | the races: the table of the tracks, the rules of a round, the gates, the best times, the box and the result ([B63](#b63-races-req-099)) |
+| `meadow/` | the blades of grass and the flowers near the player ([B62](#b62-grass-flowers-bark-and-crowns-req-079)) |
 | `wildlife/` | the fawns and wolves in the woods: where they live, what they do and how they look ([B58](#b58-the-animals-of-the-woods-req-092)) |
 | `cars/` | what the traffic, the parked cars and the police cars share: bodies ([B54](#b54-bodies-of-the-traffic-cars-req-077)), damage ([B55](#b55-cars-that-crumple-and-get-pressed-flat-req-082)), flight after a crash ([B31](#b31-thrown-traffic-cars-req-039)); and the contact of boxes, which the vehicles and the people use too |
 | `npc/` | traffic cars and pedestrians ([B23](#b23-npc-reactions-small-state-machines-req-028-2026-12-16)), and why drivers honk ([B56](#b56-horns-with-a-reason-req-078)). `npc/street/` has the rules of who speaks about a near miss, a crash or damage ([B23](#reactions-in-the-street-req-088)) and, with `dogWalkers.ts`, the [dogs on a leash](#dogs-on-a-leash-req-087) |
@@ -3585,3 +3587,40 @@ Check: `npx vitest run tests/unit/riders`.
 1. Run `npx vitest run tests/unit/game/takeRules.test.ts tests/unit/game/takeCar.test.ts tests/unit/npc/takenCars.test.ts tests/unit/street/takenParked.test.ts`. All tests pass.
 2. Run `npm run build`, then `npx playwright test tests/e2e/car_take.spec.ts`. The test passes.
 3. Press **F** beside a car at a red light. The driver gets out, and you drive the car. `window.__game.take` lists the vehicle that you left.
+### B63. Races (REQ-099)
+
+**Purpose.** The player drives a full round through gates against the clock. **E** at a start line starts and stops a race; on touch screens it is the button **Race**. The choices are in [A-280 to A-284](requirements.md#assumptions-to-confirm).
+
+| File | Job |
+|---|---|
+| [tracks.ts](../src/race/tracks.ts) | The table of the tracks: each gate with its place and the way through it. |
+| [run.ts](../src/race/run.ts) | The rules of a round: countdown, clock, gates in order, missed gates. No page and no 3D. |
+| [best.ts](../src/race/best.ts) | The best time of each track with each vehicle, in the storage of the browser. |
+| [gates.ts](../src/race/gates.ts) | The gates, the start line and the arrow. |
+| [hud.ts](../src/race/hud.ts), [race.css](../src/race/race.css) | The box with the gate and the clock, and the result. |
+| [desk.ts](../src/race/desk.ts) | What the rest of the game may ask a race. |
+| [open.ts](../src/race/open.ts) | The races in the game. It loads after the first picture ([scene.ts](../src/race/scene.ts)). |
+
+**The tracks.** The times are from a simple robot driver that follows the way ([driver.ts](../tests/unit/race/driver.ts)), without boost and without traffic. It drives the tank without the trees, because the tank fells them in the game. [The test](../tests/unit/race/tracks.real.test.ts) lets every vehicle drive a full round of every track.
+
+| Track | Length | Gates | Red car | Buggy | Tank | Bus | Bicycle |
+|---|---|---|---|---|---|---|---|
+| Short round | 1,060 m | 8 | 63 s | 65 s | 108 s | 87 s | 190 s |
+| Long round | 3,330 m | 20 | 160 s | 170 s | 289 s | 227 s | 593 s |
+| Field round | 840 m | 9 | 68 s | 57 s | 87 s | 81 s | 154 s |
+
+**Why a table.** The places are few, and a person must like them. So they are fixed, and [a test on the shipped map](../tests/unit/race/tracks.real.test.ts) proves them again whenever the map changes: free ground for 3.7 m at each gate, no wall, fence, tree or water on the way, a start line with room for every vehicle, and a ramp beside the way of the field. The bends of the field are wide enough for the bus.
+
+**The way of a step.** `open.ts` gives a race the way of the vehicle since the last picture. `run.ts` counts a gate when this way goes between the posts, forwards. So a slow computer that plays many steps in a picture misses no gate. A way faster than 80 m/s is a jump and crosses nothing. The finish is a point on the way, so the time does not depend on the pictures.
+
+**Who asks.** `play.race` is the [desk](../src/race/desk.ts). [driving.ts](../src/game/driving.ts) asks `holds` and gives no gas in the countdown. `main.ts` asks `press` for E before the doors, the crows and the errands, and `running` before a step of the errand. The maps ask `map` for the flags and the way.
+
+**Drawing.** Three meshes with one material: the gates, the start line and the arrow. The arrow leans towards the camera, so a gate ahead shows as up and a gate behind as down. They are made at the start of a race and freed at its end. The shader is compiled when the part loads and is kept, so the first race starts smoothly. Without a race nothing is drawn.
+
+**Another vehicle or track.** A new vehicle works without a change: the race reads its `id`, `length` and `height` from its `VehicleSpec`. It must be lower than 4.7 m. For a new track, add a row to `TRACKS`, its corners to [ways.ts](../tests/unit/race/ways.ts) and its name to the four languages. Then run the check.
+
+**Check it.**
+
+1. Run `npx vitest run tests/unit/race`. All tests pass.
+2. Run `npm run build`, then `npx playwright test tests/e2e/race.spec.ts --workers 1`. Both tests pass.
+3. Open the game with `?teleport`, get in the car, and run `__teleport("car", 57, -28, 0.66, 0)` in the console of the browser. The box shows "Short round". Press **E**.

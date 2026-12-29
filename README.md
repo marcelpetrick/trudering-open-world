@@ -80,7 +80,7 @@ Press **H** in the game for this list. [How to play](docs/playing.md) explains t
 | G | choose the red car, the buggy, the tank, the school bus or the bicycle, and its colour (while it stands) | choose the red car, the buggy, the tank, the school bus or the bicycle, and its colour (while it stands) | choose the red car, the buggy, the tank, the school bus or the bicycle, and its colour (while it stands) |
 | J | get on or off the pogo stick | | |
 | P | set up or pack away a picnic (gets off the pogo stick first) | | |
-| E | accept the offered errand; press it twice within 3 s to stop the running errand; when the errand is done, it closes the result; at a house door you face: go in, or out again; there E is only the door, so step away from it for an errand; on the sports ground: throw peanuts to the crows, unless an errand is offered or done; leave the ground first to stop a running errand | accept the offered errand; press it twice within 3 s to stop the running errand; when the errand is done, it closes the result | press it twice within 3 s to stop the running errand; when the errand is done, it closes the result |
+| E | accept the offered errand; press it twice within 3 s to stop the running errand; when the errand is done, it closes the result; at a house door you face: go in, or out again; there E is only the door, so step away from it for an errand; on the sports ground: throw peanuts to the crows, unless an errand is offered or done; leave the ground first to stop a running errand | accept the offered errand; press it twice within 3 s to stop the running errand; when the errand is done, it closes the result; at the start of a race: start it, and in a race: stop it, before any errand | press it twice within 3 s to stop the running errand; when the errand is done, it closes the result |
 | C | | paint the car at a car repair shop | sink (hold) |
 | V | start the toy airplane | start the toy airplane | leave the airplane on foot: beside it on the ground, with a parachute from the air |
 | U | sound off and on | sound off and on | sound off and on |
@@ -100,7 +100,7 @@ Press **H** in the game for this list. [How to play](docs/playing.md) explains t
 | Pogo buttons | Jump (hold for a big jump), Horn, Walk (get off) |
 | Car buttons | Gas, Brake, Boost (hold), Handbrake, Exit, Horn (on the bicycle: Bell), Fix (hold to repair), Paint (at a car repair shop) |
 | Fly buttons | ▲ and ▼ fly up and down, Horn honks, Walk leaves the airplane on foot |
-| Errand button | accept the offered errand; Stop, tapped twice within 3 s, ends the running one |
+| Errand button | accept the offered errand; Stop, tapped twice within 3 s, ends the running one; at the start of a race it is Race |
 | Door button | at a house door you face: go in, or out again; it stands in the place of Picnic |
 | Feed button | on the sports ground: throw peanuts to the crows; it stands in the place of Pogo |
 | Map button | show or hide the map of the streets around you |

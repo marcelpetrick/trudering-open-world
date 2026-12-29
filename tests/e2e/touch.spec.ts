@@ -15,6 +15,7 @@ import {
   type Box,
 } from "./helpers/layout";
 import { doorWay, house, phase, place, toDoor } from "./helpers/house";
+import { atTheStart, go, race, throughTheGates } from "./helpers/race";
 import { drawnNow, ticks, ticksPassed } from "./helpers/simTime";
 
 async function load(page: Page, search = "") {
@@ -863,4 +864,41 @@ test("REQ-070 the Feed button throws peanuts to the crows in the place of Pogo",
   await expect.poll(() => page.evaluate(() => window.__game?.crows?.throws), slow).toBe(1);
   await expect.poll(() => page.evaluate(() => window.__game?.crows?.fed), slow).toBe(1);
   expect(errors).toEqual([]);
+});
+
+test("REQ-099 the Race button starts and stops a race, and the box and the result keep clear of the buttons", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  await pageOnly(page);
+  await load(page, "?teleport");
+  await page.getByRole("button", { name: "Get in the car" }).tap();
+  await expect.poll(async () => (await game(page)).mode).toBe("car");
+  await atTheStart(page);
+  const box = page.locator("#race");
+  await expect(box).toContainText("Tap Race to start");
+  await expectCleanLayout(page);
+  const start = page.getByRole("button", { name: "Start the race" });
+  const stop = page.getByRole("button", { name: "Stop the race" });
+  await start.tap();
+  await expect(stop).toBeVisible();
+  await expect(box).toContainText("Gate 1 of 8");
+  await expect(box).toContainText("Tap Stop to end the race");
+  await expectCleanLayout(page);
+  expect(inTheMiddle(page, await shownParts(page, "#race, #race-call"))).toEqual([]);
+  await stop.tap();
+  await expect.poll(async () => (await race(page)).track).toBeUndefined();
+  await expect(start).toBeVisible();
+
+  await start.tap();
+  await go(page);
+  await throughTheGates(page);
+  const sheet = page.getByRole("region", { name: "Race result" });
+  await expect(sheet).toBeVisible();
+  // The Race button goes when the car rolls on, so all boxes are read at one moment.
+  expect((await coveredControls(page)).pairs).toEqual([]);
+  expect(outsideScreen(page, await shownParts(page, "#race-result, #race-result *"))).toEqual([]);
+  expect(inTheMiddle(page, await shownParts(page, "#race-result"))).toEqual([]);
+  await sheet.getByRole("button", { name: "Close" }).tap();
+  await expect(sheet).toBeHidden();
 });

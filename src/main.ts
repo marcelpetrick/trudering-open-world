@@ -53,7 +53,7 @@ import { loadSoftGround, type SoftGround } from "./fx/softGround";
 import { createWreckFxPlanner } from "./fx/wreckFx";
 import { createScrapeEffects } from "./fx/sparks";
 import { createBodies, stepOut } from "./game/bodies";
-import { STOP_ERRAND } from "./game/actionTable";
+import { STOP_ERRAND, STOP_RACE } from "./game/actionTable";
 import { createActions } from "./game/actions";
 import { createDriving } from "./game/driving";
 import { jumpHeld, flyRise, isGameKey, isMoveKey, moveInput, routeKey } from "./game/input";
@@ -1328,6 +1328,9 @@ async function start() {
   // A key has the one rule of src/inside/doorKey.ts; a finger has a button for each (REQ-065, REQ-070).
   actions.give("use", {
     press(button) {
+      // At a start line and in a race the race comes first (REQ-099).
+      const raced = (!button || button === "race") && play.race?.press();
+      if (raced || button === "race") return;
       if (button === "door") porch?.press();
       else if (button === "feed") yard?.press(false);
       else if (button || !(porch?.press() || yard?.press(errandWaits(missions?.state))))
@@ -1336,10 +1339,15 @@ async function start() {
     button(button) {
       if (button === "door") return porch?.side !== undefined;
       if (button === "feed") return yard?.feeds === true;
+      if (button === "race") return play.race?.offer !== undefined;
       return errands !== undefined && errandButton(errands) !== undefined;
     },
-    text: (button) =>
-      button === "errand" && errands && errandButton(errands) === "stop" ? STOP_ERRAND : undefined,
+    text(button) {
+      if (button === "race") return play.race?.offer === "stop" ? STOP_RACE : undefined;
+      return button === "errand" && errands && errandButton(errands) === "stop"
+        ? STOP_ERRAND
+        : undefined;
+    },
   });
 
   showControls();
@@ -1497,6 +1505,8 @@ async function start() {
     event.target instanceof HTMLButtonElement || event.target instanceof HTMLAnchorElement;
   window.addEventListener("keydown", (event) => {
     if (menus.key(event)) return;
+    // Esc closes the result of a race (REQ-099).
+    if (event.code === "Escape" && play.race?.close()) return;
     // Esc closes the result of an errand while no dialog is open (REQ-050).
     if (event.code === "Escape" && errandPart.run(() => missions?.closeResult(), false)) return;
     if (isMinimapToggle(event)) {
@@ -1537,7 +1547,11 @@ async function start() {
 
   let effectSeconds = 0;
   /** One fixed step of the missions (REQ-050), with the pose of the player in that step. */
-  const stepMissions = () => errandPart.run(() => missions && playMissions(missions), undefined);
+  const stepMissions = () => {
+    // An errand waits while a race runs (REQ-099).
+    if (play.race?.running) return;
+    errandPart.run(() => missions && playMissions(missions), undefined);
+  };
   function playMissions(missions: MissionGame) {
     const { state, x, z, speed } = playerNow();
     // Under the parachute nobody reaches a checkpoint.
@@ -1800,6 +1814,7 @@ async function start() {
       // An impounded vehicle is far off the map (REQ-100).
       car: police.tookVehicle ? undefined : play.car,
       errand: missions?.map,
+      race: play.race?.map,
       travel: play.mode.ground === "car" ? ("car" as const) : ("foot" as const),
       up: gameOptions.current.mapTurns ? mapUp() : undefined,
     };

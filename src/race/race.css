@@ -1,0 +1,173 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* REQ-099: the race on the page (hud.ts). The box takes the place of the errand (index.html), and the
+   result that of its result. */
+#race,
+#race-result {
+  box-sizing: border-box;
+  background: var(--glass);
+  border: 1px solid var(--edge);
+  border-left: 0.25rem solid #ff7a00;
+  border-radius: var(--radius);
+  font-size: 0.85rem;
+}
+
+#race[hidden],
+#race-result[hidden],
+header:has(#race:not([hidden])) #mission,
+header:has(#race-result:not([hidden])) #mission-result,
+.hud:has(#race-result:not([hidden])) #key-hint {
+  display: none;
+}
+
+#race {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  left: 0;
+  width: max-content;
+  max-width: var(--errand);
+  padding: 0.4rem 0.75rem;
+}
+
+#race p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+
+#race p + p {
+  margin-top: 0.1rem;
+  color: #ffdc72;
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+/* The countdown and the calls: the first of the short notes (src/ui/notes.ts). */
+.hud #race-call {
+  color: #ffffff;
+  background: rgb(150 66 0 / 90%);
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+#race-result {
+  position: fixed;
+  z-index: 25;
+  left: var(--pad);
+  bottom: calc(var(--pad) + 4.5rem);
+  width: min(21rem, calc(100vw - 1.5rem));
+  padding: 0.75rem 1rem;
+}
+
+#race-result > div:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+#race-result h2,
+#race-result h3,
+#race-result p,
+#race-result dd {
+  margin: 0;
+}
+
+#race-result h2 {
+  font-size: 1rem;
+}
+
+#race-result h3 {
+  font-size: 0.85rem;
+}
+
+#race-result button {
+  min-height: 2.4rem;
+  padding: 0.35rem 0.9rem;
+  color: inherit;
+  background: rgb(255 255 255 / 12%);
+  border: 1px solid rgb(255 255 255 / 30%);
+  border-radius: 0.35rem;
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+#race-result dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1.2rem;
+  margin: 0.4rem 0 0;
+}
+
+#race-result dt {
+  color: #d3ddd8;
+  font-size: 0.75rem;
+}
+
+#race-result dd {
+  font-size: 1.15rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+#race-result > p {
+  margin-top: 0.3rem;
+  color: #ffdc72;
+  font-weight: 650;
+}
+
+/* On a touch screen the box stands in the header, so the buttons keep clear of it, and the result
+   takes the place of the header until it closes. */
+body.touch-active #race {
+  position: relative;
+  inset: auto;
+  flex: 1 0 100%;
+  width: auto;
+  max-width: 100%;
+  padding: 0.2rem 0.6rem;
+  font-size: 0.8rem;
+  line-height: 1.25;
+}
+
+body.touch-active #race p + p {
+  margin: 0;
+  font-size: 0.75rem;
+}
+
+body.touch-active #race-result {
+  position: static;
+  flex: 1 0 100%;
+  min-width: 0;
+  width: auto;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.8rem;
+  line-height: 1.2;
+}
+
+body.touch-active #race-result button {
+  min-height: max(44px, 2.4rem);
+}
+
+body.touch-active header:has(#race-result:not([hidden])) {
+  width: 20rem;
+  max-width: 100%;
+  min-height: 0;
+  padding-right: 0;
+}
+
+body.touch-active header:has(#race-result:not([hidden])) > :not(#race-result, #mission-news) {
+  display: none;
+}
+
+@media (orientation: landscape) {
+  body.touch-active #race,
+  body.touch-active header:has(#race-result:not([hidden])) {
+    max-width: var(--side);
+  }
+}
+
+@container game (orientation: portrait) and (max-width: 21rem) {
+  body.touch-active header:has(#minimap) :is(#race, #race-result) {
+    grid-column: 1 / -1;
+  }
+}

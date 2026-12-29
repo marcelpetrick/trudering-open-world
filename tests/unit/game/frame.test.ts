@@ -440,11 +440,12 @@ describe("REQ-045 the open slots, which a feature fills from its own file", () =
     "boost",
     "riders",
     "throws",
+    "race",
     "checks",
     "wildlife",
     "governor",
   ] as const;
-  const PICTURE_SLOTS = ["throws", "gauges", "subtitles"] as const;
+  const PICTURE_SLOTS = ["throws", "gauges", "subtitles", "race"] as const;
 
   /** A game in which every open slot has work. */
   function full(options?: { scenes?: boolean }) {
@@ -462,12 +463,15 @@ describe("REQ-045 the open slots, which a feature fills from its own file", () =
     const { frame, take } = full();
     frame.step(STEP, 1, 0);
     expect(places(take())).toEqual([
-      ...["input (honk)", "solids (boost)", "car (riders)", "(riders) (throws)", "police (checks)"],
+      ...["input (honk)", "solids (boost)", "car (riders)", "(riders) (throws)"],
+      ...["(throws) (race)", "police (checks)"],
       ...["people (wildlife)", "mix (governor)"],
     ]);
     frame.draw();
     const picture = take();
-    expect(places(picture)).toEqual(["effects (throws)", "dial (gauges)", "(gauges) (subtitles)"]);
+    expect(places(picture)).toEqual([
+      ...["effects (throws)", "dial (gauges)", "(gauges) (subtitles)", "(subtitles) (race)"],
+    ]);
     // The contact shade needs the figure where it is drawn.
     expect(picture.slice(picture.indexOf("pose")).slice(0, 2)).toEqual(["pose", "contact"]);
   });
@@ -477,10 +481,12 @@ describe("REQ-045 the open slots, which a feature fills from its own file", () =
     now.indoors = true;
     frame.step(STEP, 1, 0);
     expect(places(take())).toEqual([
-      ...["input (honk)", "(honk) (boost)", "police (checks)", "mix (governor)"],
+      ...["input (honk)", "(honk) (boost)", "car (race)", "police (checks)", "mix (governor)"],
     ]);
     frame.draw();
-    expect(places(take())).toEqual(["dial (gauges)", "(gauges) (subtitles)"]);
+    expect(places(take())).toEqual([
+      ...["dial (gauges)", "(gauges) (subtitles)", "(subtitles) (race)"],
+    ]);
   });
 
   it("leave the scenes of the tests as they are, but for the keys of the player", () => {

@@ -9,6 +9,13 @@ import { PLACE_LETTERS, STOP_LETTER } from "./mapText";
 export const POLICE = "#1a43c4";
 /** The goal that the player chose, and the way to it. */
 export const OWN_GOAL = "#18c79f";
+/** The start lines and the gates of the races (REQ-099), as in src/race/gates.ts. */
+export const RACE = "#ff7a00";
+/** The colour of the way to a goal. */
+export function routeColour({ own, race }: { readonly own?: boolean; readonly race?: boolean }) {
+  if (race) return RACE;
+  return own ? OWN_GOAL : ERRAND;
+}
 export const PLACE = TEXT;
 export const STOP = "#004d25";
 /** The lamps of the traffic light mark, from the top. */
@@ -175,6 +182,23 @@ export function createMarkPen(
         const hole = 4.5 * share * factor;
         // The other way round than the outer square, so the fill leaves it out.
         if (own) context.rect(hole, -hole, -2 * hole, 2 * hole);
+      });
+    },
+    /** REQ-099: a flag for the start of a race and for its next gate; the foot is the place. */
+    flag(x: number, y: number, share = 1) {
+      shape([x, y, 0], RACE, () => {
+        const size = 1.2 * share;
+        corners([
+          ...(
+            [
+              [-1.5, 0],
+              [-1.5, -17],
+              [10, -12.5],
+              [1.5, -8],
+              [1.5, 0],
+            ] as const
+          ).map(([right, up]) => [right * size, up * size] as const),
+        ]);
       });
     },
     /** The start of an errand: a dark diamond with a small one inside. */

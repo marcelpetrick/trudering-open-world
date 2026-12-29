@@ -80,6 +80,8 @@ export const STEP_ORDER = [
   // The guests of the bus and the balloons meet the vehicle where it is now (REQ-090, REQ-096).
   { name: "riders", where: "outside", scenes: false, open: true },
   { name: "throws", where: "outside", scenes: false, open: true },
+  // A race sees the vehicle where it is now, and ends in every place (REQ-099).
+  { name: "race", scenes: false, open: true },
   { name: "rooms", where: "house" },
   // The cameras come after what they follow, and that of the arrest after all others.
   { name: "chase", where: "outside", view: "car" },
@@ -136,6 +138,8 @@ export const PICTURE_ORDER = [
   // The bars stand beside the dial; the subtitle is the lowest line (REQ-084, REQ-085).
   { name: "gauges", scenes: false, section: "map", open: true },
   { name: "subtitles", scenes: false, section: "map", open: true },
+  // The gates, the arrow above the vehicle and the clock of a race (REQ-099).
+  { name: "race", scenes: false, section: "map", open: true },
   { name: "house", where: "house" },
   { name: "world", where: "outside", section: "render" },
   { name: "counts", where: "outside" },

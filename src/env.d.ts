@@ -213,6 +213,21 @@ interface Window {
         })
       | undefined;
     /**
+     * REQ-099: the race that runs, with the number of its next gate and its time (s); what E does for
+     * the races now, and the result while it shows. `ready`: the races have loaded.
+     */
+    readonly race?:
+      | {
+          readonly ready: boolean;
+          readonly track: import("./race/tracks").TrackId | undefined;
+          readonly holds: boolean;
+          readonly next: number | undefined;
+          readonly seconds: number | undefined;
+          readonly offer: "start" | "stop" | undefined;
+          readonly result: import("./race/hud").RaceResult | undefined;
+        }
+      | undefined;
+    /**
      * REQ-096, REQ-097: the balloons in the air, the marks that show, the bursts and the people hit so far, and
      * the last burst. `ready`: the late part is there. `reload` is 1 when the
      * tank may fire. `actions` is what the keys do.

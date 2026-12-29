@@ -94,7 +94,7 @@ export const hrMenus: MenuTexts = {
       errand: {
         keys: "E",
         walk: `prihvati ponuđeni zadatak; ${errand}; pred kućnim vratima: uđi ili izađi; tamo je E samo za vrata, pa se za zadatak odmakni; na sportskom terenu: baci vranama kikiriki, osim ako je zadatak ponuđen ili gotov; za prekid zadatka koji traje prvo izađi s terena`,
-        car: `prihvati ponuđeni zadatak; ${errand}`,
+        car: `prihvati ponuđeni zadatak; ${errand}; na startu utrke: kreni, a u utrci: prekini je, prije svakog zadatka`,
         fly: errand,
       },
       paint: { keys: "C", car: "oboji auto kod autoservisa", fly: "dolje (drži)" },
@@ -148,7 +148,7 @@ export const hrMenus: MenuTexts = {
       errand: {
         gesture: "Gumb Zadatak",
         effect:
-          "prihvati ponuđeni zadatak; Stop, dodirnut dvaput u roku od 3 s, prekida onaj koji traje",
+          "prihvati ponuđeni zadatak; Stop, dodirnut dvaput u roku od 3 s, prekida onaj koji traje; na startu utrke zove se Utrka",
       },
       door: {
         gesture: "Gumb Vrata",

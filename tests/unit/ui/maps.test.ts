@@ -159,7 +159,7 @@ describe("the goal", () => {
   it("is none at first; the minimap shows the place where an errand waits, without a way", () => {
     const { maps, frame, updates } = setup();
     expect(frame()).toBeUndefined();
-    expect(updates[0]).toEqual([pose(-200, 0), pose(0, 0), [], undefined, 1]);
+    expect(updates[0]).toEqual([pose(-200, 0), pose(0, 0), [], undefined, 1, undefined]);
     expect(maps.state).toMatchObject({
       goal: undefined,
       own: false,
@@ -220,6 +220,30 @@ describe("the goal", () => {
     // The player passes the own goal during the errand; it still waits.
     frame({ ...running, player: pose(100, 0) });
     expect(frame()).toMatchObject({ goal: { x: 100, z: 0 }, own: true });
+  });
+
+  it("REQ-099 is the next gate while a race runs, and the errand and the own goal wait", () => {
+    const { maps, dialog, frame, choose, updates } = setup();
+    choose(100, 0);
+    const starts = [{ x: 5, z: 6 }];
+    frame({ race: { starts, round: undefined } });
+    expect(updates.at(-1)?.[5]).toBe(starts);
+    expect(maps.state.own).toBe(true);
+    const goal = { x: 20, z: 30 };
+    const route = [goal, checkpoint];
+    const race = { starts: [], round: { goal, route, text: "Gate 3 of 8" } };
+    // The player drives over the own goal in the race; it still waits.
+    const at = { player: pose(100, 0), race, mission: mission("running") };
+    dialog.open = true;
+    expect(frame(at)).toEqual({ goal, route, from: pose(100, 0), race: true });
+    expect(maps.state).toMatchObject({ goal, own: false, guide: undefined, text: "Gate 3 of 8" });
+    const canvas = mapPart(all(dialog, "canvas")[0]);
+    const tap = { clientX: 500, clientY: 500, pointerId: 1, button: 0 };
+    canvas.send("pointerdown", tap);
+    canvas.send("pointerup", tap);
+    expect(all(dialog, "p")[1]?.textContent).toMatch(/next gate of the race is the goal/);
+    frame();
+    expect(maps.state).toMatchObject({ goal: { x: 100, z: 0 }, own: true });
   });
 
   it("does not take a tap as a goal while an errand runs", () => {

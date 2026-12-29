@@ -134,6 +134,6 @@ describe("the touch buttons of the table (REQ-015)", () => {
       ...["repair", "honk", "handbrake", "exitCar", "paint @context", "fire @context"],
       ...["boost", "brake", "accelerate"],
     ]);
-    expect(names("top")).toEqual(["errand"]);
+    expect(names("top")).toEqual(["race @errand", "errand"]);
   });
 });

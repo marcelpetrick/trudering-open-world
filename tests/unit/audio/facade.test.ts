@@ -39,6 +39,7 @@ function fakeApi() {
     cheer: (...args) => void calls.push(["cheer", ...args]),
     ride: (...args) => void calls.push(["ride", ...args]),
     burst: (...args) => void calls.push(["burst", ...args]),
+    race: (...args) => void calls.push(["race", ...args]),
     rustle: (...args) => void calls.push(["rustle", ...args]),
     suspend: () => void calls.push(["suspend"]),
     probe: () => ({
@@ -483,6 +484,8 @@ describe("createGameAudio", () => {
       bursts: 0,
       lastBurst: undefined,
       rustles: 0,
+      races: 0,
+      lastRace: undefined,
       sirens: 0,
       crashes: 0,
       lastCrashGain: 0,
@@ -525,6 +528,8 @@ describe("createGameAudio", () => {
       bursts: 0,
       lastBurst: undefined,
       rustles: 0,
+      races: 0,
+      lastRace: undefined,
       sirens: 0,
       crashes: 0,
       lastCrashGain: 0,
@@ -904,6 +909,12 @@ describe("the sounds that load after the start", () => {
       (audio) => audio.burst("splash", 0.25),
       ["burst", "splash", 0.25],
       { bursts: 1, lastBurst: "splash" },
+    ],
+    [
+      "REQ-099 a gate",
+      (audio) => audio.race("gate"),
+      ["race", "gate"],
+      { races: 1, lastRace: "gate" },
     ],
     ["REQ-091 the leaves", (audio) => audio.rustle(0.5), ["rustle", 0.5], { rustles: 1 }],
   ];

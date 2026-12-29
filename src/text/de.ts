@@ -203,6 +203,7 @@ const start: Texts = {
       police: "Polizei",
       errand: "Auftrag",
       own: "dein Ziel",
+      race: "Rennstart",
       stop: "Bushaltestelle",
       bakery: "Bäckerei",
       supermarket: "Supermarkt",
@@ -221,6 +222,31 @@ const start: Texts = {
     goalAway: "Ziel weggenommen.",
     errandFirst:
       "Das Ziel ist jetzt der nächste Halt des Auftrags. Beende den Auftrag oder brich ihn ab.",
+    raceFirst:
+      "Das Ziel ist jetzt das nächste Tor des Rennens. Beende das Rennen oder brich es ab.",
+  },
+  race: {
+    names: { short: "Kurze Runde", long: "Lange Runde", field: "Feldrunde" },
+    gates: ({ gates }) => plural(gates, { one: "# Tor", other: "# Tore" }),
+    start: { keys: "Drück E zum Start des Rennens", touch: "Tipp auf Rennen zum Starten" },
+    stop: { keys: "Drück E, um das Rennen abzubrechen", touch: "Tipp auf Stopp zum Abbrechen" },
+    best: ({ time }) => `Bestzeit ${time}`,
+    gate: ({ gate, gates }) => `Tor ${num(gate)} von ${num(gates)}`,
+    go: "Los!",
+    missed: ({ gate }) => `Tor ${num(gate)} verpasst`,
+    back: ({ gate }) => `Tor ${num(gate)} zählt nur von der anderen Seite`,
+    stopped: "Das Rennen ist abgebrochen.",
+    blocked: "Der Start ist nicht frei. Versuch es gleich noch einmal.",
+    done: ({ time }) => `Runde geschafft in ${time}.`,
+    seconds: ({ seconds }) => `${num(seconds, 1)} s`,
+    result: {
+      name: "Ergebnis des Rennens",
+      title: "Runde geschafft",
+      time: "Zeit",
+      best: "Bestzeit",
+      difference: "Abstand",
+      record: "Neue Bestzeit!",
+    },
   },
   mission: {
     names: {
@@ -294,6 +320,8 @@ const start: Texts = {
     repair: { name: "Repa\u00adrieren", label: "Halten, um das Auto zu reparieren" },
     accept: { name: "Auftrag", label: "Den Auftrag annehmen" },
     stop: { name: "Stopp", label: "Den Auftrag abbrechen" },
+    race: { name: "Rennen", label: "Das Rennen starten" },
+    stopRace: { name: "Stopp", label: "Das Rennen abbrechen" },
     door: { name: "Tür", label: "Durch die Tür gehen" },
     feed: { name: "Füttern", label: "Die Krähen füttern" },
     paint: { name: "Farbe", label: "Das Auto lackieren" },
