@@ -89,6 +89,8 @@ export function loadRealWorld() {
     surfaceAt: roads.surfaceAt,
     grid: breakables.grid,
     graph: parseRoadGraph(worldJson("roadgraph.json")),
+    trees,
+    street,
     start: { x, z },
     isFree: (px: number, pz: number, heading: number, length: number, width: number) =>
       !isBlocked(

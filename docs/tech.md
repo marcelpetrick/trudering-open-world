@@ -576,6 +576,7 @@ Every obstacle of the car that is no house and no ground gives way when it is hi
 | Bin | a hit from 10 km/h | 177 (74 at bus stops) | circle | instance |
 | Bus shelter | a hit from 35 km/h | 42 | box | instance |
 | Bicycle stand | a hit from 25 km/h | 74 | box | instance |
+| [Bicycle to borrow](#b64-bicycles-to-borrow-req-101) | a hit from 8 km/h | 41, after the start | box | instance |
 | Post box | a hit from 25 km/h | 19 | box | instance |
 | Speed camera | a hit from 35 km/h | 2 | circle | instance |
 | Goal | a hit from 25 km/h | 24 | box | instance |
@@ -608,6 +609,7 @@ What moves is solid too, but it is not in this grid. A traffic car is [thrown](#
 | Bin | 10 km/h | 95 % | 20 % | metal |
 | Bus shelter | 35 km/h | 75 % | 80 % | glass |
 | Bicycle stand | 25 km/h | 85 % | 60 % | metal |
+| Bicycle to borrow | 8 km/h | 97 % | 15 % | metal |
 | Post box | 25 km/h | 80 % | 60 % | metal |
 | Speed camera | 35 km/h | 75 % | 80 % | metal |
 | Goal | 25 km/h | 85 % | 40 % | metal |
@@ -622,6 +624,7 @@ What moves is solid too, but it is not in this grid. A traffic car is [thrown](#
 
 | Obstacle | Red car (1,250 kg) | Buggy (760 kg) | Tank (60 t) |
 |---|---:|---:|---:|
+| Bicycle to borrow | 8 km/h | 10.3 km/h | 1.2 km/h |
 | Bin, high-jump mat | 10 km/h | 12.8 km/h | 1.4 km/h |
 | Hedge | 6 km/h | 6 km/h | 0.9 km/h |
 | Fence, bench | 15 km/h | 19.2 km/h | 2.2 km/h |
@@ -3625,3 +3628,29 @@ Check: `npx vitest run tests/unit/riders`.
 1. Run `npx vitest run tests/unit/race`. All tests pass.
 2. Run `npm run build`, then `npx playwright test tests/e2e/race.spec.ts --workers 1`. Both tests pass.
 3. Open the game with `?teleport`, get in the car, and run `__teleport("car", 57, -28, 0.66, 0)` in the console of the browser. The box shows "Short round". Press **E**.
+### B64. Bicycles to borrow (REQ-101)
+
+**Purpose.** Bicycles stand in the streets. Who walks up to one rides it, F gets off, and it stays there ([REQ-101](requirements.md#requirements), [A-270 to A-278](requirements.md#assumptions-to-confirm)).
+
+| File | Job |
+|---|---|
+| [bikes.ts](../src/street/bikes.ts) | Where they stand, from the data of the map. Pure. |
+| [bikeMesh.ts](../src/street/bikeMesh.ts) | Draws those that stand. |
+| [borrowRules.ts](../src/game/borrowRules.ts) | When the player gets on, and which bicycles go back. Pure. |
+| [borrowBike.ts](../src/game/borrowBike.ts) | Brings all of it into the game. It loads after the first picture through [borrowNear.ts](../src/game/borrowNear.ts). |
+
+**The places.** The rule goes through the station, the churches, the schools, the play equipment, the shops and the benches. Each kind has a largest number of groups, and the groups are 90 m apart. Near each place the rule walks along the ways of the people and takes the first row beside one that is free. *Free* means: no carriageway, no other walk, 5 m of open ground ahead, no door within 3 m, no gate within 3.5 m, no bush within 1.8 m, no drive of a garage, and not on the spot where an errand stops. The shipped map gives 41 bicycles in 21 groups.
+
+**Getting on.** Each bicycle is *ready* or not. It gets ready when the player is 3 m or more away. While the player is not free to ride, each bicycle within 3 m is not ready any more. So one rule covers the start, a house, a catch, a flight and the ride before. A player who moves more than 4 m in one picture was put there and is not free in that picture.
+
+**The own vehicle.** `borrow` in [takeCar.ts](../src/game/takeCar.ts) parks it as a left car, but in a place of its own: it is in no list that shortens. `giveBack` makes it the vehicle of the player again. `setMode` in [main.ts](../src/main.ts) calls it before each change to walking or flying, so no way off the bicycle can forget it. When the part ends after an error, it first puts a rider on foot beside the bicycle. After a wrong answer to the police ([REQ-100](requirements.md#requirements)) the player is therefore on foot before the vehicle is impounded.
+
+**In the street.** `standBike` in [breakables.ts](../src/street/breakables.ts) puts a bicycle into the grid of the solid things. A hit takes it out, and the bicycle falls by the rules of the [street furniture](#only-houses-hold-req-059).
+
+**Cost.** Up to 22 m away a bicycle has its full shape of about 8,400 triangles, up to 140 m a simple one of under 300, and beyond that none. All of them are three instanced meshes: at most three draw calls, and two more in the shadow map of what moves. While the player rides, the bicycle is one more vehicle model.
+
+**Check it.**
+
+1. Run `npx vitest run tests/unit/street/bikes.test.ts tests/unit/street/bikes.real.test.ts tests/unit/game/borrowRules.test.ts tests/unit/game/borrowBike.test.ts`. All tests pass.
+2. Run `npm run build`, then `npx playwright test tests/e2e/borrow.spec.ts`. The test passes.
+3. Walk up to a bicycle. `window.__game.bikes` lists all of them with their places, and `riding` is the number of yours.

@@ -6,6 +6,7 @@
  * one of its instance (instances.ts).
  */
 import type { PointXZ } from "../car/collision";
+import type { Matrix4 } from "three";
 import type { BreakKind } from "./breakRules";
 import { FLOODLIGHT, goalSize, HOOP, TABLE, type StreetLifeData } from "./furniture";
 import { FRAME_LIFT, PLAY, type PlaySite } from "./play";
@@ -27,6 +28,8 @@ export interface Thing {
   readonly pressed?: number;
   /** Its outline on the ground: a circle or a ring. */
   readonly footprint: number | readonly PointXZ[];
+  /** Draws it in this pose (postPose.ts); without it the street moves the instance of its name. */
+  readonly show?: (pose: Matrix4) => void;
 }
 
 interface Box {

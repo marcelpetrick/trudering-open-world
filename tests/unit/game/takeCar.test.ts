@@ -432,6 +432,42 @@ describe("REQ-098 a police car that the player leaves", () => {
   });
 });
 
+describe("REQ-101 a borrowed bicycle", () => {
+  it("does not cost the player a car that they have taken, nor one of the two left ones", () => {
+    const all = setup();
+    const { take, play, street, run, stand, vehicle, group } = all;
+    street.parked = [boxAt(NEXT)];
+    take.press();
+    const taken = play.vehicle;
+    const back = vi.fn();
+    stand(NEXT);
+    take.borrow(vehicle(), { x: 40, z: 0, heading: 1 }, back);
+    expect(play.car).toMatchObject({ x: 40, heading: 1 });
+    // Far away and unseen, where a third left car would go.
+    stand(900);
+    run(1);
+    expect(group.children).toContain(taken.root);
+    expect(take.state.left).toMatchObject([{ vehicle: "hatchback", x: 0 }]);
+    play.session = { ...play.session, car: { ...play.car, x: 50 } };
+    take.giveBack();
+    expect([play.vehicle, play.car.x]).toEqual([taken, NEXT]);
+    expect(back).toHaveBeenCalledExactlyOnceWith({ x: 50, z: 0, heading: 1 });
+    // Nothing more to give back.
+    take.giveBack();
+    expect(back).toHaveBeenCalledOnce();
+    run(1);
+    expect(group.children).toContain(taken.root);
+  });
+
+  it("waits while the driver of a car gets out", () => {
+    const { take, queue } = setup();
+    expect(take.waits).toBe(false);
+    queue();
+    take.press();
+    expect(take.waits).toBe(true);
+  });
+});
+
 describe("REQ-098 after an explosion", () => {
   const explode = (all: ReturnType<typeof setup>, wreck: number) => {
     all.play.session = { ...all.play.session, wreck };

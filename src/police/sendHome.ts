@@ -58,9 +58,10 @@ export function createWayHome(game: HomeGame, options: HomeOptions): WayHome {
       options.leavePogo();
       play.picnic = IDLE_PICNIC;
       play.chute = undefined;
+      // Before the vehicle goes: it is the own one, not a borrowed bicycle (REQ-101).
+      game.setMode(START_MODE);
       options.resetCar(POUND);
       options.placeCar(0);
-      game.setMode(START_MODE);
       game.placeWalker(stepOut(home, game.bodiesNow, game.footing), home.heading);
       play.orbit = { ...play.orbit, yaw: home.heading, pitch: 0.35 };
     },

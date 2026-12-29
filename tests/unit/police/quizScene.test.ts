@@ -183,6 +183,16 @@ describe("REQ-100 the question after a catch", () => {
     expect(quiz.impounded).toBe(false);
   });
 
+  it("keeps the vehicle also from a player on a borrowed bicycle (REQ-101)", async () => {
+    const { quiz, answer, play } = setup();
+    quiz.ask();
+    answer("41");
+    await pass(SHOWS.correction);
+    play.parked = play.session;
+    play.session = newCarSession({ x: 5, z: 5, heading: 0 });
+    expect([quiz.away, quiz.impounded]).toEqual([true, true]);
+  });
+
   it("lets the player go on when the files at the start do not come", async () => {
     const { quiz, answer, load, settled } = setup();
     settled.mockReturnValue(new Promise(() => undefined));

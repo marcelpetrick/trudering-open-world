@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-045: the one list of the features, which main.ts goes through once.
 import { expect, it, vi } from "vitest";
+import { bikesToBorrow } from "../../../src/game/borrowNear";
 import { boost } from "../../../src/car/boostFeature";
 import { installRampCheers } from "../../../src/car/cheers";
 import { FEATURES, installFeatures, type Game } from "../../../src/game/features";

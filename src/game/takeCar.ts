@@ -3,7 +3,8 @@
  * REQ-098: the player takes a standing car of the street with F. Each kind of car has a line in
  * `kinds`: how it is found and how it leaves its old place. The rest is the same for all: the vehicle
  * of the player stays where it stands, and the player drives the taken car from its place. The rules
- * are in takeRules.ts.
+ * are in takeRules.ts. A borrowed bicycle (REQ-101) goes the same way, but the own vehicle stays the
+ * own one: it is that of the player again as soon as they get off.
  */
 import type { Group } from "three";
 import { carAudioOptions } from "../audio/bridge";
@@ -49,6 +50,14 @@ interface Left {
   readonly box: CarBox;
   /** Takes it out of the way. */
   readonly clear: () => void;
+}
+
+/** REQ-101: a bicycle that the player rides, and their own vehicle, which waits for them. */
+interface Loan {
+  readonly bicycle: VehicleModel;
+  readonly own: Left;
+  /** Gets the pose in which the player left it; none when they changed it for another vehicle. */
+  readonly back: (pose: CarPose | undefined) => void;
 }
 
 type Kind = "left" | "traffic" | "parked" | "police";
@@ -118,6 +127,7 @@ export function createTakeCar(game: TakeGame, options: TakeOptions) {
   const { breakables, police, streetLife, group } = options;
   const { insideFootprint } = game.world.collider;
   let left: readonly Left[] = [];
+  let loan: Loan | undefined;
   /** The models that were made here: they go when nobody has them any more. */
   const made = new Set<VehicleModel>();
   let waiting: Waiting | undefined;
@@ -207,20 +217,17 @@ export function createTakeCar(game: TakeGame, options: TakeOptions) {
   }
 
   /** The vehicle of the player stays where it is; an impounded one is not in the street (REQ-100). */
-  function leave() {
+  function leave(): Left {
     const { vehicle, session } = play;
     vehicle.seat(false);
-    if (police.tookVehicle) {
-      group.remove(vehicle.root);
-      return;
-    }
+    if (police.tookVehicle) group.remove(vehicle.root);
     const car = { ...session.car, speed: 0 };
     delete car.flight;
     delete car.tyres;
     const { length, width, height } = vehicle.spec;
     const box = { ...poseOf(car), halfLength: length / 2, halfWidth: width / 2, height };
-    const clear = breakables.standVehicle(box);
-    left = [...left, { vehicle, session: { ...session, car }, box, clear }];
+    const clear = police.tookVehicle ? () => undefined : breakables.standVehicle(box);
+    return { vehicle, session: { ...session, car }, box, clear };
   }
 
   /** It is none of the left ones any more. */
@@ -230,15 +237,20 @@ export function createTakeCar(game: TakeGame, options: TakeOptions) {
   }
 
   /** This one is the vehicle of the player from now on. */
-  function change(vehicle: VehicleModel, session: CarSession) {
-    options.cancelCall();
-    leave();
+  function seat(vehicle: VehicleModel, session: CarSession) {
     play.vehicle = vehicle;
     play.session = session;
     group.add(vehicle.root);
     game.audio.vehicle(carAudioOptions(vehicle.spec));
     options.placeCar();
     play.chase = undefined;
+  }
+
+  function change(vehicle: VehicleModel, session: CarSession) {
+    options.cancelCall();
+    const before = leave();
+    if (!police.tookVehicle) left = [...left, before];
+    seat(vehicle, session);
   }
 
   function pickUp(one: Left) {
@@ -283,13 +295,22 @@ export function createTakeCar(game: TakeGame, options: TakeOptions) {
 
   /** The left cars that are too many or that somebody has again, and the models that nobody has. */
   function tidy() {
+    if (loan && loan.bicycle !== play.vehicle) {
+      // The player has chosen another vehicle in the menu: it takes the place of the own one.
+      const { own, back } = loan;
+      loan = play.parked = undefined;
+      own.clear();
+      if (own.vehicle !== play.vehicle) group.remove(own.vehicle.root);
+      back(undefined);
+    }
     for (const one of left) if (one.vehicle === play.vehicle) forget(one);
     for (const one of carsToGo(left, play.walker, game.sight.canSee)) {
       forget(one);
       group.remove(one.vehicle.root);
     }
     for (const model of made) {
-      if (model === play.vehicle || left.some(({ vehicle }) => vehicle === model)) continue;
+      if (model === play.vehicle || model === loan?.own.vehicle) continue;
+      if (left.some(({ vehicle }) => vehicle === model)) continue;
       made.delete(model);
       model.root.removeFromParent();
       // The menu has freed it already when it gave another vehicle for it; a second time does nothing.
@@ -337,6 +358,29 @@ export function createTakeCar(game: TakeGame, options: TakeOptions) {
         target = waiting ? undefined : find();
       }, undefined);
     },
+    /** REQ-101: the player rides this bicycle now; `back` hears where they leave it. */
+    borrow(bicycle: VehicleModel, pose: CarPose, back: Loan["back"]) {
+      options.cancelCall();
+      loan = { bicycle, own: leave(), back };
+      play.parked = loan.own.session;
+      seat(bicycle, newCarSession(pose));
+      options.getIn();
+    },
+    /** The player is on foot or in the air: a borrowed bicycle stays, and theirs is the own vehicle. */
+    giveBack() {
+      if (loan?.bicycle !== play.vehicle) return;
+      const { bicycle, own, back } = loan;
+      const pose = poseOf(play.car);
+      loan = play.parked = undefined;
+      own.clear();
+      group.remove(bicycle.root);
+      seat(own.vehicle, own.session);
+      back(pose);
+    },
+    /** The driver of a car gets out for the player. */
+    get waits(): boolean {
+      return waiting !== undefined;
+    },
     /** True when F takes a car now, also while its driver gets out. */
     get offers(): boolean {
       return target !== undefined || waiting !== undefined;
@@ -350,9 +394,9 @@ export function createTakeCar(game: TakeGame, options: TakeOptions) {
       if (!target || target.kind === "left" || gapTo(play.walker, target.box) > HINT) return "";
       return say().take[touch ? "touch" : "keys"];
     },
-    /** The vehicles that the player has left, for the shade under them. */
+    /** The vehicles that stand without the player, for the shade under them. */
     get left(): readonly Left[] {
-      return left;
+      return loan ? [...left, loan.own] : left;
     },
     /** For the tests. */
     get state() {

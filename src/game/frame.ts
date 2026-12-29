@@ -73,6 +73,8 @@ export const STEP_ORDER = [
   // Before the car, whose steps play the police and the errands: they see the plane where it is now.
   { name: "plane", where: "outside", view: "fly" },
   { name: "solids", where: "outside" },
+  // The player gets on a bicycle before it moves; in a house too, as that counts as not near (REQ-101).
+  { name: "bikes", scenes: false, open: true },
   // The charge of the boost goes into the input of the car (REQ-085).
   { name: "boost", open: true },
   // Before the walker, who makes way for it. A car left rolling goes on in every view.
@@ -124,6 +126,7 @@ export const PICTURE_ORDER = [
   { name: "shake", where: "outside" },
   { name: "trees", where: "outside", section: "trees" },
   { name: "streetView", where: "outside", section: "streetView" },
+  { name: "bikes", where: "outside", scenes: false, section: "streetView", open: true },
   { name: "roads", where: "outside", section: "roads" },
   { name: "pose", where: "outside", section: "figure" },
   // After everything that moves and falls, and after the camera is where the picture is taken.

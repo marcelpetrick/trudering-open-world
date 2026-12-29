@@ -39,6 +39,8 @@ import type { Speaker } from "../ui/speech";
 import { subtitles } from "../ui/subtitlesFeature";
 import type { Actions } from "./actions";
 import type { BodiesNow } from "./bodies";
+import type { BorrowHost } from "./borrowBike";
+import { bikesToBorrow } from "./borrowNear";
 import type { Collider } from "./collision";
 import type { Danger } from "./dangers";
 import type { TestView } from "./debug";
@@ -123,6 +125,8 @@ export interface Game {
   readonly police: PoliceScene;
   /** The lanes and the ways of the streets; undefined when they did not load. */
   readonly lanes: RoadGraph | undefined;
+  /** REQ-101: what the bicycles to borrow need besides. */
+  readonly borrowing: BorrowHost;
   /** REQ-067: the wooden ramps. */
   readonly ramps: readonly Ramp[];
   /** Bus stops, parked cars and all other things of the streets. */

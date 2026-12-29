@@ -118,7 +118,7 @@ import { parseView } from "./look/view";
 import type { Meadow } from "./meadow/open";
 import { installMissions, type MissionGame } from "./missions/install";
 import { loadShops } from "./missions/load";
-import { CAR_COLOURS } from "./missions/paint";
+import { CAR_COLOURS, colourOf, FIRST_COLOUR } from "./missions/paint";
 import type { LampSources } from "./night/lamps";
 import { createTimeOfDay, startTime } from "./night/timeOfDay";
 import { createNpcLayer, loadRoadGraph, type RoadGraph } from "./npc";
@@ -1240,6 +1240,8 @@ async function start() {
     showControls();
   });
   function setMode(next: typeof play.mode) {
+    // On foot and in the air the vehicle of the player is the own one again (REQ-101).
+    if (next.ground === "walk") taking.giveBack();
     const same = next === play.mode;
     play.mode = next;
     showControls();
@@ -1439,7 +1441,9 @@ async function start() {
       colours: CAR_COLOURS,
       onVehicle: changeVehicle,
       onColour(id) {
-        garage.colour(play.vehicle, id);
+        // The own vehicle keeps its paint while the player rides a borrowed bicycle (REQ-101).
+        if (play.parked) play.vehicle.paint((colourOf(id) ?? FIRST_COLOUR).hex);
+        else garage.colour(play.vehicle, id);
       },
       decal: () => play.vehicle.wear.decals.shown,
       onDecal(id) {
@@ -2204,6 +2208,14 @@ async function start() {
     ...{ lanes, street: streetObjects, world, camera },
     ...{ ramps, calm: () => matchMedia("(prefers-reduced-motion: reduce)").matches },
     ...{ posts, breaks: breakables.breaks },
+    borrowing: {
+      ...{ taking, breakables, places, start: home, doors: () => houseWalls.flatMap(readDoors) },
+      strolls: () => strolls && !menus.open && !porch?.busy,
+      getOff() {
+        placeWalker(stepOut(play.car, bodiesNow, footing), play.car.heading);
+        setMode(START_MODE);
+      },
+    },
     get audio() {
       return audio;
     },

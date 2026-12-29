@@ -88,7 +88,11 @@ export function bringQuiz(game: Game, seed: number, first?: Question) {
     }
   }
 
-  const away = () => play.car.x === POUND.x && play.car.z === POUND.z;
+  const away = () => {
+    // The own vehicle, also while the player rides a borrowed bicycle (REQ-101).
+    const { x, z } = play.parked?.car ?? play.car;
+    return x === POUND.x && z === POUND.z;
+  };
   const quiz = {
     ask() {
       guarded(() => {

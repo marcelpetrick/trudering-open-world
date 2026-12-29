@@ -1,0 +1,421 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// REQ-101: the bicycles in the game, with the real rules of taking a vehicle and of what breaks. The
+// town is one straight walk with three schools beside it.
+import { Group, Object3D } from "three";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createCarCollisionGrid, collideCar } from "../../../src/car/collision";
+import { redHatchback } from "../../../src/car/spec";
+import type { VehicleModel } from "../../../src/car/vehicleModel";
+import { createCharacter } from "../../../src/character";
+import { openBikes, type BorrowHost } from "../../../src/game/borrowBike";
+import { bikesToBorrow } from "../../../src/game/borrowNear";
+import type { Game } from "../../../src/game/features";
+import type { Moment, Work } from "../../../src/game/frame";
+import { START_MODE, type ModeState } from "../../../src/game/mode";
+import { createTakeCar } from "../../../src/game/takeCar";
+import type { Place } from "../../../src/missions/places";
+import { createBreakables } from "../../../src/street/breakables";
+import { createBreakScene } from "../../../src/street/breakScene";
+import { emptyStreetLife } from "../../../src/street/furniture";
+import { asVehicle, fakeVehicle, flatGame, GROUND, heightAt } from "./flatGame";
+
+vi.setConfig({ testTimeout: 60_000 });
+beforeEach(() => vi.stubGlobal("matchMedia", () => ({ matches: false })));
+afterEach(() => vi.unstubAllGlobals());
+
+const RIDE: ModeState = { ground: "car", flying: false };
+const SCHOOLS = [-120, 0, 120].map((x) => ({ kind: "school", x, z: 9, visit: { x, z: 9 } }));
+
+async function open({ roads = true, calm = false } = {}) {
+  const own = asVehicle(Object.assign(fakeVehicle(), { seat: vi.fn() }));
+  const base = flatGame({}, { vehicle: own });
+  const { play } = base;
+  play.session = { ...play.session, car: { ...play.car, x: 0, z: 300 } };
+  play.walker = { ...play.walker, x: 0, z: 200 };
+  const breakables = createBreakables({
+    ...{
+      grid: createCarCollisionGrid([]),
+      street: emptyStreetLife(),
+      trees: [],
+      groundAt: heightAt,
+    },
+  });
+  const state = { strolls: true, seen: false, indoors: false, view: {} as Shown };
+  const group = new Group();
+  group.add(own.root);
+  const setMode = (next: ModeState) => {
+    if (next.ground === "walk") taking.giveBack();
+    play.mode = next;
+  };
+  const taking = createTakeCar(
+    {
+      ...{ ...base, npcs: { now: undefined } },
+      sight: { canSee: () => state.seen },
+    },
+    {
+      ...{ on: true, group, breakables, streetLife: undefined, otherShapes: () => 0 },
+      ...{ carSpawn: { x: 0, z: 300, heading: 0 }, indoors: () => false, cancelCall: vi.fn() },
+      placeCar: () => {
+        play.vehicle.place(play.car, heightAt, 0);
+      },
+      police: {
+        holds: false,
+        empty: () => [],
+        takeAway: vi.fn(),
+        officers: () => [],
+        alarm: vi.fn(),
+      },
+      getIn: () => {
+        setMode(RIDE);
+      },
+    },
+  );
+  const slots = new Map<string, Work>();
+  const scene = new Group();
+  const xs = Float64Array.of(-200, 200);
+  const walk = {
+    xs,
+    zs: Float64Array.of(0, 0),
+    edges: [{ a: 0, b: 1, crossing: false, length: 400 }],
+  };
+  const host: BorrowHost = {
+    ...{ taking, breakables, places: SCHOOLS as unknown as Place[], start: { x: 0, z: 300 } },
+    getOff: () => {
+      play.walker = { ...play.walker, x: play.car.x, z: play.car.z };
+      setMode(START_MODE);
+    },
+    ...{ doors: () => [], strolls: () => state.strolls && play.mode.ground === "walk" },
+  };
+  const ride = vi.fn();
+  const game = {
+    ...{ play, guard: base.parts, groundAt: heightAt, canSee: () => state.seen, calm: () => calm },
+    ...{ camera: new Object3D(), grid: () => breakables.grid, street: emptyStreetLife() },
+    ...{ lanes: { walk }, audio: { ride }, compile: () => Promise.resolve() },
+    player: () => (play.mode.ground === "car" ? play.car : play.walker),
+    world: {
+      trees: [],
+      area: { contains: () => true },
+      roads: roads && { surfaceAt: () => "other" },
+    },
+    view: { add: (view: Shown) => (state.view = view) },
+    join: (mesh: Object3D) => {
+      scene.add(mesh);
+      return () => scene.remove(mesh);
+    },
+    frame: {
+      give(list: string, name: string, work: Work) {
+        slots.set(`${list} ${name}`, work);
+        return () => slots.delete(`${list} ${name}`);
+      },
+    },
+  } as unknown as Game;
+  await openBikes(game, host);
+  const run = (list: "step" | "picture", steps = 1) => {
+    const work = slots.get(`${list} bikes`);
+    work?.guard?.run(() => {
+      work.run({ steps, indoors: state.indoors } as Moment);
+    }, undefined);
+  };
+  const shown = () => {
+    const { bikes } = state.view;
+    if (!bikes) throw new Error("no bicycles");
+    return bikes;
+  };
+  const bike = (index: number) => {
+    const found = shown().places[index];
+    if (!found) throw new Error("no such bicycle");
+    return found;
+  };
+  /** The player stands so far (m) ahead of a bicycle, after a walk or put there. */
+  const at = (index: number, metres: number) => {
+    const { x, z, heading } = bike(index);
+    const reach = metres + 0.75;
+    play.walker = {
+      ...play.walker,
+      ...{ x: x + reach * Math.sin(heading), z: z + reach * Math.cos(heading) },
+    };
+    run("step");
+  };
+  /** The player walks up to a bicycle and gets on. */
+  const board = (index: number) => {
+    for (const metres of [30, 5, 3.5, 1]) at(index, metres);
+  };
+  /** The player rides to a place and gets off beside the bicycle. */
+  const leaveAt = (x: number, z: number) => {
+    play.session = { ...play.session, car: { ...play.car, x, z, speed: 3 } };
+    play.walker = { ...play.walker, x: x + 0.7, z };
+    setMode(START_MODE);
+    run("step");
+  };
+  return {
+    ...{ ...base, own, breakables, taking, state, group, scene, slots, ride, setMode, game },
+    ...{ run, shown, bike, at, board, leaveAt },
+  };
+}
+type Shown = Partial<Pick<NonNullable<Window["__game"]>, "bikes">>;
+type All = Awaited<ReturnType<typeof open>>;
+
+describe("REQ-101 a bicycle to borrow", () => {
+  it("takes the player who walks up to it, and their own vehicle waits", async () => {
+    const all = await open();
+    const { play, own, at, bike, shown, breakables, taking, group, ride } = all;
+    expect(shown().places).toHaveLength(11);
+    expect(
+      new Set(
+        shown()
+          .places.slice(0, 4)
+          .map(({ hex }) => hex),
+      ).size,
+    ).toBe(4);
+    expect(breakables.standingCars()).toHaveLength(11);
+    // Nobody left them in the way, so the traffic does not look at them.
+    expect(breakables.lying()).toEqual([]);
+    at(1, 5);
+    at(1, 2);
+    at(1, 1.3);
+    expect(play.mode.ground).toBe("walk");
+    const place = bike(1);
+    at(1, 1.1);
+    expect(play.mode).toEqual(RIDE);
+    expect(shown().riding).toBe(1);
+    expect(play.vehicle.spec).toMatchObject({ id: "bicycle", maxSpeed: 22 / 3.6 });
+    expect(play.car).toMatchObject({ x: place.x, z: place.z, heading: place.heading, speed: 0 });
+    expect(play.vehicle.wear.looks[0]?.material.color.getHex()).toBe(place.hex);
+    expect(ride).toHaveBeenCalledExactlyOnceWith("bump");
+    // A bump of the wheel sounds as on the bicycle of the menu.
+    play.vehicle.wish?.({ throttle: 0, steer: 0, brake: false, handbrake: false }, 5);
+    play.vehicle.ride?.(play.car, heightAt);
+    expect(ride).toHaveBeenCalledTimes(2);
+    // The own vehicle stands there, solid, and is no car that was left for good.
+    expect([group.children.length, taking.state.left]).toEqual([2, []]);
+    expect(taking.left.map(({ vehicle }) => vehicle)).toEqual([own]);
+    expect(breakables.standingCars()).toHaveLength(11);
+    expect(play.parked?.car).toMatchObject({ x: 0, z: 300 });
+  });
+
+  it("stays where the player gets off, and takes them again only after 3 m away", async () => {
+    const all = await open();
+    const { play, own, at, bike, shown, board, leaveAt, breakables, group, taking } = all;
+    board(1);
+    leaveAt(20, 60);
+    expect([play.vehicle, play.car.z, play.parked, taking.left]).toEqual([own, 300, undefined, []]);
+    expect(group.children).toEqual([own.root]);
+    expect(bike(1)).toMatchObject({ x: 20, z: 60, home: false });
+    expect(shown()).toMatchObject({ riding: undefined, moved: [1] });
+    // It can lie on a street now, so the traffic goes round it.
+    expect(breakables.lying()).toMatchObject([{ x: 20, z: 60 }]);
+    at(1, 0.8);
+    at(1, 2.9);
+    at(1, 0.8);
+    expect(play.mode.ground).toBe("walk");
+    at(1, 3);
+    at(1, 0.8);
+    expect([play.mode.ground, shown().riding, shown().moved]).toEqual(["car", 1, []]);
+  });
+
+  it.each([
+    ["a dialog, a picnic or the police", ({ state }: All) => (state.strolls = false)],
+    ["a house", ({ state }: All) => (state.indoors = true)],
+    [
+      "the own vehicle that still rolls",
+      ({ play }: All) => (play.session = { ...play.session, car: { ...play.car, speed: 2 } }),
+    ],
+    [
+      "the own vehicle that has exploded",
+      ({ play }: All) => (play.session = { ...play.session, wreck: 1 }),
+    ],
+  ])("does not take the player during or right after %s", async (_name, happens) => {
+    const all = await open();
+    const { play, state, at } = all;
+    const { session } = play;
+    at(1, 5);
+    happens(all);
+    at(1, 1);
+    expect(play.mode.ground).toBe("walk");
+    Object.assign(state, { strolls: true, indoors: false });
+    play.session = session;
+    at(1, 1);
+    expect(play.mode.ground).toBe("walk");
+    at(1, 3);
+    at(1, 1);
+    expect(play.mode.ground).toBe("car");
+  });
+
+  it("does not take a player who was put beside it", async () => {
+    const { play, at } = await open();
+    at(1, 30);
+    at(1, 1);
+    expect(play.mode.ground).toBe("walk");
+  });
+
+  it("does nothing in a picture without a step", async () => {
+    const { play, at, run, bike } = await open();
+    at(1, 3);
+    const { x, z } = bike(1);
+    play.walker = { ...play.walker, x, z };
+    run("step", 0);
+    expect(play.mode.ground).toBe("walk");
+  });
+
+  it("goes home when the player takes another vehicle in the menu, which is the own one then", async () => {
+    const { play, own, board, bike, shown, run, group, taking, breakables } = await open();
+    board(1);
+    const next = asVehicle(fakeVehicle());
+    play.vehicle = next;
+    group.add(next.root);
+    taking.step(1);
+    run("step");
+    expect(shown().riding).toBeUndefined();
+    expect(bike(1).home).toBe(true);
+    expect(group.children).not.toContain(own.root);
+    expect([taking.left, play.parked]).toEqual([[], undefined]);
+    // Off the new vehicle nothing comes back.
+    taking.giveBack();
+    expect(play.vehicle).toBe(next);
+    expect(breakables.standingCars()).toHaveLength(11);
+  });
+
+  it("keeps the own vehicle in the scene when the menu brings the same model", async () => {
+    const { play, own, board, group, taking } = await open();
+    board(1);
+    play.vehicle = own;
+    taking.step(1);
+    expect(group.children).toContain(own.root);
+  });
+
+  it("goes back to its place when more than six are away, unseen and with room there", async () => {
+    const { play, board, leaveAt, shown, bike, state, run, breakables } = await open();
+    state.seen = true;
+    for (let index = 0; index < 7; index++) {
+      board(index);
+      leaveAt(-150 + 40 * index, 400);
+    }
+    expect(shown().moved).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    state.seen = false;
+    const { x, z } = shown().places[8] ?? { x: 0, z: 0 };
+    play.walker = { ...play.walker, x: x + 300, z };
+    const clear = breakables.standVehicle({
+      ...{ x: -121, z: -2, heading: 0, halfLength: 4, halfWidth: 4, height: 1.4 },
+    });
+    run("step");
+    expect(shown().moved).toHaveLength(7);
+    clear();
+    run("step");
+    expect(shown().moved).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(bike(0).home).toBe(true);
+  });
+});
+
+describe("REQ-101 a car hits a standing bicycle", () => {
+  /** Drives into a row and returns the number of the bicycle that falls. */
+  function crash({ breakables, bike, shown }: All, index: number) {
+    const scene = createBreakScene({
+      ...{ breakables, heightAt, pieces: { burst: vi.fn(), tear: vi.fn(), step: vi.fn() } },
+      ...{
+        setBarrier: vi.fn(),
+        setThingPose: vi.fn(),
+        setTreePose: vi.fn(),
+        setTreeWounds: vi.fn(),
+      },
+      ...{ removeTrunk: vi.fn(), dust: vi.fn(), sound: vi.fn(), showShoved: vi.fn() },
+      ...{ dentShoved: vi.fn(), refreshShadows: vi.fn(), canSee: () => true },
+    });
+    const { x: middle, z } = bike(index);
+    // It touches only the outer one of the row.
+    const x = middle + 0.9 * Math.sign(middle - bike(index + 1).x);
+    const from = { x, z: z - 6, heading: 0, speed: 12, steerAngle: 0 };
+    const { obstacle, contact, car } = collideCar(breakables.grid, from, { ...from, z });
+    if (!contact) throw new Error("no hit");
+    scene.breaks(obstacle, contact, { ...car, speed: 12 }, 1, redHatchback);
+    for (let step = 0; step < 240; step++) scene.step(1 / 60);
+    return shown().places.findIndex(({ down }) => down);
+  }
+
+  it("lies on its side, takes nobody, and stands at its place again later", async () => {
+    const all = await open();
+    const { breakables, bike, shown, at, play, run, state } = all;
+    const hit = crash(all, 0);
+    expect(hit).toBe(0);
+    expect(bike(hit).down).toBe(true);
+    expect(shown().moved).toEqual([hit]);
+    expect(breakables.standingCars()).toHaveLength(10);
+    expect(breakables.breaks).toMatchObject([{ kind: "bicycle" }]);
+    state.strolls = false;
+    at(hit, 1);
+    expect(play.mode.ground).toBe("walk");
+    play.walker = { ...play.walker, x: 1000 };
+    run("step", 60);
+    expect(bike(hit).down).toBe(true);
+    run("step", 301);
+    expect(bike(hit)).toMatchObject({ down: false, home: true });
+    expect(breakables.standingCars()).toHaveLength(11);
+    // A second hit replaces the first one in the list of what broke.
+    expect(crash(all, 0)).toBe(hit);
+    expect(breakables.breaks).toHaveLength(1);
+  });
+});
+
+describe("REQ-101 the picture", () => {
+  const mounted = (vehicle: VehicleModel, figure = createCharacter()) => {
+    vehicle.place({ x: 0, z: 0, heading: 0, speed: 0, steerAngle: 0 }, heightAt, 0.2);
+    vehicle.mount?.(figure);
+    return figure.group.position.clone();
+  };
+
+  it("moves the player onto the saddle in a short time, and at once for a calm player", async () => {
+    const { play, board } = await open();
+    board(1);
+    const halfway = mounted(play.vehicle);
+    const seated = mounted(play.vehicle);
+    expect(mounted(play.vehicle)).toEqual(seated);
+    expect(halfway.distanceTo(seated)).toBeGreaterThan(0.2);
+    const calm = await open({ calm: true });
+    calm.board(1);
+    expect(mounted(calm.play.vehicle)).toEqual(mounted(calm.play.vehicle));
+  });
+
+  it("draws the near ones in full and the far ones simply, and none beyond", async () => {
+    const { game, run, shown, bike, state } = await open();
+    const look = (away: number) => {
+      const { x, z } = bike(4);
+      game.camera.position.set(x, GROUND + 1, z + away);
+      run("picture");
+      return shown().drawn;
+    };
+    state.seen = true;
+    expect(look(10)).toEqual({ near: 3, far: 8 });
+    expect(look(60)).toEqual({ near: 0, far: 11 });
+    expect(look(600)).toEqual({ near: 0, far: 0 });
+    state.seen = false;
+    expect(look(10)).toEqual({ near: 0, far: 0 });
+    // Its shadow may be in the picture.
+    expect(look(3)).toEqual({ near: 3, far: 0 });
+  });
+
+  it("goes away after an error, the player is on foot with their own vehicle (REQ-080)", async () => {
+    const { board, parts, run, play, own, scene, slots, breakables } = await open();
+    expect(scene.children).toHaveLength(1);
+    // The simple shape far away has no shadow.
+    const [mesh] = scene.children;
+    expect(mesh?.children.map(({ castShadow }) => castShadow)).toEqual([true, true, false]);
+    board(1);
+    parts.breakNext("bicycles to borrow");
+    run("step");
+    expect([scene.children.length, slots.size, play.vehicle]).toEqual([0, 0, own]);
+    // Beside the bicycle, not in the own vehicle far away.
+    expect(play.mode).toEqual(START_MODE);
+    expect(play.walker.z).toBeLessThan(10);
+    expect(breakables.standingCars()).toEqual([]);
+  });
+
+  it("is not there without the ground of the roads, nor in the scenes of the tests", async () => {
+    const { slots } = await open({ roads: false });
+    expect(slots.size).toBe(0);
+    const add = vi.fn<(name: string, load: () => unknown) => void>();
+    bikesToBorrow({ scenes: true, late: { add } } as unknown as Game);
+    expect(add).not.toHaveBeenCalled();
+    bikesToBorrow({ late: { add }, world: {}, lanes: undefined } as unknown as Game);
+    expect(add.mock.calls[0]?.[0]).toBe("bicycles to borrow");
+    await add.mock.calls[0]?.[1]();
+  });
+});

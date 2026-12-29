@@ -46,6 +46,16 @@ it("REQ-100 puts the player at the start on foot, and the vehicle off the map", 
   expect(order).toEqual(["errand", "house", "pogo", "car"]);
 });
 
+it("REQ-101 takes the own vehicle off the map, not the borrowed bicycle", () => {
+  const { way, play, options, setMode } = setup();
+  way.go();
+  // On foot first: that gives the bicycle back.
+  const [onFoot] = setMode.mock.invocationCallOrder;
+  const [gone] = options.resetCar.mock.invocationCallOrder;
+  expect(onFoot).toBeLessThan(gone as number);
+  expect(play.car.x).toBe(POUND.x);
+});
+
 it("REQ-100 waits for the ground and the look around the camera, also without a look", async () => {
   const { way, camera, streets, look, options, ...game } = setup();
   camera.position.set(-82, 5, -95);

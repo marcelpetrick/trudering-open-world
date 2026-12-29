@@ -5,6 +5,7 @@
  * hit takes the obstacle out of the grid, for the car, thrown cars and the police alike. A fence
  * or hedge opens only where it was hit. Nothing stands up again until the world loads again.
  */
+import type { Matrix4 } from "three";
 import {
   createCarCollisionGrid,
   type CarCollisionGrid,
@@ -41,7 +42,7 @@ import type { StreetLifeData } from "./furniture";
 import { ringOf } from "./parkedCars";
 import type { Standing } from "./postPose";
 import { LYING, stepPost, UPRIGHT, type PointXZ, type PostState } from "./posts";
-import { collectThings } from "./things";
+import { collectThings, type Thing } from "./things";
 import { boxOutline, createParkedField, type Knock } from "./shoved";
 import {
   fallAside,
@@ -73,6 +74,7 @@ export interface Fallen extends Standing {
   readonly name?: string;
   readonly tree?: number;
   readonly height: number;
+  readonly show?: Thing["show"];
   state: PostState;
   shift?: PointXZ;
   /** How a hurt tree leaned when it began to fall (REQ-076). */
@@ -312,7 +314,7 @@ export function createBreakables(options: {
     }
     return [...found];
   }
-  const things = new Map<object, ReturnType<typeof collectThings>[number]>();
+  const things = new Map<object, Thing>();
   for (const thing of collectThings(street)) {
     const { footprint, x, z, height: top } = thing;
     const kind = typeof footprint === "number" ? undefined : "fence";
@@ -322,14 +324,18 @@ export function createBreakables(options: {
   const parked = createParkedField(street.parkedCars, solids, groundAt);
   /** REQ-098: the vehicles that the player has left. */
   const left = new Set<CarBox>();
+  /** REQ-101: the bicycles that stand, by their obstacles; `left` for one in a new place. */
+  const bikes = new Map<object, { readonly box: Box; readonly left: boolean }>();
+  const bikeBoxes = (moved: boolean) =>
+    [...bikes.values()].filter((bike) => !moved || bike.left).map(({ box }) => box);
   const treeAt = new Map(trees.map(({ x, z }, index) => [placeKey(x, z), index]));
   const hurt = createHurtTrees(trees);
   /** The torn bark that nobody has shown yet. */
   let wounds: Wounded[] = [];
 
   const breaks: Break[] = [];
-  /** Where each parked car stands in this list. */
-  const shovedAt = new Map<number, number>();
+  /** Where each parked car, by its row, and each bicycle, by its name, is in this list. */
+  const knownAt = new Map<number | string, number>();
   /** What all hits on each parked car have cost it (A-259), by its row. */
   const parkedCost = new Map<number, number>();
   const falling = new Set<Fallen>();
@@ -382,6 +388,7 @@ export function createBreakables(options: {
     what: Omit<Fallen, "state" | "lying">,
   ): Fallen {
     solids.remove(item);
+    bikes.delete(item);
     const { tree, height, x, z, kind, lift } = what;
     const grown = tree !== undefined;
     // How far to the left of the middle of the car it stands.
@@ -534,6 +541,24 @@ export function createBreakables(options: {
         if (left.delete(box) && item) solids.remove(item);
       };
     },
+    /**
+     * REQ-101: a bicycle that stands here until the result runs, or until a vehicle hits it.
+     * `moved`: the player has left it here, so the traffic and the people go round it.
+     */
+    standBike(box: CarBox, name: string, show: (pose: Matrix4) => void, moved = false): () => void {
+      const { x, z, heading, halfWidth, height } = box;
+      const item = solids.add(ringOf(box), x, z, "fence", { top: height }) as GridItem;
+      things.set(item, {
+        ...{ kind: "bicycle", name, x, z, height, show, footprint: ringOf(box) },
+        // It falls on its side; the faces of things are from +x toward +z.
+        ...{ lift: halfWidth / 2, face: -heading },
+      });
+      bikes.set(item, { box, left: moved });
+      return () => {
+        things.delete(item);
+        if (bikes.delete(item)) solids.remove(item);
+      };
+    },
     /** What the traffic must not drive through: the trunks on a street, in short pieces. */
     trunks: onStreets,
     /** Takes the trunks off the streets that have lain there for 30 s and that nobody sees. */
@@ -577,6 +602,7 @@ export function createBreakables(options: {
     standingCars: (): readonly Box[] => [
       ...parked.boxes.filter((_, index) => parked.stands(index)),
       ...left,
+      ...bikeBoxes(false),
       ...railings(),
     ],
     /** What stands of the railings of the bridges. */
@@ -591,6 +617,7 @@ export function createBreakables(options: {
       ...onStreets(),
       ...(beside ??= felled.flatMap((one) => one.beside)),
       ...left,
+      ...bikeBoxes(true),
       ...parked.shoved
         .filter(({ id }) => parked.stands(id))
         .map(({ id, body }) => ({
@@ -685,9 +712,11 @@ export function createBreakables(options: {
         };
         done = { ...hit, impact, fallen: fall(item, car, travel, speed, what) };
       }
-      // Only parked cars break more than once: the last hit stays, so the list has an end (REQ-080).
-      const known = row === undefined ? undefined : shovedAt.get(row);
-      if (row !== undefined && known === undefined) shovedAt.set(row, breaks.length);
+      // Only parked cars and bicycles break more than once: the last hit stays, so the list has an
+      // end (REQ-080).
+      const again = kind === "bicycle" ? (thing as Thing).name : row;
+      const known = again === undefined ? undefined : knownAt.get(again);
+      if (again !== undefined && known === undefined) knownAt.set(again, breaks.length);
       breaks[known ?? breaks.length] = done;
       return done;
     },
@@ -715,7 +744,7 @@ export function createBreakables(options: {
       for (const { id } of slid) trackCar(id);
       return { moved: [...moved], leaning: hurt.step(dt), landed, slid, knocks };
     },
-    /** Everything broken so far, in order; a parked car once, with its last hit. */
+    /** Everything broken so far, in order; a parked car and a bicycle once, with the last hit. */
     breaks: breaks as readonly Break[],
   };
 }

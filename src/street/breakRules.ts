@@ -17,6 +17,7 @@ export type BreakKind =
   | "bin"
   | "busShelter"
   | "bikeStand"
+  | "bicycle"
   | "postBox"
   | "camera"
   | "goal"
@@ -59,6 +60,8 @@ export const BREAK_RULES: Readonly<Record<BreakKind, BreakRule>> = {
   bin: { kmh: 10, keep: 0.95, harm: 0.2, sound: "metal" },
   busShelter: { kmh: 35, keep: 0.75, harm: 0.8, sound: "glass" },
   bikeStand: { kmh: 25, keep: 0.85, harm: 0.6, sound: "metal" },
+  // REQ-101: one that somebody has left; it weighs little.
+  bicycle: { kmh: 8, keep: 0.97, harm: 0.15, sound: "metal" },
   postBox: { kmh: 25, keep: 0.8, harm: 0.6, sound: "metal" },
   camera: { kmh: 35, keep: 0.75, harm: 0.8, sound: "metal" },
   goal: { kmh: 25, keep: 0.85, harm: 0.4, sound: "metal" },

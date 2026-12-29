@@ -101,6 +101,7 @@ export function createBreakScene(options: BreakSceneOptions) {
       pose.multiply(leanMatrix(fallen, fallen.lean, left, heightAt, lean));
     }
     if (fallen.tree !== undefined) options.setTreePose(fallen.tree, pose);
+    else if (fallen.show) fallen.show(pose);
     else options.setThingPose(fallen.name as string, pose);
   }
 

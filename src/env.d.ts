@@ -278,6 +278,25 @@ interface Window {
      * the player has left.
      */
     readonly take?: import("./game/takeCar").TakeCar["state"];
+    /**
+     * REQ-101: the bicycles to borrow, by their numbers: where each one is, whether it lies and
+     * whether that is its place; the one that the player rides, those that they have left (the oldest
+     * first), and how many the last picture had in full and in simple shape.
+     */
+    readonly bikes?: {
+      readonly places: readonly {
+        readonly x: number;
+        readonly z: number;
+        readonly heading: number;
+        readonly kind: import("./street/bikes").BikeSpotKind;
+        readonly hex: number;
+        readonly down: boolean;
+        readonly home: boolean;
+      }[];
+      readonly riding: number | undefined;
+      readonly moved: readonly number[];
+      readonly drawn: { readonly near: number; readonly far: number };
+    };
     /** REQ-029: the last frames-per-second reading; undefined before the first 0.5 s. */
     readonly fps: { readonly fps: number; readonly ms: number } | undefined;
     /**

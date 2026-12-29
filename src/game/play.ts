@@ -35,6 +35,8 @@ export interface Play {
   readonly car: CarState;
   /** The model of the vehicle, with its spec. */
   vehicle: VehicleModel;
+  /** REQ-101: the player's own vehicle, which stands somewhere while they ride a borrowed bicycle. */
+  parked?: CarSession | undefined;
   /** The player on foot. In a vehicle, a house or the airplane the walker waits. */
   walker: WalkerState;
   /** The walker one step before: figures are drawn between two steps. */
