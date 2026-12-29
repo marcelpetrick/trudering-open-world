@@ -18,6 +18,27 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.39.0",
+    changes: [
+      "Wasserburger Landstraße is busy: more cars in both directions, and more people around.",
+      "Traffic lights take turns: one road drives while the other one waits.",
+    ],
+    texts: {
+      hr: [
+        "Na Wasserburger Landstraße je živo: više auta u oba smjera i više ljudi uokolo.",
+        "Semafori se izmjenjuju: jedna cesta vozi, a druga čeka.",
+      ],
+      zh: [
+        "Wasserburger Landstraße 热闹起来了：两个方向的车都更多，路上的人也更多。",
+        "红绿灯轮流放行：一条路通行时，另一条路等待。",
+      ],
+      de: [
+        "Auf der Wasserburger Landstraße ist viel los: mehr Autos in beide Richtungen, mehr Leute.",
+        "Die Ampeln wechseln sich ab: Eine Straße fährt, die andere wartet.",
+      ],
+    },
+  },
+  {
     version: "0.38.0",
     released: "2026-12-29T06:41:13Z",
     changes: [
