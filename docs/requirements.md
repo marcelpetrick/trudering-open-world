@@ -619,6 +619,7 @@ Status on 2026-12-29: this list describes version 0.40.0, and the world has thre
   - *Garage* (A-413): its prompt shows within 5 m of the door. *Names* (A-414): up to 12 visible characters; the list keeps ten times. *Same time* (A-415): both share the place.
   - *Police* (A-416): at most five cars for each of two wanted racers. *Night* (A-417): the race follows the option for day and night. *After an arrest* (A-418): no times-table question and no impounded car; the driver is free at the place.
   - *Time* (A-419): all moving parts take turns after each step of 1/60 s, so the race is fair at every picture rate.
+  - *Who has finished* goes off the road with their vehicle, so nobody can block the other one from the finish. An empty tank stays.
   - *Cars:* both get the red hatchback; the one of blue is painted blue. The garage tank does not fire in the race. An empty tank belongs to nobody.
 - **A-400** REQ-103, the vehicles of the menu in the traffic: These choices are first guesses. The owner can judge on Pages.
   - *How often:* of 24 traffic cars about two are red cars, two are buggies and one is a school bus. At most two buses are near the player.

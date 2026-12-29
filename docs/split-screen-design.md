@@ -553,3 +553,34 @@ Each has a default. Work does not wait.
 | 7 | Below 60 pictures a second the game will run a little differently for one player too, the same at every picture rate. Is that right? | Yes, because a fair race needs it. |
 
 **Assumptions** that go into [requirements.md](requirements.md) with their task: A-410 hold X or `Period` for 3 s to give up; A-411 Escape pauses; A-412 the boost key runs on foot; A-413 the garage prompt shows within 5 m; A-414 a name has up to 12 visible characters and the list keeps ten times; A-415 equal times share a place; A-416 at most five police cars for each of two wanted racers; A-417 the race runs by day or at night, as the options say (owner 2026-12-29: "and the night mode works as well?"); A-418 no question and no impounded car after an arrest in the race; A-419 all moving parts take turns after each step.
+
+## 11. Corrections after the first review
+
+A review in a fresh context on 2026-12-29 found eleven faults. These corrections are binding; where they differ from the text above, they win.
+
+| | Correction | Task |
+|---|---|---|
+| 1 | After a wreck a racer may get on a bicycle. Today a wreck forbids it ([borrowBike.ts](../src/game/borrowBike.ts)); the condition holds only while the rule `newCarAfterWreck` is true. | T7 |
+| 2 | Traffic and people take fixed steps, and the picture blends the last two poses. A fast display has pictures without a step, and nothing may judder there. The recorded run has such pictures too. | T1, T8 |
+| 3 | The boost charge belongs to the vehicle only when a rule says so. In free roam it stays with the player as today ([A-85](requirements.md#assumptions-to-confirm)). In the race a car of the street starts with a full charge, and a left car charges on. | T6 |
+| 4 | Before the front starts, the calls of the police in the driving and in taking a car, the step of the people and the readers of keys take the player as an argument. `src/city/step.ts` belongs to T8. | T4 |
+| 5 | The first playable check needs T5, T6, T7, T8 and T10 only. The race display, own keys and the garage are checked when they are merged. | T13 |
+| 6 | Who has finished cannot block the other one: the controls lock, and the racer goes off the road with the vehicle that they sit in. An empty tank stays, because a blockade is legal. | T14 |
+| 7 | In a race no left car of the start and no tank is cleared away. For all others the game asks for every player and every view. | T7 |
+| 8 | At night the light cone of the rival is drawn as that of a traffic car, and their lamps shine. The speed scene of the race has a night run. | T10, T20 |
+| 9 | No traffic comes onto the grid and the 40 m ahead of it from the start screen until START. | T14 |
+| 10 | The red flash of a speed check is a field of the view, so the flash of one does not blind the other. | T11 |
+| 11 | The arrow always shows, also near the arch. An arch is neutral, and only the arrow says whose turn it is. | T15 |
+
+**The shorter way to the first race:** T10 begins with the shared buffers of the prototype, and without grass and contact shade while there are two views. Chases stay off in the race until T9 is merged. T9, T12, T16, T18 and T19 follow after the first race.
+
+**Two views on the graphics card,** measured on 2026-12-29 on the laptop with the prototype, 1280 × 720, high quality, second view 400 m east and 100 m north, one run each, mean of the graphics card in ms for each picture:
+
+| Scene | One view | Two views | Two views at night |
+|---|---:|---:|---:|
+| start | 10.1 | 10.6 | 10.4 |
+| drive50 | 10.2 | 11.0 | 11.3 |
+| junction | 10.6 | 9.8 | 11.3 |
+| forest | 10.8 | 10.0 | 10.4 |
+
+Fewer than 0.3 % of the pictures took longer than 16.7 ms. Two views were no slower in some scenes; a card that raises its clock under load is a likely reason (not checked). So nothing has to be lowered to begin with.
