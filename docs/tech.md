@@ -868,7 +868,7 @@ flowchart TB
     menus["<b>Menus and maps</b><br/>[Component: ui/menus.ts]<br/>One dialog at a time"]
     play["<b>Shared state</b><br/>[Component: game/play.ts]<br/>Mode, vehicle, walker, flight"]
     late["<b>Late parts</b><br/>[Component: game/late.ts]<br/>What loads after the first picture, one after the other"]
-    features["<b>Features</b><br/>[Component: game/features.ts]<br/>Street life, speed checks, the question after a catch, animals, balloons, subtitles, crowd at the ramps, races, bicycles to borrow, the edge of the map"]
+    features["<b>Features</b><br/>[Component: game/features.ts]<br/>Street life, speed checks, the question after a catch, animals, balloons, subtitles, crowd at the ramps, size of the crowd, boost, horn, guests of the school bus, races, bicycles to borrow, the edge of the map"]
     hooks["<b>Hooks of the tests</b><br/>[Component: perf/hooks.ts]<br/>Scenes and profile run"]
   end
   browser -->|"calls the loop once per picture"| frame
@@ -928,6 +928,9 @@ The rules and the check are in [B34a](#b34a-the-sports-ground-and-the-school-req
 flowchart TB
   subgraph vehicles["Game client [Container]"]
     main["<b>Start</b><br/>[Component: main.ts]<br/>Keys, walking, mode"]
+    swap["<b>Vehicle menu</b><br/>[Component: car/change.ts]<br/>Another vehicle in place of this one"]
+    called["<b>Called car</b><br/>[Component: game/carCall.ts]<br/>The car drives up by itself"]
+    home["<b>Way home</b><br/>[Component: police/sendHome.ts]<br/>Back to the start, the vehicle to the pound"]
     take["<b>Taking cars</b><br/>[Component: game/takeCar.ts]<br/>F, the driver who gets out, the left cars"]
     borrow["<b>Bicycles to borrow</b><br/>[Components: game/borrowBike.ts, street/bikes.ts]<br/>Places, getting on and off"]
     race["<b>Races</b><br/>[Component: race/]<br/>Tracks, gates, clock, best times"]
@@ -936,27 +939,46 @@ flowchart TB
     police["<b>Police</b><br/>[Component: police/scene.ts]<br/>Chase, catch, empty police cars"]
     people["<b>Traffic</b><br/>[Component: npc/]<br/>Cars on the lanes and their drivers"]
     parked["<b>Parked cars</b><br/>[Component: street/breakables.ts]<br/>What stands in the street and breaks"]
-    driving["<b>Driving</b><br/>[Component: game/driving.ts]<br/>The steps of the vehicle"]
-    play["<b>Shared state</b><br/>[Component: game/play.ts]<br/>Vehicle, own vehicle, race, flight"]
+    driving["<b>Driving</b><br/>[Components: game/driving.ts, car/events.ts]<br/>The steps of the vehicle and their events"]
+    play["<b>Shared state</b><br/>[Component: game/play.ts]<br/>Mode, vehicle, own vehicle, walker, race, flight back"]
   end
-  main -->|"asks first when F is pressed"| take
+  main -->|"asks first when F is pressed, and has it give a borrowed bicycle back"| take
+  main -->|"passes the choice in the menu to"| swap
+  main -->|"sets the mode, the walker and the pogo stick in"| play
   take -->|"takes a standing car from"| people
   take -->|"takes a parked car from"| parked
   take -->|"takes an empty car from, and reports a theft to"| police
-  take -->|"sets the vehicle in"| play
-  borrow -->|"parks and gives back the own vehicle through"| take
+  take -->|"sets the vehicle and the own vehicle in"| play
+  take -->|"puts the left vehicles into the grid of"| parked
+  take -->|"cancels"| called
+  swap -->|"sets the vehicle in"| play
+  swap -->|"puts the new vehicle in place through"| driving
+  swap -->|"cancels, or calls after the pound"| called
+  swap -->|"moves the walker aside through"| main
+  called -->|"moves the car in"| play
+  driving -->|"asks for the steps of"| called
+  driving -->|"puts the player beside a burnt car through"| main
+  borrow -->|"gets on through, which parks the own vehicle"| take
+  borrow -->|"after an error, gets the player off through"| main
+  take -->|"gets the player in through"| main
   borrow -->|"puts its bicycles into the grid of"| parked
   police -->|"asks after a catch"| quiz
-  quiz -->|"sends the vehicle to the pound through"| driving
-  race -->|"puts its desk into"| play
-  border -->|"puts the flight into"| play
+  police -->|"sets the mode and the walker through, around an arrest"| main
+  police -->|"ends a picnic and turns the camera in"| play
+  quiz -->|"after a wrong answer, calls"| home
+  home -->|"puts the vehicle into the pound through"| driving
+  home -->|"sets the mode and puts the walker at the start through"| main
+  home -->|"ends the picnic and the parachute, and turns the camera in"| play
+  race -->|"puts its desk into, and the car onto the start line"| play
+  border -->|"puts the flights into, and moves the vehicle and the pogo stick in"| play
+  border -->|"moves the flying figure through"| main
   main -->|"asks for E and for the flight of the figure"| play
-  driving -->|"asks for the countdown and the flight of the vehicle"| play
+  driving -->|"writes the car and its damage, asks for countdown and flight"| play
   classDef component fill:#85bbf0,stroke:#5d82a8,color:#000
-  class main,take,borrow,race,border,quiz,police,people,parked,driving,play component
+  class main,swap,called,home,take,borrow,race,border,quiz,police,people,parked,driving,play component
 ```
 
-How each part works: [taking cars](#b63-taking-a-car-of-the-street-req-098), [bicycles](#b64-bicycles-to-borrow-req-101), [races](#b65-races-req-099), [the edge](#b66-the-edge-of-the-map-req-102) and [the question](#the-question-after-a-catch-req-100). Races, bicycles, the edge and the question are [features](#b11a-architecture-c4): they load after the first picture, and without one of them the game goes on.
+How each part works: [the called car](#b47-leaving-the-airplane-and-calling-the-car-req-071), [taking cars](#b63-taking-a-car-of-the-street-req-098), [bicycles](#b64-bicycles-to-borrow-req-101), [races](#b65-races-req-099), [the edge](#b66-the-edge-of-the-map-req-102) and [the question](#the-question-after-a-catch-req-100). Races, bicycles, the edge and the question are [features](#b11a-architecture-c4): they load after the first picture, and without one of them the game goes on.
 
 **Components of the night and the grass.** Level 3; scope: the parts of the game client that draw the night and the plants near the player. Purpose: show what loads late, and where the lamps get their places from.
 
