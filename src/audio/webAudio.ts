@@ -412,6 +412,7 @@ export function createAudio(
   return {
     update(state: AudioCarState, dt: number) {
       if (mode !== "car") return;
+      const gear = memory.gear;
       const frame = stepCarSound(memory, state, dt, spec, random, brakeDecel, shiftSeconds);
       memory = frame.memory;
       const kind = engineKind(spec);
@@ -422,8 +423,8 @@ export function createAudio(
       }
       if (electric) {
         loops.stop(SMOOTH);
-        // Without the later part the motor is silent (REQ-080).
-        play(({ motor }) => motor.play(state.speed, frame.load));
+        // Without the later part the motor is silent (REQ-080); vehicle() asked for it.
+        late.now?.motor.play(state.speed, frame.load);
       } else late.now?.motor.stop();
       set(synth.gain, electric || recorded ? 0 : SYNTH_LEVEL);
       const levers = options.car?.levers;
@@ -463,7 +464,7 @@ export function createAudio(
       if (frame.event) {
         if (levers) leverSounds.shift(levers, timbreOf(spec).lever);
         else clutch(now(), frame.event === "reverse");
-        const pulls = frame.event === "up" && Math.abs(state.throttle) > PULLS;
+        const pulls = frame.event === "up" && gear > 0 && Math.abs(state.throttle) > PULLS;
         if (pulls && recorded?.release) leverSounds.release(recorded.release);
       }
       if (frame.handbrake) {
@@ -579,7 +580,12 @@ export function createAudio(
     crows: (sound) => crows.play(sound),
     vehicle(sound) {
       spec = sound.engine;
-      options.car?.ask(engineKind(spec));
+      const kind = engineKind(spec);
+      options.car?.ask(kind);
+      if (kind === "electric") void late.ahead();
+      // The old engine ends now, so that it is not heard under the new one.
+      loops.stop(SMOOTH);
+      late.now?.motor.stop();
       brakeDecel = sound.brakeDecel;
       shiftSeconds = sound.shiftSeconds;
       // The new engine starts with its own starter and flare.

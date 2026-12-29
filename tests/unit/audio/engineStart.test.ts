@@ -212,14 +212,22 @@ describe("REQ-042 the engine of each vehicle", () => {
       return names.filter((name) => name !== undefined);
     };
     begun();
-    return { audio, asked, begun };
+    /** What sounds and was not told to end yet. */
+    const running = () =>
+      created.filter(({ start, stop }) => start.mock.calls.length > 0 && !stop.mock.calls.length);
+    return { audio, asked, begun, running };
   }
   const files = (kind: RecordedKind) => RECORDED[kind].loops.map(({ file }) => file);
 
   it("asks for its files and plays them in place of the engine before", async () => {
-    const { audio, asked, begun } = await drive();
+    const { audio, asked, begun, running } = await drive();
+    const named = () =>
+      running().filter(({ buffer }) => (buffer as { name?: string } | undefined)?.name);
     expect(audio.probe().engineKind).toBe("compact");
+    expect(named()).toHaveLength(files("compact").length);
     audio.vehicle(like("bus"));
+    // The old engine ends at once, so the two are never heard together.
+    expect(named()).toHaveLength(0);
     expect(asked).toEqual(["bus"]);
     for (let i = 0; i < 90; i++) audio.update(DRIVES, DT);
     expect(begun()).toEqual(files("bus"));
@@ -237,19 +245,30 @@ describe("REQ-042 the engine of each vehicle", () => {
     expect(begun()).toEqual(["lever"]);
     audio.update({ ...DRIVES, throttle: 0.2, gear: 5 }, DT);
     expect(begun()).toEqual(["lever"]);
+    // From reverse to the first gear nothing is let off: the turbo had no pressure yet.
+    audio.update({ ...DRIVES, throttle: -1, gear: -1, speed: -3 }, DT);
+    begun();
+    audio.update({ ...DRIVES, throttle: 1, gear: 1, speed: 0 }, DT);
+    expect(begun()).toEqual(["lever"]);
   });
 
   it("plays the motor for an electric car, without a recording and without a lever", async () => {
-    const { audio, begun } = await drive();
+    const { audio, begun, running } = await drive();
+    // Each recorded engine is its loops and the one tone that makes them flutter.
+    const nodesOf = (kind: RecordedKind) => files(kind).length + 1;
+    const others = running().length - nodesOf("compact");
     audio.vehicle(like("electric"));
     for (let i = 0; i < 90; i++) audio.update(DRIVES, DT);
     audio.update({ ...DRIVES, gear: 5 }, DT);
     expect(begun()).toEqual([]);
     expect(audio.probe()).toMatchObject({ engine: "generated", engineKind: "electric" });
+    // Its five tones.
+    expect(running()).toHaveLength(others + 5);
     // A car with an engine again, and nobody in it at last.
     audio.vehicle(like("small"));
     for (let i = 0; i < 90; i++) audio.update(DRIVES, DT);
     expect([begun(), audio.probe().engineKind]).toEqual([files("small"), "small"]);
+    expect(running()).toHaveLength(others + nodesOf("small"));
     audio.vehicle(like("electric"));
     audio.update(DRIVES, DT);
     audio.setMode("walk");
