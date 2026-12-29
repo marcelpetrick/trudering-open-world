@@ -144,6 +144,10 @@ describe("REQ-079 the worn street of high quality", () => {
     const shader = patched("gutter", true);
     for (const part of ["float gully =", "float leaf =", "float joint ="])
       expect(shader).toContain(part);
+    // The dirt fades out from 85 to 115 m with its street: the look only makes it thinner.
+    expect(shader).toContain("diffuseColor.a *= 1.0 - smoothstep(85.0, 115.0,");
+    expect(shader).toContain("diffuseColor.a *= solid;");
+    expect(shader).not.toContain("diffuseColor.a = ");
     // Slots thinner than two pixels would flicker while the camera moves: they become one dark grey.
     expect(shader).toContain("slot = mix(slot, 0.7, smoothstep(0.02, 0.036, metre));");
   });
@@ -341,23 +345,89 @@ describe("createRoads", () => {
       expect(strip(back)[3]).toEqual([2, 0.6, 0, 0.6]);
     });
 
-    it("has the drain covers evenly along a kerb, away from its ends", () => {
-      /** The places of the covers: where the metres along are 14 m from the last multiple of 28. */
-      const covers = (length: number) => {
-        const [first] = strip(laid([kerb([0, 0, length, 0])]));
-        const start = first?.[2] ?? NaN;
-        const found = [];
-        for (let k = -3; k < 9; k++) {
-          const at = (k + 0.5) * GULLY_SPACING - start;
-          if (at > 0 && at < length) found.push(+at.toFixed(2));
+    describe("the drain covers", () => {
+      const NUMBER = "([\\d.]+)";
+      const shader = { ...ShaderLib.standard, uniforms: {} };
+      patchShader(shader, ROAD_MATERIALS.gutter, true, true);
+      /** The numbers of the shader: where it draws the plate, and half its size. */
+      const [, spacing = NaN, middle = NaN, away = NaN, halfAlong = NaN, halfAway = NaN] = (
+        new RegExp(
+          `vec2 plate = vec2\\(mod\\(vRoadAcross.x, ${NUMBER}\\) - ${NUMBER}, away - ${NUMBER}\\);\\s+` +
+            `vec2 inside = vec2\\(${NUMBER}, ${NUMBER}\\) - abs\\(plate\\);`,
+        ).exec(shader.fragmentShader) ?? []
+      ).map(Number);
+
+      /** The middles of the plates that the shader draws in a strip along x, in metres. */
+      function covers(points: number[], tops?: number[]) {
+        const run = kerb(points);
+        if (tops) run.tops.set(tops);
+        const mesh = laid([run]);
+        const found: number[][] = [];
+        for (let q = 0; q < mesh.indices.length; q += 6) {
+          const [near = NaN, , far = NaN] = mesh.indices.slice(q, q + 3);
+          if ((mesh.across[2 * near + 1] ?? NaN) >= 50) continue;
+          for (let share = 0.005; share < 1; share += 0.01) {
+            const between = (values: Float32Array, a: number, b: number) =>
+              (values[a] ?? NaN) * (1 - share) + (values[b] ?? NaN) * share;
+            const along = between(mesh.across, 2 * near, 2 * far);
+            const plate = (((along % spacing) + spacing) % spacing) - middle;
+            if (Math.abs(plate) > halfAlong) continue;
+            const x = between(mesh.positions, 3 * near, 3 * far);
+            const last = found.at(-1);
+            if (last && x - (last.at(-1) ?? NaN) < 1) last.push(x);
+            else found.push([x]);
+          }
         }
-        return found;
-      };
-      expect(GULLY_SPACING).toBe(28);
-      expect(covers(13)).toEqual([]);
-      expect(covers(20)).toEqual([10]);
-      expect(covers(50)).toEqual([11, 39]);
-      expect(covers(84)).toEqual([14, 42, 70]);
+        return found.map((xs) => +(((xs[0] ?? NaN) + (xs.at(-1) ?? NaN)) / 2).toFixed(1));
+      }
+
+      it("lie 50 by 30 cm large in the gutter, 4 cm from the kerb", () => {
+        expect([spacing, middle, away]).toEqual([GULLY_SPACING, 14, 0.19]);
+        expect([halfAlong, halfAway]).toEqual([0.25, 0.15]);
+        expect(away - halfAway).toBeCloseTo(0.04, 12);
+        expect(away + halfAway).toBeLessThan(GUTTER_WIDTH);
+      });
+
+      it("lie evenly along a kerb, away from its ends", () => {
+        expect(GULLY_SPACING).toBe(28);
+        expect(covers([0, 0, 13, 0])).toEqual([]);
+        expect(covers([0, 0, 20, 0])).toEqual([10]);
+        expect(covers([0, 0, 50, 0])).toEqual([11, 39]);
+        expect(covers([0, 0, 84, 0])).toEqual([14, 42, 70]);
+      });
+
+      it("are missing where the kerb is lowered for a driveway", () => {
+        /** A kerb of 84 m that is lowered between two places, each with a step. */
+        const lowered = (from: number, to: number, top: number) =>
+          covers(
+            [0, from, from, to, to, 84].flatMap((x) => [x, 0]),
+            [0.15, 0.15, top, top, 0.15, 0.15],
+          );
+        expect(lowered(38, 46, 0.06)).toEqual([14, 70]);
+        expect(lowered(38, 46, 0.03)).toEqual([14, 70]);
+        // A kerb of 8 cm still has a gutter with a drain.
+        expect(lowered(38, 46, 0.09)).toEqual([14, 42, 70]);
+        // The plate reaches from 41.75 to 42.25 m: one end at the driveway is enough.
+        expect(lowered(42.2, 46, 0.06)).toEqual([14, 70]);
+        expect(lowered(42.3, 46, 0.06)).toEqual([14, 42, 70]);
+        // The ramp beside a driveway counts where it is low.
+        expect(covers([0, 0, 42, 0, 44, 0, 84, 0], [0.15, 0.15, 0.03, 0.15])).toEqual([14, 42, 70]);
+        expect(covers([0, 0, 40, 0, 42.1, 0, 84, 0], [0.15, 0.15, 0.03, 0.15])).toEqual([14, 70]);
+      });
+
+      it("leave a strip without a gap where one is missing", () => {
+        const run = kerb([0, 0, 84, 0]);
+        const whole = laid([run]);
+        run.tops.fill(0.06);
+        const mesh = laid([run]);
+        const spans = ({ indices, positions }: Kerbside) =>
+          Array.from({ length: indices.length / 6 }, (_, q) =>
+            [0, 2].map((corner) => positions[3 * (indices[6 * q + corner] ?? NaN)]),
+          );
+        expect(covers([0, 0, 84, 0], [0.06, 0.06])).toEqual([]);
+        expect(spans(mesh)).toEqual(spans(whole));
+        expect(mesh.positions.length).toBeGreaterThan(whole.positions.length);
+      });
     });
 
     it("follows the ground at least every 2 m", () => {

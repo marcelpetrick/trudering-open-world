@@ -23,7 +23,7 @@ const LIT = 0.43;
 const QUIET = 0.06;
 /** So many houses are quiet. With them about a third of all windows is lit. */
 const QUIET_HOUSES = 0.25;
-/** Schools, halls and offices have the wide windows. */
+/** Schools, shops, halls and offices: those with wide windows and those with a public use. */
 const LIT_WIDE = 0.05;
 
 /** How bright a lit room is in the glass. */
@@ -74,7 +74,7 @@ vec3 glowColour(float kind) {
 export const GLOW_ON_WALL = `
 if (lookNight > 0.0) {
   float wall16 = floor(vLookFacadeColor.a + 0.5);
-  float wide = large ? 1.0 : 0.0;
+  float wide = large || publicUse ? 1.0 : 0.0;
   vec3 lamp = glowColour(glowKind(column, storey, wall16, seed, wide));
   float tone = glowPick(column + 64.0 * storey, seed + 256.0 * wall16, 4.0);
   // The room lies far behind the glass: brightest around its lamp, darker towards the floor, with a
@@ -90,7 +90,7 @@ if (lookNight > 0.0) {
   // Light from the hall in the glass of some front doors.
   near += ${vec3(warm)} * 0.4 * doorGlass * step(glowPick(3.0, seed, 5.0), glowShare(seed, wide));
   // The same light, spread over the wall.
-  vec3 far = (large ? ${vec3(cold)} : ${MEAN_LIGHT}) * ${number(MEAN_ROOM)} * glowShare(seed, wide) *
+  vec3 far = (wide > 0.5 ? ${vec3(cold)} : ${MEAN_LIGHT}) * ${number(MEAN_ROOM)} * glowShare(seed, wide) *
     4.0 * windowHalf.x * windowHalf.y / (bay * STOREY) *
     step(0.0, facadeV) * (1.0 - step(storeys, storey)) * step(1.35, bay);
   totalEmissiveRadiance += lookNight * ${number(STRENGTH)} *

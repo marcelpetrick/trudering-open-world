@@ -11,7 +11,7 @@ import {
   PLASTER_COLOURS,
   type OsmRows,
 } from "../../../src/look/houseRules";
-import type { HouseStyles } from "../../../src/look/houseStyle";
+import { BALCONIES, PUBLIC_USE, SHUTTERS, type HouseStyles } from "../../../src/look/houseStyle";
 
 const house = (finish: "plaster" | "brick" | "clinker" | "wood" | "concrete", colour: string) =>
   [finish, colour, "roof_tiles", 2, 1, false, null] as const;
@@ -90,6 +90,21 @@ describe("localStyles", () => {
     );
     expect(styles[1]?.[1]).toBe("#f2ed9c");
     expect(styles[2]?.[1]).toBe("#f9f06b");
+  });
+
+  it("marks schools, shops, offices and halls, so that they are dark at night (REQ-075)", () => {
+    const details = (tag: string | null, given: number) => {
+      const styles = { 1: ["plaster", "#efe2c2", "roof_tiles", 2, given, false, null] } as const;
+      return localStyles(styles, { 1: [tag, null, null, null, null, null] })[1]?.[4];
+    };
+    for (const tag of ["school", "kindergarten", "retail", "supermarket", "office", "church"])
+      expect(details(tag, 0), tag).toBe(PUBLIC_USE);
+    // The shutters and balconies of the house stay.
+    expect(details("school", SHUTTERS)).toBe(SHUTTERS + PUBLIC_USE);
+    expect(details("commercial", BALCONIES)).toBe(BALCONIES + PUBLIC_USE);
+    for (const tag of ["house", "apartments", "hotel", "yes", null])
+      expect(details(tag, SHUTTERS), String(tag)).toBe(SHUTTERS);
+    expect(localStyles({ 1: house("wood", "#986440") }, {})[1]?.[4]).toBe(SHUTTERS);
   });
 
   it("makes the four bus shelters of the survey plain shelters without a door (A-60)", () => {

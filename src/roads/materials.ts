@@ -9,6 +9,8 @@ export type RoadLook =
 export const ROAD_FADE = { start: 85, end: 115 };
 /** Metres between two drain covers beside one kerb (REQ-079). */
 export const GULLY_SPACING = 28;
+/** The cover: the metres from the kerb to its middle, and half its size along the kerb and across. */
+export const GULLY_COVER = { away: 0.19, halfAlong: 0.25, halfAway: 0.15 } as const;
 
 export interface RoadMaterialSpec {
   /** Colour (sRGB hex); with a texture it tints the texture. */
@@ -209,6 +211,8 @@ const LOOKS: Record<RoadLook, string> = {
     vec2 pixel = fwidth(vRoadWorld.xz);
     float metre = max(max(pixel.x, pixel.y), 0.0005);
     float dust = roadNoise(vRoadWorld.xz * 1.3);
+    // How solid the dirt is. diffuseColor.a already holds the fade in the distance.
+    float solid = 0.0;
     if (vRoadAcross.y > 50.0) {
       // A repair: newer, darker asphalt with a line of bitumen around it.
       vec2 size = floor((vRoadAcross + 50.0) / 100.0);
@@ -216,7 +220,7 @@ const LOOKS: Record<RoadLook, string> = {
       float edge = min(rim.x, rim.y);
       float joint = 1.0 - smoothstep(0.03, 0.04 + metre, edge);
       diffuseColor.rgb = mix(vec3(0.040, 0.040, 0.042), vec3(0.012), joint);
-      diffuseColor.a = mix(0.42 + 0.14 * dust, 0.75, joint) * smoothstep(0.0, metre, edge);
+      solid = mix(0.42 + 0.14 * dust, 0.75, joint) * smoothstep(0.0, metre, edge);
       roughnessFactor -= 0.2 * joint;
     } else {
       float away = vRoadAcross.y;
@@ -224,7 +228,7 @@ const LOOKS: Record<RoadLook, string> = {
       // Dust and sand, most of it in the corner below the kerb.
       float dirt = (1.0 - smoothstep(0.03, 0.22 + 0.42 * dust, away)) * (0.55 + 0.45 * grit);
       diffuseColor.rgb = mix(vec3(0.175, 0.150, 0.112), vec3(0.030, 0.026, 0.021), exp(-away / 0.035));
-      diffuseColor.a = 0.75 * dirt;
+      solid = 0.75 * dirt;
       // Some fallen leaves lie together, one in a square of 9 cm.
       vec2 place = vRoadWorld.xz / 0.09;
       vec2 square = floor(place);
@@ -238,10 +242,10 @@ const LOOKS: Record<RoadLook, string> = {
       float tint = fract(pick * 57.0);
       vec3 dry = mix(vec3(0.20, 0.105, 0.030), vec3(0.34, 0.24, 0.055), tint);
       diffuseColor.rgb = mix(diffuseColor.rgb, dry, leaf);
-      diffuseColor.a = max(diffuseColor.a, 0.95 * leaf);
+      solid = max(solid, 0.95 * leaf);
       // A drain cover of cast iron, 50 cm by 30 cm, with slots across the gutter.
-      vec2 plate = vec2(mod(vRoadAcross.x, ${GULLY_SPACING.toFixed(1)}) - ${(GULLY_SPACING / 2).toFixed(1)}, away - 0.19);
-      vec2 inside = vec2(0.25, 0.15) - abs(plate);
+      vec2 plate = vec2(mod(vRoadAcross.x, ${GULLY_SPACING.toFixed(1)}) - ${(GULLY_SPACING / 2).toFixed(1)}, away - ${GULLY_COVER.away});
+      vec2 inside = vec2(${GULLY_COVER.halfAlong}, ${GULLY_COVER.halfAway}) - abs(plate);
       float gully = smoothstep(-metre, metre, min(inside.x, inside.y));
       float slot = smoothstep(0.012 - metre, 0.012 + metre, 0.028 - abs(fract(plate.x / 0.0714) - 0.5) * 0.0714);
       // Slots thinner than two pixels would flicker: they become one dark grey.
@@ -250,9 +254,10 @@ const LOOKS: Record<RoadLook, string> = {
       slot *= smoothstep(0.012 - metre, 0.012 + metre, abs(plate.y));
       vec3 iron = mix(vec3(0.085, 0.080, 0.074) * (0.8 + 0.4 * grit), vec3(0.004), slot);
       diffuseColor.rgb = mix(diffuseColor.rgb, iron, gully);
-      diffuseColor.a = max(diffuseColor.a, gully);
+      solid = max(solid, gully);
       roughnessFactor = mix(roughnessFactor, 0.6, gully * (1.0 - slot));
     }
+    diffuseColor.a *= solid;
     // Most of the strip is clean: it needs no light and no shadow.
     if (diffuseColor.a < 0.01) discard;
   `,

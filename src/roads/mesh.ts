@@ -6,7 +6,7 @@ import { sortByCell } from "../look/cells";
 import type { RoadBatch, RoadTile, RoadViewReply } from "./batches";
 import { drapeEdges, drapeMesh, terrainTriangleHeight, type Draped } from "./drape";
 import type { EdgeRun, RoadData, RoadMaterial } from "./format";
-import { GULLY_SPACING, ROAD_FADE, ROAD_MATERIALS } from "./materials";
+import { GULLY_COVER, GULLY_SPACING, ROAD_FADE, ROAD_MATERIALS } from "./materials";
 
 /** Unit normals per vertex, each the sum over its triangles weighted by their area. */
 function vertexNormals(positions: Float32Array, index: Uint16Array | Uint32Array): Float32Array {
@@ -96,6 +96,10 @@ const GUTTER_STEP = 2;
 const REPAIR_SPACING = 45;
 /** The shortest straight piece of kerb with room for a repair, in metres. */
 const REPAIR_ROOM = 4;
+/** A kerb that stands out less than this is lowered, for a driveway or a crossing, in metres. */
+const LOWERED = 0.05;
+/** A quad this close to the middle of a drain cover shows a part of it or of its soft edge, in metres. */
+const COVER_REACH = 2 * GULLY_COVER.halfAlong;
 
 /** A stable number from 0 to 1 for a place in the world and a use. */
 function chance(x: number, z: number, use: number): number {
@@ -105,16 +109,41 @@ function chance(x: number, z: number, use: number): number {
   return ((mixed ^ (mixed >>> 13)) >>> 0) / 2 ** 32;
 }
 
-/** The straight parts of a line, each with its start, its direction and its length. */
-function straightParts(points: Float32Array) {
-  const parts: { x: number; z: number; dx: number; dz: number; length: number }[] = [];
+interface StraightPart {
+  x: number;
+  z: number;
+  dx: number;
+  dz: number;
+  length: number;
+  /** The metres along the kerb where it starts, and the height of the kerb at both ends. */
+  start: number;
+  tops: readonly [number, number];
+}
+
+/** The straight parts of a kerb, each with its start, its direction and its length. */
+function straightParts({ points, tops }: EdgeRun): StraightPart[] {
+  const parts: StraightPart[] = [];
+  let start = 0;
   for (let k = 0; k + 3 < points.length; k += 2) {
     const [x = 0, z = 0, nextX = 0, nextZ = 0] = points.subarray(k, k + 4);
+    const [top = 0, nextTop = 0] = tops.subarray(k / 2, k / 2 + 2);
     const length = Math.hypot(nextX - x, nextZ - z);
-    if (length > 0)
-      parts.push({ x, z, dx: (nextX - x) / length, dz: (nextZ - z) / length, length });
+    if (!length) continue;
+    const [dx, dz] = [(nextX - x) / length, (nextZ - z) / length];
+    parts.push({ x, z, dx, dz, length, start, tops: [top, nextTop] });
+    start += length;
   }
   return parts;
+}
+
+/** Whether the kerb is lowered at a drain cover with its middle at `middle` metres along. */
+function loweredAt(parts: readonly StraightPart[], bottom: number, middle: number): boolean {
+  return parts.some(({ start, length, tops: [top, nextTop] }) => {
+    const from = Math.max(middle - GULLY_COVER.halfAlong - start, 0);
+    const to = Math.min(middle + GULLY_COVER.halfAlong - start, length);
+    const topAt = (metres: number) => top + ((nextTop - top) * metres) / length;
+    return from <= to && Math.min(topAt(from), topAt(to)) < bottom + LOWERED;
+  });
 }
 
 /**
@@ -122,7 +151,8 @@ function straightParts(points: Float32Array) {
  * repairs in the lane that lie square to the kerb. The shader reads "across" (gutter in
  * materials.ts):
  * - in the strip the metres along the kerb, moved so that each drain cover has its middle at 14 m,
- *   42 m and so on, and the metres away from the kerb (below 50);
+ *   42 m and so on, and the metres away from the kerb (below 50). Where the kerb is lowered, the
+ *   metres along jump by 14 m, so no cover shows there: a street has its drains beside a full kerb;
  * - in a repair the metres from its middle, along and away, each plus 1000 times half its size.
  */
 export function kerbside(
@@ -141,30 +171,48 @@ export function kerbside(
     const first = positions.length / 3 - 4;
     indices.push(first, first + 1, first + 2, first + 2, first + 1, first + 3);
   };
-  for (const { points, bottom } of edges) {
+  type Rung = readonly [x: number, z: number, outX: number, outZ: number];
+  const rung = ([x, z, outX, outZ]: Rung, along: number) => {
+    corner(x, z, along, 0);
+    corner(x + outX * GUTTER_WIDTH, z + outZ * GUTTER_WIDTH, along, GUTTER_WIDTH);
+  };
+  for (const edge of edges) {
+    const { bottom } = edge;
     if (bottom < 0) continue;
-    const parts = straightParts(points);
+    const parts = straightParts(edge);
     const total = parts.reduce((sum, { length }) => sum + length, 0);
-    let along = (Math.floor(total / GULLY_SPACING + 0.5) * GULLY_SPACING - total) / 2;
-    const rung = (x: number, z: number, outX: number, outZ: number) => {
-      corner(x, z, along, 0);
-      corner(x + outX * GUTTER_WIDTH, z + outZ * GUTTER_WIDTH, along, GUTTER_WIDTH);
+    const first = (Math.floor(total / GULLY_SPACING + 0.5) * GULLY_SPACING - total) / 2;
+    /** How far the metres along jump in a step, to leave out the cover at a lowered kerb. */
+    const jumpAt = (from: number, to: number) => {
+      const middle = (Math.floor((from + to) / 2 / GULLY_SPACING) + 0.5) * GULLY_SPACING;
+      const shows = from < middle + COVER_REACH && to > middle - COVER_REACH;
+      return shows && loweredAt(parts, bottom, middle - first) ? GULLY_SPACING / 2 : 0;
     };
-    parts.forEach(({ x, z, dx, dz, length }, k) => {
+    let along = first;
+    let jump = NaN;
+    let last: Rung | undefined;
+    for (const [k, { x, z, dx, dz, length }] of parts.entries()) {
       // The street lies on the side (-dz, dx). In a bend the strip keeps its width.
       const next = parts[k + 1] ?? { dx, dz };
       const turn = dx * next.dx + dz * next.dz;
       const [endX, endZ] =
         turn < -0.5 ? [-dz, dx] : [-(dz + next.dz) / (1 + turn), (dx + next.dx) / (1 + turn)];
-      if (k === 0) rung(x, z, -dz, dx);
+      last ??= [x, z, -dz, dx];
       const steps = Math.ceil(length / GUTTER_STEP);
       for (let step = 1; step <= steps; step++) {
         const s = (length * step) / steps;
-        along += length / steps;
-        rung(x + dx * s, z + dz * s, step < steps ? -dz : endX, step < steps ? dx : endZ);
+        const to = along + length / steps;
+        const jumped = jumpAt(along, to);
+        // The strip starts, or it goes on at the same place with other metres along.
+        if (jumped !== jump) rung(last, along + jumped);
+        jump = jumped;
+        along = to;
+        const [outX, outZ] = step < steps ? [-dz, dx] : [endX, endZ];
+        last = [x + dx * s, z + dz * s, outX, outZ];
+        rung(last, along + jump);
         join();
       }
-    });
+    }
     for (const { x, z, dx, dz, length } of parts) {
       if (length < REPAIR_ROOM || chance(x, z, 0) * REPAIR_SPACING > length) continue;
       // Half its size, in steps of 10 cm, then its middle along the kerb and away from it.

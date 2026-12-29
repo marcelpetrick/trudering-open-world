@@ -12,7 +12,6 @@ import {
   type Texture,
 } from "three";
 import type { WorldBounds } from "../game/worldArea";
-import { createGroundPattern } from "./groundPattern";
 import { plainBatching } from "./plainBatching";
 
 /** The mask covers the world bounds, north at the top; 1 grass, 2 forest, 3 paved. */
@@ -24,6 +23,8 @@ export interface GroundDetail {
   grass: Texture;
   forestFloor: Texture;
   asphalt: Texture;
+  /** The stones, tufts and soil (groundPattern.ts): one picture for all pieces of the ground. */
+  pattern: Texture;
 }
 
 export interface GroundOptions {
@@ -57,11 +58,8 @@ export function prepareMask(mask: Texture) {
   mask.needsUpdate = true;
 }
 
-/** One pattern for all pieces of the ground. */
-let pattern: Texture | undefined;
-
 /** Replaces the anchor or throws, so a three.js update that moves an anchor fails the tests. */
-function inject(source: string, anchor: string, code: string): string {
+export function inject(source: string, anchor: string, code: string): string {
   if (!source.includes(anchor)) throw new Error(`Shader anchor ${anchor} not found.`);
   return source.replace(anchor, () => code);
 }
@@ -234,11 +232,10 @@ export function createGroundMaterial(
     plainBatching(shader);
     shader.uniforms.lookOrthoRect = { value: orthoRect };
     if (detail) {
-      pattern ??= createGroundPattern(2);
       Object.assign(shader.uniforms, {
         lookLandClass: { value: detail.mask },
         lookOverview: { value: detail.overview },
-        lookPattern: { value: pattern },
+        lookPattern: { value: detail.pattern },
         lookGrass: { value: detail.grass },
         lookForestFloor: { value: detail.forestFloor },
         lookAsphalt: { value: detail.asphalt },

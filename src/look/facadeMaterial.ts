@@ -3,7 +3,8 @@
 import { MeshStandardMaterial, type WebGLProgramParametersWithUniforms } from "three";
 import { GLOW_FUNCTIONS, GLOW_ON_WALL, glowUniforms } from "../night/windowGlow";
 import { STOREY_HEIGHT } from "./facade";
-import { DOOR_SILL, GARAGE_SILL } from "./facadeGeometry";
+import { DOOR_SILL, GARAGE_SILL, PIPE_ASIDE, PIPE_HALF, PUBLIC_MARK } from "./facadeGeometry";
+import { inject } from "./groundMaterial";
 import { plainBatching } from "./plainBatching";
 import { WALL_SURFACES, type HouseSurfaces } from "./surfaces";
 
@@ -75,7 +76,8 @@ float lookBox(vec2 p, vec2 halfSize, vec2 aa) {
 /**
  * REQ-079: glass mirrors the sky, on high only. The light of the sky is far too weak for that, so
  * the mirror of a pane gets more of it. Low down it shows the dark line of the houses and trees
- * across the street, higher up the sky with some clouds. All of it follows the light of the sky.
+ * across the street, higher up the sky with some clouds. All of it follows the light of the sky. That
+ * light is the dimmed sky of the day, so at night the pane adds nothing to it: it would look lit.
  */
 const MIRROR = (glass: string, seed: string) => `
         #ifdef USE_ENVMAP
@@ -86,11 +88,16 @@ const MIRROR = (glass: string, seed: string) => `
           float open = smoothstep(roofs - 0.015, roofs + 0.015, mirrored.y);
           vec2 cloudy = mirrored.xz / max(mirrored.y + 0.12, 0.12);
           float cloud = smoothstep(0.45, 0.8, lookNoise(cloudy * 1.7) * 0.65 + lookNoise(cloudy * 4.3) * 0.35);
-          vec3 view = mix(vec3(0.55, 0.57, 0.54), mix(vec3(3.2), vec3(5.4, 4.9, 4.5), cloud), open);
+          vec3 view = mix(vec3(0.55, 0.57, 0.54),
+            mix(mix(vec3(3.2), vec3(5.4, 4.9, 4.5), cloud), vec3(1.0), lookNight), open);
           radiance *= mix(vec3(1.0), view, ${glass});
         }
         #endif
         #include <lights_fragment_end>`;
+
+/** Puts each piece of code in the place of its anchor, or throws without the anchor. */
+const patched = (source: string, steps: readonly (readonly [anchor: string, code: string])[]) =>
+  steps.reduce((text, [anchor, code]) => inject(text, anchor, code), source);
 
 /** Gives a material the images and the renderer that copies them to the graphics card. */
 function useSurfaces(
@@ -160,14 +167,16 @@ const WALL_FINISH = `
 /**
  * REQ-079: the downpipe beside the end of a wall, on high only. It stands 7 cm in front of the wall
  * with a clip every 2 m, and its shade lies beside it. lookDoor.x holds its place (facadeGeometry.ts).
+ * At a flat angle it stops at the end of its wall, or it would slide off and vanish.
  */
 const DOWNPIPE = `
         float piped = step(0.05, vLookDoor.x) * (1.0 - hasDoor) * step(0.12, facadeV);
-        vec2 pipeCell = vec2(uv.x - vLookDoor.x, facadeV) - slide * 0.07;
+        float pipeShift = clamp(slide.x * 0.07, -${(PIPE_ASIDE - PIPE_HALF).toFixed(3)}, ${(PIPE_ASIDE - PIPE_HALF).toFixed(3)});
+        vec2 pipeCell = vec2(uv.x - vLookDoor.x - pipeShift, facadeV - slide.y * 0.07);
         float clip = step(abs(mod(pipeCell.y, 2.0) - 1.0), 0.02);
         float pipeShade = 1.0 - smoothstep(0.03, 0.13, abs(uv.x - vLookDoor.x + 0.03));
         surface *= 1.0 - 0.3 * piped * pipeShade;
-        float pipeHalf = 0.05 + 0.012 * clip;
+        float pipeHalf = 0.05 + ${(PIPE_HALF - 0.05).toFixed(3)} * clip;
         float pipe = piped * (1.0 - smoothstep(pipeHalf - metreAA.x, pipeHalf + metreAA.x, abs(pipeCell.x)));
         float pipePick = lookPick(seed, 11.0);
         vec3 pipeColour = pipePick < 0.6 ? vec3(0.30, 0.31, 0.32)
@@ -183,8 +192,8 @@ export function createFacadeMaterial(surfaces: HouseSurfaces) {
   const material = new MeshStandardMaterial({ roughness: 0.93, vertexColors: true });
   useSurfaces(material, surfaces, "look-facade", (shader) => {
     Object.assign(shader.uniforms, glowUniforms);
-    shader.vertexShader = shader.vertexShader
-      .replace(
+    shader.vertexShader = patched(shader.vertexShader, [
+      [
         "#include <common>",
         `#include <common>
         attribute vec4 lookFacadeLayout;
@@ -195,8 +204,8 @@ export function createFacadeMaterial(surfaces: HouseSurfaces) {
         varying vec4 vLookFacadeColor;
         varying vec4 vLookWallStyle;
         varying vec4 vLookDoor;`,
-      )
-      .replace(
+      ],
+      [
         "#include <begin_vertex>",
         `#include <begin_vertex>
         vLookFacadeLayout = lookFacadeLayout;
@@ -204,9 +213,10 @@ export function createFacadeMaterial(surfaces: HouseSurfaces) {
         vLookFacadeColor = vec4(lookFacadeColor, floor(16.0 * fract(lookFacadeLayout.z * 37.7)));
         vLookWallStyle = lookWallStyle;
         vLookDoor = lookDoor;`,
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
+      ],
+    ]);
+    shader.fragmentShader = patched(shader.fragmentShader, [
+      [
         "#include <common>",
         `#include <common>
         varying vec4 vLookFacadeLayout;
@@ -216,8 +226,8 @@ export function createFacadeMaterial(surfaces: HouseSurfaces) {
         uniform float lookNight;
         ${surfaceShader(surfaces.relief)}
         ${GLOW_FUNCTIONS}`,
-      )
-      .replace(
+      ],
+      [
         "#include <color_fragment>",
         `#include <color_fragment>
         vec2 uv = vLookFacadeLayout.xy;
@@ -250,6 +260,8 @@ export function createFacadeMaterial(surfaces: HouseSurfaces) {
         float bay = max(vLookFacadeLayout.z, 0.01);
         // A whole number, rounded: 3.0000001 storeys would draw scraps of a fourth.
         float storeys = floor(vLookFacadeLayout.w + 0.5);
+        // The rest is the mark of a public building, for the lit windows.
+        bool publicUse = vLookFacadeLayout.w - storeys > ${(PUBLIC_MARK / 2).toFixed(3)};
         float storey = floor(facadeV / ${STOREY});
         float column = floor(uv.x / bay);
         vec2 cell = vec2(uv.x - (column + 0.5) * bay, facadeV - (storey + 0.52) * ${STOREY});
@@ -412,33 +424,34 @@ export function createFacadeMaterial(surfaces: HouseSurfaces) {
         // Every pane hangs a little differently, so neighbours mirror another part of the sky.
         slope += glass * (vec2(windowHash, fract(windowHash * 17.0)) - 0.5) * 0.05;
         diffuseColor.rgb *= surface;`,
-      )
-      .replace(
+      ],
+      [
         "#include <roughnessmap_fragment>",
         `#include <roughnessmap_fragment>
         roughnessFactor = mix(wallRough, 0.07, glass);`,
-      )
-      .replace(
+      ],
+      [
         "#include <emissivemap_fragment>",
         `#include <emissivemap_fragment>
         ${GLOW_ON_WALL.replace("STOREY", STOREY)}`,
-      )
-      .replace(
+      ],
+      [
         "#include <normal_fragment_maps>",
         `#include <normal_fragment_maps>
         normal = normalize(normal + lookRight * slope.x + lookUp * slope.y);`,
-      )
-      .replace(
+      ],
+      [
         "#include <lights_physical_fragment>",
         `#include <lights_physical_fragment>
         // Double glazing mirrors more than plaster: two panes with two faces each.
         material.specularColor = mix(material.specularColor, vec3(0.13), glass);
         material.specularColorBlended = mix(material.specularColorBlended, vec3(0.13), glass);`,
-      )
-      .replace(
+      ],
+      [
         "#include <lights_fragment_end>",
         surfaces.relief ? MIRROR("glass", "seed") : "#include <lights_fragment_end>",
-      );
+      ],
+    ]);
   });
   return material;
 }
@@ -450,24 +463,26 @@ export function createFacadeMaterial(surfaces: HouseSurfaces) {
 export function createRoofMaterial(surfaces: HouseSurfaces) {
   const material = new MeshStandardMaterial({ roughness: 0.82, vertexColors: true });
   useSurfaces(material, surfaces, "look-roof", (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace(
+    if (surfaces.relief) Object.assign(shader.uniforms, glowUniforms);
+    shader.vertexShader = patched(shader.vertexShader, [
+      [
         "#include <common>",
         `#include <common>
         attribute float lookRoofStyle;
         varying float vLookRoofStyle;
         varying vec3 vLookRoofPosition;
         varying vec3 vLookRoofNormal;`,
-      )
-      .replace(
+      ],
+      [
         "#include <begin_vertex>",
         `#include <begin_vertex>
         vLookRoofStyle = lookRoofStyle;
         vLookRoofPosition = (modelMatrix * vec4(position, 1.0)).xyz;
         vLookRoofNormal = normalize(mat3(modelMatrix) * objectNormal);`,
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
+      ],
+    ]);
+    shader.fragmentShader = patched(shader.fragmentShader, [
+      [
         "#include <common>",
         `#include <common>
         varying vec3 vLookRoofPosition;
@@ -478,12 +493,13 @@ export function createRoofMaterial(surfaces: HouseSurfaces) {
         ${
           surfaces.relief
             ? `uniform sampler2D lookRoofNormal;
-        uniform float lookRoofRelief;`
+        uniform float lookRoofRelief;
+        uniform float lookNight;`
             : ""
         }
         ${surfaceShader(surfaces.relief)}`,
-      )
-      .replace(
+      ],
+      [
         "#include <color_fragment>",
         `#include <color_fragment>
         vec3 roofNormal = normalize(vLookRoofNormal);
@@ -551,30 +567,31 @@ export function createRoofMaterial(surfaces: HouseSurfaces) {
         roofSlope = (texture2D(lookRoofNormal, tileUv).xy * 2.0 - 1.0) * lookRoofRelief * tiled * 0.95;`
             : ""
         }`,
-      )
-      .replace(
+      ],
+      [
         "#include <roughnessmap_fragment>",
         `#include <roughnessmap_fragment>
         roughnessFactor = mix(roughnessFactor, 0.45, step(1.5, style) * pitched * (1.0 - trim));
         roughnessFactor = mix(roughnessFactor, 0.08, roofGlass);`,
-      )
-      .replace(
+      ],
+      [
         "#include <normal_fragment_maps>",
         `#include <normal_fragment_maps>
         vec3 uphill = vec3(-downhill.x * roofNormal.y, sqrt(max(1.0 - roofNormal.y * roofNormal.y, 0.0)), -downhill.y * roofNormal.y);
         vec3 roofBend = vec3(-downhill.y, 0.0, downhill.x) * roofSlope.x + uphill * roofSlope.y;
         normal = normalize(normal + (viewMatrix * vec4(roofBend, 0.0)).xyz);`,
-      )
-      .replace(
+      ],
+      [
         "#include <lights_physical_fragment>",
         `#include <lights_physical_fragment>
         material.specularColor = mix(material.specularColor, vec3(0.13), roofGlass);
         material.specularColorBlended = mix(material.specularColorBlended, vec3(0.13), roofGlass);`,
-      )
-      .replace(
+      ],
+      [
         "#include <lights_fragment_end>",
         surfaces.relief ? MIRROR("roofGlass", "0.0") : "#include <lights_fragment_end>",
-      );
+      ],
+    ]);
   });
   return material;
 }
@@ -584,28 +601,29 @@ export function createPlinthMaterial(surfaces: HouseSurfaces) {
   const material = new MeshStandardMaterial({ roughness: 0.95, vertexColors: true });
   material.color.setRGB(0.74, 0.72, 0.68);
   useSurfaces(material, surfaces, "look-plinth", (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace(
+    shader.vertexShader = patched(shader.vertexShader, [
+      [
         "#include <common>",
         `#include <common>
         varying vec3 vLookPlace;
         varying vec3 vLookFace;`,
-      )
-      .replace(
+      ],
+      [
         "#include <begin_vertex>",
         `#include <begin_vertex>
         vLookPlace = (modelMatrix * vec4(position, 1.0)).xyz;
         vLookFace = normalize(mat3(modelMatrix) * objectNormal);`,
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
+      ],
+    ]);
+    shader.fragmentShader = patched(shader.fragmentShader, [
+      [
         "#include <common>",
         `#include <common>
         varying vec3 vLookPlace;
         varying vec3 vLookFace;
         ${surfaceShader(surfaces.relief)}`,
-      )
-      .replace(
+      ],
+      [
         "#include <color_fragment>",
         `#include <color_fragment>
         vec3 face = normalize(vLookFace);
@@ -616,12 +634,13 @@ export function createPlinthMaterial(surfaces: HouseSurfaces) {
         float near = 1.0 - smoothstep(25.0, 115.0, length(vViewPosition));
         diffuseColor.rgb *= mix(vec3(1.0), lookSurface(${LAYER.plinth}, plinthUv), 0.2 + 0.5 * near);
         vec2 plinthSlope = lookSlope(${LAYER.plinth}, plinthUv) * near;`,
-      )
-      .replace(
+      ],
+      [
         "#include <normal_fragment_maps>",
         `#include <normal_fragment_maps>
         normal = normalize(normal + (viewMatrix * vec4(along * plinthSlope.x + across * plinthSlope.y, 0.0)).xyz);`,
-      );
+      ],
+    ]);
   });
   return material;
 }

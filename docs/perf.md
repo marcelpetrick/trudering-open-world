@@ -506,7 +506,7 @@ Where parts meet, each further picture adds 3 reads.
 - **What did not work:** a first version read the wide patches with the full filter at every distance and faded out at 150 m. The ground from the plane then took 26 % longer than before, and the start junction 11 %.
 - **Draw calls and triangles:** the same; only the shader changed.
 - **Graphics memory:** one more picture of 512 × 512 pixels, 1.4 MB with its smaller copies (calculated).
-- **Start:** the game makes this picture once while it loads, in 120 to 360 ms on the busy machine.
+- **Start:** the game makes this picture once while it loads, in 120 to 360 ms on the busy machine. It is made in 43 steps of at most 24 ms, measured in Node.js, so the page can answer in between.
 - **Download:** the start code grew by 2894 bytes (1.4 kB with gzip). No new file.
 - **Low quality:** the shader is the same as before.
 

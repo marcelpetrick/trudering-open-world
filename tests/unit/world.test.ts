@@ -444,6 +444,17 @@ describe("buildWorld with the format 2 look assets", () => {
     look,
   });
 
+  const shaderFor = ({ material }: Mesh) => {
+    const shader = {
+      uniforms: {},
+      vertexShader:
+        "#include <common>\n#include <batching_pars_vertex>\n#include <batching_vertex>\n#include <begin_vertex>",
+      fragmentShader: "#include <common>\n#include <map_fragment>",
+    } as WebGLProgramParametersWithUniforms;
+    (material as MeshStandardMaterial).onBeforeCompile(shader, {} as never);
+    return shader;
+  };
+
   it("uses the look ground patches and facade materials, and returns the tile streaming", () => {
     const [ground] = world.group.children;
     expect(ground?.children.map((child) => child.type)).toEqual(["Mesh"]);
@@ -502,17 +513,7 @@ describe("buildWorld with the format 2 look assets", () => {
     const patch = world.layers.terrain.children[0] as Mesh;
     // The patch follows the tile, which begins 4 m inside the terrain.
     expect(patch.position.toArray()).toEqual([0, 0, 1]);
-    const shaderForPatch = () => {
-      const shader = {
-        uniforms: {},
-        vertexShader:
-          "#include <common>\n#include <batching_pars_vertex>\n#include <batching_vertex>\n#include <begin_vertex>",
-        fragmentShader: "#include <common>\n#include <map_fragment>",
-      } as WebGLProgramParametersWithUniforms;
-      (patch.material as MeshStandardMaterial).onBeforeCompile(shader, {} as never);
-      return shader;
-    };
-    const overview = shaderForPatch();
+    const overview = shaderFor(patch);
     expect(overview.uniforms.lookOrthoRect?.value).toEqual({ x: -8, y: -4, z: 12, w: 10 });
     expect(overview.uniforms.lookMaskRect?.value).toEqual({ x: -8, y: -4, z: 12, w: 10 });
     expect(overview.fragmentShader).toContain("(lookPlace.y - lookOrthoRect.y) / lookOrthoRect.w");
@@ -520,9 +521,29 @@ describe("buildWorld with the format 2 look assets", () => {
     // 5 x 6 points of the full level, then those of the three coarser ones.
     expect(patch.geometry.getAttribute("position").count).toBeGreaterThan(30);
     await world.look?.settled();
-    const streamed = shaderForPatch();
+    const streamed = shaderFor(patch);
     expect(streamed.uniforms.lookOrthoRect?.value).toEqual({ x: -4, y: -4, z: 8, w: 8 });
     expect(streamed.uniforms.lookMaskRect?.value).toEqual({ x: -8, y: -4, z: 12, w: 10 });
+  });
+
+  it("puts the pattern of the ground on the graphics card before the first picture (REQ-073)", () => {
+    const { lookOverview, lookPattern } = shaderFor(
+      world.layers.terrain.children[0] as Mesh,
+    ).uniforms;
+    const pictures = world.look?.pictures ?? [];
+    // The map takes the first one, the photo of the ground.
+    expect(pictures[0]).toBe(lookOverview?.value);
+    expect(pictures).toHaveLength(6);
+    expect(pictures).toContain(lookPattern?.value);
+    const low = buildWorld(manifest, {
+      terrain: terrainBytes(),
+      ground: new Texture(),
+      buildings: new Group(),
+      trees: treeBytes([]),
+      collision: collisionBytes(),
+      look: { ...look, quality: "low", groundDetail: undefined },
+    });
+    expect(low.look?.pictures).toHaveLength(1);
   });
 
   it("adds the CC0 texture credits to the sources (REQ-009)", () => {

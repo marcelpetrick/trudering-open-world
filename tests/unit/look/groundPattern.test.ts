@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+/// <reference types="node" />
 // REQ-079: the pattern of stones, soil and tufts that the ground near the player is made of.
 import { LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping } from "three";
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
+import { allAtOnce } from "../../../src/guard/steps";
 import {
   createGroundPattern,
   groundPatternPixels,
@@ -10,7 +13,7 @@ import {
 
 /** The size that the game uses: the spots have a size in pixels, so a smaller picture has fewer. */
 const SIZE = PATTERN_SIZE;
-const pixels = groundPatternPixels(SIZE);
+const pixels = allAtOnce(groundPatternPixels(SIZE));
 const CHANNELS = [
   ["stones", 0],
   ["tufts", 1],
@@ -63,11 +66,22 @@ describe("pattern of the ground (REQ-079)", () => {
   );
 
   it("is the same in every run", () => {
-    expect(Buffer.compare(groundPatternPixels(SIZE), pixels)).toBe(0);
+    expect(createHash("sha256").update(pixels).digest("hex")).toBe(
+      "41e225db9cd63c04a1b3fb2c06d34bf0f4769f252f197d141726f148a3c71675",
+    );
+  });
+
+  it("is made in many short steps, so the page can answer in between (REQ-073)", () => {
+    const steps = groundPatternPixels(64);
+    let count = 0;
+    while (!steps.next().done) count += 1;
+    // The stones take most of the time: a step for each 16 rows. Then one for each of the seven
+    // layers of noise and for each of the four channels.
+    expect(count).toBe(64 / 16 + 7 + 4);
   });
 
   it("is a repeating texture with smaller copies, and its values are no colours", () => {
-    const texture = createGroundPattern(4);
+    const texture = allAtOnce(createGroundPattern(4));
     expect([texture.image.width, texture.image.height]).toEqual([PATTERN_SIZE, PATTERN_SIZE]);
     expect([texture.wrapS, texture.wrapT]).toEqual([RepeatWrapping, RepeatWrapping]);
     expect(texture.minFilter).toBe(LinearMipmapLinearFilter);

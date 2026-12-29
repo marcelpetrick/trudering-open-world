@@ -58,6 +58,7 @@ export async function loadWorld(
               fetchFile,
               parseTerrain(manifest.terrain, terrain),
               warn,
+              quality,
             ),
           undefined,
           warn,

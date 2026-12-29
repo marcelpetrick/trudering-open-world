@@ -22,6 +22,7 @@ const textures = () => ({
   grass: new Texture(),
   forestFloor: new Texture(),
   asphalt: new Texture(),
+  pattern: new Texture(),
 });
 
 /** The shader that three.js would build, with the text of the standard material. */
@@ -65,8 +66,8 @@ describe("shader of the ground (REQ-079)", () => {
     expect(high.uniforms.lookOverview?.value).toBe(detail.overview);
   });
 
-  it("makes one pattern for all pieces of the ground", () => {
-    expect(compiled(detail).uniforms.lookPattern?.value).toBe(high.uniforms.lookPattern?.value);
+  it("takes the pattern that is made while the game loads, and makes none itself", () => {
+    expect(high.uniforms.lookPattern?.value).toBe(detail.pattern);
   });
 
   it("asks for the detail only where the size of a pixel on the ground is known", () => {

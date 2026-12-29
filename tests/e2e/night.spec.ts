@@ -20,13 +20,15 @@ const times = (page: Page) => options(page).getByRole("group", { name: "Time of 
 
 /**
  * The mean brightness (0 to 255) of the upper and of the lower half, without the boxes of the page,
- * and how many points stand out in the open sky after `lookUp`: the stars.
+ * how many points stand out in the open sky after `lookUp`: the stars. The moon is then near the
+ * middle, and only its points are so bright there.
  */
 async function brightness(page: Page) {
   await draws(page, true);
   await goesOn(page, 2);
   const png = await page.screenshot({
-    style: "body > :not(canvas) { visibility: hidden !important; }",
+    // The line with the keys shows itself again below a hidden parent, right over the moon.
+    style: "body > :not(canvas), body > :not(canvas) * { visibility: hidden !important; }",
     ...SLOW,
   });
   await draws(page, false);
@@ -41,12 +43,14 @@ async function brightness(page: Page) {
     const greens = (...box: [x: number, y: number, width: number, height: number]) =>
       context.getImageData(...box).data.filter((_, i) => i % 4 === 1);
     const mean = (values: Uint8ClampedArray) => values.reduce((a, b) => a + b, 0) / values.length;
+    // Between the lamp, the leaves in the wind and the moon: a lit leaf would count as a star.
     const sky = greens(95, 38, 105, 82);
     const middle = sky.toSorted()[sky.length >> 1] ?? 0;
     return {
       upper: mean(greens(0, 0, width, height / 2)),
       lower: mean(greens(0, height / 2, width, height / 2)),
       stars: sky.filter((green) => green > middle + 30).length,
+      moon: greens(width / 2 - 30, height / 2 - 30, 60, 60).filter((green) => green > 180).length,
     };
   }, png.toString("base64"));
 }
@@ -183,4 +187,8 @@ test("REQ-080 without the file of the stars the night has the moon alone", async
   console.log(`Without the stars: ${upper} and ${stars} points`);
   expect(upper).toBeLessThan(70);
   expect(stars).toBeLessThan(3);
+  // About 15 points, but a leaf in the wind can hide it for a moment.
+  await expect
+    .poll(async () => (await brightness(page)).moon, { timeout: 90_000 })
+    .toBeGreaterThanOrEqual(5);
 });

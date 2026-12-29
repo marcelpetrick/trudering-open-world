@@ -14,6 +14,7 @@ import {
   repeatingColor,
   type GroundDetail,
 } from "./groundMaterial";
+import { createGroundPattern } from "./groundPattern";
 import type { HouseStyles } from "./houseStyle";
 import type { QualitySetting } from "./quality";
 import { createHouseSurfaces, type LoadSurface } from "./surfaces";
@@ -24,7 +25,7 @@ export interface LookAssets {
   /** Ground tiles to stream near the camera. */
   rects: TileRect[];
   /** The land-class mask and detail textures used on high. */
-  groundDetail?: Omit<GroundDetail, "bounds" | "overview"> | undefined;
+  groundDetail?: Omit<GroundDetail, "bounds" | "overview" | "pattern"> | undefined;
   /** Loads an image of the walls and roofs by name; the houses are drawn without it until then. */
   loadSurface: LoadSurface;
   houseStyles?: HouseStyles | undefined;
@@ -39,6 +40,8 @@ export const PATCH_CELLS = [256, 128] as const;
 /** Terrain cells per square of a patch that picks its own level of detail: 128 m (REQ-073). */
 const SQUARE_CELLS = 64;
 const ANISOTROPY = 8;
+/** The same for the pattern of the ground, which the shader reads twice for each pixel. */
+const PATTERN_ANISOTROPY = 2;
 
 /** Builds the format 2 ground and buildings with the look materials (D-023), in steps. */
 export function* buildLook(
@@ -48,8 +51,12 @@ export function* buildLook(
   buildings: Group,
   assets: LookAssets,
 ) {
-  const { groundDetail } = assets;
   const high = assets.quality === "high";
+  // REQ-079: made here, in steps, and not while the shader of the ground compiles.
+  const groundDetail = assets.groundDetail && {
+    ...assets.groundDetail,
+    pattern: yield* createGroundPattern(PATTERN_ANISOTROPY),
+  };
   if (groundDetail) {
     prepareMask(groundDetail.mask);
     for (const texture of [groundDetail.grass, groundDetail.forestFloor, groundDetail.asphalt]) {

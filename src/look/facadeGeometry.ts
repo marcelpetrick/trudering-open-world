@@ -10,7 +10,7 @@ import {
 import { facadeColor, windowGrid } from "./facade";
 import { doorLift, type GroundAt } from "./houseFit";
 import { buildingSeed } from "./houseRules";
-import { BALCONIES, SHUTTERS, WALL_MATERIALS, type HouseStyles } from "./houseStyle";
+import { BALCONIES, PUBLIC_USE, SHUTTERS, WALL_MATERIALS, type HouseStyles } from "./houseStyle";
 
 function components(count: number) {
   const parent = Int32Array.from({ length: count }, (_, index) => index);
@@ -52,18 +52,42 @@ const STEP_DEPTH = 0.43;
 /** The ground up to this height above the base (m) is hidden by the step below a house door. */
 const HIDDEN_STEP = 0.3;
 
+/** A public building has this much more than its whole storeys, for its windows at night (REQ-075). */
+export const PUBLIC_MARK = 0.25;
+
 /** A downpipe runs this far from the end of its wall (REQ-079), in metres. */
-const PIPE_ASIDE = 0.16;
+export const PIPE_ASIDE = 0.16;
+/** Half the width of a downpipe with its clips, in metres. */
+export const PIPE_HALF = 0.062;
 /** The shortest and the lowest wall with a downpipe, in metres. */
 const PIPE_WALL = { width: 4, height: 2.4 };
 /** The ends and the ridge of a level eave differ by less than this, in metres. */
 const LEVEL = 0.15;
 
 /**
- * REQ-079: the place of the downpipe along a wall, or 0 without one. A gutter ends only above a wall
- * with a level eave: below a gable and a slope there is none.
+ * How far the windows reach from the middle of their bay with their sills, rails and shutters, in
+ * metres: the widths that facadeMaterial.ts draws, for the bays of a wall with a downpipe.
  */
-function downpipe(corners: readonly (readonly [u: number, y: number])[], seed: number): number {
+function windowReach(style: HouseStyles[string], bay: number, seed: number): number {
+  const [material, , , storeys, details] = style;
+  const pick = (seed * 0.618034 + 0.7548777) % 1;
+  const large = material === "concrete";
+  const half = large ? Math.min(1.3, bay * 0.41) : Math.min(0.5 + 0.2 * pick, bay * 0.3);
+  if (details & SHUTTERS) return 2 * Math.min(half, bay * 0.25 - 0.05) + 0.03;
+  return half + (details & BALCONIES && storeys > 1 ? 0.07 : 0.06);
+}
+
+/**
+ * REQ-079: the place of the downpipe along a wall, or 0 without one. A gutter ends only above a wall
+ * with a level eave: below a gable and a slope there is none. It needs `free` metres of plain wall
+ * at the end, or it would run across a window, a rail or a shutter.
+ */
+function downpipe(
+  corners: readonly (readonly [u: number, y: number])[],
+  seed: number,
+  free: number,
+): number {
+  if (free < PIPE_ASIDE + PIPE_HALF) return 0;
   const along = corners.map(([u]) => u);
   const [start, end] = [Math.min(...along), Math.max(...along)];
   const topAt = (at: number) =>
@@ -279,6 +303,7 @@ export function prepareFacadeGeometry(
         ? downpipe(
             indices.map((vertex) => [projectU(vertex), (points[vertex] as Vector3).y]),
             seed,
+            grid.bayWidth / 2 - windowReach(style, grid.bayWidth, seed),
           )
         : 0;
     if (style) color.setStyle(style[1]);
@@ -293,15 +318,15 @@ export function prepareFacadeGeometry(
         style
           ? wallIds?.getX(first) === -1 || style[5]
             ? 0
-            : style[3]
+            : style[3] + (style[4] & PUBLIC_USE ? PUBLIC_MARK : 0)
           : (storeys?.getX(vertex) ?? grid.storeyCount),
       );
       palette.setXYZ(vertex, color.r, color.g, color.b);
       finish.setXYZW(
         vertex,
         style ? WALL_MATERIALS[style[0]] : 0,
-        Number(style?.[4] === SHUTTERS),
-        Number(style?.[4] === BALCONIES),
+        Number(Boolean((style?.[4] ?? 0) & SHUTTERS)),
+        Number(Boolean((style?.[4] ?? 0) & BALCONIES)),
         seed,
       );
       if (door && lift !== undefined)

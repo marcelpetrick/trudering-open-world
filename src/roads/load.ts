@@ -6,7 +6,7 @@ import type { HeightField } from "../game/terrainHeight";
 import { optional } from "../guard/files";
 import { messageOf } from "../guard/parts";
 import type { FetchFile } from "../guard/worldFetch";
-import { lookQuality } from "../look/settings";
+import type { QualitySetting } from "../look/quality";
 import { createRoadMount, type RoadViewReply, type RoadViewRequest } from "./batches";
 import { parseRoads, type RoadMaterial } from "./format";
 import { startRoadWorker } from "./layGround";
@@ -16,13 +16,15 @@ import { ROAD_VIEW_CELL } from "./mesh";
 
 /**
  * Loads roads.bin and the road textures. The view selects nearby detail as the camera moves.
- * Contact uses the road height or the terrain.
+ * Contact uses the road height or the terrain. `quality` is the one that installLook has chosen: it
+ * can be low although the player asked for high.
  */
 export async function loadRoads(
   url: URL,
   fetchFile: FetchFile,
   field: HeightField,
   warn: (text: string) => void,
+  quality: QualitySetting,
 ) {
   const bytes = await (await fetchFile(url)).arrayBuffer();
   const data = parseRoads(bytes);
@@ -52,8 +54,7 @@ export async function loadRoads(
   const { heightAt, surfaceAt, coverAt } = createRoadQueries(data.meshes, field);
   const group = new Group();
   group.name = "roads";
-  // installLook has chosen the quality before the world loads.
-  const worn = lookQuality() === "high";
+  const worn = quality === "high";
   const roadMaterials = createRoadMaterials(textures, true, worn);
   const mount = createRoadMount(group, roadMaterials);
   const worker = startRoadWorker();

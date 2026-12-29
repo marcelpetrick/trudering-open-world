@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-033, A-55: fixed rules that make the houses of the world data look like Trudering.
-import type { HouseStyles } from "./houseStyle";
+import { PUBLIC_USE, type HouseStyles } from "./houseStyle";
 
 /** Rows of the appearance table: the OpenStreetMap tags of a building, null where one is missing. */
 export type OsmRows = Readonly<Record<string, readonly (string | number | null)[] | undefined>>;
 /** Places in a row (OSM_FIELDS in pipeline/appearance.py). */
+const TAGGED_USE = 0;
 const TAGGED_COLOUR = 1;
 const TAGGED_MATERIAL = 3;
 
@@ -59,6 +60,14 @@ export function calmColour(colour: string): string {
 const SHELTERS: ReadonlySet<string> = new Set(["7310721", "2069663", "15290222", "1614857"]);
 const SHELTER_STYLE: HouseStyles[string] = ["concrete", "#c4c6c3", "metal", 0, 0, false, null];
 
+/** The uses of a building where nobody lives, so hardly a window is lit at night (REQ-075). */
+const PUBLIC_TAGS: ReadonlySet<unknown> = new Set(
+  (
+    "school kindergarten retail supermarket kiosk commercial office industrial warehouse " +
+    "sports_centre fire_station church chapel civic public parish_hall"
+  ).split(" "),
+);
+
 /** One untagged brick house in five stays brick. */
 const staysBrick = (key: number) => (key >>> 4) % 5 === 3;
 
@@ -66,13 +75,13 @@ const staysBrick = (key: number) => (key >>> 4) % 5 === 3;
  * Bare brick is rare in Trudering: brick and clinker walls without an OpenStreetMap material
  * become plaster, except for one house in five. Plaster shows the mapped colour or one from
  * the local palette. Loud mapped colours of plaster and concrete become pale. Four buildings
- * are bus shelters.
+ * are bus shelters. Schools, shops and offices get a mark for their windows at night.
  */
 export function localStyles(styles: HouseStyles, rows: OsmRows): HouseStyles {
   const local: Record<string, HouseStyles[string]> = {};
   for (const [key, style] of Object.entries(styles)) {
     const id = Number(key);
-    const [given, colour, ...rest] = style;
+    const [given, colour, roof, storeys, details, ...rest] = style;
     const tagged = rows[key]?.[TAGGED_COLOUR] != null;
     const guessed = (given === "brick" || given === "clinker") && !rows[key]?.[TAGGED_MATERIAL];
     const finish = guessed && (tagged || !staysBrick(id)) ? "plaster" : given;
@@ -81,7 +90,10 @@ export function localStyles(styles: HouseStyles, rows: OsmRows): HouseStyles {
         ? (PLASTER_COLOURS[(id >>> 7) % PLASTER_COLOURS.length] as string)
         : colour;
     const calm = finish === "plaster" || finish === "concrete" ? calmColour(own) : own;
-    local[key] = SHELTERS.has(key) ? SHELTER_STYLE : [finish, calm, ...rest];
+    const use = PUBLIC_TAGS.has(rows[key]?.[TAGGED_USE]) ? PUBLIC_USE : 0;
+    local[key] = SHELTERS.has(key)
+      ? SHELTER_STYLE
+      : [finish, calm, roof, storeys, details | use, ...rest];
   }
   return local;
 }

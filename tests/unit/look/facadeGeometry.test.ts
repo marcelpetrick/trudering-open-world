@@ -2,9 +2,9 @@
 import { BufferGeometry, Color, Float32BufferAttribute, Mesh, PlaneGeometry } from "three";
 import { describe, expect, it } from "vitest";
 import { facadeColor } from "../../../src/look/facade";
-import { prepareFacadeGeometry } from "../../../src/look/facadeGeometry";
+import { prepareFacadeGeometry, PUBLIC_MARK } from "../../../src/look/facadeGeometry";
 import { buildingSeed } from "../../../src/look/houseRules";
-import type { HouseStyles } from "../../../src/look/houseStyle";
+import { BALCONIES, PUBLIC_USE, SHUTTERS, type HouseStyles } from "../../../src/look/houseStyle";
 
 function wall(height: number) {
   const mesh = new Mesh(new PlaneGeometry(6, height).translate(3, height / 2, 0));
@@ -213,6 +213,28 @@ it.each([
   },
 );
 
+it("REQ-075 marks a public building beside its storeys, and keeps all other numbers", () => {
+  const numbers = (details: number) => {
+    const mesh = wall(6);
+    mesh.geometry.setAttribute("_building", new Float32BufferAttribute([7, 7, 7, 7], 1));
+    prepareFacadeGeometry(mesh, {
+      "7": ["plaster", "#12ab34", "roof_tiles", 2, details, false, null],
+    });
+    const [layout, style] = ["lookFacadeLayout", "lookWallStyle"].map((name) => [
+      ...mesh.geometry.getAttribute(name).array.slice(0, 4),
+    ]) as [number[], number[]];
+    return { layout: layout.slice(0, 3), storeys: layout[3] ?? NaN, style };
+  };
+  for (const details of [0, SHUTTERS, BALCONIES]) {
+    const [home, school] = [numbers(details), numbers(details + PUBLIC_USE)];
+    expect(home.storeys).toBe(2);
+    expect(school.storeys).toBe(2 + PUBLIC_MARK);
+    // Whoever wants the storeys rounds them, as the shader and the walk-in houses do.
+    expect(Math.round(school.storeys)).toBe(2);
+    expect([school.layout, school.style]).toEqual([home.layout, home.style]);
+  }
+});
+
 it("gives a building without an appearance row plain plaster and its own number", () => {
   const mesh = wall(6);
   mesh.geometry.setAttribute("_building", new Float32BufferAttribute([9, 9, 9, 9], 1));
@@ -337,7 +359,16 @@ describe("REQ-079 the downpipe of a wall", () => {
   /** The four values of the door of a wall with these corners (u and height). */
   function pipe(
     corners: readonly (readonly [number, number])[],
-    { building = 7, garage = false, storeys = 2, number = 2, styled = true, door = false } = {},
+    {
+      building = 7,
+      garage = false,
+      storeys = 2,
+      number = 2,
+      styled = true,
+      door = false,
+      concrete = false,
+      details = 0,
+    } = {},
   ) {
     const mesh = new Mesh(new BufferGeometry());
     const { geometry } = mesh;
@@ -361,7 +392,12 @@ describe("REQ-079 the downpipe of a wall", () => {
     );
     geometry.setIndex(corners.slice(2).flatMap((_, k) => [0, k + 1, k + 2]));
     const row: HouseStyles[string] = [
-      ...(["plaster", "#eeeeee", "roof_tiles", storeys, 0, garage] as const),
+      concrete ? "concrete" : "plaster",
+      "#eeeeee",
+      "roof_tiles",
+      storeys,
+      details,
+      garage,
       door ? [number, 3, 1, 2.1] : null,
     ];
     prepareFacadeGeometry(mesh, styled ? { [building]: row } : {});
@@ -394,6 +430,41 @@ describe("REQ-079 the downpipe of a wall", () => {
         [0, 6],
       ])[0],
     ).toBeGreaterThan(0);
+  });
+
+  describe("gives way to what is drawn in the first bay", () => {
+    /** Houses whose windows have the smallest and the largest half width, 0.5 and 0.7 m. */
+    const share = (building: number) => (buildingSeed(building) * 0.618034 + 0.7548777) % 1;
+    const houses = Array.from({ length: 400 }, (_, building) => building);
+    const small = houses.filter((building) => share(building) < 0.02);
+    const wide = houses.filter((building) => share(building) > 0.98);
+    const count = (list: number[], width: number, options: Parameters<typeof pipe>[1]) =>
+      list.filter((building) => pipe(box(width), { ...options, building })[0]).length;
+
+    it("the wing shutters, which reach twice as far as their window", () => {
+      expect([small.length > 0, wide.length > 0]).toEqual([true, true]);
+      // Bays of 2.67 m: 1.11 m are free beside the pipe, the shutters reach 1.03 m and 1.26 m.
+      expect(count(small, 8, { details: 1 })).toBe(small.length);
+      expect(count(wide, 8, { details: 1 })).toBe(0);
+      expect(count(wide, 8, { details: 0 })).toBe(wide.length);
+      // In narrow bays the leaves are narrower, too: two of them fit beside each window.
+      expect(count(wide, 4.6, { details: 1 })).toBe(0);
+      // Bays of 3.5 m have room.
+      expect(count(wide, 7, { details: 1 })).toBe(wide.length);
+    });
+
+    it("the wide windows of schools and offices, and the rails upstairs", () => {
+      const large = { concrete: true };
+      // Their half width is 41 % of the bay, at most 1.3 m.
+      expect(count(wide, 4.6, large)).toBe(0);
+      expect(count(wide, 7, large)).toBe(wide.length);
+      expect(count(wide, 4.6, {})).toBe(wide.length);
+      // A sill stands out by 6 cm and a rail by 7 cm: in bays of 3.15 m only the rail is in the way.
+      expect(count(wide, 6.3, large)).toBe(wide.length);
+      expect(count(wide, 6.3, { ...large, details: 2 })).toBe(0);
+      // The ground floor has no rail.
+      expect(count(wide, 6.3, { ...large, details: 2, storeys: 1 })).toBe(wide.length);
+    });
   });
 
   it("is missing below a gable or a slope, where no gutter ends", () => {

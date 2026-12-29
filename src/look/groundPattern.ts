@@ -8,10 +8,14 @@ import {
   NoColorSpace,
   RepeatWrapping,
 } from "three";
+import type { Steps } from "../guard/steps";
 import { createRng } from "../rng";
 
 /** Width and height in pixels. */
 export const PATTERN_SIZE = 512;
+
+/** So many rows of stones are one step of the work; the browser needs a few ms for them. */
+const STEP_ROWS = 16;
 
 type Field = Float32Array;
 
@@ -47,7 +51,7 @@ function addNoise(field: Field, size: number, cells: number, share: number, rand
 }
 
 /** Round stones side by side, each with a brightness of its own and a dark gap around it. */
-function stones(size: number, cells: number, random: () => number): Field {
+function* stones(size: number, cells: number, random: () => number): Steps<Field> {
   const middles = Float32Array.from({ length: cells * cells * 2 }, random);
   const lights = Float32Array.from({ length: cells * cells }, random);
   const field = new Float32Array(size * size);
@@ -73,6 +77,7 @@ function stones(size: number, cells: number, random: () => number): Field {
     }
     const gap = (Math.sqrt(second) - Math.sqrt(nearest)) * 2.6;
     field[pixel] = smooth(Math.min(1, gap)) * (0.55 + 0.45 * light);
+    if ((pixel + 1) % (STEP_ROWS * size) === 0) yield;
   }
   return field;
 }
@@ -93,47 +98,47 @@ function store(field: Field, pixels: Uint8Array, channel: number): void {
   }
 }
 
-/** Red: stones. Green: tufts of grass. Blue: wide soft patches. Alpha: crumbs of soil. */
-export function groundPatternPixels(size: number): Uint8Array {
+/**
+ * Red: stones. Green: tufts of grass. Blue: wide soft patches. Alpha: crumbs of soil. The work is
+ * done in steps (REQ-073).
+ */
+export function* groundPatternPixels(size: number): Steps<Uint8Array<ArrayBuffer>> {
   const random = createRng(79).next;
   const pixels = new Uint8Array(4 * size * size);
-  const noise = (parts: readonly (readonly [cells: number, share: number])[]) => {
-    const field = new Float32Array(size * size);
-    for (const [cells, share] of parts) addNoise(field, size, cells, share, random);
-    return field;
-  };
   const fine = size / 4;
-  store(stones(size, size / 8, random), pixels, 0);
-  store(
-    noise([
+  store(yield* stones(size, size / 8, random), pixels, 0);
+  yield;
+  /** The layers of the green, the blue and the alpha channel. */
+  const layers: readonly (readonly (readonly [cells: number, share: number])[])[] = [
+    [
       [size / 16, 0.5],
       [size / 8, 0.7],
       [fine, 0.8],
-    ]),
-    pixels,
-    1,
-  );
-  store(
-    noise([
+    ],
+    [
       [4, 0.65],
       [16, 0.35],
-    ]),
-    pixels,
-    2,
-  );
-  store(
-    noise([
+    ],
+    [
       [size / 16, 0.4],
       [fine, 0.8],
-    ]),
-    pixels,
-    3,
-  );
+    ],
+  ];
+  for (const [at, parts] of layers.entries()) {
+    const field = new Float32Array(size * size);
+    for (const [cells, share] of parts) {
+      addNoise(field, size, cells, share, random);
+      yield;
+    }
+    store(field, pixels, at + 1);
+    yield;
+  }
   return pixels;
 }
 
-export function createGroundPattern(anisotropy: number): DataTexture {
-  const texture = new DataTexture(groundPatternPixels(PATTERN_SIZE), PATTERN_SIZE, PATTERN_SIZE);
+export function* createGroundPattern(anisotropy: number): Steps<DataTexture> {
+  const pixels = yield* groundPatternPixels(PATTERN_SIZE);
+  const texture = new DataTexture(pixels, PATTERN_SIZE, PATTERN_SIZE);
   texture.wrapS = texture.wrapT = RepeatWrapping;
   texture.magFilter = LinearFilter;
   texture.minFilter = LinearMipmapLinearFilter;
