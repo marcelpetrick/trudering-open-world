@@ -323,7 +323,7 @@ Order: work on the same files runs one after the other; everything else runs at 
 | Nobody gets on or off at 7 of 80 stops. All right? (CR-13) | yes |
 | Which phone is the target, and who measures on it? (CR-20) | the owner played it on their phone: it runs well there; checked |
 | Who reads the Croatian, Chinese and Polish texts? (CR-06) | nobody from outside; the project cross-checks them itself ([D-052](decisions.md#decisions)), v0.36.0 |
-| May the prettier light cost up to 1.5 ms per picture? | open; without an answer no: what it costs must be saved elsewhere |
+| May the prettier light cost up to 1.5 ms per picture? | yes (2026-12-29, [D-054](decisions.md#decisions)) |
 
 **Order:** speed before beauty, because the new details need the time that speed 1 to 3 win. Each step works in rounds: measure or look, change, compare, review in a fresh context, and again until the review finds nothing. A step that makes the game slower than the release before is not merged.
 
@@ -388,7 +388,7 @@ The letters: B and C the ground, T driving, P people, PO police, R bus and bicyc
 | 48 | Take a stopped car of somebody else with F (REQ-098). The driver gets out and complains; the player drives this very car, with its type, colour, plate and damage. The old vehicle stays where it stood | a car at a light, a parked car and a police car can be taken; the traffic flows on | done (0.37.19, 0.37.26, 0.37.35, 0.37.36), in v0.38.0 |
 | 49 | Each type of car drives differently (REQ-098): one starts fastest, one has the highest top speed, one corners best, a van rams well | a table of the types, checked with the real physics | done (0.37.22, 0.37.36), in v0.38.0: [the table](tech.md#cars-of-the-street-req-098), checked by [a test](../tests/unit/car/takenSpecs.test.ts) |
 | 50 | The police car is the best prize (REQ-098): faster than all others, with the siren and the blue lights on the horn key. Taking it starts a chase | it beats the red car in speed and from 0 to 100 km/h | done (0.37.22), in v0.38.0: 250 km/h, and 100 km/h after 4.5 s; the red car has 200 km/h and 7.7 s |
-| 51 | Better sounds for driving, accelerating and changing gear, for all cars (REQ-042), from recordings with a free licence | each kind of engine has a sound of its own: small car, sports car, diesel van, bus, electric car | sources found, all CC0; the download waits for the owner |
+| 51 | Better sounds for driving, accelerating and changing gear, for all cars (REQ-042), from recordings with a free licence | each kind of engine has a sound of its own: small car, sports car, diesel van, bus, electric car | in work for v0.40.0: the owner said yes on 2026-12-29; ten recordings, all CC0 |
 | 52 | Steeper ramps for better flights (REQ-067) | about twice as steep; at 100 km/h a jump at least 1.7 times as high; the car still lands on free ground | done (0.37.18), in v0.38.0 |
 | 53 | A racing mode (REQ-099): tracks with gates, a full round against the clock | three tracks; every gate in order; the best time stays | done (0.37.27, 0.37.28, 0.37.35, 0.37.36), in v0.38.0: rounds of 1,060 m, 3,330 m and 830 m |
 | 54 | Bicycles to borrow (REQ-101): they stand at several places, and the player gets on by walking up to one | getting off leaves the bicycle there; nobody gets on again by accident | done (0.37.29, 0.37.35), in v0.38.0: 41 bicycles in 21 groups |
@@ -405,6 +405,19 @@ The letters: B and C the ground, T driving, P people, PO police, R bus and bicyc
 **Choices that apply without an answer:** nobody is hurt when a car is taken. A taken car that the player leaves stays parked; at most two stand around. A wrong answer keeps the car impounded for 60 s. The question has no time limit.
 
 **Risks:** steps 48 to 55 all touch `src/main.ts`, so each keeps its lines there few, and they are merged one after the other. Each taken car needs a model that the player can sit in; its draw calls are counted.
+
+#### After v0.39.0
+
+What was left open, for v0.40.0. A hard shutdown of the computer on 2026-12-29 at 11:10 UTC lost no work.
+
+| Step | What | Done when | State |
+|---|---|---|---|
+| 62 | The light uses the time that the owner gave it (REQ-079, [D-054](decisions.md#decisions)) | at most 1.5 ms more for each picture on a graphics card, on high quality only; pictures before and after | in work |
+| 63 | The picture size follows the load (step 27, REQ-073) | standing still is always sharp; it never swings up and down | in work |
+| 64 | Cars at the two cut road ends, and cars that appear on top of somebody (step 60, REQ-026) | no car vanishes in view; the waits do not grow | in work |
+| 65 | The open tests of step 58 | each one is seen to fail once | in work |
+| 66 | The browser test of the school bus failed twice in one run (REQ-090) | the cause is found and mended | in work |
+| 67 | Small faults that the plan and the reviews left open, and the findings of [review 25](reviews/2026-12-29.md#review-25-what-no-review-had-seen-and-the-architecture) | each is mended, or written down with the reason | in work |
 
 #### After v0.24.0
 
@@ -623,6 +636,10 @@ The letters: B and C the ground, T driving, P people, PO police, R bus and bicyc
 | 2026-12-28 | "Put a red marker 5 m before the invisible wall where the map ends. Who drives over it flies backwards by 100 m, with car and all, as in an old motocross game." | step 59, REQ-102 |
 | 2026-12-28 | "More pedestrians and cars. Wasserburger Landstraße was almost empty." | step 60. Cause: the cars spread evenly over all streets near the player, so a main street got no more than a side street |
 | 2026-12-28 | "Make the traffic lights switch phases, so one side drives, then the next one." | step 61. The two phases exist in the code; what shows in play is checked first |
+| 2026-12-29 | "Yes" to the ten free car sounds from freesound.org and to a free German voice with its speech program. | step 51, REQ-042, REQ-088; downloaded on 2026-12-29, all CC0, for v0.40.0 |
+| 2026-12-29 | "Yes": painting a taken car also paints your own car. | stays as it is, [D-053](decisions.md#decisions) |
+| 2026-12-29 | "Yes": the prettier light may cost up to 1.5 ms for each picture. | step 62, REQ-079, [D-054](decisions.md#decisions) |
+| 2026-12-29 | "Get all done": what was left after v0.39.0, the maintenance, the documents and the release. | [steps 62 to 67](#after-v0390) |
 | 2026-12-26 | "Hold to repair in three seconds" (CR-01) | REQ-030, REQ-036; tasks T1 in the [plan of the change requests](#change-requests-of-2026-12-26) |
 | 2026-12-26 | "Random roadside speed checks" (CR-02) | REQ-094, REQ-022; tasks PO2, PO4 in the [plan of the change requests](#change-requests-of-2026-12-26) |
 | 2026-12-26 | "Escalating police reinforcements" (CR-03) | REQ-061, REQ-051, REQ-082; tasks AU2, PO1, P3, PO5 in the [plan of the change requests](#change-requests-of-2026-12-26) |

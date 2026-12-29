@@ -52,6 +52,8 @@ Owner decisions, with the reason and where each is implemented. Git holds the ti
 | D-050 | 2026-12-28 | **Whole fences stop everybody on foot.** Open gates and torn openings let them through; the pogo stick jumps over. Hedges stay passable on foot. | The owner answered "yes, stop people". The question named only fences. It replaces the part of A-4 and A-7 that let walkers pass. | REQ-018, [plan.md](plan.md#change-requests-of-2026-12-26) |
 | D-051 | 2026-12-28 | **The bicycle has the boost too.** It still stops at hedges and fences and breaks nothing. | The owner: "make the bike have boost as well". | REQ-085, REQ-093 |
 | D-052 | 2026-12-28 | **The project cross-checks the Croatian, Chinese and Polish texts itself; no native reader does.** | The owner: "no proof reading by person. Just cross check yourself." | REQ-084, REQ-088 |
+| D-053 | 2026-12-29 | **The paint shop paints the taken car and the player's own car together.** | The owner was asked whether painting a taken car shall also change the own car, and said yes. The game does it since v0.38.0. | REQ-050, REQ-098, [paint.ts](../src/missions/paint.ts) |
+| D-054 | 2026-12-29 | **The prettier light may cost up to 1.5 ms for each picture on high quality.** Low quality and phones stay as they are. | The owner said yes. Before, all that the light added had to be saved elsewhere ([D-035](#d-035-the-light-of-a-summer-day)). | REQ-079, REQ-073 |
 
 ## D-003: Motorbike left out for now
 
