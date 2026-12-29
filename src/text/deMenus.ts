@@ -161,11 +161,12 @@ export const deMenus: MenuTexts = {
       car: {
         gesture: "Tasten im Auto",
         effect:
-          "Gas, Bremse, Turbo (halten), Handbremse, Raus, Hupe (auf dem Fahrrad: Klingel), Reparieren (halten), Farbe (an einer Autowerkstatt)",
+          "Gas, Bremse, Turbo (halten), Handbremse, Raus, Hupe (auf dem Fahrrad: Klingel), Reparieren (halten), Farbe (an einer Autowerkstatt), Schuss (im Panzer)",
       },
       fly: {
         gesture: "Tasten im Flug",
-        effect: "▲ und ▼ fliegen höher und tiefer, Hupe hupt, Gehen verlässt das Flugzeug",
+        effect:
+          "▲ und ▼ fliegen höher und tiefer, Abwurf wirft einen Ballon ab, Wasser oder Farbe wechselt die Füllung, Hupe hupt, Gehen verlässt das Flugzeug",
       },
       errand: {
         gesture: "Taste Auftrag",

@@ -255,7 +255,7 @@ describe("the shared controls table", () => {
       "on the sports ground: throw peanuts to the crows; it stands in the place of Pogo",
     );
     expect(TOUCH_ROWS.find((row) => row.gesture === "Car buttons")?.effect).toBe(
-      "Gas, Brake, Boost (hold), Handbrake, Exit, Horn (on the bicycle: Bell), Fix (hold to repair), Paint (at a car repair shop)",
+      "Gas, Brake, Boost (hold), Handbrake, Exit, Horn (on the bicycle: Bell), Fix (hold to repair), Paint (at a car repair shop), Fire (in the tank)",
     );
     expect(TOUCH_ROWS.slice(-2).map((row) => row.effect)).toEqual([
       "look sensitivity, button opacity, sound and vibration; Vehicles opens the choice of the vehicle and its colour; Game options opens the options: language, text size, time of day, car damage, police chases, the arrest scene, the turning map, the speedometer, the smooth picture and the technical details",

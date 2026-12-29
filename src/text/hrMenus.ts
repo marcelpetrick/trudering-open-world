@@ -140,11 +140,12 @@ export const hrMenus: MenuTexts = {
       car: {
         gesture: "Gumbi u autu",
         effect:
-          "Gas, Kočnica, Turbo (drži), Ručna, Izađi, Truba (na biciklu: Zvonce), Popravi (drži), Boja (kod autoservisa)",
+          "Gas, Kočnica, Turbo (drži), Ručna, Izađi, Truba (na biciklu: Zvonce), Popravi (drži), Boja (kod autoservisa), Pucaj (u tenku)",
       },
       fly: {
         gesture: "Gumbi u letu",
-        effect: "▲ i ▼ dižu i spuštaju avion, Truba trubi, Hodaj napušta avion",
+        effect:
+          "▲ i ▼ dižu i spuštaju avion, Baci izbacuje balon, Voda ili Boja mijenja punjenje, Truba trubi, Hodaj napušta avion",
       },
       errand: {
         gesture: "Gumb Zadatak",

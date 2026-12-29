@@ -6,7 +6,6 @@
 
 1. Run `npm ci` and `npx playwright install chromium` from the repository root.
 2. From the repository root, run `PW_PORT=48771 PERF_OUT=/path/to/results npm run perf -- profile.spec.ts`.
-   Without the file name the command also runs the benchmark and the typical scenes.
    Use an empty results directory for each build. Leave `PERF_OUT` unset to use `test-results/perf`.
 3. Wait for `4 passed`. Open each pose's `.json` for the camera, frame counts, timings, heap,
    layer probes and 15 largest sampled self times. Open each `.cpuprofile` in Chrome DevTools
@@ -181,7 +180,7 @@ The [browser test](../tests/e2e/vehicles.spec.ts) drives each vehicle from the s
 
 ## Police cars and the arrest scene (REQ-061)
 
-Outside a chase nothing is drawn and no step is taken, so a frame costs the same as before. All police cars are instances of the same meshes: one for each level of detail and one for each blue light. Since [REQ-077](requirements.md#requirements) they have the bodies of the traffic and no shadow pass. Counted from the meshes:
+Outside a chase nothing is drawn and no step is taken, so a frame costs the same as before. All police cars are instances of the same meshes: one for each level of detail and one for each blue light. Since [REQ-077](requirements.md#requirements) they have the bodies of the traffic. On low they have no shadow pass; on high they are in the map of [what moves](#the-time-that-the-light-may-take-req-079), one more draw call for each mesh. Counted from the meshes, without that map:
 
 | What shows | Draw calls | Triangles |
 |---|---:|---:|

@@ -113,7 +113,7 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 | Tap S to call the car, repair in 3 s, a parachute to steer, a crowd at the ramps, the blue car with stripes | REQ-071, REQ-036, REQ-067, REQ-083 | in the game |
 | Boost and horns | REQ-085, REQ-086 | in the game since v0.34.0 |
 
-**v0.36.0** brings the first [answers of the owner](#change-requests-of-2026-12-26): a voice for the cigarette, a boost for the bicycle, and checked texts. **v0.37.0** brings the rest of them: fences that stop people on foot, and the small points after v0.35.0. **v0.38.0** brings the night (step 16), the prettier world (steps 30 to 33) and the [new features](#wishes-of-the-owner-of-2026-12-28) of the owner's last wishes. **What comes next:** better sounds of the cars (step 51, waits for the owner). **Open, low, after v0.35.0:** one or two long pictures at the junction ([numbers](perf.md#people-and-cars-apart-and-the-finished-game-against-the-first-numbers-req-091)).
+**v0.36.0** brings the first [answers of the owner](#change-requests-of-2026-12-26): a voice for the cigarette, a boost for the bicycle, and checked texts. **v0.37.0** brings the rest of them: fences that stop people on foot, and the small points after v0.35.0. **v0.38.0** brings the night (step 16), the prettier world (steps 30 to 33) and the [new features](#wishes-of-the-owner-of-2026-12-28) of the owner's last wishes. **Open, low, after v0.35.0:** one or two long pictures at the junction ([numbers](perf.md#people-and-cars-apart-and-the-finished-game-against-the-first-numbers-req-091)).
 
 State before that, on 2026-12-26 at about 14:00 UTC. **v0.30.0** is the current release: bark damage, cars that fold under the tank, a start without long stops, and far streets without dots (REQ-073, REQ-076, REQ-082; steps 17, 41, 45 and the first half of 44). **v0.31.0** follows with the light, `main.ts` in parts, less to draw, decals on the car and the tank, and a faster pipeline (steps 25, 28, 36, 46, 47 and the rest of 44). Each release with its picture is in the [timeline](timeline.md); the next steps are in the [plan for v0.27.0 to v0.33.0](#plan-for-v0270-to-v0330-owner-wishes-of-2026-12-24).
 
@@ -400,7 +400,7 @@ The letters: B and C the ground, T driving, P people, PO police, R bus and bicyc
 | 60 | Main streets full of life (REQ-026, REQ-091): cars appear where real traffic is, stay in view along a long street, and there are more of them and more people | Wasserburger Landstraße is busy in both directions; the time for each picture holds | done (0.38.1, 0.38.5), in v0.39.0: about twice as many cars near the player, in both directions ([numbers](perf.md#main-streets-full-of-life-req-026-req-091)). Open, low: 60 cars at once do not occur |
 | 61 | Traffic lights change visibly, one side after the other (REQ-021, REQ-026) | each junction with lights is checked in the running game: one road drives while the other waits | done (0.37.33), in v0.38.0: at all 29 junctions of the map [a test](../tests/unit/npc/lights.test.ts) finds one clock, and each lane obeys the light at its stop line in every second. On 2026-12-29 two pictures of each of the 33 places with lights were taken in the running game: no jam and no car in a wrong place. Some pictures do not show the lamps. That cars stop at red is [measured](perf.md#main-streets-full-of-life-req-026-req-091): none entered a junction at red |
 
-**Releases:** v0.38.0 brings the prettier world, the night and steps 48 to 50, 52 to 55, 59 and 61. Step 51 waits for the owner, and step 58 follows after the release.
+**Releases:** v0.38.0 brings the prettier world, the night and steps 48 to 50, 52 to 55, 59 and 61. Step 51 came with v0.40.0, and step 58 with v0.39.0 and v0.40.0.
 
 **Choices that apply without an answer:** nobody is hurt when a car is taken. A taken car that the player leaves stays parked; at most two stand around. A wrong answer keeps the car impounded for 60 s. The question has no time limit.
 
@@ -519,7 +519,7 @@ What was left open, for v0.40.0. A hard shutdown of the computer on 2026-12-29 a
 | 2026-12-20 | "Update the plan.md, then work through all of it." | next steps above |
 | 2026-12-20 | "Use appropriate models for the tasks and get the stuff done. Tomorrow 08:00 I want a new release, at the latest." Then: use two subagents at once. | next steps above |
 | 2026-12-20 | "Also review the readme.md." | with the release |
-| 2026-12-20 | "Think about better sounds: are there realistic car sounds, Creative Commons, for accelerating and braking? Review the whole car physics engine." | REQ-042. CC0 recordings found; the download waits for the owner |
+| 2026-12-20 | "Think about better sounds: are there realistic car sounds, Creative Commons, for accelerating and braking? Review the whole car physics engine." | REQ-042. CC0 recordings found; the owner allowed the download on 2026-12-29 (step 51) |
 | 2026-12-20 | "We need traffic lights." | They exist since v0.12.0 (REQ-021): 112 signal heads where the map has them, the nearest 271 m from the start |
 | 2026-12-20 | "When you hit a sign post, like street names or a traffic light, you can destroy it with two hits. But it damages your car too." | REQ-041 (A-38) |
 | 2026-12-20 | "Work on the avatar running and walking more realistic, at least on par with the car. The other pedestrians can stay." | REQ-043 |

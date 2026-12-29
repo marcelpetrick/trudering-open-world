@@ -103,8 +103,8 @@ Press **H** in the game for this list. [How to play](docs/playing.md) explains t
 | Pinch | zoom |
 | Walk buttons | Car (get in), Take car (beside a car that stands), Call car (when the car is farther than 8 m), Fly, Picnic, Pogo |
 | Pogo buttons | Jump (hold for a big jump), Horn, Walk (get off) |
-| Car buttons | Gas, Brake, Boost (hold), Handbrake, Exit, Horn (on the bicycle: Bell), Fix (hold to repair), Paint (at a car repair shop) |
-| Fly buttons | ▲ and ▼ fly up and down, Horn honks, Walk leaves the airplane on foot |
+| Car buttons | Gas, Brake, Boost (hold), Handbrake, Exit, Horn (on the bicycle: Bell), Fix (hold to repair), Paint (at a car repair shop), Fire (in the tank) |
+| Fly buttons | ▲ and ▼ fly up and down, Drop drops a balloon, Water or Paint changes what is in it, Horn honks, Walk leaves the airplane on foot |
 | Errand button | accept the offered errand; Stop, tapped twice within 3 s, ends the running one; at the start of a race it is Race |
 | Door button | at a house door you face: go in, or out again; it stands in the place of Picnic |
 | Feed button | on the sports ground: throw peanuts to the crows; it stands in the place of Pogo |

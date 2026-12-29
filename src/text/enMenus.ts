@@ -155,11 +155,12 @@ export const enMenus = {
       car: {
         gesture: "Car buttons",
         effect:
-          "Gas, Brake, Boost (hold), Handbrake, Exit, Horn (on the bicycle: Bell), Fix (hold to repair), Paint (at a car repair shop)",
+          "Gas, Brake, Boost (hold), Handbrake, Exit, Horn (on the bicycle: Bell), Fix (hold to repair), Paint (at a car repair shop), Fire (in the tank)",
       },
       fly: {
         gesture: "Fly buttons",
-        effect: "▲ and ▼ fly up and down, Horn honks, Walk leaves the airplane on foot",
+        effect:
+          "▲ and ▼ fly up and down, Drop drops a balloon, Water or Paint changes what is in it, Horn honks, Walk leaves the airplane on foot",
       },
       errand: {
         gesture: "Errand button",
