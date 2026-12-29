@@ -9,6 +9,7 @@ import {
 import { sortByCell } from "../look/cells";
 import { cullRanges } from "../look/ranges";
 import { ROAD_FADE } from "../roads/materials";
+import { castCovers, coverCorners, hasIronCovers } from "./covers";
 
 export type XZ = readonly [number, number];
 export type HeightAt = (x: number, z: number) => number;
@@ -96,6 +97,8 @@ class Strips {
   readonly positions: number[] = [];
   readonly colors: number[] = [];
   readonly indices: number[] = [];
+  /** For the shader of the iron covers; only high quality has it. */
+  readonly across: number[] = [];
 
   vertex(x: number, y: number, z: number, color: readonly number[]) {
     this.positions.push(x, y, z);
@@ -122,6 +125,19 @@ class Strips {
     }
   }
 
+  /** REQ-079: a square, on which the shader draws the cover. */
+  ironCover([x, z]: XZ, heightAt: HeightAt) {
+    const first = this.positions.length / 3;
+    // The corners of the lines have no place on a cover.
+    while (this.across.length < 2 * first) this.across.push(0);
+    for (const { at, across } of coverCorners(x, z, heightAt)) {
+      // As high as the lines, because a street can bend by 1 cm below the square.
+      this.vertex(at[0], at[1] + LINE_LIFT, at[2], COVER);
+      this.across.push(...across);
+    }
+    this.indices.push(first, first + 2, first + 1, first + 1, first + 2, first + 3);
+  }
+
   cover([x, z]: XZ, heightAt: HeightAt) {
     const y = heightAt(x, z) + COVER_LIFT;
     const centre = this.vertex(x, y, z, COVER);
@@ -133,11 +149,15 @@ class Strips {
   }
 }
 
-/** One merged, vertex-coloured mesh of all lines and manhole covers. Normals point up. */
+/**
+ * One merged, vertex-coloured mesh of all lines and manhole covers. Normals point up. With `iron`
+ * the covers are those of high quality (covers.ts).
+ */
 export function markingGeometry(
   lines: readonly MarkingRecord[],
   covers: readonly XZ[],
   heightAt: HeightAt,
+  iron = hasIronCovers(),
 ): BufferGeometry {
   const strips = new Strips();
   for (const line of lines) {
@@ -147,7 +167,10 @@ export function markingGeometry(
       if (points.length > 1) strips.ribbon(points, line.w, heightAt);
     }
   }
-  for (const cover of covers) strips.cover(cover, heightAt);
+  for (const cover of covers) {
+    if (iron) strips.ironCover(cover, heightAt);
+    else strips.cover(cover, heightAt);
+  }
   const geometry = new BufferGeometry();
   const count = strips.positions.length / 3;
   geometry.setAttribute("position", new Float32BufferAttribute(strips.positions, 3));
@@ -156,6 +179,8 @@ export function markingGeometry(
     new Float32BufferAttribute(new Array(count).fill([0, 1, 0]).flat(), 3),
   );
   geometry.setAttribute("color", new Float32BufferAttribute(strips.colors, 3));
+  if (strips.across.length > 0)
+    geometry.setAttribute("across", new Float32BufferAttribute(strips.across, 2));
   geometry.setIndex(strips.indices);
   return geometry;
 }
@@ -166,6 +191,7 @@ export function markingMesh(geometry: BufferGeometry, material: Material): Mesh 
   const { index, cells } = sortByCell(geometry.getAttribute("position").array, values, TILE_SIZE);
   values.set(index);
   const mesh = new Mesh(geometry, material);
+  if (geometry.hasAttribute("across")) castCovers(mesh, material);
   // Over the streets (-3) and under the marks of the tyres (-1), which are see-through too.
   mesh.renderOrder = -2;
   cullRanges(mesh, cells, ROAD_FADE.end);

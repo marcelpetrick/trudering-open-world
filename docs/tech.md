@@ -1507,6 +1507,8 @@ and patches, with darker tyre tracks that fade across new repairs. It is project
 
 The strip follows the ground every 2 m and lies 2 cm above the asphalt. It writes no depth, so the markings over it stay whole. Low quality has neither the strip nor the new shader. To change the numbers, edit `GULLY_SPACING` in [materials.ts](../src/roads/materials.ts) and `REPAIR_SPACING` in [mesh.ts](../src/roads/mesh.ts).
 
+**The manhole covers of high quality (REQ-079).** Each cover is one square of two triangles in the mesh of the markings, along the slope of the street. The shader in [covers.ts](../src/street/covers.ts) draws on it a round cover of dark cast iron with raised studs, its frame and a ring of concrete. So it costs no picture and no draw call. The studs become one grey before they are thinner than two pixels, and a cover fades out before it is less than a pixel high. A cover takes the shadows; the painted lines do not. Low quality keeps its hexagons and its shader.
+
 [Turnerstraße and Reiherweg](img/streets-turnerstrasse.png) show the start junction.
 [Wasserburger Landstraße and Turnerstraße](img/streets-wasserburger-landstrasse.png)
 show the main road junction. [Kästlenstraße and Scheibenwiesenweg](img/streets-residential.png)
