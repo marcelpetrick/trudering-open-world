@@ -110,7 +110,7 @@ Press **H** in the game for this list. [How to play](docs/playing.md) explains t
 
 | Setting | What it does |
 |---|---|
-| ?quality=low | a simple sky and simpler light for slow devices; the browser remembers it |
+| ?quality=low | a flat sky and simpler light for slow devices; the browser remembers it |
 | ?quality=high | sky dome, sky light and ground detail; the browser remembers it; with no choice, desktops get high and phones low |
 
 </details>
