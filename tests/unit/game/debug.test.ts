@@ -7,6 +7,7 @@ import { redHatchback } from "../../../src/car/spec";
 import { paintOf, POLICE_VARIANT } from "../../../src/cars/carShapes";
 import {
   createTestView,
+  installSendCar,
   installTakeCar,
   installTeleport,
   type Teleport,
@@ -501,4 +502,14 @@ describe("REQ-098 the hook that puts the player into a car of the street", () =>
       [{ type: 3, colour: 0x123456, plate: 9, health: 40 }],
     ]);
   });
+});
+
+it("sends a car into the traffic only with ?teleport (REQ-103)", () => {
+  const [add, send] = [vi.fn<TestView["add"]>(), vi.fn(() => 12)];
+  installSendCar({ add }, "?volume=0", send);
+  expect(add).not.toHaveBeenCalled();
+  installSendCar({ add }, "?teleport", send);
+  const { sendCar } = add.mock.lastCall?.[0] as GameView;
+  expect(sendCar?.(11, 3, 4)).toBe(12);
+  expect(send).toHaveBeenCalledExactlyOnceWith(11, 3, 4);
 });

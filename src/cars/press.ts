@@ -7,7 +7,7 @@
  * wreck (pileup.ts) and the climbing tank (climbOver) all read this grid. No three.js.
  */
 import { tank } from "../car/spec";
-import { CAR_SHAPES, type CarShape } from "./carShapes";
+import { ALL_SHAPES, type CarShape } from "./carShapes";
 
 /** The height (m) that a car keeps under a track and under the belly. */
 export const TRACK_FLAT = 0.22;
@@ -68,7 +68,7 @@ export function restHeight(shape: CarShape, z: number): number {
 
 /** A car that no tank has pressed yet. */
 export function newPress(variant: number): Press {
-  const shape = CAR_SHAPES[variant] as CarShape;
+  const shape = ALL_SHAPES[variant] as CarShape;
   const whole = Float32Array.from({ length: ACROSS * ALONG }, (_, i) =>
     restHeight(shape, (Math.floor(i / ACROSS) / (ALONG - 1) - 0.5) * shape.length),
   );
@@ -106,6 +106,24 @@ export function pressed({ low, whole }: Press): number {
     sum += Math.min(1, (rest - height) / (rest - BELLY_FLAT));
   });
   return sum / low.length;
+}
+
+/** Where `heightsLeft` looks, as shares of the length: at both ends and at two places between them. */
+const STATIONS = [-1 / 2, -1 / 6, 1 / 6, 1 / 2] as const;
+export type HeightsLeft = readonly [number, number, number, number];
+
+/** REQ-103: which share of its height the car has left at four places, from the rear to the front. */
+export function heightsLeft(press: Press): HeightsLeft {
+  const { shape, low, whole } = press;
+  const across = (grid: Float32Array, along: number) => {
+    let sum = 0;
+    for (let i = 0; i < ACROSS; i++)
+      sum += gridAt(press, grid, (i / (ACROSS - 1) - 0.5) * shape.width, along * shape.length);
+    return sum;
+  };
+  return STATIONS.map(
+    (along) => across(low, along) / across(whole, along),
+  ) as unknown as HeightsLeft;
 }
 
 /** The room (m) between the road and a tank, in the frame of the tank: `side` to its left. */

@@ -6,8 +6,9 @@
  * (REQ-028): it passes a standing obstacle on the opposite lane. When its driver honks, and at whom,
  * is in horns.ts (REQ-078).
  */
-import { CAR_SHAPES, type CarShape } from "../cars/carShapes";
+import { ALL_SHAPES } from "../cars/carShapes";
 import { boxGap, type Box } from "../cars/collision";
+import { GEARS, type Gear } from "../cars/streetVehicles";
 import {
   lanePose,
   nearestOnLane,
@@ -17,6 +18,7 @@ import {
   type RoadGraph,
 } from "./graph";
 import { IDM, idmAcceleration } from "./idm";
+import { longPose } from "./longWays";
 import { SMALL, createTrafficGrid } from "./trafficGrid";
 
 /** What a traffic car does (REQ-028). */
@@ -41,8 +43,13 @@ export interface TrafficCar {
   speed: number;
   /** The lanes the car will take after its current one. */
   route: number[];
-  /** Index into CAR_SHAPES. */
+  /** Index into ALL_SHAPES. */
   readonly variant: number;
+  /**
+   * REQ-103: only a long vehicle has it: the lanes behind its middle on which its rear still is, the last
+   * one at the end.
+   */
+  trail?: number[];
   /** Paint colour as sRGB hex. */
   readonly paint: number;
   /** Seconds spent waiting at a stop line. */
@@ -124,6 +131,8 @@ export interface TrafficInput {
   readonly trafficLightState: TrafficLightState;
   /** An integer in [0, count), from the seeded random numbers. */
   pick: (count: number) => number;
+  /** REQ-103: the lanes that a long vehicle takes (longWays.ts); all of them without it. */
+  readonly longWays?: ReadonlySet<number> | undefined;
   /** Returns something when a house, a tree or a parked car is in the way of a move (REQ-059). */
   wall?: (from: Pose, to: Pose) => object | undefined;
   /**
@@ -234,15 +243,23 @@ const RESERVE_AHEAD = 12;
 const STUB_LENGTH = 15;
 /** The most a car turns (rad) while it moves sideways. */
 const MAX_TURN = 0.35;
+/** REQ-103: ... and a long vehicle, whose ends swing far out. */
+const LONG_TURN = 0.12;
+/** So much more room (m) its ends need beside another car where their ways meet. */
+const SWING = 1;
+/** Half the length (m) of the longest usual car; what is longer has a trail. */
+const USUAL_HALF = 2.45;
+/** Its rear is out of a junction this far (m) behind it. */
+const REAR_ROOM = 0.5;
 /** A leading car within this bumper gap (m) is followed. */
 const FOLLOW_REACH = 40;
 
 export function halfLength(car: TrafficCar): number {
-  return (CAR_SHAPES[car.variant]?.length ?? 0) / 2;
+  return (ALL_SHAPES[car.variant]?.length ?? 0) / 2;
 }
 
 function halfWidth(car: TrafficCar): number {
-  return (CAR_SHAPES[car.variant]?.width ?? 0) / 2;
+  return (ALL_SHAPES[car.variant]?.width ?? 0) / 2;
 }
 
 /** The car at its place, as other cars go round it. */
@@ -284,9 +301,15 @@ function stubsOf(graph: RoadGraph): ReadonlySet<number> {
 
 /**
  * Adds lanes to the route until it reaches past the lookahead or a dead end. A busy street is chosen
- * more often (REQ-026), and a stub only where there is no other way.
+ * more often (REQ-026), and a stub only where there is no other way. A long vehicle leaves the lanes
+ * `longWays` only where none of them goes on, as after a crash (REQ-103).
  */
-export function extendRoute(graph: RoadGraph, car: TrafficCar, pick: (count: number) => number) {
+export function extendRoute(
+  graph: RoadGraph,
+  car: TrafficCar,
+  pick: (count: number) => number,
+  longWays?: ReadonlySet<number>,
+) {
   let last = laneAt(graph, car.route.at(-1) ?? car.lane);
   let ahead = laneAt(graph, car.lane).length - car.s;
   for (const index of car.route) ahead += laneAt(graph, index).length;
@@ -294,7 +317,8 @@ export function extendRoute(graph: RoadGraph, car: TrafficCar, pick: (count: num
   const shares = trafficShares(graph);
   const shareOf = (index: number) => shares[index] as number;
   while (ahead < LOOKAHEAD + 20 && last.next.length > 0) {
-    const open = last.next.filter((turn) => !stubs.has(turn));
+    const long = car.trail && longWays ? last.next.filter((turn) => longWays.has(turn)) : [];
+    const open = long.length > 0 ? long : last.next.filter((turn) => !stubs.has(turn));
     const ways = open.length > 0 ? open : last.next;
     let left = pick(ways.reduce((sum, way) => sum + shareOf(way), 0));
     const index = ways.find((way) => (left -= shareOf(way)) < 0) ?? 0;
@@ -308,6 +332,7 @@ export function createCar(
   graph: RoadGraph,
   start: Pick<TrafficCar, "id" | "lane" | "s" | "speed" | "variant" | "paint">,
   pick: (count: number) => number,
+  longWays?: ReadonlySet<number>,
 ): TrafficCar {
   const car: TrafficCar = {
     ...start,
@@ -321,19 +346,27 @@ export function createCar(
     blocked: 0,
     honking: 0,
   };
-  extendRoute(graph, car, pick);
+  if (halfLength(car) > USUAL_HALF) car.trail = [];
+  extendRoute(graph, car, pick, longWays);
   return car;
+}
+
+/** REQ-103: the place of a long vehicle: both axles are on the lanes. */
+function poseOfLong(graph: RoadGraph, car: TrafficCar, trail: readonly number[]): Pose {
+  const behind = trail.map((at) => laneAt(graph, at));
+  const lanes = [...behind, ...[car.lane, ...car.route].map((at) => laneAt(graph, at))];
+  const start = behind.reduce((sum, { length }) => sum + length, 0);
+  return longPose(lanes, start + car.s, GEARS[car.variant] as Gear);
 }
 
 /** The car's place: on its lane, moved `shift` metres to the left while it passes. */
 export function carPose(graph: RoadGraph, car: TrafficCar): Pose {
-  const pose = lanePose(laneAt(graph, car.lane), car.s);
+  const { trail } = car;
+  const pose = trail ? poseOfLong(graph, car, trail) : lanePose(laneAt(graph, car.lane), car.s);
   if (car.shift === 0 && car.drift === 0) return pose;
+  const most = trail ? LONG_TURN : MAX_TURN;
   // The left-hand normal of the heading (sin h, cos h) is (cos h, -sin h).
-  const turn = Math.min(
-    MAX_TURN,
-    Math.max(-MAX_TURN, Math.atan2(car.drift, Math.max(car.speed, 1))),
-  );
+  const turn = Math.min(most, Math.max(-most, Math.atan2(car.drift, Math.max(car.speed, 1))));
   return {
     x: pose.x + Math.cos(pose.heading) * car.shift,
     z: pose.z - Math.sin(pose.heading) * car.shift,
@@ -343,8 +376,7 @@ export function carPose(graph: RoadGraph, car: TrafficCar): Pose {
 
 /** The rectangle that the car takes at a pose. */
 export function boxAt(car: TrafficCar, { x, z, heading }: Pose): Box {
-  const halfWidth = (CAR_SHAPES[car.variant] as CarShape).width / 2;
-  return { x, z, heading, halfLength: halfLength(car), halfWidth };
+  return { x, z, heading, halfLength: halfLength(car), halfWidth: halfWidth(car) };
 }
 
 /** The rectangle around a lane in the ground plane. */
@@ -401,8 +433,29 @@ function stretches(graph: RoadGraph, car: TrafficCar): Stretch[] {
   return path;
 }
 
+/**
+ * REQ-103: the distance (m) to the rear of a long vehicle that has turned off, but whose rear is still on
+ * the way of the car; undefined when it is on none of these lanes.
+ */
+function rearOnWay(graph: RoadGraph, other: TrafficCar, path: readonly Stretch[]) {
+  let back = halfLength(other) - other.s;
+  let rear: number | undefined;
+  for (const at of (other.trail ?? []).toReversed()) {
+    const { length } = laneAt(graph, at);
+    const stretch = path.find(({ index }) => index === at);
+    if (stretch) rear = stretch.start + Math.max(0, length - back);
+    back -= length;
+  }
+  return rear;
+}
+
 /** The bumper gap, speed and car of the nearest car ahead on the route. */
-function leader(cars: readonly TrafficCar[], car: TrafficCar, path: readonly Stretch[]) {
+function leader(
+  graph: RoadGraph,
+  cars: readonly TrafficCar[],
+  car: TrafficCar,
+  path: readonly Stretch[],
+) {
   let gap = Infinity;
   let speed = 0;
   let found: TrafficCar | undefined;
@@ -419,6 +472,11 @@ function leader(cars: readonly TrafficCar[], car: TrafficCar, path: readonly Str
       }
       break;
     }
+    const rear = rearOnWay(graph, other, path);
+    if (rear === undefined || rear <= 0 || rear - halfLength(car) >= gap) continue;
+    gap = rear - halfLength(car);
+    speed = other.speed;
+    found = other;
   }
   return { gap, speed, car: found };
 }
@@ -517,7 +575,8 @@ function waysMeet(graph: RoadGraph, car: TrafficCar, other: TrafficCar, node: nu
   const theirs = linkOver(graph, other, node);
   // The way of a car can end before the junction: nobody knows then how far apart they are.
   if (own === undefined || theirs === undefined) return true;
-  return linkGap(graph, own, theirs) < halfWidth(car) + halfWidth(other) + PASSING_ROOM;
+  const swing = car.trail || other.trail ? SWING : 0;
+  return linkGap(graph, own, theirs) < halfWidth(car) + halfWidth(other) + PASSING_ROOM + swing;
 }
 
 /** True when the car turns left over the junction after the approach `index`. */
@@ -798,7 +857,9 @@ function mustStop(
   if (inside || car.waited > patienceOf(car)) return undefined;
   const first = cars.find((other) => {
     if (!lane.yieldTo.includes(other.lane)) return false;
-    const remaining = laneAt(graph, other.lane).length - other.s;
+    // The front counts: that of a long vehicle is farther from its middle.
+    const longer = Math.max(0, halfLength(other) - USUAL_HALF);
+    const remaining = laneAt(graph, other.lane).length - other.s - longer;
     return remaining < YIELD_REACH && (other.speed > 0.5 || remaining < WAITING_REACH);
   });
   return first && { by: first };
@@ -1484,7 +1545,7 @@ export function viewAhead(
 ): ViewAhead {
   const path = stretches(graph, car);
   const half = halfLength(car);
-  const { car: next, gap } = leader(cars, car, path);
+  const { car: next, gap } = leader(graph, cars, car, path);
   const stop = path.find(({ lane }) => !lane.junction && lane.next.length > 0);
   const seen: ViewAhead = {
     ...(next && { leader: { car: next, gap } }),
@@ -1510,12 +1571,36 @@ export function viewAhead(
   };
 }
 
+/**
+ * REQ-103: a long vehicle leaves the lanes behind it when its rear does. Out of a junction, its claim
+ * ends, unless it cannot stand clear of it here.
+ */
+function pullRear(graph: RoadGraph, car: TrafficCar, trail: readonly number[]) {
+  const crossed = (lanes: readonly number[]) => lanes.some((at) => laneAt(graph, at).junction);
+  let behind = car.s - REAR_ROOM;
+  let first = trail.length;
+  while (first > 0 && behind < halfLength(car)) {
+    first -= 1;
+    behind += laneAt(graph, trail[first] as number).length;
+  }
+  const left = trail.slice(first);
+  car.trail = left;
+  const { junction, length, node } = laneAt(graph, car.lane);
+  const isOut = crossed(trail) && !crossed(left) && !junction;
+  if (isOut && length >= standLength(car) && node !== car.reserved) endClaim(car);
+}
+
+function endClaim(car: TrafficCar) {
+  car.reserved = undefined;
+  car.byLight = false;
+}
+
 /** Moves the car `travel` m along its route. False when it has come to the end of the road. */
 function moveOn(
   graph: RoadGraph,
   car: TrafficCar,
   travel: number,
-  pick: TrafficInput["pick"],
+  { pick, longWays }: Pick<TrafficInput, "pick" | "longWays">,
 ): boolean {
   car.s += travel;
   let lane = laneAt(graph, car.lane);
@@ -1525,17 +1610,16 @@ function moveOn(
     car.s -= lane.length;
     // The pass of a car ends with the lane: the car turns back at once.
     if (car.pass) car.pass.until = car.pass.onward ? car.pass.until - lane.length : -Infinity;
+    car.trail?.push(car.lane);
     car.lane = next;
     car.waited = 0;
     lane = laneAt(graph, next);
     // Out of the junction: the claim ends, unless the car cannot stand clear of it here.
     const clear = !lane.junction && lane.length >= standLength(car);
-    if (clear && lane.node !== car.reserved) {
-      car.reserved = undefined;
-      car.byLight = false;
-    }
+    if (clear && !car.trail && lane.node !== car.reserved) endClaim(car);
   }
-  extendRoute(graph, car, pick);
+  if (car.trail) pullRear(graph, car, car.trail);
+  extendRoute(graph, car, pick, longWays);
   return true;
 }
 
@@ -1565,13 +1649,13 @@ export function stepTraffic(
     const { pose } = placed[index] as Placed;
     const beat = input.beat?.(car, pose) ?? 1;
     if (beat === 0) {
-      if (moveOn(graph, car, car.speed * dt, input.pick)) kept.push(car);
+      if (moveOn(graph, car, car.speed * dt, input)) kept.push(car);
       continue;
     }
     /** The time (s) for which the car decides now. */
     const time = beat * dt;
     const path = stretches(graph, car);
-    const ahead = leader(cars, car, path);
+    const ahead = leader(graph, cars, car, path);
     let limit: Limit = ahead.car ? { gap: ahead.gap, leader: ahead.car } : { gap: Infinity };
     let closing = car.speed - ahead.speed;
     const hold = stopLine(graph, cars, car, path, input.trafficLightState, time);
@@ -1604,7 +1688,7 @@ export function stepTraffic(
     car.stood = held ? car.stood + time : 0;
     react(graph, car, limit, path, placed, obstacles, time, input);
     steer(car, dt);
-    if (moveOn(graph, car, travel, input.pick)) kept.push(car);
+    if (moveOn(graph, car, travel, input)) kept.push(car);
   }
   return kept;
 }

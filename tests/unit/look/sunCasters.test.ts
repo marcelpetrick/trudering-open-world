@@ -14,7 +14,7 @@ import {
 } from "three";
 import { describe, expect, it, vi } from "vitest";
 import { createFleet, freeMesh } from "../../../src/cars/carFleet";
-import { CAR_SHAPES, type CarShape } from "../../../src/cars/carShapes";
+import { ALL_SHAPES, BUS, CAR_SHAPES, type CarShape } from "../../../src/cars/carShapes";
 import { createBody } from "../../../src/cars/flight";
 import { newPress } from "../../../src/cars/press";
 import { createWrecks } from "../../../src/cars/wrecks";
@@ -194,7 +194,10 @@ describe("REQ-079 what moves casts a shadow", () => {
     const { uniforms } = material as unknown as {
       uniforms: Record<string, { value: { toArray(): number[] }[] }>;
     };
-    expect(uniforms.carHull?.value).toHaveLength(CAR_SHAPES.length);
+    expect(uniforms.carHull?.value).toHaveLength(ALL_SHAPES.length);
+    expect(uniforms.carCabin?.value).toHaveLength(ALL_SHAPES.length);
+    // REQ-103: the school bus is a long box of windows.
+    expect(uniforms.carHull?.value[BUS]?.toArray()).toEqual([1.22, 4.97, 1.2, 2.97]);
     const [van] = [CAR_SHAPES[3]];
     expect(uniforms.carHull?.value[3]?.toArray()).toEqual([
       ...[1.9 / 2 - 0.03, 4.9 / 2 - 0.03, van?.belt, (van?.height ?? 0) - 0.03],

@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// REQ-103: the red car, the buggy and the bus that the player takes from the traffic: a second model
+// of the kind, with the numbers and the looks of the one of the menu, which goes on its own.
+import { Mesh, type Material } from "three";
+import { describe, expect, it, vi } from "vitest";
+import { bus } from "../../../src/car/busSpec";
+import { buggy, redHatchback } from "../../../src/car/spec";
+import { createTakenMenu } from "../../../src/car/takenMenu";
+import type { VehicleModel } from "../../../src/car/vehicleModel";
+import { createVehicleModel } from "../../../src/car/vehicles";
+import { allAtOnce } from "../../../src/guard/steps";
+
+/** The idle turns come when the test says so. */
+function menu() {
+  const waiting: (() => void)[] = [];
+  const sound = vi.fn();
+  const page = {
+    setTimeout: vi.fn(),
+    requestIdleCallback: (work: () => void) => waiting.push(work),
+  } as unknown as Window;
+  const taken = createTakenMenu({ page, sound });
+  /** All the idle work until there is none. */
+  async function idle() {
+    for (let i = 0; i < 2000; i++) {
+      await Promise.resolve();
+      await Promise.resolve();
+      waiting.splice(0).forEach((work) => {
+        work();
+      });
+    }
+  }
+  return { taken, sound, idle, waiting };
+}
+const partsOf = ({ root }: VehicleModel) => {
+  const parts: Mesh[] = [];
+  root.traverse((part) => {
+    if (part instanceof Mesh) parts.push(part as Mesh);
+  });
+  return parts;
+};
+const materialsOf = (model: VehicleModel) =>
+  new Set(partsOf(model).flatMap(({ material }) => [material].flat()));
+interface Freeable {
+  addEventListener(type: "dispose", call: () => void): void;
+}
+/** How often each of these has been freed. */
+function freed(things: Iterable<Freeable>) {
+  const calls = [...things].map((thing) => {
+    const call = vi.fn();
+    thing.addEventListener("dispose", call);
+    return call;
+  });
+  return () => calls.map((call) => call.mock.calls.length);
+}
+const car = (type: number, colour = 0x2f7d46) => ({ type, colour, plate: 7, health: 60 });
+
+describe("REQ-103 a vehicle of the menu from the traffic", () => {
+  it.each([
+    [9, redHatchback, "wheel-front-left"],
+    [10, buggy, "wheel-front-left"],
+    [11, bus, "wheel-front-left"],
+  ])(
+    "drives, sounds and looks as that of the menu, in its colour (type %s)",
+    async (type, own, part) => {
+      const { taken } = menu();
+      await taken.loadBus();
+      const model = taken.make(car(type)) as VehicleModel;
+      expect(model.spec).toEqual({ ...own, taken: type });
+      expect(model.root.getObjectByName(part)).toBeDefined();
+      const [paint] = model.wear.looks;
+      expect(paint?.color.getHex()).toBe(0x2f7d46);
+      expect(model.wear.decals.shown).toBe("none");
+      // The model of the menu stays as it is.
+      expect(own.taken).toBeUndefined();
+    },
+  );
+
+  it("carries the guests and opens the doors of the bus with their sounds (REQ-090)", async () => {
+    const { taken, sound } = menu();
+    await taken.loadBus();
+    const model = taken.make(car(11)) as VehicleModel;
+    expect([typeof model.riders, typeof model.doors]).toEqual(["function", "function"]);
+    model.doors?.(1);
+    model.place({ x: 0, z: 0, heading: 0, speed: 0, steerAngle: 0 }, () => 0, 1 / 60);
+    expect(sound.mock.calls).toEqual([["doors"]]);
+  });
+
+  it("is none for the other cars of the street", () => {
+    const { taken } = menu();
+    expect(taken.make({ ...car(0) })).toBeUndefined();
+    expect(taken.make({ ...car(0), type: "police" })).toBeUndefined();
+    // The bus is none before its code is there.
+    expect(taken.make(car(11))).toBeUndefined();
+  });
+
+  it("is the one that waits ready, and the next one is built in idle turns", async () => {
+    const { taken, idle, waiting } = menu();
+    const ready = allAtOnce(taken.prepare(10));
+    expect(allAtOnce(taken.prepare(10))).toBe(ready);
+    const first = taken.make(car(10)) as VehicleModel;
+    expect(first.root).toBe(ready.root);
+    expect(waiting).toHaveLength(1);
+    // The player is faster than the idle turns: it is built at once.
+    const second = taken.make(car(10)) as VehicleModel;
+    expect(second.root).not.toBe(first.root);
+    await idle();
+    const spare = allAtOnce(taken.prepare(10));
+    expect([first.root, second.root]).not.toContain(spare.root);
+    expect((taken.make(car(10)) as VehicleModel).root).toBe(spare.root);
+  });
+});
+
+describe("REQ-103 the end of a taken vehicle", () => {
+  it.each([9, 10, 11])("frees all that type %s has, and nothing of the others", async (type) => {
+    const { taken } = menu();
+    await taken.loadBus();
+    const menus = createVehicleModel("hatchback");
+    const model = taken.make(car(type)) as VehicleModel;
+    const next = allAtOnce(taken.prepare(type));
+    const [mine, others] = [model, menus].map((one) =>
+      freed([...materialsOf(one), ...partsOf(one).map(({ geometry }) => geometry)] as Material[]),
+    ) as [() => number[], () => number[]];
+    const spare = freed([
+      ...materialsOf(next),
+      ...partsOf(next).map(({ geometry }) => geometry),
+    ] as Material[]);
+    // The picture of the sky in the paint is one for all vehicles.
+    const maps = new Set(
+      [...materialsOf(model)].flatMap((one) => ("envMap" in one && one.envMap ? [one.envMap] : [])),
+    );
+    const skies = freed(maps as Set<Freeable>);
+    expect(maps.size).toBe(1);
+    model.dispose?.();
+    expect(Math.min(...mine())).toBeGreaterThan(0);
+    expect([...others(), ...spare()].every((times) => times === 0)).toBe(true);
+    expect(skies()).toEqual([0]);
+    expect(model.root.parent).toBeNull();
+  });
+});

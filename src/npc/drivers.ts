@@ -6,6 +6,7 @@
  * it for the tow truck. They run from anything that comes towards them, and nothing ever touches them
  * (REQ-031). Pure state, without random numbers.
  */
+import { bus } from "../car/busSpec";
 import {
   boxContact,
   circleExits,
@@ -185,14 +186,20 @@ interface Local {
 
 /** The places to get out, the best one first, and how far they turn from the way of the car (rad). */
 const EXITS: readonly Exit[] = ["left", "right", "rear", "front"];
+/** REQ-103: a bus has its front door on the right, so far (m) behind its front (busSpec.ts). */
+const BUS_EXITS: readonly Exit[] = ["right", "left", "rear", "front"];
+const isBus = ({ halfLength }: Pick<Box, "halfLength">) => halfLength > 4;
+const BUS_DOOR = bus.length / 2 - bus.exit.along;
 const TURNS: Readonly<Record<Exit, number>> = {
   ...{ left: Math.PI / 2, right: -Math.PI / 2, rear: Math.PI, front: 0 },
 };
-function exitPlace({ halfWidth, halfLength }: Box, exit: Exit): Local {
+function exitPlace(box: Box, exit: Exit): Local {
+  const { halfWidth, halfLength } = box;
   const [wide, long] = [halfWidth + ROOM, halfLength + ROOM];
   if (exit === "rear" || exit === "front")
     return { side: 0, along: exit === "rear" ? -long : long };
-  return { side: exit === "left" ? wide : -wide, along: 0.1 };
+  const along = isBus(box) ? halfLength - BUS_DOOR : 0.1;
+  return { side: exit === "left" ? wide : -wide, along };
 }
 
 function toLocal(box: Box, { x, z }: XZ): Local {
@@ -356,7 +363,9 @@ export function createDrivers() {
     { boxes, inside, railings = [] }: DriverWorld,
   ): Exit | undefined {
     const solid = [...boxes, ...railings];
-    const exits = EXITS.filter((exit) => !railBetween(box, placeAt(box, exit), railings));
+    const exits = (isBus(box) ? BUS_EXITS : EXITS).filter(
+      (exit) => !railBetween(box, placeAt(box, exit), railings),
+    );
     const open = exits.find((exit) => {
       const { x, z } = placeAt(box, exit);
       return !inside(x, z) && !solid.some((other) => circleOutOfBox(x, z, DRIVER_RADIUS, other));

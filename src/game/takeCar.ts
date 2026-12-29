@@ -107,6 +107,8 @@ export interface TakeOptions {
     Breakables,
     "standVehicle" | "parkedCars" | "parkedWhole" | "parkedHealth" | "takeParked" | "shoved"
   >;
+  /** REQ-103: the vehicles of the menu that drive in the traffic; undefined for other cars. */
+  readonly makeOfMenu: (car: TakenCar) => VehicleModel | undefined;
   readonly streetLife: Pick<StreetLife, "hideParked" | "showShoved"> | undefined;
   readonly otherShapes: () => number;
   /** Where a new car appears after an explosion. */
@@ -272,7 +274,7 @@ export function createTakeCar(game: TakeGame, options: TakeOptions) {
     const seen =
       kind === "police" || police.officers().some((one) => sees(one, box, insideFootprint));
     kinds[kind].detach(id);
-    const vehicle = createTakenModel(car);
+    const vehicle = options.makeOfMenu(car) ?? createTakenModel(car);
     made.add(vehicle);
     markMovers(vehicle.root);
     const session = newCarSession(poseOf(box));

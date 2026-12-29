@@ -5,6 +5,9 @@ import { Group, InstancedMesh, type MeshStandardMaterial } from "three";
 import { describe, expect, it, vi } from "vitest";
 import { pressSiren } from "../../../src/car/ownSiren";
 import { newCarSession, WRECK_SECONDS } from "../../../src/car/session";
+import { keepDamage } from "../../../src/car/swap";
+import type { TakenCar } from "../../../src/car/taken";
+import { takenSpec } from "../../../src/car/taken";
 import type { VehicleModel } from "../../../src/car/vehicleModel";
 import { plateOf } from "../../../src/cars/carFleet";
 import type { Box } from "../../../src/cars/collision";
@@ -82,6 +85,7 @@ function setup(more: Partial<TakeOptions> = {}) {
   const take = createTakeCar(game, {
     ...{ on: true, group, carSpawn: SPAWN, otherShapes: () => 0, porch: () => door },
     ...{ police, cancelCall: calls.cancelCall, placeCar: calls.placeCar },
+    makeOfMenu: () => undefined,
     breakables: {
       standVehicle(box) {
         street.solid.add(box);
@@ -201,6 +205,84 @@ describe("REQ-098 a car of the traffic", () => {
     run(1);
     expect(simulation.letGo).not.toHaveBeenCalled();
     expect([take.state.waits, play.vehicle]).toEqual([undefined, own]);
+  });
+});
+
+describe("REQ-103 a red car, a buggy or a bus of the traffic", () => {
+  /** The player has one of the menu, and one of the same kind stands beside them. */
+  function same(type: number, more: Partial<TakeOptions> = {}) {
+    const made: { car: TakenCar; model: VehicleModel; dispose: () => void }[] = [];
+    const makeOfMenu = (car: TakenCar) => {
+      const dispose = vi.fn();
+      const vehicle = Object.assign(fakeVehicle(takenSpec(type)), { seat: vi.fn(), dispose });
+      made.push({ car, model: asVehicle(vehicle), dispose });
+      return made.at(-1)?.model;
+    };
+    const all = setup({ makeOfMenu, ...more });
+    all.street.out = true;
+    all.street.traffic.push({
+      ...{ id: 7, variant: type, paint: 0xf2c014, box: boxAt(NEXT), health: 60 },
+    });
+    return { ...all, made };
+  }
+
+  it.each([9, 10, 11])("is the one that the menu's maker gives for the type %s", (type) => {
+    const { take, run, play, made, own, group, street } = same(type);
+    run(0.1);
+    expect(take.hint(false)).toBe("Press F to take this car");
+    take.press();
+    run(1);
+    expect(made.map(({ car }) => car)).toEqual([{ type, colour: 0xf2c014, plate: 7, health: 60 }]);
+    expect(play.vehicle).toBe(made[0]?.model);
+    expect(play.vehicle.spec).toBe(takenSpec(type));
+    expect(play.car).toMatchObject({ x: NEXT, z: 0, heading: 0, speed: 0 });
+    expect(play.session.damage.health).toBe(60);
+    // Both are in the street, and the own one is solid.
+    expect(group.children).toEqual([own.root, play.vehicle.root]);
+    expect(take.left.map(({ vehicle }) => vehicle)).toEqual([own]);
+    expect(street.solid.size).toBe(1);
+  });
+
+  it("can be changed for the own one of the same kind and back, with the damage of each", () => {
+    const { take, run, play, made, own, stand } = same(9);
+    play.session = keepDamage(play.session, { ...play.session.damage, health: 90 });
+    take.press();
+    run(1);
+    // F at the own one, which stands at x = 0.
+    stand(1.8);
+    run(0.1);
+    expect(take.press()).toBe(true);
+    expect([play.vehicle, play.session.damage.health]).toEqual([own, 90]);
+    stand(NEXT - 2);
+    run(0.1);
+    expect(take.press()).toBe(true);
+    expect([play.vehicle, play.session.damage.health]).toEqual([made[0]?.model, 60]);
+    expect(made[0]?.dispose).not.toHaveBeenCalled();
+  });
+
+  it("is freed once when it is one too many, and the others of its kind are not", () => {
+    const { take, run, play, made, own, stand, group, street } = same(11);
+    /** The next one from the traffic stands so far away. */
+    const next = (x: number) => {
+      take.press();
+      run(1);
+      street.traffic.push({ id: x, variant: 11, paint: 0, box: boxAt(x), health: 100 });
+      stand(x - 2);
+      run(0.1);
+    };
+    next(400);
+    next(800);
+    next(1200);
+    // The own bus is the oldest: it goes out of the street, but the menu still has it.
+    expect(group.children).not.toContain(own.root);
+    expect(made.map(({ dispose }) => vi.mocked(dispose).mock.calls.length)).toEqual([0, 0, 0]);
+    next(1600);
+    next(2000);
+    expect(made.map(({ dispose }) => vi.mocked(dispose).mock.calls.length)).toEqual([
+      1, 1, 0, 0, 0,
+    ]);
+    expect(group.children).toEqual(made.slice(2).map(({ model }) => model.root));
+    expect(play.vehicle).toBe(made[4]?.model);
   });
 });
 

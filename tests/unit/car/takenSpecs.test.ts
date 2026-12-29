@@ -2,11 +2,12 @@
 // REQ-098: each car of the street drives in its own way, and the police car is the best of all. The
 // numbers are measured with the real physics; docs/tech.md has the same table.
 import { describe, expect, it } from "vitest";
-import { redHatchback, VEHICLES } from "../../../src/car/spec";
+import { bus } from "../../../src/car/busSpec";
+import { buggy, redHatchback, VEHICLES } from "../../../src/car/spec";
 import { takenSpec, type TakenType } from "../../../src/car/taken";
-import { TAKEN_TYPES } from "../../../src/car/takenSpecs";
+import { isMenuSpec, TAKEN_TYPES } from "../../../src/car/takenSpecs";
 import { CAR_DESIGNS } from "../../../src/cars/carDesigns";
-import { CAR_SHAPES, POLICE_VARIANT } from "../../../src/cars/carShapes";
+import { BUGGY, BUS, CAR_SHAPES, POLICE_VARIANT, RED_CAR } from "../../../src/cars/carShapes";
 import { actionOf } from "../../../src/game/actionTable";
 import { seatOf } from "../../../src/game/play";
 import { braking, cornering, laneChange, leftAlone, sprint, topSpeed } from "./takenDrive";
@@ -128,6 +129,26 @@ describe("REQ-098 the numbers of a taken car", () => {
       expect(keys).toEqual(["enter", "honk", "repair", "boost"]);
     }
     expect(redHatchback.taken).toBeUndefined();
+  });
+
+  it.each([
+    [RED_CAR, redHatchback],
+    [BUGGY, buggy],
+    [BUS, bus],
+  ])(
+    "REQ-103 are those of the menu for the type %s, and only `taken` tells the two apart",
+    (type, own) => {
+      expect(takenSpec(type)).toEqual({ ...own, taken: type });
+      expect(takenSpec(type)).toBe(takenSpec(type));
+      expect(own.taken).toBeUndefined();
+      expect([isMenuSpec(own), isMenuSpec(takenSpec(type))]).toEqual([true, true]);
+    },
+  );
+
+  it("REQ-103 are none of the menu for the other cars of the street", () => {
+    expect(TAKEN_TYPES.map((type) => isMenuSpec(takenSpec(type)))).toEqual(
+      TAKEN_TYPES.map(() => false),
+    );
   });
 
   it("is that of the hatchback for a type that nobody knows", () => {

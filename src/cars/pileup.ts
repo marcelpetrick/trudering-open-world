@@ -5,7 +5,7 @@
  * other wrecks, and is taken away once it rests out of view (the wreck rule of REQ-026). No
  * three.js: wrecks.ts draws them.
  */
-import { CAR_SHAPES, heightOf } from "./carShapes";
+import { ALL_SHAPES, heightOf } from "./carShapes";
 import { boxContact, touchPoint, type Box, type Velocity } from "./collision";
 import {
   bodyBox,
@@ -49,7 +49,7 @@ const DENTS = 3;
 /** What the pile-up needs to know of a traffic car. */
 export interface ThrownCar {
   readonly id: number;
-  /** Index into CAR_SHAPES. */
+  /** Index into ALL_SHAPES. */
   readonly variant: number;
   readonly paint: number;
   /** m/s along its heading. */
@@ -149,7 +149,7 @@ export function createPileup(
 
   /** Makes a wreck of a car, which moves on as it did. */
   function add(car: ThrownCar, pose: Pose2): Wreck {
-    const shape = CAR_SHAPES[car.variant] ?? CAR_SHAPES[0];
+    const shape = ALL_SHAPES[car.variant] ?? ALL_SHAPES[0];
     const body = createBody({ ...pose, speed: car.speed }, shape, world.groundAt(pose.x, pose.z));
     const wreck: Wreck = {
       id: car.id,

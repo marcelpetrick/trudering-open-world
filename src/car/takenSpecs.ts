@@ -5,7 +5,8 @@
  * feel different from another. The table of the results is in docs/tech.md.
  */
 import { CAR_DESIGNS, type CarDesign } from "../cars/carDesigns";
-import { CAR_SHAPES, POLICE_VARIANT, type CarShape } from "../cars/carShapes";
+import { CAR_SHAPES, POLICE_VARIANT, RED_CAR, type CarShape } from "../cars/carShapes";
+import { MENU_SPECS } from "../cars/streetVehicles";
 import { redHatchback, type VehicleSpec } from "./spec";
 import type { TakenType } from "./taken";
 
@@ -181,11 +182,21 @@ function specOf(type: TakenType, { top, torque, more }: Feel): VehicleSpec {
 const STREET_SPECS = FEELS.map((feel, variant) => specOf(variant, feel));
 const POLICE_SPEC = specOf("police", POLICE_FEEL);
 
-/** All types that the player can take. */
+/**
+ * REQ-103: a red car, a buggy or a school bus of the traffic drives as that of the menu. `taken` tells
+ * the two apart, so that the menu marks only the own one (A-263).
+ */
+const MENU_TAKEN = MENU_SPECS.map((spec, i): VehicleSpec => ({ ...spec, taken: RED_CAR + i }));
+
+/** True for the vehicles with the numbers of the menu, also those from the traffic. */
+export const isMenuSpec = ({ taken }: Pick<VehicleSpec, "taken">): boolean =>
+  taken === undefined || (taken !== "police" && taken >= RED_CAR);
+
+/** All types that are drawn as the cars of the street. */
 export const TAKEN_TYPES: readonly TakenType[] = [...STREET_SPECS.keys(), "police"];
 
 /** The numbers of a type; an unknown one drives as the hatchback. */
 export const specOfType = (type: TakenType): VehicleSpec =>
   type === "police" || type === POLICE_VARIANT
     ? POLICE_SPEC
-    : (STREET_SPECS[type] ?? (STREET_SPECS[0] as VehicleSpec));
+    : (STREET_SPECS[type] ?? MENU_TAKEN[type - RED_CAR] ?? (STREET_SPECS[0] as VehicleSpec));

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-078: the horn of each type of car, its strokes, and how the player hears it.
 import { afterEach, describe, expect, it } from "vitest";
+import { ownHornOf, type DiscHorn } from "../../../src/audio/ownHorn";
 import { hearHorn, hornOf, strokesOf, type HornEar, type HornPlace } from "../../../src/audio/horn";
 import { CAR_MIX, CAR_SHAPES } from "../../../src/cars/carShapes";
 import { DAY, light } from "../../../src/look/light";
@@ -48,6 +49,20 @@ describe("REQ-078 the horn of a type", () => {
     expect(hornOf(1, 7)).toEqual(hornOf(1, 7));
     // A type without a horn of its own has that of the first one.
     expect(hornOf(99, 7)).toEqual(hornOf(0, 7));
+  });
+
+  it("is that of the menu's vehicle for a red car, a buggy and a school bus (REQ-103)", () => {
+    for (const [variant, id] of [
+      [9, "hatchback"],
+      [10, "buggy"],
+      [11, "bus"],
+    ] as const) {
+      const own = ownHornOf(id) as DiscHorn;
+      const { hz, thin } = hornOf(variant, 1);
+      // Two of a kind differ by a few cents.
+      hz.forEach((tone, i) => expect(tone / (own.tones[i] as number)).toBeCloseTo(1, 1));
+      expect(thin).toBe(own.thin);
+    }
   });
 
   it("sounds once, or twice for a double tap", () => {

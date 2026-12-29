@@ -4,6 +4,7 @@
 import { gearLabel, type CarState } from "../car/physics";
 import { bus } from "../car/busSpec";
 import { buggy, redHatchback, tank, type VehicleId, type VehicleSpec } from "../car/spec";
+import { isMenuSpec } from "../car/takenSpecs";
 import type { PlayerState } from "../game/playerPlace";
 
 export interface DialScale {
@@ -115,7 +116,7 @@ export function readGauge(
 ): Gauge | undefined {
   if (plane) return { scale: PLANE_SCALE, speed: Math.hypot(plane.vx, plane.vy, plane.vz) * 3.6 };
   if (state !== "car") return undefined;
-  const scale = spec.taken === undefined ? SCALES[spec.id] : takenScale(spec);
+  const scale = isMenuSpec(spec) ? SCALES[spec.id] : takenScale(spec);
   const kmh = Math.abs(car.speed) * 3.6;
   const speed = kmh < REST ? 0 : kmh;
   if (!scale.engine) return { scale, speed };

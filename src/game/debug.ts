@@ -444,6 +444,15 @@ export function installTakeCar(view: TestView, search: string, take: (car: Taken
   });
 }
 
+/** REQ-103: puts a car of a type into the traffic near a place, only with ?teleport in the URL. */
+export function installSendCar(
+  view: TestView,
+  search: string,
+  send: (type: number, x: number, z: number) => number | undefined,
+) {
+  if (new URLSearchParams(search).has("teleport")) view.add({ sendCar: send });
+}
+
 export interface TeleportSources {
   readonly play: Pick<Play, "orbit" | "picnic">;
   readonly porch: Pick<Porch<House>, "house"> | undefined;

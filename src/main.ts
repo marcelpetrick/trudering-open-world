@@ -39,6 +39,7 @@ import { createGarage, createVehicleChange, ofMenu } from "./car/change";
 import { sirenSounds } from "./car/ownSiren";
 import { redHatchback, VEHICLES } from "./car/spec";
 import { createTakenModel, rehearseTaken } from "./car/taken";
+import { createTakenMenu } from "./car/takenMenu";
 import { createStunts } from "./car/stunts";
 import { rehearseTank } from "./car/tank";
 import { buildVehicle } from "./car/vehicles";
@@ -59,7 +60,13 @@ import { OPEN_GARAGE, STOP_ERRAND, STOP_RACE } from "./game/actionTable";
 import { createActions } from "./game/actions";
 import { createDriving } from "./game/driving";
 import { jumpHeld, flyRise, isGameKey, isMoveKey, moveInput, routeKey } from "./game/input";
-import { createTestView, installTakeCar, installTeleport, type GameView } from "./game/debug";
+import {
+  createTestView,
+  installSendCar,
+  installTakeCar,
+  installTeleport,
+  type GameView,
+} from "./game/debug";
 import { dangersOf } from "./game/dangers";
 import { installFeatures } from "./game/features";
 import { createFrame, type Moment, type PlayerMoment } from "./game/frame";
@@ -1096,8 +1103,17 @@ async function start() {
     lookAt.set(target.x, target.y, target.z);
     camera.lookAt(lookAt);
   }
+  /** REQ-103: a red car, a buggy or a school bus of the traffic in the hands of the player. */
+  const takenMenu = createTakenMenu({
+    page: window,
+    // The sound of now: after an error the guard makes a new one.
+    sound: (sound) => {
+      audio.ride(sound);
+    },
+  });
   // REQ-098: the cars of the street. In the scenes of the tests F only gets in as before.
   const taking = createTakeCar(host, {
+    makeOfMenu: (car) => takenMenu.make(car),
     ...{ on: !manual, group: garage.group, police, breakables, streetLife, otherShapes, carSpawn },
     porch: () => porch,
     cancelCall: () => {
@@ -2266,9 +2282,12 @@ async function start() {
     ...{ resetCar: driving.reset, placeWalker, leavePogo },
   });
   installTakeCar(view, window.location.search, (car) => {
-    changeVehicle.take(createTakenModel(car), car.health);
+    changeVehicle.take(takenMenu.make(car) ?? createTakenModel(car), car.health);
     if (play.mode.ground === "walk") setMode(pressUse(play.mode, true, false));
   });
+  installSendCar(view, window.location.search, (type, x, z) =>
+    npcs.now?.simulation.send(type, { x, z }),
+  );
   // REQ-080: what loads after the first picture. The menus come first: the player may ask for them.
   const late = createLateQueue(window, (name, error) => {
     guard.missing(`A late part (${name}) does not load: ${messageOf(error)}`);
@@ -2277,6 +2296,19 @@ async function start() {
   late.add("parachute poses", () => air.loadPoses());
   if (!manual) late.add("vehicles", () => garage.ahead());
   if (!manual) late.add("the voice of the driver", () => smokeLine.load());
+  // REQ-103: the red cars, the buggies and the school buses among the other cars.
+  if (!manual)
+    late.add("the menu's vehicles in the traffic", async () => {
+      const { openMenuTraffic } = await import("./game/menuTraffic");
+      await openMenuTraffic({
+        ...{ people: npcs, page: window, compile: (group) => late.during(compile(group)) },
+        models: takenMenu,
+        surfaceAt: (x, z) => world.roads?.surfaceAt(x, z) ?? "carriageway",
+        failed: (error) => {
+          guard.missing(`A vehicle of the traffic does not load: ${messageOf(error)}`);
+        },
+      });
+    });
   late.add("torn bark", () => world.loadTreeWounds().catch(barkMissing));
   late.add("meadow", meadowReady);
   // Beside the dial, so it goes with the dial when that one fails.

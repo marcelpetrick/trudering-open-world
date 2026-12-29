@@ -4,14 +4,14 @@
  * slides on and off at the end, or creeps off when it is slow. So nothing moves it out sideways in
  * one step. Pure state, one step of 1/60 s at a time.
  */
-import { CAR_SHAPES } from "../cars/carShapes";
+import { ALL_SHAPES } from "../cars/carShapes";
 import { boxContact, type Box, type CarBox } from "../cars/collision";
 import { GRAVITY, type Flight, type GroundAt } from "./flight";
 import { CAR_STEP_SECONDS, type CarState, type TyreState } from "./physics";
 import type { VehicleSpec } from "./spec";
 
 /** The lowest and the highest roof (m) of the cars on the streets. */
-const HEIGHTS = CAR_SHAPES.map(({ height }) => height);
+const HEIGHTS = ALL_SHAPES.map(({ height }) => height);
 const [LOWEST, HIGHEST] = [Math.min(...HEIGHTS), Math.max(...HEIGHTS)];
 /** The vehicle stays this much (m) higher than the roof, so that it still passes over the car. */
 const SKIN = 0.01;

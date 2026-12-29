@@ -54,6 +54,7 @@ describe("NPC reactions in the simulation (REQ-028)", () => {
     const pose = carPose(graph, car);
     expect(shown).toEqual({
       id: car.id,
+      type: car.variant,
       state: car.state,
       x: pose.x,
       z: pose.z,

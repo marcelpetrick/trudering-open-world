@@ -55,6 +55,7 @@ async function open({ roads = true, calm = false } = {}) {
       sight: { canSee: () => state.seen },
     },
     {
+      makeOfMenu: () => undefined,
       ...{ on: true, group, breakables, streetLife: undefined, otherShapes: () => 0 },
       ...{ carSpawn: { x: 0, z: 300, heading: 0 }, porch: () => undefined, cancelCall: vi.fn() },
       placeCar: () => {

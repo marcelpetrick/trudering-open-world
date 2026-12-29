@@ -60,7 +60,11 @@ import {
   type PlayerVehicle,
 } from "./simulation";
 import type { CarDamage } from "../cars/crashDamage";
-import type { Wreck, WreckEvent } from "../cars/pileup";
+import { isMenuType } from "../cars/carShapes";
+import { createMenuCars } from "../cars/menuCars";
+import type { MenuForms } from "../cars/menuForm";
+import { createMenuWrecks } from "../cars/menuWrecks";
+import { MAX_WRECKS, type Wreck, type WreckEvent } from "../cars/pileup";
 import type { BreakKind } from "../street/breakRules";
 import type { PostKind } from "../street/posts";
 import * as palette from "./palette";
@@ -153,6 +157,8 @@ export interface LayerLife {
 const DRAW_DISTANCE = 250;
 /** REQ-026, A-341: nor are cars from here on. There a car is three pixels wide in a window of 720 lines. */
 const CAR_DRAW_DISTANCE = 350;
+/** REQ-103: half the length of the school bus (m) and a bit: it is in view when a part of it is. */
+const MENU_RADIUS = 5.4;
 /** Speech bubbles further than this from the camera are not drawn. */
 const BUBBLE_DISTANCE = 90;
 /** People further than this stand still in the picture (a cheap level of detail). */
@@ -314,6 +320,13 @@ function createMesh(
   return mesh;
 }
 
+interface Point {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+}
+const pointOf = ({ x, y, z }: Point): Point => ({ x, y, z });
+
 const BLACK = new Color(0);
 function setColour(
   target: InstancedBufferAttribute,
@@ -395,10 +408,18 @@ export function createNpcLayer(streets: RoadGraph, options: NpcLayerOptions) {
   const looseParts = createLooseParts(object3d, options.heightAt);
   const skidMarks = createSkidMarks(object3d, options.heightAt);
   const steam = createSteam(object3d);
-  const wrecks = createWrecks(object3d, people, (at, body, id) => {
+  const shatter = (at: { x: number; y: number; z: number }, body: Body, id: number) => {
     looseParts.drop({ kind: "glass", ...at, heading: 0, length: 0 }, body, 0);
     forward({ kind: "glass", id, ...at, speed: 0 }, body);
-  });
+  };
+  const wrecks = createWrecks(object3d, people, shatter);
+  // REQ-103: the red cars, the buggies and the school buses, also those that were hit.
+  const menuCars = createMenuCars(object3d, carCount + MAX_WRECKS);
+  const menuWrecks = createMenuWrecks(shatter);
+  function syncWrecks(own: readonly Wreck[]) {
+    wrecks.sync(own.filter(({ variant }) => !isMenuType(variant)));
+    menuWrecks.sync(own.filter(({ variant }) => isMenuType(variant)));
+  }
   /** The cars with a mesh of their own; a car that is hit again is a wreck again. */
   const ownMeshes = () => [...simulation.aftermath.battered.values(), ...simulation.wrecks];
   /** True while the player's car throws or hits a car (its events are the player's hit). */
@@ -421,11 +442,14 @@ export function createNpcLayer(streets: RoadGraph, options: NpcLayerOptions) {
     const { kind, id, x, y, z, speed } = event;
     const fx = { kind, id, x, y, z, speed };
     if (event.kind !== "scrape") {
-      wrecks.sync(ownMeshes());
-      wrecks.dent(event.id, event);
+      syncWrecks(ownMeshes());
+      // Only one of the two knows this car.
+      wrecks.dent(id, event);
+      menuWrecks.dent(id, event);
       // The simulation has added this hit to the damage already.
       const damage = simulation.aftermath.damageOf(id) as CarDamage;
       scatter({ ...wreck, parts: wrecks.wear(id, damage) });
+      scatter({ ...wreck, parts: menuWrecks.wear(id, damage) });
       scatter({ ...wreck, parts: wrecks.unlid(id, event) });
     }
     forward(fx, wreck.body);
@@ -494,13 +518,29 @@ export function createNpcLayer(streets: RoadGraph, options: NpcLayerOptions) {
       .filter(({ car }) => !simulation.aftermath.battered.has(car.id));
     // REQ-088: whoever stands beside their car is not in it, too.
     const outside = new Set(simulation.aftermath.drivers.map(({ id }) => id));
+    const away = ({ x, y, z }: Point) => Math.hypot(x - eye.x, y - eye.y, z - eye.z);
+    const poseOf = (id: number) => {
+      const driven = motion.of(id) ?? STILL;
+      return outside.has(id) ? { ...driven, driver: 0 } : driven;
+    };
+    const isOfMenu = ({ car }: (typeof carItems)[number]) => isMenuType(car.variant);
+    const others = carItems.filter((item) => !isOfMenu(item));
     cars.begin();
-    drawnCars = packInstances(carItems, eye, frustum, CAR_DRAW_DISTANCE, 3.2, (item) => {
-      const driven = motion.of(item.car.id) ?? STILL;
-      const pose = outside.has(item.car.id) ? { ...driven, driver: 0 } : driven;
-      cars.put(item.car, item, pose, Math.hypot(item.x - eye.x, item.y - eye.y, item.z - eye.z));
+    drawnCars = packInstances(others, eye, frustum, CAR_DRAW_DISTANCE, 3.2, (item) => {
+      cars.put(item.car, item, poseOf(item.car.id), away(item));
     });
     cars.end();
+    menuCars.begin();
+    const pack = <T extends Point>(items: readonly T[], write: (item: T) => void) =>
+      packInstances(items, eye, frustum, CAR_DRAW_DISTANCE, MENU_RADIUS, write);
+    drawnCars += pack(carItems.filter(isOfMenu), (item) => {
+      menuCars.put(item.car, item, poseOf(item.car.id), away(item));
+    });
+    const hit = Array.from(menuWrecks.all(), (item) => ({ ...pointOf(item.body), item }));
+    pack(hit, ({ item, ...point }) => {
+      menuCars.put(item, item.place, item.pose, away(point), item.harm);
+    });
+    menuCars.end();
     const personMatrices = people.instanceMatrix.array as Float32Array;
     const { pedestrians, aftermath } = simulation;
     // The drivers who yell and the guests of the bus come before the crowd: when more people are in
@@ -615,6 +655,12 @@ export function createNpcLayer(streets: RoadGraph, options: NpcLayerOptions) {
     fenceBetween: options.fenceBetween,
     /** REQ-026: the most people at once. */
     most: (options.pedestrianRing ?? PEDESTRIAN_RING).target,
+    /** The lanes on which the traffic drives, with the turns at the cut ends of the streets. */
+    graph,
+    /** REQ-103: how a vehicle of the menu looks in the traffic; `simulation.admit` lets it come. */
+    dress(variant: number, forms: MenuForms) {
+      menuCars.add(variant, forms);
+    },
     /** REQ-073: draws each kind of car once unseen, until the returned function runs. */
     rehearse(): () => void {
       const undo = [cars.rehearse(), wrecks.rehearse()];
@@ -627,6 +673,7 @@ export function createNpcLayer(streets: RoadGraph, options: NpcLayerOptions) {
      * parked cars go on in their meshes.
      */
     dispose() {
+      menuCars.dispose();
       cars.dispose();
       object3d.remove(...cars.meshes);
       wrecks.dispose();
@@ -659,14 +706,14 @@ export function createNpcLayer(streets: RoadGraph, options: NpcLayerOptions) {
       const { aftermath } = simulation;
       aftermath.heal(OWN_SHAPES - simulation.wrecks.length - (view.dentedPolice ?? 0), eye);
       const own = ownMeshes();
-      wrecks.sync(own);
+      syncWrecks(own);
       wrecks.refresh();
       const outside = new Set(aftermath.drivers.map(({ id }) => id));
       // One who drives on can flash the headlights too (REQ-078).
       const flashing = new Set(simulation.cars.flatMap(({ id, flash }) => (flash ? [id] : [])));
-      wrecks.update(seconds, aftermath.waits, (id) =>
-        outside.has(id) ? 0 : flashing.has(id) ? 2 : 1,
-      );
+      const driverOf = (id: number) => (outside.has(id) ? 0 : flashing.has(id) ? 2 : 1);
+      wrecks.update(seconds, aftermath.waits, driverOf);
+      menuWrecks.update(seconds, aftermath.waits, driverOf);
       looseParts.step(seconds);
       skidMarks.step(seconds, simulation.wrecks);
       steam.step(

@@ -5,6 +5,8 @@
  * wish loads again.
  */
 
+import type { Steps } from "./steps";
+
 export interface LaterOptions<T> {
   readonly load: () => Promise<T>;
   /** Says that the part did not load; `asked` is true when the player waits for it. */
@@ -62,4 +64,21 @@ type Page = Pick<Window, "setTimeout"> & Partial<Pick<Window, "requestIdleCallba
 export function whenIdle(page: Page, work: () => void) {
   if (page.requestIdleCallback) page.requestIdleCallback(work, { timeout: IDLE_WAIT });
   else page.setTimeout(work, IDLE_WAIT);
+}
+
+/** So long (ms) `idly` works in one idle turn. */
+export const WORK = 5;
+
+/** Does the steps in idle turns, so that no picture waits for them. */
+export async function idly<T>(page: Page, steps: Steps<T>): Promise<T> {
+  for (;;) {
+    await new Promise<void>((done) => {
+      whenIdle(page, done);
+    });
+    const end = performance.now() + WORK;
+    do {
+      const step = steps.next();
+      if (step.done) return step.value;
+    } while (performance.now() < end);
+  }
 }

@@ -51,6 +51,14 @@ describe("the scales (REQ-064)", () => {
     expect(scaleOf(redHatchback)).toBe(vehicleScale("hatchback"));
   });
 
+  it("REQ-103 are those of the menu in a red car, a buggy and a bus of the traffic", () => {
+    const ids = ["hatchback", "buggy", "bus"] as const;
+    const scales = ids.map((_, i) => readGauge("car", car(10), takenSpec(9 + i), undefined)?.scale);
+    ids.forEach((id, i) => {
+      expect(scales[i]).toBe(vehicleScale(id));
+    });
+  });
+
   it("has one of its own for the airplane, without a town limit and an engine", () => {
     expect(PLANE_SCALE).toEqual({ max: 220, step: 20, air: true });
     // The fastest climb at full speed.

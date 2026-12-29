@@ -14,7 +14,7 @@ Press **G** while the vehicle stands to choose one of them, one of ten colours, 
 
 - **Repair.** Hold **R**, or **Fix**, in the car or within 4 m of it. From 0 to 100 % takes 3 s.
 - **Call the car.** Tap **S** on foot, or tap **Call car**. It drives up to you and stops within 4 m. Hold **S** to walk backwards.
-- **Take a car.** Walk up to a car that stands, at a light, in a queue or at the kerb, and press **F** or tap **Take car**. The driver gets out, complains, and the car is yours, with its colour and its damage. Your old vehicle waits where you left it: press **F** there to take it back. An empty police car works, too, but then the police come. It is the fastest car of all, and **B**, or **Siren**, turns its siren and blue lights on and off.
+- **Take a car.** Walk up to a car that stands, at a light, in a queue or at the kerb, and press **F** or tap **Take car**. The driver gets out, complains, and the car is yours, with its colour and its damage. That works with a red car, a buggy and a school bus of the traffic, too, and people ride along in the bus. To stop one, stand on its lane. Your old vehicle waits where you left it: press **F** there to take it back. An empty police car works, too, but then the police come. It is the fastest car of all, and **B**, or **Siren**, turns its siren and blue lights on and off.
 - **Borrow a bicycle.** Bicycles stand at the station, schools, churches, playgrounds, shops and benches. Walk up to one, and you get on by yourself. Press **F** to get off: it stays there, and your own vehicle still waits where you left it. To get on the same one again, walk 3 m away from it first.
 - **Dial.** It shows the speed, the gear, the engine speed and the kilometres; the 50 km/h mark is red. The airplane has a scale of its own, up to 220 km/h.
 
@@ -25,7 +25,7 @@ Press **G** while the vehicle stands to choose one of them, one of ten colours, 
 - **Horn.** Press **B**. Each vehicle has a sound of its own, the bicycle rings a bell, and people near you turn round.
 - **What gives way.** Every car breaks through a hedge at 10 km/h, and through fences, benches and bus shelters. At 50 km/h it fells a tree. Slower hits tear the bark until the tree falls. Only houses hold. The gaps stay open until you reload the page.
 - **Signs, lamps and traffic lights.** The first hit bends them, the second knocks them flat with sparks, and each hit dents the car. A knocked-out traffic light goes dark.
-- **Traffic.** Eight types of cars, from the small car to the delivery van and the cream taxi. They stop at red lights, and drivers honk when they have a reason. Ram one from the side and it takes off, rolls over and lands on its roof. After a crash the driver gets out and complains.
+- **Traffic.** Eight types of cars, from the small car to the delivery van and the cream taxi. Red cars, buggies and now and then a yellow school bus drive among them. They stop at red lights, and drivers honk when they have a reason. Ram one from the side and it takes off, rolls over and lands on its roof. After a crash the driver gets out and complains.
 - **Drift.** Pull the handbrake with **Space** in a bend, then hold the slide with gas and steering. On grass each vehicle leaves its own tracks, which fade within a minute.
 - **Jump.** Ten steep wooden ramps stand on the open ground around the town. At 60 km/h you fly about 24 m, at 100 km/h about 55 m and 6 m high. A crowd cheers, and the game shows your longest jump. A landing from 100 km/h on costs the red car some health.
 

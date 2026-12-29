@@ -61,7 +61,7 @@ const ROW = 2048;
  * The road is not flat where the dark ground is. In depth the ground counts as this much (m) nearer
  * to the camera, so that a slope does not cut it off.
  */
-const GROUND_LIFT = 0.25;
+export const GROUND_LIFT = 0.25;
 /** So much for the lamps, the plates and the grille of a dented car: a dent may cross them. */
 const FACE_LIFT = 0.08;
 
@@ -626,7 +626,7 @@ if (${is(FINISH.paint)} && vWear > 0.0) {
 `;
 
 /** Puts code into a shader after one of the chunks of three.js. */
-function after(source: string, chunk: string, code: string): string {
+export function after(source: string, chunk: string, code: string): string {
   const line = `#include <${chunk}>`;
   if (!source.includes(line)) throw new Error(`The shader of three.js has no ${chunk}.`);
   return source.replace(line, () => `${line}\n${code}`);
@@ -646,7 +646,7 @@ function uniformsOf() {
 type Quad = [number, number, number, number];
 
 /** The colour replaces what is there; the alpha of the picture itself stays 1. */
-const REPLACE = {
+export const REPLACE = {
   blending: CustomBlending,
   ...{ blendSrc: OneFactor, blendDst: ZeroFactor },
   ...{ blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor },

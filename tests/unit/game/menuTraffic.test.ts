@@ -1,0 +1,124 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// REQ-103: the menu's vehicles come into the traffic after the start, one type after the other, and an
+// error costs one type only.
+import { BoxGeometry, Group, Mesh, MeshStandardMaterial } from "three";
+import { describe, expect, it, vi } from "vitest";
+import type { VehicleModel } from "../../../src/car/vehicleModel";
+import { BUS_BODY, openMenuTraffic } from "../../../src/game/menuTraffic";
+import type { People } from "../../../src/npc/scene";
+import { longWays } from "../../../src/npc/longWays";
+import { straight } from "../npc/fixtures";
+
+const graph = straight(400);
+const surfaceAt = () => "carriageway" as const;
+
+/** The people of the game: each has a graph, and notes what it gets. */
+function layerOf(log: string[], name = "") {
+  const ways: unknown[] = [];
+  const layer = {
+    ...{ graph, object3d: new Group() },
+    dress: (type: number) => log.push(`${name}dress ${type}`),
+    simulation: {
+      admit(type: number, lanes?: ReadonlySet<number>) {
+        log.push(`${name}admit ${type}`);
+        ways.push(lanes);
+      },
+    },
+  };
+  return { layer: layer as unknown as People, ways };
+}
+
+function setup({ broken = [] as number[], empty = false } = {}) {
+  const log: string[] = [];
+  const first = layerOf(log);
+  const listeners: ((people: People) => void)[] = [];
+  const people = {
+    now: empty ? undefined : first.layer,
+    onPeople(listener: (people: People) => void) {
+      listeners.push(listener);
+      if (people.now) listener(people.now);
+    },
+  };
+  const failed = vi.fn();
+  const compile = vi.fn(() => {
+    log.push("compile");
+    return Promise.resolve();
+  });
+  const models = {
+    loadBus: () => {
+      log.push("load the bus");
+      return Promise.resolve();
+    },
+    // eslint-disable-next-line require-yield -- built in one step
+    *prepare(type: number): Generator<undefined, VehicleModel> {
+      log.push(`build ${type}`);
+      if (broken.includes(type)) throw new Error(`no model ${type}`);
+      const root = new Group();
+      root.add(new Mesh(new BoxGeometry(2, 1, 4), new MeshStandardMaterial()));
+      return { root, place: () => undefined } as unknown as VehicleModel;
+    },
+  };
+  const page = { setTimeout: (work: () => void) => (queueMicrotask(work), 0) };
+  const done = openMenuTraffic({
+    ...{ people, surfaceAt, compile, failed, models },
+    page: page,
+  });
+  return { log, first, people, listeners, failed, compile, done };
+}
+const BUILT = (type: number) => [`build ${type}`, `dress ${type}`, "compile", `admit ${type}`];
+
+describe("REQ-103 the menu's vehicles come into the traffic", () => {
+  it("each once its form and its shaders are there, the bus last and with its lanes", async () => {
+    const { log, first, failed, done } = setup();
+    // Nothing happens in the turn of the start.
+    expect(log).toEqual([]);
+    await done;
+    expect(log).toEqual([...BUILT(9), ...BUILT(10), "load the bus", ...BUILT(11)]);
+    expect(first.ways).toEqual([undefined, undefined, longWays(graph, BUS_BODY, surfaceAt)]);
+    expect(failed).not.toHaveBeenCalled();
+  });
+
+  it("the others come when one of them fails (REQ-080)", async () => {
+    const { log, failed, done } = setup({ broken: [10] });
+    await done;
+    expect(log.filter((line) => line.startsWith("admit"))).toEqual(["admit 9", "admit 11"]);
+    expect(failed.mock.calls).toEqual([[new Error("no model 10")]]);
+  });
+
+  it("a new layer of the people after an error gets all that is ready (REQ-080)", async () => {
+    const { log, people, listeners, failed, compile, done } = setup();
+    await done;
+    log.length = 0;
+    const next = layerOf(log, "new ");
+    people.now = next.layer;
+    for (const listener of listeners) listener(next.layer);
+    await new Promise((go) => setTimeout(go, 0));
+    expect(log.filter((line) => line !== "compile")).toEqual([
+      ...["new dress 9", "new dress 10", "new dress 11"],
+      ...["new admit 9", "new admit 10", "new admit 11"],
+    ]);
+    expect(next.ways[2]).toBeInstanceOf(Set);
+    compile.mockRejectedValue(new Error("no shader"));
+    for (const listener of listeners) listener(next.layer);
+    await new Promise((go) => setTimeout(go, 0));
+    expect(failed).toHaveBeenCalledTimes(3);
+  });
+
+  it("waits for a new layer while there is none, and does nothing without people", async () => {
+    const gone = setup();
+    const { layer } = gone.first;
+    // The layer breaks while the first form is made.
+    Object.defineProperty(gone.people, "now", {
+      get: () => (gone.log.length === 0 ? layer : undefined),
+    });
+    await gone.done;
+    expect(gone.log).toEqual(["build 9"]);
+    for (const listener of gone.listeners) listener(layer);
+    await new Promise((go) => setTimeout(go, 0));
+    expect(gone.log).toEqual(["build 9", "dress 9", "compile", "admit 9"]);
+
+    const none = setup({ empty: true });
+    await none.done;
+    expect(none.log).toEqual([]);
+  });
+});

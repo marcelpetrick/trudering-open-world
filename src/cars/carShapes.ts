@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { bus } from "../car/busSpec";
+import { buggy, redHatchback, type VehicleSpec } from "../car/spec";
+
 /**
  * The body types of the traffic and parked cars (REQ-077): outline, height and mass, in metres and
  * kg. Each car faces +z; the cabin spans from `cabinRear` to `cabinFront` at the belt line and is
@@ -21,6 +24,7 @@ export interface CarShape {
   readonly paint?: number;
 }
 
+/** The types that are drawn from one mould (carMold.ts). */
 export const CAR_SHAPES: readonly [CarShape, ...CarShape[]] = [
   {
     name: "hatchback",
@@ -139,6 +143,37 @@ export const CAR_SHAPES: readonly [CarShape, ...CarShape[]] = [
 /** The police car (REQ-051): it is no part of the traffic. */
 export const POLICE_VARIANT = 8;
 
+/** REQ-103: the vehicles of the menu that drive in the traffic. They stand as no parked car. */
+export const [RED_CAR, BUGGY, BUS] = [
+  CAR_SHAPES.length,
+  CAR_SHAPES.length + 1,
+  CAR_SHAPES.length + 2,
+] as const;
+export const isMenuType = (variant: number): boolean => variant >= RED_CAR;
+
+type Cabin = Pick<CarShape, "belt" | "cabinRear" | "cabinFront" | "roofRear" | "roofFront">;
+const ofMenu = (
+  name: string,
+  { length, width, height, mass }: VehicleSpec,
+  cabin: Cabin,
+): CarShape => ({ name, length, width, height, mass, ...cabin });
+
+/** All types that something can hit, with those of the menu: their models are in src/car. */
+export const ALL_SHAPES: readonly [CarShape, ...CarShape[]] = [
+  ...CAR_SHAPES,
+  ofMenu("red car", redHatchback, {
+    ...{ belt: 0.88, cabinRear: -1.8, cabinFront: 0.8, roofRear: -1.24, roofFront: 0.2 },
+  }),
+  ofMenu("buggy", buggy, {
+    ...{ belt: 0.86, cabinRear: -1.36, cabinFront: 0.62, roofRear: -0.5, roofFront: 0.12 },
+  }),
+  // Both ends of the bus are walls up to its roof.
+  ofMenu("school bus", bus, {
+    ...{ belt: 1.2, cabinRear: -bus.length / 2, cabinFront: bus.length / 2 },
+    ...{ roofRear: -bus.length / 2, roofFront: bus.length / 2 },
+  }),
+];
+
 /** How often each type comes: one turn of the mix has each index of CAR_SHAPES so many times. */
 export const CAR_MIX: readonly number[] = [
   0, 1, 2, 3, 5, 4, 0, 5, 2, 0, 1, 4, 5, 0, 2, 6, 5, 4, 1, 0, 3, 2, 5, 7,
@@ -156,12 +191,24 @@ export const PAINTS: readonly number[] = [
   ...[BLUE, BLACK, GREY, WHITE, GREEN, SLATE, BLACK, NAVY, WHITE, IRON, BLACK, RED],
 ];
 
+/** REQ-103: the paints of the menu's vehicles, those of the paint shop: the bus is mostly yellow. */
+const [BRIGHT_RED, YELLOW, ORANGE, MEADOW, SKY] = [
+  0xb8142c, 0xf2c014, 0xe0661a, 0x2f7d46, 0x1746c8,
+];
+const MENU_PAINTS: readonly (readonly number[])[] = [
+  [BRIGHT_RED],
+  [BRIGHT_RED, YELLOW, ORANGE, MEADOW, SKY],
+  [YELLOW, YELLOW, YELLOW, YELLOW, 0xf0f0ea],
+];
+
 /** The type of a car by its number in a list or a draw from the mix. */
 export const variantOf = (index: number): number => CAR_MIX[index % CAR_MIX.length] ?? -1;
 
 /** The height (m) of a car of this type. */
-export const heightOf = (variant: number): number => (CAR_SHAPES[variant] ?? CAR_SHAPES[0]).height;
+export const heightOf = (variant: number): number => (ALL_SHAPES[variant] ?? ALL_SHAPES[0]).height;
 
 /** The paint of a car of this type by its number in a list or a draw. */
-export const paintOf = (variant: number, index: number): number =>
-  CAR_SHAPES[variant]?.paint ?? PAINTS[index % PAINTS.length] ?? 0;
+export const paintOf = (variant: number, index: number): number => {
+  const paints = MENU_PAINTS[variant - RED_CAR] ?? PAINTS;
+  return CAR_SHAPES[variant]?.paint ?? paints[index % paints.length] ?? 0;
+};

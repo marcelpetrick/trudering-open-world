@@ -28,7 +28,7 @@ import {
   type Material,
 } from "three";
 import { OWN_SHAPES } from "../cars/carFleet";
-import { CAR_SHAPES, type CarShape } from "../cars/carShapes";
+import { ALL_SHAPES, CAR_SHAPES, type CarShape } from "../cars/carShapes";
 import { MOVER_SHADOW_LAYER, NEAR_SHADOW_LAYER } from "../shadows";
 import { barrierLook } from "../street/barrierLook";
 import { pointOn, type BarrierPiece, type Stretch } from "../street/barriers";
@@ -90,8 +90,8 @@ function carForm(): BufferGeometry {
 
 const CAR_VERTEX = `
 attribute float instanceVariant;
-uniform vec4 carHull[ ${CAR_SHAPES.length} ];
-uniform vec4 carCabin[ ${CAR_SHAPES.length} ];
+uniform vec4 carHull[ ${ALL_SHAPES.length} ];
+uniform vec4 carCabin[ ${ALL_SHAPES.length} ];
 void main() {
 	int type = int( instanceVariant + 0.5 );
 	vec4 hull = carHull[ type ];
@@ -123,13 +123,13 @@ const depthOf = (vertexShader: string, fragmentShader: string, uniforms = {}) =>
 const carDepth = () =>
   depthOf(CAR_VERTEX, PLAIN, {
     carHull: {
-      value: CAR_SHAPES.map(
+      value: ALL_SHAPES.map(
         ({ width, length, belt, height }) =>
           new Vector4(width / 2 - INSIDE, length / 2 - INSIDE, belt, height - INSIDE),
       ),
     },
     carCabin: {
-      value: CAR_SHAPES.map(
+      value: ALL_SHAPES.map(
         ({ cabinRear, cabinFront, roofRear, roofFront }) =>
           new Vector4(cabinRear, cabinFront, roofRear, roofFront),
       ),

@@ -373,6 +373,38 @@ describe("the vehicle that the menu marks and that gets its decal", () => {
   });
 });
 
+describe("REQ-103 two vehicles of one kind", () => {
+  it.each([
+    [9, redHatchback],
+    [10, buggy],
+    [11, bus],
+  ])(
+    "the menu marks only the own one, and gives it when the player has %s from the traffic",
+    async (type, own) => {
+      const { change, play, garage, storage } = await changeOf();
+      await change(own.id);
+      const dispose = vi.fn();
+      const taken = Object.assign(asVehicle(fakeVehicle(takenSpec(type))), { dispose });
+      change.take(taken, 50);
+      storage.kept.clear();
+      // No mark in the menu, no decal, and no blue stripes of the red car.
+      expect(ofMenu(play)).toBeUndefined();
+      garage.decal(play.vehicle, "hearts");
+      garage.colour(play.vehicle, "blue");
+      expect(shown(taken)).toEqual({ paint: colour("blue"), decal: "none" });
+      expect(garage.finish(play.vehicle)).toBe(false);
+      expect([...storage.kept.keys()]).toEqual([PAINT_STORAGE_KEY]);
+      // The same kind in the menu is another vehicle: whole, with the choices of the player.
+      expect(await change(own.id)).toBeUndefined();
+      expect(play.vehicle.spec).toBe(own);
+      expect(ofMenu(play)).toBe(play.vehicle);
+      expect(play.session.damage.health).toBe(100);
+      expect(dispose).toHaveBeenCalledOnce();
+      expect(garage.group.children).toEqual([play.vehicle.root]);
+    },
+  );
+});
+
 describe("REQ-058 another vehicle in place of the old one", () => {
   it("stands where the old one stood, whole, and the camera begins anew", async () => {
     const chase = {} as Play["chase"];
@@ -624,6 +656,16 @@ describe("a change to a vehicle that has not loaded yet (REQ-073)", () => {
     expect(order).toEqual(["reset", "apply", "place", "now hatchback"]);
     expect(storage.kept.get(VEHICLE_STORAGE_KEY)).toBe("bus");
     expect(await change("bus")).toBe("notLoaded");
+  });
+
+  it("leaves a bus of the traffic when an error is in that of the menu (REQ-103)", async () => {
+    const { change, parts, play, garage } = await changeOf();
+    await change("bus");
+    const taken = asVehicle(fakeVehicle(takenSpec(11)));
+    change.take(taken, 100);
+    parts.breakNext("school bus");
+    garage.models.take("bus").repair();
+    expect(play.vehicle).toBe(taken);
   });
 
   it("leaves the vehicle of the player when an error is in another one", async () => {

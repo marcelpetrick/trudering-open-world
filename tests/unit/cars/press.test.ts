@@ -9,6 +9,7 @@ import {
   TRACK_FLAT,
   climbOver,
   heightAt,
+  heightsLeft,
   newPress,
   pressHeight,
   pressUnder,
@@ -52,6 +53,31 @@ describe("the room under a tank (REQ-082)", () => {
     expect(underTank(1.4, 3.8)).toBeGreaterThan(underTank(1.4, 2.45));
     expect(underTank(0, tank.length / 2 + 0.01)).toBe(Infinity);
     expect(underTank(tank.width / 2 + 0.01, 0)).toBe(Infinity);
+  });
+});
+
+describe("the share of its height that a vehicle has left (REQ-103)", () => {
+  const BUS = 11;
+  /** The tank stands across the whole width, its middle so far (m) ahead of that of the vehicle. */
+  const under = (ahead: number) => {
+    const press = newPress(BUS);
+    pressUnder(press, car, { x: 0, z: ahead, heading: 0 });
+    return heightsLeft(press);
+  };
+
+  it("is all of it before a tank comes", () => {
+    expect(heightsLeft(newPress(BUS))).toEqual([1, 1, 1, 1]);
+  });
+
+  it("is little at the end under the tank, and all of it at the other one", () => {
+    const [front, back] = [under(5), under(-5)];
+    expect([front[0], back[3]]).toEqual([1, 1]);
+    for (const share of [front[3], back[0]]) {
+      expect(share).toBeGreaterThan(0.05);
+      expect(share).toBeLessThan(0.25);
+    }
+    expect(front[2]).toBeLessThan(1);
+    expect(back[1]).toBeCloseTo(front[2], 6);
   });
 });
 

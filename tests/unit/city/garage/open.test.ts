@@ -49,6 +49,7 @@ function setup({ compiled = Promise.resolve() } = {}) {
       ...{ on: true, group, breakables, streetLife: undefined, otherShapes: () => 0 },
       ...{ carSpawn: { x: 0, z: 0, heading: 0 }, porch: () => undefined, cancelCall: vi.fn() },
       placeCar: vi.fn(),
+      makeOfMenu: () => undefined,
       police: {
         ...{ holds: false, tookVehicle: false, empty: () => [], takeAway: vi.fn() },
         ...{ officers: () => [], alarm: vi.fn() },

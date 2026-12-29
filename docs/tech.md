@@ -164,10 +164,9 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 | Module | What it does |
 |---|---|
 | `main.ts`, `loadWorld.ts`, `world.ts`, `terrain.ts`, `shadows.ts`, `viewport.ts`, `version.ts`, `unpack.ts`, `worldPositions.ts`, `uploadSlots.ts`, `cullSquares.ts`, `deltas.ts`, `takeAway.ts`, `rng.ts` | start, loading and building the world, reading packed numbers, uploading only what changed, squares of the map for what is in view, freeing what goes, random numbers from a seed |
-| `game/` | the order of the parts in a step of 1/60 s and in a picture ([frame.ts](../src/game/frame.ts), [B11a](#b11a-architecture-c4)), keys, modes (on foot, driving, flying), walker, collision, everything solid that moves, camera, options, choice of the vehicle, calling the car ([B47](#b47-leaving-the-airplane-and-calling-the-car-req-071)). [actionTable.ts](../src/game/actionTable.ts) is the one table of all keys and touch buttons, and [actions.ts](../src/game/actions.ts) says what they do now. [play.ts](../src/game/play.ts) holds the state that all parts share, [debug.ts](../src/game/debug.ts) the test view `window.__game`, [late.ts](../src/game/late.ts) what loads after the first picture, and [features.ts](../src/game/features.ts) the list of the features ([B11a](#b11a-architecture-c4)). [dangers.ts](../src/game/dangers.ts) lists what animals run away from. What parts share that do not import from each other lies here, too: [eyeWay.ts](../src/game/eyeWay.ts) tells how far the eye of a camera gets before a wall, for the airplane and the vehicles, and [mood.ts](../src/game/mood.ts) how much time the pictures leave, for the crowd and the animals ([test](../tests/unit/moduleBorders.test.ts)) |
+| `game/` | the order of the parts in a step of 1/60 s and in a picture ([frame.ts](../src/game/frame.ts), [B11a](#b11a-architecture-c4)), keys, modes (on foot, driving, flying), walker, collision, everything solid that moves, camera, options, choice of the vehicle, calling the car ([B47](#b47-leaving-the-airplane-and-calling-the-car-req-071)). [actionTable.ts](../src/game/actionTable.ts) is the one table of all keys and touch buttons, and [actions.ts](../src/game/actions.ts) says what they do now. [play.ts](../src/game/play.ts) holds the state that all parts share, [debug.ts](../src/game/debug.ts) the test view `window.__game`, [late.ts](../src/game/late.ts) what loads after the first picture, [menuTraffic.ts](../src/game/menuTraffic.ts) one of these parts ([B68](#b68-vehicles-of-the-menu-in-the-traffic-req-103)), and [features.ts](../src/game/features.ts) the list of the features ([B11a](#b11a-architecture-c4)). [dangers.ts](../src/game/dangers.ts) lists what animals run away from. What parts share that do not import from each other lies here, too: [eyeWay.ts](../src/game/eyeWay.ts) tells how far the eye of a camera gets before a wall, for the airplane and the vehicles, and [mood.ts](../src/game/mood.ts) how much time the pictures leave, for the crowd and the animals ([test](../tests/unit/moduleBorders.test.ts)) |
 | `players/` | one person at the keyboard with all that is theirs, the list of them, and whose vehicle it is ([the interfaces](#the-interfaces-req-104)) |
 | `views/` | one rectangle of the canvas with its camera and its display ([the interfaces](#the-interfaces-req-104)) |
-| `modes/` | what the mode of now allows ([the interfaces](#the-interfaces-req-104)) |
 | `input/` | the names of all keys ([keys.ts](../src/input/keys.ts)) |
 | `character/`, `character.ts`, `picnic/`, `pogo/` | the player figure, its walk, the picnic and the pogo stick |
 | `cats/` | the two cats that follow, and the grey one on the rack of the bicycle ([B10](#b10-the-cats-walking-companions)) |
@@ -177,12 +176,12 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 | `race/` | the races: the table of the tracks, the rules of a round, the gates, the best times, the box and the result ([B65](#b65-races-req-099)) |
 | `meadow/` | the blades of grass and the flowers near the player ([B62](#b62-grass-flowers-bark-and-crowns-req-079)) |
 | `wildlife/` | the fawns and wolves in the woods: where they live, what they do and how they look ([B58](#b58-the-animals-of-the-woods-req-092)) |
-| `cars/` | what the traffic, the parked cars and the police cars share: bodies ([B54](#b54-bodies-of-the-traffic-cars-req-077)), damage ([B55](#b55-cars-that-crumple-and-get-pressed-flat-req-082)), flight after a crash ([B31](#b31-thrown-traffic-cars-req-039)); and the contact of boxes, which the vehicles and the people use too |
+| `cars/` | what the traffic, the parked cars and the police cars share: bodies ([B54](#b54-bodies-of-the-traffic-cars-req-077)), damage ([B55](#b55-cars-that-crumple-and-get-pressed-flat-req-082)), flight after a crash ([B31](#b31-thrown-traffic-cars-req-039)), the menu's vehicles in the traffic ([B68](#b68-vehicles-of-the-menu-in-the-traffic-req-103)); and the contact of boxes, which the vehicles and the people use too |
 | `npc/` | traffic cars and pedestrians ([B23](#b23-npc-reactions-small-state-machines-req-028-2026-12-16)), and why drivers honk ([B56](#b56-horns-with-a-reason-req-078)). `npc/street/` has the rules of who speaks about a near miss, a crash or damage ([B23](#reactions-in-the-street-req-088)) and, with `dogWalkers.ts`, the [dogs on a leash](#dogs-on-a-leash-req-087) |
 | `police/` | the chase ([B39](#b39-police-chase-req-051)), the officer who runs to a [standing tank](#an-officer-at-a-standing-tank-req-095), and in `police/checks/` the [speed checks](#speed-checks-req-094) |
 | `missions/` | errands, points, paint shops ([B40](#b40-missions-places-and-rules-req-050)) |
 | `border/` | the red line before the edge of the map, and the throw back into it ([B66](#b66-the-edge-of-the-map-req-102)) |
-| `city/` | new places of the town: `city/garage/` is the tank garage, its door, and the tank that rolls out ([B68](#b68-the-tank-garage-req-105)) |
+| `city/` | new places of the town: `city/garage/` is the tank garage, its door, and the tank that rolls out ([B69](#b69-the-tank-garage-req-105)) |
 | `inside/` | doors, and the rooms behind them ([B48](#b48-walk-in-houses-req-065)) |
 | `riders/` | who waits at the bus stops, boards the school bus and gets off ([B60](#b60-guests-of-the-school-bus-req-090)) |
 | `sport/` | the sports ground of the Feldbergschule and the yards of the three schools; the road worker lays them on the terrain ([B34a](#b34a-the-sports-ground-and-the-school-req-069)) |
@@ -3498,7 +3497,7 @@ The map has one bit for each square metre, 1.9 MB in all. The share of soft cell
 
 [REQ-077](requirements.md#requirements) · [A-77](requirements.md#assumptions-to-confirm) · [cost](perf.md#bodies-of-the-traffic-cars-req-077)
 
-All bodies are made in code, without a model file, a brand or a new library. The eight types of the traffic and the police car share one mesh layout, so one draw call can show all of them.
+All bodies are made in code, without a model file, a brand or a new library. The eight types of the traffic and the police car share one mesh layout, so one draw call can show all of them. The red car, the buggy and the school bus of the menu drive among them with meshes of their own ([B68](#b68-vehicles-of-the-menu-in-the-traffic-req-103)).
 
 | File | Job |
 |---|---|
@@ -3533,7 +3532,7 @@ They lie one after the other in one buffer. So the cars of a level are two uploa
 
 **The police car.** It is a short saloon, 4.1 m long (that of the traffic has 4.5 m), in silver ([carDesigns.ts](../src/cars/carDesigns.ts), `POLICE_VARIANT`). It never drives in the traffic, as it is not in `CAR_MIX`. The shader draws the blue band and the word POLIZEI on it, only for this type. The two blue lights are boxes of their own on the roof ([B39](#b39-police-chase-req-051)).
 
-**Heights.** The height of a body in `CAR_SHAPES` counts wherever a car can be on another one: when the player's car flies over it, comes down on it, or stands on its roof ([roof.ts](../src/car/roof.ts)), and when thrown cars meet others ([pileup.ts](../src/cars/pileup.ts)). A wreck on its side or roof counts with the height that it has there, and a pressed one with [the highest place that is left](#b55-cars-that-crumple-and-get-pressed-flat-req-082).
+**Heights.** The height of a body in `ALL_SHAPES` counts wherever a car can be on another one: when the player's car flies over it, comes down on it, or stands on its roof ([roof.ts](../src/car/roof.ts)), and when thrown cars meet others ([pileup.ts](../src/cars/pileup.ts)). A wreck on its side or roof counts with the height that it has there, and a pressed one with [the highest place that is left](#b55-cars-that-crumple-and-get-pressed-flat-req-082).
 
 **Drawn once while loading.** A shader, a texture or a buffer goes to the graphics card when it is drawn for the first time. So the first picture draws every kind of car 500 m below the ground, where nobody sees it: both levels of the parked cars, the traffic and the police car, and a car with damage. `withEveryCar` in [main.ts](../src/main.ts) asks each layer for this with `rehearse()`, which returns the function that takes the cars away again. After a lost graphics context the next picture does it once more. The same cars are there when the game compiles its materials. A level that already shows a car stays as it is. The picture belongs to loading; the game counts as ready one picture later. The scenes of the tests leave this out. Without it the first near car would send 1.8 MB during play, and the first crash would wait for its shader. The mesh of the loose parts has its colours from the start, because three.js makes another shader for a mesh with colours. The links of the tank are drawn from the front only, with the shader of the street and the traffic. The paint of the tank has a shader of its own since it has [decals](#red-car-buggy-and-tank-req-056-and-req-058): one for the hull and one for the rows of wheels. So `rehearseTank` in [tank.ts](../src/car/tank.ts) puts a small sample of both there too. A [browser test](../tests/e2e/first_crash.spec.ts) counts the shaders over the first near car, the first hits on a parked car, a tree and a traffic car, and until all vehicles are built ahead: no new one.
 
@@ -3827,7 +3826,7 @@ Check: `npx vitest run tests/unit/riders`.
 |---|---|
 | [takeRules.ts](../src/game/takeRules.ts) | Which car is the nearest, which left cars go, and whether an officer sees it. Pure. |
 | [takeCar.ts](../src/game/takeCar.ts) | F, the wait for the driver, the change of the vehicle and the left cars. |
-| [taken.ts](../src/car/taken.ts) | The model of a taken car ([how it is drawn](#cars-of-the-street-req-098)). |
+| [taken.ts](../src/car/taken.ts) | The model of a taken car ([how it is drawn](#cars-of-the-street-req-098)). A red car, a buggy or a school bus comes from [takenMenu.ts](../src/car/takenMenu.ts) ([B68](#b68-vehicles-of-the-menu-in-the-traffic-req-103)). |
 
 **One way for all.** The table `kinds` in [takeCar.ts](../src/game/takeCar.ts) has a line for each kind of car: `find` lists those that stand near the player, `detach` takes one out of its old place. The rest is the same: the vehicle of the player stays where it is, and the player gets the taken one at its place.
 
@@ -3999,7 +3998,83 @@ On a slow graphics card the picture on the way has fewer pixels, and the browser
 2. Run `npm run build`, then `npx playwright test tests/e2e/picture_size.spec.ts`. The test passes.
 3. In the game, read `window.__game.pictureSize`: the share of now and the last 20 changes, each with its time and reason.
 
-### B68. The tank garage (REQ-105)
+### B68. Vehicles of the menu in the traffic (REQ-103)
+
+**Purpose.** Red cars, buggies and school buses drive among the other cars, and F takes them ([REQ-103](requirements.md#requirements), [A-400](requirements.md#assumptions-to-confirm)).
+
+| File | Job |
+|---|---|
+| [carShapes.ts](../src/cars/carShapes.ts), [streetVehicles.ts](../src/cars/streetVehicles.ts) | The three types after the police car: 9 red car, 10 buggy, 11 school bus. Size, mass and axles come from the numbers of the menu. |
+| [longWays.ts](../src/npc/longWays.ts) | On which lanes the bus fits round the bends, and its place on two axles. Pure. |
+| [streetModels.ts](../src/car/streetModels.ts), [simplify.ts](../src/cars/simplify.ts) | Make one mesh with few triangles out of the model of the menu. |
+| [menuForm.ts](../src/cars/menuForm.ts), [menuMaterial.ts](../src/cars/menuMaterial.ts), [menuCars.ts](../src/cars/menuCars.ts) | The points of such a mesh, its shader code, and the instanced meshes. |
+| [menuWrecks.ts](../src/cars/menuWrecks.ts) | How a hit one looks. |
+| [menuTraffic.ts](../src/game/menuTraffic.ts) | Brings one type after the other into the traffic after the start. |
+| [takenMenu.ts](../src/car/takenMenu.ts) | The second model of a kind, for the player who has taken one. |
+
+**Two lists of types.** `CAR_SHAPES` has the nine types of the mould ([B54](#b54-bodies-of-the-traffic-cars-req-077)). `ALL_SHAPES` has the three of the menu too. The physics of the traffic, the pile-up, the press grid, the roofs, the shadows and the lamps read `ALL_SHAPES`. The parked cars and the police read `CAR_SHAPES`, so none of the three can stand at a kerb.
+
+**How often.** Of 24 new cars two are red cars, two are buggies and one is a bus. They draw from random numbers of their own. So the other cars are the same, at the same places, as without them. At most two buses are there. A bus that has no place waits for the next one.
+
+#### The bus on the lanes
+
+- **Real length.** A vehicle longer than 4.9 m has a `trail`: the lanes on which its rear still is. Both axles follow the lane. Cars behind it keep their distance to its rear, also after it has turned off. It keeps its claim on a junction until its rear is out.
+- **Where it fits.** `longWays` looks at each turn in steps of 1 m. The bus takes a turn only when it stays 0.95 m or more from the middle of the lanes of others, and when its ends swing at most 1.25 m over the edge of the carriageway. A lane from which no such way goes on is out, too. So it never stands where it cannot turn. On the shipped map 841 lanes are left; 103 of them are on main streets, 3.2 km of 13.9 km.
+- **No queue that lasts.** Measured on 2026-12-29 at two places with 44 or 45 cars for 480 s each. The table has the longest time (s) that any car stood. The numbers of one row differ by chance as much as those of two rows. A bus itself stood for 63 s at most, and no car touched another one.
+
+| Place, seed | Without the three | With red cars and buggies | With buses, too |
+|---|---:|---:|---:|
+| Wasserburger Landstraße, 1 | 186 | 103 | 57 |
+| Wasserburger Landstraße, 2 | 109 | 57 | 65 |
+| Wasserburger Landstraße, 3 | 63 | 44 | 138 |
+| Wasserburger Landstraße, 4 | 119 | 87 | 73 |
+| (620, −76), 1 | 127 | 81 | 62 |
+| (620, −76), 2 | 87 | 92 | 59 |
+| (620, −76) with people, 11 | 90 | 86 | 85 |
+| (620, −76) with people, 3 | 58 | 89 | 115 |
+
+#### How they are drawn
+
+**One mesh from the very model.** The menu's model has up to 60 parts and as many draw calls. `bakeStreetModel` takes all its triangles, joins their corners, and draws edges together until few triangles are left. A point only moves onto a neighbour, so the outline stays. Lamps and number plates count more than other parts, so they go last. The method is the one of Garland and Heckbert; it is in [simplify.ts](../src/cars/simplify.ts), so no library is needed.
+
+| Type | Triangles near (up to 20 m) | Triangles far | Limit far |
+|---|---:|---:|---:|
+| Red car | 14,001 | 1,452 | 1,500 |
+| Buggy | 14,001 | 1,452 | 1,500 |
+| School bus | 14,002 | 1,952 | 2,000 |
+
+The numbers include two triangles for the dark patch under the vehicle.
+
+- **Draw calls.** One for each type and level in view, so two at most for a type, and none without one. A hit one stays in the mesh of its type, so a hit costs no draw call.
+- **What a point knows.** `KIND` says what it is made of: paint, glass, lamp, driver and so on. `piece` is the wheel or the bumper it belongs to. The shader turns the wheels, leans the body, lights the lamps and hides what has come off. Light and shadow come from the code of the other cars.
+- **Distance.** The level goes by the distance to the end of a vehicle, because the end of a bus is 5 m nearer than its middle.
+
+**After the first picture.** The start does none of this work. The [late queue](#b11a-architecture-c4) calls `openMenuTraffic`. It works 5 ms in each idle turn, one type after the other, the bus last. All forms together take about 1 s of processor time. The longest step of the baking takes 9 ms; to build the red car is one step of 60 to 170 ms, as in the menu. `dress` gives a form to the people layer, then the shaders are built, and then `admit` lets the type come. An error costs only its type. The code of the start is 16.3 kB larger, 1,609,511 bytes of [1,623,547](perf.md#the-limit-of-the-start-code-after-v0320-req-073), and that of the later parts 7.6 kB. No file is loaded. After a restart of the people the new layer gets all forms again ([B51](#b51-the-game-does-not-crash-req-080)).
+
+#### Hits
+
+The push, the spin, the flight and the mass are those of all cars ([B31](#b31-thrown-traffic-cars-req-039)): 760 kg for the buggy, 1,200 kg for the red car and 9,000 kg for the bus. The look is simpler than that of the other cars ([B55](#b55-cars-that-crumple-and-get-pressed-flat-req-082)):
+
+- The sheet folds and gets dark with the speed of all hits, up to 90 km/h together. There is no dent at the very place of the hit.
+- Lamps go dark, from 30 km/h on the glass breaks, wheels come off, and the red car loses its bumpers. Those of the buggy and the bus are a part of the body and stay.
+- A tank presses the place where it drives ([press.ts](../src/cars/press.ts)). The shader gets the height that is left at four places from the rear to the front. So half a bus can be flat while its other half stands. The other cars also show how the track lies across them.
+
+#### In the hands of the player
+
+F works as for all cars ([B63](#b63-taking-a-car-of-the-street-req-098)). The driver of a bus gets out at the front door on the right, or on the left beside a wall.
+
+- **A second model.** The player gets a model of the menu's kind, not that of the menu. Its numbers are those of the menu, plus `taken` with the type. `isMenuSpec` tells it from the other cars of the street. So the dial, the horn, the guests of the bus and the best times of a race are those of the kind.
+- **One waits ready.** The model that the form was made from is the first one that F gives. The next one is built in idle turns.
+- **Which one is which.** `taken` answers it everywhere: the menu marks no vehicle and gives no decal while the player has a taken one. Choosing the same kind there brings the own one.
+- **The end.** When nobody has it any more, `dispose` frees its geometries and materials. The picture of the sky that all paint mirrors stays.
+
+**Check it.**
+
+1. Run `npx vitest run tests/unit/car/takenMenu.test.ts tests/unit/car/streetModels.test.ts tests/unit/cars tests/unit/npc tests/unit/game`. All tests pass.
+2. Run `npm run build`, then `npx playwright test tests/e2e/traffic_vehicles.spec.ts`. The test passes. Its report has pictures of each vehicle before and after F.
+3. Open the game with `?teleport`. Run `__game.sendCar(11, __game.player.x, __game.player.z)` in the console of the browser. A school bus drives on the nearest main street.
+
+### B69. The tank garage (REQ-105)
 
 **Purpose.** A garage stands at (-61.7, -350.1), near the course of the city race. **E** at its door, or the button **Garage** on a touch screen, opens it. A tank rolls out, and the player drives it with **F** ([REQ-105](requirements.md#requirements), [design](split-screen-design.md)). The tank of the menu stays, so there can be two. This one is olive, so nobody takes it for the other.
 

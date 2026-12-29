@@ -293,6 +293,21 @@ describe("a round", () => {
     },
   );
 
+  it.each([
+    [9, "hatchback"],
+    [10, "buggy"],
+  ])(
+    "drives for the times of its kind in a vehicle of the menu from the traffic (REQ-103)",
+    async (type, id) => {
+      const { start, round, view, kept } = await setup({ spec: takenSpec(type) });
+      kept.set(RACE_TIMES_KEY, `{"short.${id}":0.4}`);
+      start();
+      round();
+      expect(view.race?.result).toMatchObject({ seconds: 0.3, before: 0.4 });
+      expect(JSON.parse(kept.get(RACE_TIMES_KEY) ?? "")).toEqual({ [`short.${id}`]: 0.3 });
+    },
+  );
+
   it("tells a missed gate and the wrong side", async () => {
     const { start, through, notes, sounds, view } = await setup();
     const [, first, second] = short.gates as [Gate, Gate, Gate];

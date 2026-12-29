@@ -3,8 +3,8 @@
  * How the traffic cars look while they drive (REQ-077): turning and steered wheels, a body that dips
  * and leans on its springs, brake lamps and indicators. It only reads what the cars do (traffic.ts).
  */
-import { CAR_DESIGNS, type CarDesign } from "../cars/carDesigns";
 import type { CarPose } from "../cars/carFleet";
+import { GEARS, type Gear } from "../cars/streetVehicles";
 import type { Lane } from "./graph";
 import type { TrafficCar } from "./traffic";
 import { hazardLit } from "../cars/wreck";
@@ -72,7 +72,7 @@ export function createCarMotion(lanes: readonly Lane[]) {
   let time = 0;
 
   function drive(motion: Motion, car: TrafficCar, heading: number, seconds: number) {
-    const { wheel, front, rear } = CAR_DESIGNS[car.variant] as CarDesign;
+    const { wheel, front, rear } = GEARS[car.variant] as Gear;
     const follow = 1 - Math.exp(-SPRING * seconds);
     const yaw = wrap(heading - motion.heading) / seconds;
     motion.gain += ((car.speed - motion.speed) / seconds - motion.gain) * follow;

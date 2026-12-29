@@ -2,6 +2,7 @@
 // REQ-068, REQ-088: the driver of a hit car gets out, yells at the player, looks at the damage, stays
 // clear of everything and gets in again.
 import { describe, expect, it } from "vitest";
+import { bus } from "../../../src/car/busSpec";
 import { graphemes } from "./fixtures";
 import { circleOutOfBox, type Box, type Velocity } from "../../../src/cars/collision";
 import {
@@ -150,6 +151,20 @@ describe("REQ-068 the driver of a hit car", () => {
     // Another car stands beside the left door.
     const beside = { ...box, x: box.x + 2, speed: 0 };
     expect(scene().run(1.3, () => [beside])).toMatchObject({ exit: "right" });
+  });
+
+  it("gets out of a bus at its front door on the right, and on the left beside a wall (REQ-103)", () => {
+    const long: Box = { ...box, halfLength: 5, halfWidth: 1.25 };
+    const door = scene({ ...car, box: long }).run(GET_OUT_SECONDS + DT);
+    expect(door?.exit).toBe("right");
+    // The right of a bus that faces +z is -x; its door is 0.6 m behind its front.
+    expect(door?.x).toBeCloseTo(box.x - long.halfWidth - 0.65, 1);
+    expect(door?.z).toBeCloseTo(box.z + bus.exit.along, 1);
+    const wall = scene({ ...car, box: long }, (x) => x < 8.7).run(GET_OUT_SECONDS + DT);
+    expect(wall?.exit).toBe("left");
+    // The longest other vehicle is a van.
+    const van = { ...box, halfLength: 3 };
+    expect(scene({ ...car, box: van }).run(GET_OUT_SECONDS + DT)?.exit).toBe("left");
   });
 
   it("walks back to the end of the car where they got out, and gets in there", () => {

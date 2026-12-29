@@ -42,8 +42,8 @@ export const LAMPS_OF: Readonly<Record<VehicleId, Lamps>> = {
 };
 
 const middleOf = ({ low, high }: LampDesign) => (low[0] + high[0]) / 2;
-/** The lamps of each car of the street, by its place in CAR_SHAPES. They shine as those of the red car. */
-export const STREET_LAMPS: readonly Lamps[] = CAR_SHAPES.map(({ width, length }, variant) => {
+/** The lamps of each car of the street shine as those of the red car. */
+const DRAWN_LAMPS: readonly Lamps[] = CAR_SHAPES.map(({ width, length }, variant) => {
   const { headlamp, taillamp } = CAR_DESIGNS[variant] as CarDesign;
   const aside = 0.5 * width - 0.26;
   // The tail lamps of the vans are narrow and stand at the corners.
@@ -55,6 +55,11 @@ export const STREET_LAMPS: readonly Lamps[] = CAR_SHAPES.map(({ width, length },
     ...{ power, wide },
   };
 });
+/** By the place in ALL_SHAPES: the last three are the vehicles of the menu (REQ-103). */
+export const STREET_LAMPS: readonly Lamps[] = [
+  ...DRAWN_LAMPS,
+  ...[LAMPS_OF.hatchback, LAMPS_OF.buggy, LAMPS_OF.bus],
+];
 
 /** A vehicle of the menu, or the type of a car that the player has taken (REQ-098). */
 export type LampsId = VehicleId | TakenType;

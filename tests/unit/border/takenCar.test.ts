@@ -39,7 +39,7 @@ async function crossing(crossAt: number) {
       ...{ otherShapes: () => 0, porch: () => undefined, cancelCall: vi.fn(), placeCar: vi.fn() },
       police: { holds: false, tookVehicle: false, empty: () => [], officers: () => [] },
       breakables: { standVehicle: () => () => undefined, parkedCars: () => [] },
-      streetLife: undefined,
+      ...{ streetLife: undefined, makeOfMenu: () => undefined },
       getIn: () => (play.mode = DRIVING),
     } as unknown as TakeOptions,
   );

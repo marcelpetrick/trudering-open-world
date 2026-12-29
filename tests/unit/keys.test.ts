@@ -24,7 +24,7 @@ it("the keys of the menus differ from each other and from all keys of the game",
   const rows = Object.values(ACTIONS).map(({ codes, press }) => ({ codes, press }));
   const codesOf = (menu: boolean) =>
     rows.filter(({ press }) => (press === "menu") === menu).flatMap(({ codes }) => [...codes]);
-  const menus: string[] = codesOf(true);
+  const menus = codesOf(true);
   expect(menus.sort()).toEqual(
     ["G", "H", "I", "L", "M", "N", "O", "U"].map((letter) => `Key${letter}`),
   );

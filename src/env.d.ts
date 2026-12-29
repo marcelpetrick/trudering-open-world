@@ -113,6 +113,11 @@ interface Window {
       type: import("./car/taken").TakenType,
       car?: Partial<import("./car/taken").TakenCar>,
     ) => void;
+    /**
+     * REQ-103: puts a car of this type (its place in ALL_SHAPES) into the traffic, near x, z; only with
+     * ?teleport. Returns its number.
+     */
+    readonly sendCar?: (type: number, x: number, z: number) => number | undefined;
     /** "walk", "car" or "fly". */
     readonly mode: import("./game/mode").Mode;
     readonly player: { readonly x: number; readonly z: number };

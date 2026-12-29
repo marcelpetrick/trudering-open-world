@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-073, REQ-080: a part of the game that loads after the start.
-import { describe, expect, it, vi } from "vitest";
-import { createLater, IDLE_WAIT, whenIdle } from "../../../src/guard/later";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createLater, IDLE_WAIT, idly, whenIdle, WORK } from "../../../src/guard/later";
 
 /** A part whose loads the test ends by hand. */
 function part() {
@@ -84,4 +84,42 @@ it("waits for an idle moment, or a fixed time where the browser does not tell", 
   whenIdle({ setTimeout }, work);
   expect(setTimeout.mock.calls).toEqual([[work, IDLE_WAIT]]);
   expect(work).not.toHaveBeenCalled();
+});
+
+describe("work in idle turns (REQ-073)", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("does some milliseconds of steps in each turn, and gives the result", async () => {
+    let time = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => time);
+    const turns: number[] = [];
+    let steps = 0;
+    const page = {
+      setTimeout: vi.fn(),
+      requestIdleCallback: (work: () => void) => {
+        turns.push(steps);
+        queueMicrotask(work);
+        return 0;
+      },
+    } as unknown as Parameters<typeof idly>[0];
+    function* work() {
+      for (; steps < 5; steps++) {
+        time += WORK / 2;
+        yield;
+      }
+      return "done";
+    }
+    expect(await idly(page, work())).toBe("done");
+    // Two steps of half the time in each turn.
+    expect(turns).toEqual([0, 1, 3]);
+  });
+
+  it("fails with the error of a step", async () => {
+    const page = { setTimeout: (work: () => void) => (work(), 0) } as unknown as Window;
+    // eslint-disable-next-line require-yield -- it fails at once
+    function* broken(): Generator<undefined, never> {
+      throw new Error("no form");
+    }
+    await expect(idly(page, broken())).rejects.toThrow("no form");
+  });
 });

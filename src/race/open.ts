@@ -8,6 +8,7 @@ import { Vector3 } from "three";
 import type { RaceSound } from "../audio/raceSound";
 import { newCarSession, type CarPose } from "../car/session";
 import type { VehicleSpec } from "../car/spec";
+import { isMenuSpec } from "../car/takenSpecs";
 import { isBlocked } from "../car/collision";
 import type { Game } from "../game/features";
 import { swapProblem } from "../game/vehicleChoice";
@@ -51,8 +52,11 @@ interface Round {
   route: readonly MapPoint[];
 }
 
-/** A taken car has the ID of the red car, so its type tells its times from those of the red one. */
-const timesOf = ({ id, taken }: VehicleSpec) => String(taken ?? id);
+/**
+ * A taken car has the ID of the red car, so its type tells its times from those of the red one. One that
+ * is as those of the menu (REQ-103) drives for the times of its kind.
+ */
+const timesOf = (spec: VehicleSpec) => (isMenuSpec(spec) ? spec.id : String(spec.taken));
 
 const startOf = ({ gates }: Track) => gates[0] as Gate;
 const STARTS: readonly MapPoint[] = TRACKS.map(startOf);

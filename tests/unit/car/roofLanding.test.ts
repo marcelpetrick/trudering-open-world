@@ -7,6 +7,7 @@ import type { CarInput, CarState } from "../../../src/car/physics";
 import { stepOnRoof, type Roof } from "../../../src/car/roof";
 import { newCarSession, stepCarSession, type CarEvent } from "../../../src/car/session";
 import { redHatchback, tank, type VehicleSpec } from "../../../src/car/spec";
+import { BUS, heightOf } from "../../../src/cars/carShapes";
 import { boxContact, resolveCarAgainstBoxes, type CarBox } from "../../../src/cars/collision";
 import type { OrientedSite } from "../../../src/street/furniture";
 import { parkedBoxes, withParkedCars } from "../../../src/street/parkedCars";
@@ -236,12 +237,31 @@ describe("REQ-067 a landing on another car", () => {
     expect(landed?.car.flight?.above).toBeCloseTo(1.49, 9);
   });
 
+  test("the roof of a school bus holds a car, 3 m above the road (REQ-103)", () => {
+    const height = heightOf(BUS);
+    const box = { ...boxFor(HATCHBACK, ACROSS), height, kind: "traffic" as const, id: 1 };
+    const at = (above: number): CarState => ({
+      ...{ x: 0, z: 0, heading: 0, speed: 5, steerAngle: 0 },
+      flight: { y: above, climb: -9, above, top: 4, seconds: 0.5, length: 9 },
+    });
+    const landed = stepOnRoof(
+      at(height + 0.1),
+      at(height - 0.05),
+      redHatchback,
+      () => 0,
+      () => [box],
+    );
+    expect(height).toBeGreaterThan(2.9);
+    expect(landed?.car.flight?.above).toBeCloseTo(height + 0.01, 9);
+  });
+
   test("beside a car, or lower than its roof, there is no roof", () => {
     expect(drop({ kind: "traffic", speed: 0, aside: 6 }).hits).toHaveLength(0);
     // Nobody looks for cars below the lowest roof, that of a saloon, nor over the highest one.
     const low = drop({ kind: "traffic", speed: 0, aside: 6, over: 1.41 - 1.46 });
     expect([low.hits.length, low.asked]).toEqual([0, 0]);
-    expect(drop({ kind: "traffic", speed: 0, over: 1, climb: 9, seconds: 0.5 }).asked).toBe(0);
+    // That one is the school bus, 3 m high (REQ-103).
+    expect(drop({ kind: "traffic", speed: 0, over: 1.6, climb: 9, seconds: 0.5 }).asked).toBe(0);
   });
 
   test("a fast fall from above the roof to the ground in one step is a hit too", () => {

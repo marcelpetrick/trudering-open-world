@@ -216,7 +216,9 @@ export function createVehicleChange(
     car.changed();
   }
   garage.onLost((id) => {
-    if (play.vehicle.spec.id === id) stand(garage.replace(play.vehicle, redHatchback), "whole");
+    // One from the traffic (REQ-103) has a model of its own.
+    if (play.vehicle.spec.id !== id || play.vehicle.spec.taken !== undefined) return;
+    stand(garage.replace(play.vehicle, redHatchback), "whole");
   });
 
   /** Why it cannot change now, or where the player on foot has to stand. */
