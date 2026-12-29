@@ -119,7 +119,8 @@ describe("traffic", () => {
     const second = createCar(
       graph,
       { id: 2, lane: 0, s: 0, speed: 0, variant: 0, paint: 0 },
-      () => 1,
+      // A side street has two shares (A-340): 0 and 1 are the first lane, 2 and 3 the second.
+      () => 2,
     );
     expect([first.route, second.route]).toEqual([[1], [2]]);
   });
@@ -562,7 +563,8 @@ describe("traffic", () => {
   /** The lanes of a car from each side, at each step; the one from the west goes `turn`. */
   function meet(turn: 0 | 1, state: LightState, behind = 0) {
     const graph = crossroads();
-    const pick = (count: number) => (count === 2 ? turn : 0);
+    // The last of the ways, or the first: each has its share of the count.
+    const pick = (count: number) => turn * (count - 1);
     const start = (id: number, at: number, s: number) =>
       createCar(graph, { id, lane: at, s, speed: 0, variant: 0, paint: 0 }, pick);
     const seen: (number | undefined)[][] = [];
@@ -924,7 +926,8 @@ it("keeps a following lane clear when an adjacent car has no known width", () =>
 
 it("falls back to lane zero when the route picker cannot select a continuation", () => {
   const graph = junction();
-  const next = createCar(graph, { ...car(graph, 1, 0, 90, 0) }, () => -1);
+  // More than all shares together.
+  const next = createCar(graph, { ...car(graph, 1, 0, 90, 0) }, () => 1000);
   expect(next.route).toEqual([0]);
   expect(carPose(graph, next)).toEqual({ x: -10, z: 0, heading: Math.PI / 2 });
 });

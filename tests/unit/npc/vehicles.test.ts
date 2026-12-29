@@ -17,7 +17,7 @@ import {
 import { MAX_WRECKS } from "../../../src/cars/pileup";
 import { FLAT_HEIGHT, pressed } from "../../../src/cars/press";
 import { createNpcSimulation } from "../../../src/npc/simulation";
-import { graphOf, town } from "./fixtures";
+import { NEAR_CARS, graphOf, town } from "./fixtures";
 
 const DT = 1 / 30;
 const { walk } = graphOf([], { xz: [0, 0, 1000, 0], e: [0, 1, 0] });
@@ -122,7 +122,7 @@ function ram(vehicle: VehicleSpec | undefined, kmh: number, index = 0, maxWrecks
   const fx: WreckFx[] = [];
   const layer = createNpcLayer(town(), {
     heightAt: () => 0,
-    ...{ seed: 4, maxWrecks },
+    ...{ seed: 4, carRing: NEAR_CARS, maxWrecks },
     onCrash: (crash) => crashes.push(crash),
     onWreck: (event) => fx.push(event),
   });
@@ -256,7 +256,15 @@ describe("traffic cars and the mass of the vehicle", () => {
     expect(layer.simulation.wrecks.map((item) => item.id)).toEqual([id]);
     // More cars than the pile-up holds: no wreck in view goes (REQ-088), the tank never stops, and
     // the car too many stands still on its lane.
-    const ids = [id, ...layer.simulation.cars.slice(0, 3).map((item) => item.id)];
+    // No two of them side by side, so that the tank hits one at a time.
+    const boxes = layer.simulation.carBoxes();
+    const single = layer.simulation.cars.filter((_, i) =>
+      boxes.every((other, k) => {
+        const here = boxes[i] ?? other;
+        return k === i || Math.hypot(other.x - here.x, other.z - here.z) > 15;
+      }),
+    );
+    const ids = [id, ...single.slice(0, 3).map((item) => item.id)];
     for (const next of ids.slice(1)) {
       const index = layer.simulation.cars.findIndex((item) => item.id === next);
       const box = layer.simulation.carBoxes()[index];

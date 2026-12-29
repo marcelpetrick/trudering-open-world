@@ -327,10 +327,12 @@ describe("REQ-068 a crash in the layer", () => {
     const again = { ...flat.box, speed: 10 };
     expect(flat.layer.collideCar(again)).toBe(again);
     const behind = [flat, whole].map(({ layer, box }) => {
-      const { x, z, heading } = box;
+      const { x, z, heading, halfLength: half } = box;
+      // 10 cm into its rear end, however long it is.
+      const way = half + redHatchback.length / 2 - 0.1;
       const from = {
-        x: x - 4 * Math.sin(heading),
-        z: z - 4 * Math.cos(heading),
+        x: x - way * Math.sin(heading),
+        z: z - way * Math.cos(heading),
         heading,
         speed: 10,
       };

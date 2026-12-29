@@ -69,7 +69,8 @@ import {
 import { drives } from "../cars/crashDamage";
 import type { Hit } from "../cars/impact";
 import type { Probe } from "../perf/frameProfile";
-import type { Lane, Pose, RoadGraph, WalkEdge } from "./graph";
+import { TRAFFIC_SHARE, trafficShares, type Lane, type Pose, type RoadGraph } from "./graph";
+import type { WalkEdge } from "./graph";
 import { createHorns, movingOf, type Honk } from "./horns";
 import type { CrowdLevel } from "./levels";
 import {
@@ -104,10 +105,12 @@ import {
   CAR_RING,
   PEDESTRIAN_RING,
   chooseSlot,
+  type CarSlot,
   type Slot,
   createSlotGrid,
-  laneSlots,
   slotsInRing,
+  SLOT_METRES,
+  trafficSlots,
   type Ring,
 } from "./spawn";
 import { createLaneRoom, keepsMark, newSplash, reacts, type Splash } from "./splash";
@@ -285,6 +288,8 @@ export interface NpcView {
    * removed (REQ-026). Without it, every place counts as out of view.
    */
   readonly canSee?: ((x: number, z: number) => boolean) | undefined;
+  /** The same for a car, which is drawn farther away than a person; `canSee` without it. */
+  readonly canSeeCar?: ((x: number, z: number) => boolean) | undefined;
 }
 
 /** REQ-098: a car of the street that the player can take. */
@@ -326,11 +331,17 @@ export type PlayerVehicle = Pick<VehicleSpec, "length" | "width" | "mass" | "cru
 const MAX_STEP = 1 / 30;
 /** Seconds between spawn checks. */
 const SPAWN_PERIOD = 0.25;
-/** Spawn tries per check once the ring is filled; for people enough to follow a fast car. */
-const TOP_UP_TRIES = 2;
+/** So many cars come at most in a spawn check once the ring is filled. */
+const TOP_UP = 2;
+/** Spawn tries per check for people: enough to follow a fast car. */
 const PERSON_TRIES = 12;
-/** A new car keeps this far from other cars, a new person from other people. */
+/** A new car keeps this far (m) from other cars, on a main street more; a new person from others. */
 const CAR_SPACING = 25;
+const MAIN_SPACING = 35;
+/** ... but only so far from a car that comes towards it there: each direction has its own lane. */
+const ONCOMING_SPACING = 10;
+/** ... and so far from one that stands in its direction: nobody joins a queue out of nothing. */
+const QUEUE_SPACING = 80;
 const PERSON_SPACING = 3;
 /** A new person keeps so much room (m) between their body and what stands there. */
 const START_ROOM = 0.1;
@@ -341,6 +352,27 @@ const LEAVERS = { people: 3, cars: 1 };
 /** ... from farther away than this (m), once so many checks in a row found them out of view (2 s). */
 const LEAVE_FROM = 120;
 const UNSEEN_CHECKS = 8;
+/** REQ-026, A-341: this near (m) to a place on its lanes the player is on a main street. */
+const ON_MAIN: Pick<Ring, "min" | "max"> = { min: 0, max: 40 };
+/**
+ * A-342: a main street has room for a car on so many metres of its lanes, any other street on so many:
+ * with more, the cars around the start point stand for minutes at its crossings.
+ */
+const ROOM = { main: 40, side: 105 };
+/** The streets always have room for so many cars. */
+const LEAST_ROOM = 20;
+/** On a main street at most this share of the cars is in its side streets. */
+const SIDE_CARS = 1 / 3;
+/** Who is elsewhere sees little of a main street nearby: so many times fewer cars come there. */
+const OFF_MAIN = 4;
+/** From this speed (m/s), 30 km/h, on more cars come ahead of the player: so many times as many. */
+const FAST = 30 / 3.6;
+const AHEAD = 3;
+/** REQ-091: a car farther from the player than this (m) decides only in every third step. */
+const FAR_THINK = 100;
+const FAR_BEAT = 3;
+/** A car slower than this (m/s) stands. */
+const STANDS = 0.5;
 /** Metres of lane that a new car needs ahead of it. */
 const STOP_ROOM = 15;
 /** The walker as an obstacle for cars. */
@@ -404,6 +436,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
   const inside = options.insideFootprint ?? (() => false);
   const lights = options.trafficLightState ?? lightsOff;
   const carRing = options.carRing ?? CAR_RING;
+  const { along = carRing } = carRing;
   const personRing = options.pedestrianRing ?? PEDESTRIAN_RING;
   /** REQ-091: the numbers of the start, and those that hold now. */
   const start: CrowdLevel = { people: personRing.target, cars: carRing.target };
@@ -418,7 +451,10 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     wanted.grows ? wanted[kind] : Math.min(wanted[kind], start[kind]);
   // A new car already drives, so it needs room to stop before the junction at the end of its lane.
   const roomToStop = ({ ref, at }: Slot) => (graph.lanes[ref] as Lane).length - at >= STOP_ROOM;
-  const carGrid = createSlotGrid(laneSlots(graph).filter(roomToStop));
+  const carSlots = trafficSlots(graph);
+  const mainGrid = createSlotGrid(carSlots.main.filter(roomToStop));
+  const sideGrid = createSlotGrid(carSlots.side.filter(roomToStop));
+  const shares = trafficShares(graph);
   const walkingSlots = crowdSlots(graph, options.busyPlaces ?? []);
   const walkGrid = createSlotGrid(walkingSlots);
   const busy = edgeShares(graph, walkingSlots);
@@ -432,6 +468,8 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
   let guests: readonly Guest[] = [];
   const laneRoom = createLaneRoom(graph.lanes);
   let clock = SPAWN_PERIOD;
+  /** The steps so far. */
+  let ticks = 0;
   /** Where the player was at the last spawn check. */
   let checked = { x: Infinity, z: Infinity };
   let time = 0;
@@ -507,26 +545,89 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     return event;
   }
 
-  /** The ring slots where something may appear: out of view, unless the ring is empty. */
-  function hidden(slots: Slot[], view: NpcView, empty: boolean) {
-    const sees = view.canSee;
-    return empty || !sees ? slots : slots.filter(({ x, z }) => !sees(x, z));
+  const seesCar = ({ canSee, canSeeCar = canSee }: NpcView, x: number, z: number) =>
+    canSeeCar?.(x, z) ?? false;
+
+  const isMain = ({ share }: Pick<CarSlot, "share">) => share === TRAFFIC_SHARE.main;
+  /** A car in another street than a main street. */
+  const isAside = ({ lane }: TrafficCar) => shares[lane] !== TRAFFIC_SHARE.main;
+
+  /** REQ-026: where the cars around this player are: how far away, and on which side more of them. */
+  function trafficAround(view: NpcView) {
+    const { x, z, car } = view;
+    const onMain = slotsInRing(mainGrid, x, z, ON_MAIN).length > 0;
+    const fast = car !== undefined && Math.abs(car.speed) >= FAST;
+    const [aside, ahead] = car ? wayOf(car) : [0, 0];
+    const back = car && car.speed < 0 ? -1 : 1;
+    const isAhead = (at: Pick<Pose, "x" | "z">) =>
+      ((at.x - x) * aside + (at.z - z) * ahead) * back > 0;
+    /** The cars of a main street are worth their place far away, but not behind a fast player. */
+    const goesFar = (at: Pick<Pose, "x" | "z">) => onMain && (!fast || isAhead(at));
+    return {
+      onMain,
+      weightOf: (slot: CarSlot) =>
+        (isMain(slot) && !onMain ? slot.share / OFF_MAIN : slot.share) *
+        (fast && isAhead(slot) ? AHEAD : 1),
+      /** Beyond this distance (m) a car at this place on this lane goes. */
+      despawn: (at: Pose, lane: number) =>
+        shares[lane] === TRAFFIC_SHARE.main && goesFar(at) ? along.despawn : carRing.despawn,
+      /** The places in the ring, and along a main street also those farther away. */
+      slots() {
+        const { min, max } = carRing;
+        const far = onMain ? along.max : max;
+        const main = slotsInRing(mainGrid, x, z, { min, max: far }).filter(
+          (slot) => Math.hypot(slot.x - x, slot.z - z) <= max || goesFar(slot),
+        );
+        return { main, side: slotsInRing(sideGrid, x, z, carRing) };
+      },
+    };
   }
 
-  function spawnCar(view: NpcView, ring: readonly Slot[]) {
-    const slot = chooseSlot(ring, view.x, view.z, pick);
-    if (!slot) return;
-    const inTheWay = [...(view.police ?? []), ...(view.lying ?? []).filter(onRoad)];
-    const crowded =
-      cars.some((car) => {
-        const pose = carPose(graph, car);
-        return Math.hypot(pose.x - slot.x, pose.z - slot.z) < CAR_SPACING;
-      }) ||
-      pileup.wrecks.some(
-        ({ body }) => Math.hypot(body.x - slot.x, body.z - slot.z) < CAR_SPACING,
-      ) ||
-      inTheWay.some(({ x, z }) => Math.hypot(x - slot.x, z - slot.z) < CAR_SPACING);
-    if (crowded) return;
+  /** Fills the streets up to `most` cars, or as many as they have room for. */
+  function populateCars(view: NpcView, around: ReturnType<typeof trafficAround>, most: number) {
+    // An empty ring (at the start or after a jump) fills at once, otherwise it tops up slowly.
+    // A ring that is filled at once may put cars in view; a top-up may not.
+    const fills = cars.length === 0;
+    if (cars.length >= most) return;
+    const { onMain, weightOf } = around;
+    const { main, side } = around.slots();
+    const holds = (SLOT_METRES * main.length) / ROOM.main + (SLOT_METRES * side.length) / ROOM.side;
+    const target = Math.min(most, Math.max(LEAST_ROOM, Math.round(holds)));
+    let sideRoom = onMain ? Math.ceil(target * SIDE_CARS) - cars.filter(isAside).length : Infinity;
+    const others = cars.map((car) => ({ pose: carPose(graph, car), stands: car.speed < STANDS }));
+    const things = [
+      ...pileup.wrecks.map(({ body }) => body),
+      ...(view.police ?? []),
+      ...(view.lying ?? []).filter(onRoad),
+    ];
+    const apart = (slot: Slot, { x, z }: Pick<Pose, "x" | "z">) =>
+      Math.hypot(x - slot.x, z - slot.z);
+    /** True when there is room at the place beside a car. */
+    const isFree = (slot: CarSlot, pose: Pose, stands: boolean) => {
+      if (!isMain(slot)) return apart(slot, pose) >= CAR_SPACING;
+      const comes = Math.cos(pose.heading - slot.heading) < 0;
+      const along = stands ? QUEUE_SPACING : MAIN_SPACING;
+      return apart(slot, pose) >= (comes ? ONCOMING_SPACING : along);
+    };
+    let free = [...main, ...side].filter(
+      (slot) =>
+        (fills || !seesCar(view, slot.x, slot.z)) &&
+        others.every(({ pose, stands }) => isFree(slot, pose, stands)) &&
+        things.every((thing) => apart(slot, thing) >= CAR_SPACING),
+    );
+    const room = target - cars.length;
+    for (let i = 0; i < (fills ? room : Math.min(room, TOP_UP)); i++) {
+      if (sideRoom <= 0) free = free.filter(isMain);
+      // Along a main street the cars are everywhere alike, elsewhere more of them are near the player.
+      const slot = chooseSlot(free, view.x, view.z, pick, onMain ? 1 : 3, weightOf);
+      if (!slot) return;
+      if (!isMain(slot)) sideRoom -= 1;
+      free = free.filter((other) => isFree(other, slot, false));
+      startCar(slot);
+    }
+  }
+
+  function startCar(slot: Slot) {
     const lane = graph.lanes[slot.ref];
     const variant = variantOf(rng.int(CAR_MIX.length));
     const start = {
@@ -658,9 +759,9 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     unseen = new Map();
     if (!shrinks) return;
     /** How far away somebody is whom nobody would miss; undefined for all others. */
-    const awayOf = (id: number, { x, z }: Pose) => {
+    const awayOf = (id: number, { x, z }: Pose, seen: boolean) => {
       const away = Math.hypot(x - view.x, z - view.z);
-      if (away <= LEAVE_FROM || view.canSee?.(x, z)) return undefined;
+      if (away <= LEAVE_FROM || seen) return undefined;
       const checks = (before.get(id) ?? 0) + 1;
       unseen.set(id, checks);
       return checks > UNSEEN_CHECKS && !wanted.stays(id) ? away : undefined;
@@ -670,7 +771,8 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
 
     const groups = new Map<Pedestrian, { ids: number[]; away: number }>();
     for (const person of people) {
-      const away = awayOf(person.id, writePose(graph.walk, person, spot));
+      const pose = writePose(graph.walk, person, spot);
+      const away = awayOf(person.id, pose, view.canSee?.(pose.x, pose.z) ?? false);
       const group = groups.get(person.mate ?? person) ?? { ids: [], away: Infinity };
       groups.set(person.mate ?? person, group);
       group.ids.push(person.id);
@@ -683,7 +785,8 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     );
     people = people.filter(({ id }) => !walkers.has(id));
     const free = cars.flatMap((car): Leaver[] => {
-      const away = awayOf(car.id, carPose(graph, car));
+      const pose = carPose(graph, car);
+      const away = awayOf(car.id, pose, seesCar(view, pose.x, pose.z));
       return away !== undefined && isPlainTraffic(car) ? [{ ids: [car.id], away }] : [];
     });
     const gone = leave("cars", free);
@@ -704,15 +807,15 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
   }
 
   function populate(view: NpcView) {
-    const near = (x: number, z: number, ring: Ring) =>
-      Math.hypot(x - view.x, z - view.z) <= ring.despawn || (view.canSee?.(x, z) ?? false);
+    const around = trafficAround(view);
+    const awayFrom = ({ x, z }: Pose) => Math.hypot(x - view.x, z - view.z);
     cars = cars.filter((car) => {
       const pose = carPose(graph, car);
-      return near(pose.x, pose.z, carRing);
+      return awayFrom(pose) <= around.despawn(pose, car.lane) || seesCar(view, pose.x, pose.z);
     });
     people = people.filter((person) => {
       const pose = writePose(graph.walk, person, spot);
-      return near(pose.x, pose.z, personRing);
+      return awayFrom(pose) <= personRing.despawn || (view.canSee?.(pose.x, pose.z) ?? false);
     });
     if (shrinks) shrink(view);
     // Without the first of their group people walk on alone.
@@ -722,17 +825,12 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
       person.mate = undefined;
       person.back = undefined;
     }
-    // An empty ring (at the start or after a jump) fills at once, otherwise it tops up slowly.
-    // A ring that is filled at once may put cars in view; a top-up may not.
-    const carFill = cars.length === 0;
-    const mostCars = mostNow("cars");
     const few = Math.max(start.cars, cars.length + NEWCOMERS.cars);
-    const carTarget = carFill ? mostCars : Math.min(mostCars, few);
-    const carTries = carFill ? 4 * carTarget : TOP_UP_TRIES;
-    if (cars.length < carTarget) {
-      const ring = hidden(slotsInRing(carGrid, view.x, view.z, carRing), view, carFill);
-      for (let i = 0; i < carTries && cars.length < carTarget; i++) spawnCar(view, ring);
-    }
+    populateCars(
+      view,
+      around,
+      cars.length === 0 ? mostNow("cars") : Math.min(mostNow("cars"), few),
+    );
     populatePeople(view);
   }
 
@@ -783,6 +881,17 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
   }
 
   const carBoxes = () => cars.map((car) => laneBox(car, carPose(graph, car)));
+
+  /**
+   * REQ-091: far away a car that only drives along its lane decides in every third step, for all three.
+   * The cars take turns, so that no step has more work than the others.
+   */
+  function beatOf(car: TrafficCar, { x, z }: Pose, view: NpcView): number {
+    const far = (x - view.x) ** 2 + (z - view.z) ** 2 > FAR_THINK * FAR_THINK;
+    const plain = !car.pass && car.shift === 0 && car.reserved === undefined;
+    if (!far || !plain || (graph.lanes[car.lane] as Lane).junction) return 1;
+    return (ticks + car.id) % FAR_BEAT === 0 ? FAR_BEAT : 0;
+  }
 
   /** The traffic cars on their lanes, for chain hits. */
   function laneCars() {
@@ -981,6 +1090,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     };
     for (let k = 0; k < steps; k++) {
       time += dt;
+      ticks += 1;
       flightClock += dt;
       while (flightClock >= FLIGHT_STEP - 1e-9) {
         flightClock -= FLIGHT_STEP;
@@ -1031,6 +1141,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
         obstacles,
         trafficLightState: lights,
         pick,
+        beat: (car, pose) => beatOf(car, pose, view),
         ...(options.wall && { wall: options.wall }),
       });
       const poses = cars.map((car) => carPose(graph, car));

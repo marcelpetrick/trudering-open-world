@@ -16,14 +16,14 @@ export type Levels = readonly [CrowdLevel, ...CrowdLevel[]];
 /** Measured in docs/perf.md. */
 export const LEVELS: Readonly<Record<QualitySetting, Levels>> = {
   low: [
-    { people: 100, cars: 10 },
-    { people: 150, cars: 12 },
-    { people: 200, cars: 15 },
+    { people: 125, cars: 16 },
+    { people: 190, cars: 20 },
+    { people: 250, cars: 24 },
   ],
   high: [
-    { people: 400, cars: 20 },
-    { people: 500, cars: 25 },
-    { people: 600, cars: 30 },
+    { people: 500, cars: 40 },
+    { people: 625, cars: 50 },
+    { people: 750, cars: 60 },
   ],
 };
 

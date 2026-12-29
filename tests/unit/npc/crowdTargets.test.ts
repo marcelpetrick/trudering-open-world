@@ -8,7 +8,7 @@ import { createNpcSimulation, type NpcOptions, type NpcView } from "../../../src
 import { CAR_RING, PEDESTRIAN_RING } from "../../../src/npc/spawn";
 import { newSplash } from "../../../src/npc/splash";
 import { carPose, type TrafficCar } from "../../../src/npc/traffic";
-import { town } from "./fixtures";
+import { NEAR_CARS, town } from "./fixtures";
 
 const graph = town();
 /** One spawn check. */
@@ -21,7 +21,7 @@ function crowd(change: NpcOptions = {}) {
   const npc = createNpcSimulation(graph, {
     seed: 4,
     pedestrianRing: { ...PEDESTRIAN_RING, target: START.people },
-    carRing: { ...CAR_RING, target: START.cars },
+    carRing: { ...NEAR_CARS, target: START.cars },
     ...change,
   });
   const run = (checks: number, now = view()) => {
@@ -141,8 +141,8 @@ describe("REQ-091 the levels of low quality on a quiet street", LONG, () => {
 
   it.each([
     // At the edge of the town.
-    { x: 642, room: 82, people: [82, 122, 163] },
-    { x: 578, room: 117, people: [100, 150, 200] },
+    { x: 642, room: 82, people: [82, 124, 163] },
+    { x: 578, room: 117, people: [117, 178, 234] },
   ])("each brings more people to a street with room for $room, and takes them away", (street) => {
     const { npc, run, size } = crowd({
       pedestrianRing: { ...PEDESTRIAN_RING, target: first.people },
@@ -207,7 +207,8 @@ describe("REQ-091 fewer people and cars", LONG, () => {
   });
 
   it("do not leave in view, nor just after they were in view", () => {
-    const all = grown();
+    // Nobody drives out of this ring in 7 s: the old rule is not the matter here.
+    const all = grown({ carRing: { ...NEAR_CARS, despawn: 300, target: START.cars } });
     all.npc.want(START, false);
     all.run(20, view({ canSee: () => true }));
     expect(all.size()).toEqual([263, 14]);

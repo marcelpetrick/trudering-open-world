@@ -75,6 +75,51 @@ export interface Pose {
 
 const KMH = 1 / 3.6;
 
+/** Streets with this limit (m/s) or more are main streets: 50 km/h, less rounding. */
+export const MAIN_SPEED = 50 * KMH - 1e-9;
+/** A slower street than this (m/s), 30 km/h, is a yard or a play street. */
+const STREET_SPEED = 30 * KMH - 1e-9;
+/** REQ-026, A-340: how much traffic each kind of street draws, in whole numbers. */
+export const TRAFFIC_SHARE = { main: 24, street: 2, yard: 1 } as const;
+
+const laneShares = new WeakMap<RoadGraph, Uint8Array>();
+
+/** A link that turns more than 45 degrees leaves the street. */
+const TURNS_OFF = Math.cos(Math.PI / 4);
+
+/** The cosine of the turn from the start of a lane to its end; NaN, so no turn, without a length. */
+function straightness({ xs, zs }: Lane): number {
+  const way = (from: number, to: number) =>
+    [
+      (xs.at(to) as number) - (xs.at(from) as number),
+      (zs.at(to) as number) - (zs.at(from) as number),
+    ] as const;
+  const [[ax, az], [bx, bz]] = [way(0, 1), way(-2, -1)];
+  return (ax * bx + az * bz) / (Math.hypot(ax, az) * Math.hypot(bx, bz));
+}
+
+/**
+ * REQ-026: how much traffic each lane draws, by the class of its street. The map has no class, so the
+ * speed limit stands for it. A turn link draws as much as the lane that it leads to: its own limit is
+ * the speed of the turn. But whoever turns off a main street is one of a few, also where the way leads
+ * to its other side: else half of the cars would turn round at each gap between the two sides.
+ */
+export function trafficShares(graph: RoadGraph): Uint8Array {
+  let shares = laneShares.get(graph);
+  if (!shares) {
+    const { main, street, yard } = TRAFFIC_SHARE;
+    shares = Uint8Array.from(graph.lanes, (lane) => {
+      const { speed } = (lane.junction ? graph.lanes[lane.next[0] ?? -1] : undefined) ?? lane;
+      const leaves =
+        (graph.lanes[lane.from]?.speed ?? 0) >= MAIN_SPEED && straightness(lane) < TURNS_OFF;
+      if (speed >= MAIN_SPEED && !leaves) return main;
+      return speed >= STREET_SPEED ? street : yard;
+    });
+    laneShares.set(graph, shares);
+  }
+  return shares;
+}
+
 function fail(part: string): never {
   throw new Error(`Road graph: bad ${part}`);
 }

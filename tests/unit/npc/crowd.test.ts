@@ -135,11 +135,11 @@ describe("crowd slots", () => {
 
   it.each([
     // The first number is the one of the start, as before the levels.
-    { quality: "low", room: 80, people: [80, 120, 160] },
-    { quality: "low", room: 116, people: [100, 150, 200] },
-    { quality: "high", room: 80, people: [160, 200, 240] },
-    { quality: "high", room: 116, people: [232, 290, 348] },
-    { quality: "high", room: 300, people: [400, 500, 600] },
+    { quality: "low", room: 80, people: [80, 122, 160] },
+    { quality: "low", room: 116, people: [116, 177, 232] },
+    { quality: "high", room: 80, people: [200, 250, 300] },
+    { quality: "high", room: 116, people: [290, 363, 435] },
+    { quality: "high", room: 300, people: [500, 625, 750] },
   ] as const)(
     "REQ-091 bring more people with each level on $quality quality to a street with room for $room",
     ({ quality, room, people }) => {
@@ -236,19 +236,19 @@ describe("the crowd of the real map (REQ-026, A-59)", () => {
     expect(limit("high", "")).toBe(PEDESTRIAN_TARGET.high);
     expect(limit("high", "?people=30")).toBe(PEDESTRIAN_TARGET.high);
     expect(limit("high", "?profile&people=30")).toBe(30);
-    expect(limit("low", "?profile&people=600")).toBe(600);
+    expect(limit("low", "?profile&people=750")).toBe(750);
     // Nonsense and more than the measured range keep the limit of the quality.
-    for (const people of ["", "0", "-5", "2.5", "many", "601"]) {
+    for (const people of ["", "0", "-5", "2.5", "many", "751"]) {
       expect(limit("low", `?profile&people=${people}`)).toBe(PEDESTRIAN_TARGET.low);
     }
   });
 
   it("REQ-091 has more cars on high quality, and another number only in a profiling run", () => {
     const cars = (quality: "low" | "high", search: string) => trafficRing(quality, search).target;
-    expect(trafficRing("low", "")).toEqual(CAR_RING);
-    expect(cars("high", "")).toBe(20);
-    expect(cars("high", "?cars=5")).toBe(20);
-    expect(cars("low", "?profile&cars=30")).toBe(MOST_CARS);
-    expect(cars("low", "?profile&cars=31")).toBe(CAR_RING.target);
+    expect(trafficRing("low", "")).toEqual({ ...CAR_RING, target: 16 });
+    expect(cars("high", "")).toBe(40);
+    expect(cars("high", "?cars=5")).toBe(40);
+    expect(cars("low", "?profile&cars=60")).toBe(MOST_CARS);
+    expect(cars("low", "?profile&cars=61")).toBe(16);
   });
 });

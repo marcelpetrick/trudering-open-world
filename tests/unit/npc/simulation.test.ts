@@ -11,11 +11,15 @@ import {
   laneSlots,
   slotsInRing,
   walkSlots,
+  type Slot,
 } from "../../../src/npc/spawn";
-import { carPose, halfLength as carHalfLength } from "../../../src/npc/traffic";
-import { graphOf, lane, town } from "./fixtures";
+import { carPose, halfLength as carHalfLength, type TrafficCar } from "../../../src/npc/traffic";
+import { NEAR_CARS, graphOf, lane, town } from "./fixtures";
 
 const graph = town();
+/** Half of the streets of the town have a limit of 50 km/h: main streets. */
+const isMain = ({ lane: index }: TrafficCar) => (graph.lanes[index]?.speed ?? 0) > 40 / 3.6;
+const ALONG = CAR_RING.along ?? CAR_RING;
 /** Longer than the spawn period, so the ring is checked in one step. */
 const SPAWN_TICK = 1.5;
 const view = (x = 0, z = 0, change: Partial<NpcView> = {}): NpcView => ({ x, z, ...change });
@@ -70,7 +74,7 @@ describe("spawn slots", () => {
       .map((i) => found[i])
       .sort((a, b) => Math.hypot(a?.x ?? 0, a?.z ?? 0) - Math.hypot(b?.x ?? 0, b?.z ?? 0))[0];
     expect(chosen).toBe(nearest);
-    expect(chooseSlot([], 0, 0, () => 0)).toBeUndefined();
+    expect(chooseSlot<Slot>([], 0, 0, () => 0)).toBeUndefined();
   });
 });
 
@@ -96,11 +100,14 @@ describe("NPC simulation", () => {
     npc.step(1 / 60, view());
     expect(npc.cars).toHaveLength(CAR_RING.target);
     expect(npc.pedestrians).toHaveLength(PEDESTRIAN_RING.target);
-    for (const car of npc.cars) {
+    const far = npc.cars.map((car) => {
       const { x, z } = carPose(graph, car);
       expect(Math.hypot(x, z)).toBeGreaterThanOrEqual(CAR_RING.min - 1);
-      expect(Math.hypot(x, z)).toBeLessThanOrEqual(CAR_RING.max + 1);
-    }
+      expect(Math.hypot(x, z)).toBeLessThanOrEqual((isMain(car) ? ALONG.max : CAR_RING.max) + 1);
+      return Math.hypot(x, z) > CAR_RING.max + 1;
+    });
+    // The player stands on a main street: some of its cars are far away (A-341).
+    expect(far).toContain(true);
     for (const person of npc.pedestrians) {
       const { x, z } = pedestrianPose(graph.walk, person);
       expect(Math.hypot(x, z)).toBeGreaterThanOrEqual(PEDESTRIAN_RING.min - 1);
@@ -114,7 +121,8 @@ describe("NPC simulation", () => {
     for (let i = 0; i < 600; i++) npc.step(1 / 60, view(500, 500));
     for (const car of npc.cars) {
       const { x, z } = carPose(graph, car);
-      expect(Math.hypot(x - 500, z - 500)).toBeLessThanOrEqual(CAR_RING.despawn);
+      const most = isMain(car) ? ALONG.despawn : CAR_RING.despawn;
+      expect(Math.hypot(x - 500, z - 500)).toBeLessThanOrEqual(most);
     }
     expect(npc.cars.length).toBeGreaterThanOrEqual(6);
     expect(npc.pedestrians.length).toBeGreaterThanOrEqual(10);
@@ -126,6 +134,8 @@ describe("NPC simulation", () => {
       expect(ring.max).toBe(180);
       expect(ring.despawn).toBe(200);
     }
+    // Along a main street they come from beyond the distance up to which cars are drawn, 350 m.
+    expect(CAR_RING.along).toEqual({ max: 390, despawn: 420 });
   });
 
   it("tops up the ring only out of the camera's view", () => {
@@ -159,7 +169,7 @@ describe("NPC simulation", () => {
   });
 
   it("removes what is out of view beyond 200 m but keeps what the camera still sees", () => {
-    const npc = createNpcSimulation(graph, { seed: 4 });
+    const npc = createNpcSimulation(graph, { seed: 4, carRing: NEAR_CARS });
     npc.step(0.1, view());
     const ids = npc.cars.map(({ id }) => id);
     // The player jumps 230 m; the camera still sees the west half of the old ring.
@@ -168,7 +178,8 @@ describe("NPC simulation", () => {
       if (!ids.includes(car.id)) continue;
       const { x, z } = carPose(graph, car);
       const distance = Math.hypot(x - 230, z);
-      expect(distance <= 200 || x < 0).toBe(true);
+      // Up to 200 m at the check; then it drives on for the rest of the step.
+      expect(distance <= 200 + 14 * SPAWN_TICK || x < 0).toBe(true);
     }
     expect(npc.cars.some((car) => ids.includes(car.id) && carPose(graph, car).x < 0)).toBe(true);
   });

@@ -83,8 +83,11 @@ describe("REQ-078 a jam on the shipped map", () => {
       // The cars behind the first one queue behind a car, not behind the player.
       const longest = Math.max(...Object.values(MANNERS).map(({ ladder }) => ladder.length));
       const waiting = honks.filter(({ reason }) => reason === "blocked" || reason === "green");
-      expect(new Set(waiting.map(({ id }) => id)).size).toBe(1);
-      expect(honks.length).toBeLessThanOrEqual(longest + free);
+      const drivers = [...new Set(waiting.map(({ id }) => id))];
+      // Later somebody from a side street can come to the front; they begin when the first one is done.
+      expect(drivers.length).toBeLessThanOrEqual(2);
+      expect(drivers.flatMap((id) => waiting.filter((one) => one.id === id))).toEqual(waiting);
+      expect(honks.length).toBeLessThanOrEqual(drivers.length * longest + free);
     },
     60_000,
   );

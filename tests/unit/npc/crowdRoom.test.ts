@@ -18,5 +18,5 @@ it("has a place for each car of the last level, also without the meshes of the p
     (one): one is InstancedMesh => one instanceof InstancedMesh && one.name.startsWith("NPC cars"),
   );
   expect(meshes.length).toBeGreaterThan(0);
-  for (const { instanceMatrix } of meshes) expect(instanceMatrix.count).toBe(30);
+  for (const { instanceMatrix } of meshes) expect(instanceMatrix.count).toBe(60);
 });

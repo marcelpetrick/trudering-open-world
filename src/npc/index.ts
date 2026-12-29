@@ -147,8 +147,10 @@ export interface LayerLife {
   readonly harm: (broken: Broken) => void;
 }
 
-/** Cars and people further than this from the camera are not drawn. */
+/** People further than this from the camera are not drawn. */
 const DRAW_DISTANCE = 250;
+/** REQ-026, A-341: nor are cars from here on. There a car is three pixels wide in a window of 720 lines. */
+const CAR_DRAW_DISTANCE = 350;
 /** Speech bubbles further than this from the camera are not drawn. */
 const BUBBLE_DISTANCE = 90;
 /** People further than this stand still in the picture (a cheap level of detail). */
@@ -489,7 +491,7 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
     // REQ-088: whoever stands beside their car is not in it, too.
     const outside = new Set(simulation.aftermath.drivers.map(({ id }) => id));
     cars.begin();
-    drawnCars = packInstances(carItems, eye, frustum, DRAW_DISTANCE, 3.2, (item) => {
+    drawnCars = packInstances(carItems, eye, frustum, CAR_DRAW_DISTANCE, 3.2, (item) => {
       const driven = motion.of(item.car.id) ?? STILL;
       const pose = outside.has(item.car.id) ? { ...driven, driver: 0 } : driven;
       cars.put(item.car, item, pose, Math.hypot(item.x - eye.x, item.y - eye.y, item.z - eye.z));
@@ -638,12 +640,14 @@ export function createNpcLayer(graph: RoadGraph, options: NpcLayerOptions) {
       frustum.setFromProjectionMatrix(projection);
       // REQ-026: nothing new appears in view, and nothing in view is removed.
       const eye = camera.position;
-      const canSee = (x: number, z: number) => {
-        if (Math.hypot(x - eye.x, z - eye.z) > DRAW_DISTANCE) return false;
+      const seesUpTo = (distance: number) => (x: number, z: number) => {
+        if (Math.hypot(x - eye.x, z - eye.z) > distance) return false;
         probe.center.set(x, options.heightAt(x, z) + 1, z);
         return frustum.intersectsSphere(probe);
       };
-      simulation.step(seconds, { ...view, guests: guests?.(), canSee });
+      const canSee = seesUpTo(DRAW_DISTANCE);
+      const canSeeCar = seesUpTo(CAR_DRAW_DISTANCE);
+      simulation.step(seconds, { ...view, guests: guests?.(), canSee, canSeeCar });
       stepMs = performance.now() - start;
       // The long lines come first, so the shouts make way for them.
       layout.begin(camera, seconds);

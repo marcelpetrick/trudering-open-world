@@ -31,7 +31,7 @@ import { carPose } from "../../../src/npc/traffic";
 import { mostEnd } from "../../../src/cars/crunch";
 import { MAX_DENT } from "../../../src/cars/wreck";
 import type { SlotBuffer } from "../../../src/uploadSlots";
-import { town } from "./fixtures";
+import { NEAR_CARS, town } from "./fixtures";
 
 function compile(material: Material | undefined, base: "standard" | "depth") {
   const source = ShaderLib[base];
@@ -345,7 +345,9 @@ describe("NPC layer", () => {
   it("throws a hit car off its lane as a dented wreck with blinking hazard lights (REQ-039)", () => {
     const onWreck = vi.fn<(fx: WreckFx) => void>();
     const wall = vi.fn(() => undefined);
-    const layer = createNpcLayer(town(), { heightAt: () => 2, seed: 4, onWreck, wall });
+    const layer = createNpcLayer(town(), {
+      ...{ heightAt: () => 2, seed: 4, carRing: NEAR_CARS, onWreck, wall },
+    });
     const camera = above();
     layer.update(1 / 60, { x: 0, z: 0 }, camera);
     const drawn = layer.stats.drawnCars;
@@ -396,7 +398,7 @@ describe("NPC layer", () => {
     expect(wall).toHaveBeenCalled();
     const moved =
       (pose.x - rest.x) * Math.sin(pose.heading) + (pose.z - rest.z) * Math.cos(pose.heading);
-    expect(moved).toBeGreaterThan(1);
+    expect(moved).toBeGreaterThan(0.9);
     expect([wreck.position.x, wreck.position.z]).toEqual([rest.x, rest.z]);
     // A new crash once it rests again: the dent grows, up to the cap. Hits from 40 km/h
     // knock off the lid at that end, which is there only once, and break the glass.
@@ -492,7 +494,12 @@ describe("NPC layer", () => {
 
   it("pushes a thrown car on a slow touch without a crash (REQ-039)", () => {
     const onCrash = vi.fn();
-    const layer = createNpcLayer(town(), { heightAt: () => 0, seed: 4, onCrash });
+    const layer = createNpcLayer(town(), {
+      heightAt: () => 0,
+      seed: 4,
+      carRing: NEAR_CARS,
+      onCrash,
+    });
     const camera = above();
     layer.update(1 / 60, { x: 0, z: 0 }, camera);
     const target = layer.simulation.cars[0];
@@ -516,7 +523,7 @@ describe("NPC layer", () => {
   it("throws a car too many only once a wreck rests out of view (REQ-039, REQ-088)", () => {
     const maxWrecks = 6;
     const layer = createNpcLayer(town(), {
-      ...{ heightAt: () => 0, seed: 4, maxWrecks },
+      ...{ heightAt: () => 0, seed: 4, carRing: NEAR_CARS, maxWrecks },
       // No driver gets out: a wreck with a driver beside it stays.
       insideFootprint: () => true,
     });

@@ -240,8 +240,10 @@ test("REQ-039 a rear hit at 120 km/h into the queue at the red light piles the c
 test("REQ-068 after a hit from behind the driver gets out and complains, and the car drives on", async ({
   page,
 }, info) => {
-  const [waiting] = await start(page, 600);
+  // The first car waits, and the second one has not closed the gap where the player's car starts.
+  const [waiting] = await start(page, 440);
   if (!waiting) throw new Error("No traffic car on the lane.");
+  expect(waiting.state).toBe("wait");
   // Up to 60 s of game time.
   test.setTimeout(300_000);
   const behind = { x: waiting.x - 2.25 - 2.25 - 0.6, z: waiting.z, heading: Math.PI / 2 };

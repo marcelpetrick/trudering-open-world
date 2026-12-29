@@ -3,6 +3,7 @@ import type { BufferGeometry } from "three";
 import type { Hit } from "../../../src/cars/impact";
 import { newPress, pressUnder, type Press } from "../../../src/cars/press";
 import { parseRoadGraph, type LaneRecord, type RoadGraph } from "../../../src/npc/graph";
+import type { Ring } from "../../../src/npc/spawn";
 
 /** The values of an instance attribute of one car, also when it shares a buffer with others. */
 export function instanceValues(
@@ -136,6 +137,12 @@ export function walkGraph(): RoadGraph {
   const e = [0, 1, 0, 1, 2, 0, 2, 3, 0, 3, 0, 0, 1, 4, 1, 4, 5, 0];
   return graphOf([], { xz, e });
 }
+
+/**
+ * Ten cars near the player: every second street of the town is a main street (50 km/h), along which
+ * the cars of the game come from farther away (REQ-026, A-341).
+ */
+export const NEAR_CARS: Ring = { min: 60, max: 180, despawn: 200, target: 10 };
 
 /** A grid of two-way streets every 100 m from -600 to 600, with sidewalks beside them. */
 export function town(): RoadGraph {

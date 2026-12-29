@@ -256,7 +256,8 @@ describe("REQ-078 traffic cars honk at a danger", () => {
     });
     expect(npc.carAt(car.id)).toBeUndefined();
     run(20, { car: touching });
-    expect(honks()).toHaveLength(1);
+    // The next car may come and honk, but not this one.
+    expect(honks().filter(({ id }) => id === car.id)).toHaveLength(1);
   });
 
   it("nothing of it when the player is put on the lane from somewhere else", () => {

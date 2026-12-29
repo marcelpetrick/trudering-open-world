@@ -56,7 +56,7 @@ async function drive(everybody: boolean) {
       const aspect = group === undefined ? "off" : carAspect(now, group);
       return aspect === "redAmber" ? "red" : aspect;
     },
-    carRing: { ...CAR_RING, target: 20 },
+    carRing: { ...CAR_RING, target: 40 },
     pedestrianRing: { ...PEDESTRIAN_RING, target: 200 },
   });
   const steps: string[] = [];

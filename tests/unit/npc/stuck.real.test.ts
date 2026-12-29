@@ -19,6 +19,19 @@ const MEETINGS: Meeting[] = [
   { from: "side", aside: 0 },
 ];
 
+/** The first traffic car without another one close by, which would hold the vehicle from behind. */
+function alone({ simulation }: ReturnType<typeof trafficAt>["layer"]) {
+  const poses = simulation.cars.map((car) => carPose(world.graph, car));
+  const car = simulation.cars.find((_, i) =>
+    poses.every((other, k) => {
+      const here = poses[i] ?? other;
+      return k === i || Math.hypot(other.x - here.x, other.z - here.z) > 15;
+    }),
+  );
+  if (!car) throw new Error("No traffic at the start.");
+  return car;
+}
+
 /**
  * Full throttle for 5 s against a car near the start: the longest stand (s) on the first 10 m, before
  * any house is in the way, and how far (m) the vehicle comes.
@@ -26,8 +39,7 @@ const MEETINGS: Meeting[] = [
 function push(spec: (typeof VEHICLES)[number], kmh: number, meeting: Meeting) {
   const scene = trafficAt(world, { x, z }, { seed: 1 });
   for (let i = 0; i < 40; i++) scene.layer.update(0.25, { x, z }, scene.camera);
-  const [car] = scene.layer.simulation.cars;
-  if (!car) throw new Error("No traffic at the start.");
+  const car = alone(scene.layer);
   const start = meetingPose(world.graph, car, spec, meeting);
   let [still, longest, way] = [0, 0, 0];
   drive(scene, start, kmh, spec, 5, ({ car }) => {
@@ -61,8 +73,7 @@ function start(spec: (typeof VEHICLES)[number], throttle: 1 | -1, rise: number, 
   const scene = trafficAt(world, { x, z }, { seed: 1 });
   const { simulation } = scene.layer;
   for (let i = 0; i < 40; i++) scene.layer.update(0.25, { x, z }, scene.camera);
-  const [car] = simulation.cars;
-  if (!car) throw new Error("No traffic at the start.");
+  const car = alone(scene.layer);
   const at = carPose(world.graph, car);
   const [sin, cos] = [Math.sin(at.heading), Math.cos(at.heading)];
   const rear = [at.x - sin * halfLength(car), at.z - cos * halfLength(car)] as const;

@@ -61,8 +61,8 @@ function crowd() {
 
 describe("the places for people in the picture", () => {
   it("are one number: the largest crowd, a driver for each wreck and the guests", () => {
-    expect([MOST_PEOPLE, MOST_GUESTS]).toEqual([600, 90]);
-    expect(PERSON_PLACES).toBe(600 + MAX_WRECKS + 90);
+    expect([MOST_PEOPLE, MOST_GUESTS]).toEqual([750, 90]);
+    expect(PERSON_PLACES).toBe(750 + MAX_WRECKS + 90);
     const { people, bubbles } = crowd();
     for (const mesh of [people, bubbles]) {
       expect(buffersOf(mesh).map(({ count }) => count)).toEqual(

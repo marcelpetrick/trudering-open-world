@@ -2,6 +2,8 @@
 // REQ-026: traffic cars and pedestrians appear around the player and stay within the budget.
 import { expect, test, type Page } from "./helpers/test";
 import { MAX_CALLS, MAX_TRIANGLES } from "./helpers/budget";
+import { SLOW, drawsOnDemand, open, playFast } from "./helpers/guard";
+import { TICKS_PER_SECOND, ticks, ticksPassed } from "./helpers/simTime";
 import { replaceWorldFiles } from "./helpers/worldRoute";
 
 /** How many steps are measured: enough that a few slow ones do not decide. */
@@ -51,9 +53,9 @@ test("REQ-026 traffic cars and pedestrians fill the streets around the player", 
   const { states, events, ...counts } = stats ?? { states: undefined, events: [] };
   console.log(`NPC stats: ${JSON.stringify(counts)}, ${events.length} events`);
   expect(states?.cars.length).toBe(stats?.cars);
-  // A-59: up to 100 people on low quality, the setting of the software renderer.
-  expect(stats?.pedestrians ?? 0).toBeGreaterThanOrEqual(90);
-  expect(stats?.pedestrians ?? 0).toBeLessThanOrEqual(100);
+  // REQ-091: up to 125 people on low quality, the setting of the software renderer.
+  expect(stats?.pedestrians ?? 0).toBeGreaterThanOrEqual(110);
+  expect(stats?.pedestrians ?? 0).toBeLessThanOrEqual(125);
   // The simulation step is cheap even on the software renderer's CPU.
   await expectCheapStep(page);
   // Some of them move: positions change over a few seconds of game time.
@@ -75,10 +77,55 @@ test("REQ-026 more people walk around the player on high quality", async ({ page
     npc: window.__game?.npc,
     render: window.__game?.render,
   }));
-  expect(npc?.pedestrians ?? Infinity).toBeLessThanOrEqual(400);
+  expect(npc?.pedestrians ?? Infinity).toBeLessThanOrEqual(500);
   await expectCheapStep(page);
   expect(render?.calls ?? Infinity).toBeLessThanOrEqual(MAX_CALLS);
   expect(render?.triangles ?? Infinity).toBeLessThanOrEqual(MAX_TRIANGLES);
+});
+
+test("REQ-026 Wasserburger Landstraße is busy in both directions", async ({ page }) => {
+  test.setTimeout(600_000);
+  await drawsOnDemand(page);
+  await playFast(page, 3);
+  await open(page, "?npc=1&teleport&quality=high&volume=0");
+  await page.evaluate(() => {
+    const { __teleport: put } = window as unknown as {
+      __teleport: (who: "walker", x: number, z: number, heading: number) => void;
+    };
+    // On the grass between the two directions, with a look along the street.
+    put("walker", 292, -207, 1.12);
+  });
+  const from = await ticks(page);
+  /** The moving and standing cars up to 200 m away on the two sides, and all cars. */
+  const street = () =>
+    page.evaluate(() => {
+      const { npc, player } = window.__game ?? {};
+      if (!npc || !player) throw new Error("no traffic in the test hook");
+      const [sin, cos] = [Math.sin(1.12), Math.cos(1.12)];
+      const sides = { right: 0, left: 0 };
+      for (const { x, z } of npc.states.cars) {
+        const [dx, dz] = [x - player.x, z - player.z];
+        // Metres along the street and to the left of its middle.
+        const [along, left] = [dx * sin + dz * cos, dx * cos - dz * sin];
+        if (Math.abs(along) < 200 && Math.abs(left) < 15) sides[left > 0 ? "left" : "right"] += 1;
+      }
+      return { ...sides, all: npc.cars };
+    });
+  await ticksPassed(page, from, 30 * TICKS_PER_SECOND);
+  // The level allows 40 cars; the streets around this place have room for 36 (A-342).
+  await expect.poll(street, SLOW).toMatchObject({ all: 36 });
+  // A red light makes gaps, so the mean of several moments counts.
+  const seen = { right: 0, left: 0 };
+  for (let i = 0; i < 8; i++) {
+    const { right, left } = await street();
+    seen.right += right / 8;
+    seen.left += left / 8;
+    await ticksPassed(page, await ticks(page), 4 * TICKS_PER_SECOND);
+  }
+  console.log(`Cars on Wasserburger Landstraße within 200 m: ${JSON.stringify(seen)}`);
+  // The simulation gives 14 to 22 cars here with 24 seeds, and at least 4 on each side.
+  expect(seen.right + seen.left).toBeGreaterThan(11);
+  expect(Math.min(seen.right, seen.left)).toBeGreaterThan(3);
 });
 
 test("REQ-077 the frame budget holds with 20 more cars in view", async ({ page }) => {

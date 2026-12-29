@@ -11,7 +11,7 @@ describe.each(["low", "high"] as const)("REQ-091 the levels of %s quality", (qua
 
   it("begin with the numbers that the game starts with", () => {
     const { people, cars } = levels[0];
-    expect([people, cars]).toEqual(quality === "low" ? [100, 10] : [400, 20]);
+    expect([people, cars]).toEqual(quality === "low" ? [125, 16] : [500, 40]);
     expect(PEDESTRIAN_TARGET[quality]).toBe(people);
     expect(crowdRing(quality, "").target).toBe(people);
     expect(trafficRing(quality, "").target).toBe(cars);
@@ -24,7 +24,7 @@ describe.each(["low", "high"] as const)("REQ-091 the levels of %s quality", (qua
       expect(level.cars).toBeGreaterThan(below.cars);
     });
     expect(levels.at(-1)).toEqual(
-      quality === "low" ? { people: 200, cars: 15 } : { people: 600, cars: 30 },
+      quality === "low" ? { people: 250, cars: 24 } : { people: 750, cars: 60 },
     );
   });
 

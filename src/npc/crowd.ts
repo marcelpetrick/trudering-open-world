@@ -5,7 +5,7 @@
  * the walking paths; the simulation asks them when it fills the ring around the player.
  */
 import type { QualitySetting } from "../look/quality";
-import type { RoadGraph, WalkEdge } from "./graph";
+import { MAIN_SPEED, type RoadGraph, type WalkEdge } from "./graph";
 import { LEVELS } from "./levels";
 import { MOST_PEOPLE } from "./places";
 import { CAR_RING, MOST_CARS, PEDESTRIAN_RING, walkSlots, type Ring, type Slot } from "./spawn";
@@ -33,8 +33,7 @@ export const SLOT_SPACING = 8;
 export const PEOPLE_PER_SHARE = 0.4;
 /** A start with up to so many people is as busy as that; a larger crowd is denser everywhere. */
 const PLAIN_CROWD = 200;
-/** Streets from this limit (m/s) are main streets, up to MAIN_REACH m from their lanes. */
-const MAIN_SPEED = 50 / 3.6;
+/** A main street draws people up to this far (m) from its lanes. */
 const MAIN_REACH = 25;
 const MAIN_SHARE = 3;
 /** How far (m) each kind of place draws people, and how busy it is there. */
@@ -104,7 +103,7 @@ interface Draw {
 function mainStreets(graph: RoadGraph): Draw[] {
   const points: Draw[] = [];
   for (const lane of graph.lanes) {
-    if (lane.junction || lane.speed < MAIN_SPEED - 1e-9) continue;
+    if (lane.junction || lane.speed < MAIN_SPEED) continue;
     const { xs, zs } = lane;
     for (let k = 1; k < xs.length; k++) {
       const [ax, az, bx, bz] = [xs[k - 1], zs[k - 1], xs[k], zs[k]] as [

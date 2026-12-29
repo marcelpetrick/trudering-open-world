@@ -63,21 +63,22 @@ test("REQ-091 more people and cars come while there is time, and leave again und
   await test.step("the numbers of the start hold without spare time", async () => {
     await expect.poll(async () => (await now(page)).reading?.busy).toBe(10);
     expect(await now(page)).toMatchObject({
-      ...{ level: 0, most: { people: 100, cars: 10 }, grows: false, reason: "start" },
+      ...{ level: 0, most: { people: 125, cars: 16 }, grows: false, reason: "start" },
       steps: [],
     });
     // A car that drives out of the ring is gone for a moment, until the next one comes out of view.
-    await expect.poll(async () => (await now(page)).cars).toBe(10);
-    expect((await now(page)).pedestrians).toBeLessThanOrEqual(100);
+    await expect.poll(async () => (await now(page)).cars).toBe(16);
+    expect((await now(page)).pedestrians).toBeLessThanOrEqual(125);
   });
 
   await test.step("with spare time both grow to the last level", async () => {
     await work(page, 4);
     await expect.poll(async () => (await now(page)).level).toBe(2);
-    await expect.poll(async () => (await now(page)).cars).toBe(15);
-    await expect.poll(async () => (await now(page)).pedestrians).toBeGreaterThan(130);
+    // The level allows 24 cars, but the streets around the start point have room for 21 (A-342).
+    await expect.poll(async () => (await now(page)).cars).toBe(21);
+    await expect.poll(async () => (await now(page)).pedestrians).toBeGreaterThan(160);
     expect(await now(page)).toMatchObject({
-      ...{ most: { people: 200, cars: 15 }, grows: true, reason: "spare" },
+      ...{ most: { people: 250, cars: 24 }, grows: true, reason: "spare" },
       steps: [
         [0, 1, "spare"],
         [1, 2, "spare"],
@@ -88,7 +89,7 @@ test("REQ-091 more people and cars come while there is time, and leave again und
   await test.step("under lasting load only those leave who are far away", async () => {
     await work(page, 20);
     await expect.poll(async () => (await now(page)).level).toBe(0);
-    await expect.poll(async () => (await now(page)).pedestrians).toBeLessThanOrEqual(100);
+    await expect.poll(async () => (await now(page)).pedestrians).toBeLessThanOrEqual(125);
     expect(await now(page)).toMatchObject({ grows: false, reason: "load" });
     const left = await whoLeft(page);
     expect(left.length).toBeGreaterThan(20);

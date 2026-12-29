@@ -13,7 +13,7 @@ import { createNpcSimulation, type NpcEvent, type NpcView } from "../../../src/n
 import { splashPose } from "../../../src/npc/splash";
 import { carPose } from "../../../src/npc/traffic";
 import { fakeCanvas } from "../street/fakeCanvas";
-import { hitAt, town } from "./fixtures";
+import { NEAR_CARS, hitAt, town } from "./fixtures";
 
 const graph = town();
 const DT = 1 / 30;
@@ -184,7 +184,9 @@ describe("the guests of the bus (REQ-090, REQ-096)", () => {
 describe("how it looks (REQ-096)", () => {
   function scene() {
     const canvas = fakeCanvas();
-    const layer = createNpcLayer(graph, { heightAt: () => 0, seed: 4, canvas });
+    const layer = createNpcLayer(graph, {
+      ...{ heightAt: () => 0, seed: 4, carRing: NEAR_CARS, canvas },
+    });
     const people = layer.object3d.getObjectByName("NPC people") as InstancedMesh;
     const camera = new PerspectiveCamera(60, 1, 0.1, 2000);
     camera.position.set(0, 240, 0.01);

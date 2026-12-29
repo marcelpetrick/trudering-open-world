@@ -79,7 +79,7 @@ export function createRoads(graph: RoadGraph) {
 
   /** The lane places between min and max metres from (x, z). */
   function ring(x: number, z: number, min: number, max: number): Slot[] {
-    return slotsInRing(grid, x, z, { min, max, despawn: max, target: 0 });
+    return slotsInRing(grid, x, z, { min, max });
   }
 
   function next(field: WayField, lane: number): number | undefined {

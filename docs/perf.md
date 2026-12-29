@@ -1716,6 +1716,54 @@ Measured on 2026-12-28 with v0.35.0 on the same laptop and in the same way as th
 - **Open:** in each run at the junction, one or two pictures take 60 to 100 ms, also with the smallest crowd. In most runs the graphics card is busy with one of them for 66 to 79 ms; the processor never took longer than 19 ms for a picture. The cause is not known; the number of people and cars does not change it.
 - **Phone:** the owner played the game on their phone on 2026-12-28 and found that it runs well. No numbers were taken.
 
+### Main streets full of life (REQ-026, REQ-091)
+
+The owner found Wasserburger Landstraße almost empty. Measured on 2026-12-29 in the simulation on the shipped map, 5 minutes with 3 seeds for each place ([rules](tech.md#b23-npc-reactions-small-state-machines-req-028-2026-12-16)). Each cell reads before → after. "Start of the game" is the first level of high quality: 400 people and 20 cars before, 500 and 40 after. "Last level" is 600 and 30 before, 750 and 60 after.
+
+| Place, start of the game | Cars within 100 m | Cars within 300 m | Cars in view | People within 100 m | People within 300 m |
+| --- | --- | --- | --- | --- | --- |
+| Wasserburger Landstraße, standing | 10.5 → 15.1 | 20.0 → 34.5 | 2.2 → 8.2 | 82 → 97 | 231 → 288 |
+| The same, end to end at 50 km/h | 4.9 → 8.0 | 18.3 → 27.8 | 0.5 → 9.7 | 37 → 42 | 215 → 237 |
+| The same, end to end at 120 km/h | 3.5 → 8.4 | 15.0 → 29.0 | 0.5 → 12.0 | 24 → 25 | 146 → 151 |
+| Start point | 11.8 → 12.5 | 19.9 → 20.8 | 4.7 → 3.6 | 187 → 227 | 358 → 447 |
+| Side street | 8.5 → 14.0 | 19.9 → 31.4 | 2.9 → 9.2 | 86 → 101 | 232 → 290 |
+| Markgrafenschule | 6.3 → 6.2 | 19.2 → 19.6 | 9.3 → 9.4 | 137 → 171 | 275 → 343 |
+
+| Place, last level | Cars within 100 m | Cars within 300 m | Cars in view | People within 100 m | People within 300 m |
+| --- | --- | --- | --- | --- | --- |
+| Wasserburger Landstraße, standing | 16.1 → 16.8 | 29.9 → 38.9 | 3.6 → 9.3 | 117 → 141 | 346 → 432 |
+| The same, end to end at 50 km/h | 5.5 → 8.6 | 20.7 → 29.3 | 0.6 → 10.1 | 45 → 47 | 251 → 263 |
+| The same, end to end at 120 km/h | 3.6 → 8.5 | 15.2 → 30.1 | 0.4 → 12.3 | 25 → 25 | 156 → 158 |
+| Start point | 18.6 → 12.8 | 29.6 → 20.8 | 5.3 → 4.0 | 274 → 310 | 537 → 671 |
+| Side street | 11.3 → 16.5 | 29.6 → 44.1 | 4.5 → 11.1 | 118 → 147 | 348 → 435 |
+| Markgrafenschule | 7.5 → 7.1 | 25.1 → 19.6 | 8.6 → 8.7 | 200 → 239 | 409 → 501 |
+
+- **In view** counts up to 250 m before and up to 350 m after, because cars are now drawn that far.
+- **On the main street** are 73 % of the cars around a player who stands there, 24 % before. At five places along the street, with a look in both directions, 6.4 of its cars are in view within 150 m, 1.5 before. Nobody is within 100 m ahead in 10 % of the time, 35 % before: a red light still makes gaps.
+- **Quiet places** have no room for more cars ([A-342](requirements.md#assumptions-to-confirm)). The start point holds 21 cars on every level, and the Markgrafenschule 20. On the last level this is less than the 30 and 25 of before.
+
+**Cost of a step.** The builds took turns, 5 rounds of 30 s in Node. The values are the lowest and the middle median of a step in ms.
+
+| Place | 600 people, 30 cars before | 750 people, 60 cars at most after | Cars after | Ratio |
+| --- | --- | --- | --- | --- |
+| Wasserburger Landstraße | 0.61, 0.68 | 0.75, 0.78 | 45 | 1.24, 1.13 |
+| Start point | 0.88, 0.95 | 0.92, 0.94 | 21 | 1.04, 0.98 |
+| Busy junction | 0.78, 0.85 | 0.88, 0.91 | 48 | 1.13, 1.07 |
+
+The goal was at most 1.3. It holds with the cars that the streets have room for (45 on Wasserburger Landstraße); 60 cars at once came at no measured place. The search for free places takes most of the added time: 0.16 → 0.48 ms per check on Wasserburger Landstraße, four checks in a second. One car cost 13 µs without people and 27 µs with 600 people, most of it to look for what is in its way. So a far car decides in every third step only.
+
+**Cost of the picture** in the scene benchmark, mean of a scene, last level: the draw calls stay within 4 (junction 88, start 162 → 161, drive at 120 km/h 148 → 152), and the triangles change by −0.1 to +2.6 % (start 624,074 → 623,534, junction 488,880 → 501,463, drive at 120 km/h 582,323 → 594,143). The machine was too busy for times of a picture; they are not measured on the graphics card.
+
+**Long stops.** The longest stop of a car in 20 minutes, 4 seeds for each place:
+
+| Place | Start of the game | Last level |
+| --- | --- | --- |
+| Start point | 93 s → 92 s | 273 s → 322 s |
+| Wasserburger Landstraße at (144, −293) | 262 s → 97 s | 566 s → 89 s |
+| The same street at (600, −60) | 62 s → 505 s | 68 s → 341 s |
+
+At (499, −143) one to three cars wait for minutes in a gap between the two directions. While their light is green, the street behind the junction is full, because people cross it. They get through in the end, and with nobody on foot nobody waits there. This is an open point. More cars stand at any moment at the start of the game: 37 % instead of 24 % at the start point, 42 % instead of 26 % on Wasserburger Landstraße. Two cars were never in one place on the main street.
+
 ### Cars and people at crossings (REQ-091)
 
 Cars pass people beside the lane slowly, use gaps at crossings and ask for their turn ([rules](tech.md#b23-npc-reactions-small-state-machines-req-028-2026-12-16)). A grid finds the people near a lane. Measured on 2026-12-27: 3 places with 3 seeds each, 60 s, with traffic lights. "1x" is 200 people. The step is the median of 5 runs on a busy machine: old code / with the grid / with the grid and the rules.

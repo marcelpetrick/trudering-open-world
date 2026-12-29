@@ -8,7 +8,14 @@
  */
 import { CAR_SHAPES, type CarShape } from "../cars/carShapes";
 import { boxGap, type Box } from "../cars/collision";
-import { lanePose, nearestOnLane, type Lane, type Pose, type RoadGraph } from "./graph";
+import {
+  lanePose,
+  nearestOnLane,
+  trafficShares,
+  type Lane,
+  type Pose,
+  type RoadGraph,
+} from "./graph";
 import { IDM, idmAcceleration } from "./idm";
 import { SMALL, createTrafficGrid } from "./trafficGrid";
 
@@ -117,6 +124,11 @@ export interface TrafficInput {
   pick: (count: number) => number;
   /** Returns something when a house, a tree or a parked car is in the way of a move (REQ-059). */
   wall?: (from: Pose, to: Pose) => object | undefined;
+  /**
+   * REQ-091: for how many steps the car decides now. 0: it only rolls on in this step, because it has
+   * decided for this one before. Without it every car decides in every step.
+   */
+  beat?: (car: TrafficCar, pose: Pose) => number;
 }
 
 /** How far ahead a car looks for cars, stop lines and obstacles, in m. */
@@ -267,18 +279,21 @@ function stubsOf(graph: RoadGraph): ReadonlySet<number> {
 }
 
 /**
- * Adds lanes to the route until it reaches past the lookahead or a dead end. It turns into a stub
- * only where there is no other way.
+ * Adds lanes to the route until it reaches past the lookahead or a dead end. A busy street is chosen
+ * more often (REQ-026), and a stub only where there is no other way.
  */
 export function extendRoute(graph: RoadGraph, car: TrafficCar, pick: (count: number) => number) {
   let last = laneAt(graph, car.route.at(-1) ?? car.lane);
   let ahead = laneAt(graph, car.lane).length - car.s;
   for (const index of car.route) ahead += laneAt(graph, index).length;
   const stubs = stubsOf(graph);
+  const shares = trafficShares(graph);
+  const shareOf = (index: number) => shares[index] as number;
   while (ahead < LOOKAHEAD + 20 && last.next.length > 0) {
     const open = last.next.filter((turn) => !stubs.has(turn));
     const ways = open.length > 0 ? open : last.next;
-    const index = ways[pick(ways.length)] ?? 0;
+    let left = pick(ways.reduce((sum, way) => sum + shareOf(way), 0));
+    const index = ways.find((way) => (left -= shareOf(way)) < 0) ?? 0;
     car.route.push(index);
     last = laneAt(graph, index);
     ahead += last.length;
@@ -1453,6 +1468,35 @@ export function viewAhead(
   return seen;
 }
 
+/** Moves the car `travel` m along its route. False when it has come to the end of the road. */
+function moveOn(
+  graph: RoadGraph,
+  car: TrafficCar,
+  travel: number,
+  pick: TrafficInput["pick"],
+): boolean {
+  car.s += travel;
+  let lane = laneAt(graph, car.lane);
+  while (car.s > lane.length) {
+    const next = car.route.shift();
+    if (next === undefined) return false;
+    car.s -= lane.length;
+    // The pass of a car ends with the lane: the car turns back at once.
+    if (car.pass) car.pass.until = car.pass.onward ? car.pass.until - lane.length : -Infinity;
+    car.lane = next;
+    car.waited = 0;
+    lane = laneAt(graph, next);
+    // Out of the junction: the claim ends, unless the car cannot stand clear of it here.
+    const clear = !lane.junction && lane.length >= standLength(car);
+    if (clear && lane.node !== car.reserved) {
+      car.reserved = undefined;
+      car.byLight = false;
+    }
+  }
+  extendRoute(graph, car, pick);
+  return true;
+}
+
 /** Moves every car by dt seconds and returns the cars still on the road. */
 export function stepTraffic(
   graph: RoadGraph,
@@ -1474,15 +1518,22 @@ export function stepTraffic(
       kept.push(car);
       continue;
     }
+    // The car has not moved yet in this step, so its pose is the one placed above.
+    const { pose } = placed[index] as Placed;
+    const beat = input.beat?.(car, pose) ?? 1;
+    if (beat === 0) {
+      if (moveOn(graph, car, car.speed * dt, input.pick)) kept.push(car);
+      continue;
+    }
+    /** The time (s) for which the car decides now. */
+    const time = beat * dt;
     const path = stretches(graph, car);
     const ahead = leader(cars, car, path);
     let limit: Limit = ahead.car ? { gap: ahead.gap, leader: ahead.car } : { gap: Infinity };
     let closing = car.speed - ahead.speed;
-    const hold = stopLine(graph, cars, car, path, input.trafficLightState, dt);
+    const hold = stopLine(graph, cars, car, path, input.trafficLightState, time);
     const stop = hold.end - halfLength(car);
     let waitsFor = ahead.car?.id;
-    // The car has not moved yet in this step, so its pose is the one placed above.
-    const { pose } = placed[index] as Placed;
     const blocked = obstacleGap(car, pose, path, obstacles, Math.min(limit.gap, stop));
     if (stop < limit.gap && stop <= blocked.gap) {
       limit = { gap: stop };
@@ -1497,41 +1548,17 @@ export function stepTraffic(
     const slow = blocked.beside < limit.gap ? speedBefore(blocked.beside) : Infinity;
     const desired = Math.min(desiredSpeed(path), slow);
     const acceleration = idmAcceleration(car.speed, desired, limit.gap, closing, IDM);
-    car.speed = Math.max(0, car.speed + acceleration * dt);
+    car.speed = Math.max(0, car.speed + acceleration * time);
     const travel = Math.min(car.speed * dt, blocked.contactGap);
     if (travel === blocked.contactGap) car.speed = 0;
-    if (stop < Infinity && car.speed < 0.5) car.waited += dt;
-    askForTurn(car, limit, dt);
+    if (stop < Infinity && car.speed < 0.5) car.waited += time;
+    askForTurn(car, limit, time);
     const held = car.speed < STANDING && waitsFor !== undefined;
     car.waitsFor = held ? waitsFor : undefined;
-    car.stood = held ? car.stood + dt : 0;
-    react(graph, car, limit, path, placed, obstacles, dt, input);
+    car.stood = held ? car.stood + time : 0;
+    react(graph, car, limit, path, placed, obstacles, time, input);
     steer(car, dt);
-    car.s += travel;
-    let lane = laneAt(graph, car.lane);
-    let gone = false;
-    while (car.s > lane.length) {
-      const next = car.route.shift();
-      if (next === undefined) {
-        gone = true;
-        break;
-      }
-      car.s -= lane.length;
-      // The pass of a car ends with the lane: the car turns back at once.
-      if (car.pass) car.pass.until = car.pass.onward ? car.pass.until - lane.length : -Infinity;
-      car.lane = next;
-      car.waited = 0;
-      lane = laneAt(graph, next);
-      // Out of the junction: the claim ends, unless the car cannot stand clear of it here.
-      const clear = !lane.junction && lane.length >= standLength(car);
-      if (clear && lane.node !== car.reserved) {
-        car.reserved = undefined;
-        car.byLight = false;
-      }
-    }
-    if (gone) continue;
-    extendRoute(graph, car, input.pick);
-    kept.push(car);
+    if (moveOn(graph, car, travel, input.pick)) kept.push(car);
   }
   return kept;
 }
