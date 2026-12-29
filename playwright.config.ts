@@ -28,7 +28,7 @@ const FULL_GAME = {
 
 /** The tests of the full game about vehicles and the police: about 40 % of their time. */
 const DRIVE_TESTS =
-  /[\\/]e2e[\\/](arrest|bicycle|boost|bus|car\w*|checks|honk|leave_call|missions|npc_ai|plane|police|repair_fps|speedometer|stunts|tracks|traffic|vehicles)\.spec\.ts$/;
+  /[\\/]e2e[\\/](arrest|bicycle|boost|border|borrow|bus|car\w*|checks|honk|leave_call|missions|npc_ai|plane|police|race|repair_fps|speedometer|stunts|tracks|traffic|vehicles)\.spec\.ts$/;
 
 /** The scenes that drive and walk; none of them compares a picture. */
 const MOTION_SCENES = /[\\/]scenes[\\/](car_\w+|movement)\.spec\.ts$/;
