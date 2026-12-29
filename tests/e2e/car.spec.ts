@@ -247,9 +247,9 @@ test("the Sources dialog matches the manifest and restores keyboard focus", asyn
     for (const text of texts) expect(body).toMatch(text);
   }
   await expect(dialog.getByRole("listitem")).toHaveCount(
-    // The engine, lever, siren, voice and three crow recordings (src/audio/credits.ts), three.js,
-    // meshoptimizer and the game itself.
-    attribution.length + 10,
+    // Seven engines, the lever, siren, voice and three crow recordings (src/audio/credits.ts),
+    // three.js, meshoptimizer and the game itself.
+    attribution.length + 16,
   );
 
   await page.keyboard.press("KeyF");
