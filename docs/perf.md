@@ -1325,6 +1325,19 @@ On 2026-12-28 three builds ran in turn on the same idle laptop (load about 1), t
 
 All three hold 60 pictures per second in all five scenes: the median interval is 16.67 ms, and 95 % are below 17 ms. The gain of v0.34.0 is smaller here than in the two runs above: traffic and people need about 0.35 ms less in the streets, and other parts take most of that again. In a third round of the night before, the junction once took 7.36 ms with v0.34.0 while other programs ran; it did not come back in these three rounds.
 
+### v0.39.0 against v0.38.0
+
+On 2026-12-29 both builds ran in turn on the same laptop with its graphics card, three runs each (load 2 to 7). v0.39.0 is the build of 0.38.5. The columns are as in the [next section](#v0380-against-v0370), in ms per picture:
+
+| Scene | Graphics card: v0.38.0 → v0.39.0 | Processor, lowest run |
+|---|---|---|
+| start | 10.9 → 10.5 | 4.2 → 3.8 |
+| drive50 | 10.0 → 10.1 | 4.4 → 4.7 |
+| junction | 10.4 → 11.4 | 3.8 → 3.7 |
+| planeLow | 9.6 → 9.8 | 3.6 → 3.0 |
+
+The junction takes about 1 ms more of the graphics card, because more cars are in view. The runs of the processor differ more from each other (4.4 to 7.5 ms while driving) than the two builds do. Both builds hold 60 pictures per second in all four scenes.
+
 ### v0.38.0 against v0.37.0
 
 On 2026-12-29 both builds ran in turn on the same laptop with its graphics card, four runs each. v0.38.0 is the build of 0.37.44. Other programs ran at the same time (load 9 to 13), so the times of the processor jump from run to run. The table shows the median of the runs for the graphics card, and for the processor the lowest run, in ms per picture:
@@ -1336,7 +1349,7 @@ On 2026-12-29 both builds ran in turn on the same laptop with its graphics card,
 | junction | 10.9 → 11.1 | 3.9 → 4.0 |
 | planeLow | 10.0 → 9.3 | 3.3 → 4.4 |
 
-A profile of 36 s for each build says the same: 6.7 → 7.3 ms of the processor per picture while driving, and 5.9 → 7.0 ms at the start. No single part is large; the fences for people, the lamps and the traffic lights take the most of it. Both builds hold 60 pictures per second in all four scenes. The runs are to be repeated on an idle computer.
+A profile of 36 s for each build says the same: 6.7 → 7.3 ms of the processor per picture while driving, and 5.9 → 7.0 ms at the start. No single part is large; the fences for people, the lamps and the traffic lights take the most of it. Both builds hold 60 pictures per second in all four scenes.
 
 At night a picture takes 1 to 6 % more of the graphics card than by day (limit: 10 %).
 

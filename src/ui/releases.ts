@@ -19,6 +19,7 @@ export interface Release {
 export const RELEASES: readonly Release[] = [
   {
     version: "0.39.0",
+    released: "2026-12-29T10:12:34Z",
     changes: [
       "Wasserburger Landstraße is busy: more cars in both directions, and more people around.",
       "Traffic lights take turns: one road drives while the other one waits.",

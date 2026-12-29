@@ -4,6 +4,12 @@ The game's progress as screenshots. Each entry gives the version, the UTC timest
 
 Live: <https://marcelpetrick.github.io/trudering-open-world/>
 
+## v0.39.0 – 2026-12-29 10:12 UTC
+
+The main streets are busy. About twice as many cars drive near the player on Wasserburger Landstraße, in both directions, and they stay in view along the street. A car that has waited for 45 seconds before a full street gets the next place, so no side street stands for minutes any more. One browser test now plays through all new features in one go. Next: better sounds of the cars.
+
+![v0.39.0 on Wasserburger Landstraße at Rotkehlchenweg: a dark car comes through the junction, a white one behind it, and another white car drives off on the other side; the player and the two cats stand beside the traffic light](img/timeline/v0.39.0.png)
+
 ## v0.38.0 – 2026-12-29 06:41 UTC
 
 The biggest step so far. Night with stars, a moon, street lamps, lit windows and headlights: press O to choose it. Take a standing car with F; each type drives differently, and the police car with its siren is the fastest. Races through gates on three tracks, 41 bicycles to borrow, and a times-table question after each catch by the police. Steeper ramps, a red line before the edge of the map that throws you back, and traffic lights that let one road drive after the other. Lawns, bark, houses and streets look better near you. Next: more people and cars on the main streets, and better sounds.
