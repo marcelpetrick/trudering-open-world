@@ -259,14 +259,14 @@ export function createHorns({ seed, view, onHonk, onGiveUp }: HornOptions) {
       const { car, walker: on } = player;
       ({ body, onFoot } = player);
       const pace = Math.abs(car?.speed ?? 0);
-      const moved = car && vehicle ? Math.hypot(car.x - vehicle.x, car.z - vehicle.z) : Infinity;
-      if (moved > pace * seconds + JUMP) {
+      const most = pace * seconds + JUMP;
+      if (!car || !vehicle || Math.hypot(car.x - vehicle.x, car.z - vehicle.z) > most) {
         braking = 0;
         for (const driver of drivers.values()) {
           Object.assign(driver, { ahead: undefined, aimed: Infinity });
         }
       } else if (seconds > 0) {
-        const lost = ((vehicle?.pace ?? 0) - pace) / seconds;
+        const lost = (vehicle.pace - pace) / seconds;
         braking += (lost - braking) * (1 - Math.exp(-BRAKING_RATE * seconds));
       }
       const [x, z] = car ? travelOf(car) : [0, 0];

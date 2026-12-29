@@ -81,7 +81,6 @@ import type { WalkEdge } from "./graph";
 import { createHorns, movingOf, type Honk } from "./horns";
 import type { CrowdLevel } from "./levels";
 import {
-  PERSONAL_SPACE,
   PERSON_RADIUS,
   createPedestrian,
   noticeHonk,
@@ -724,13 +723,11 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
       if (seen || inside(x, z) || Math.hypot(x - view.x, z - view.z) < personRing.min) continue;
       if (taken.some((box) => circleOutOfBox(x, z, PERSON_RADIUS + START_ROOM, box))) continue;
       if (first) {
-        const group = first;
-        const own = (other: Pedestrian) => other === group || other.mate === group;
-        if (crowded(x, z, PERSONAL_SPACE, own)) continue;
+        // Everybody else is PERSON_SPACING from the first one, so there is room beside and behind them.
         person.mate = first;
         person.back = place.back;
       } else {
-        if (crowded(x, z, PERSON_SPACING)) return;
+        if (crowded(x, z)) return;
         first = person;
       }
       nextId++;
@@ -755,17 +752,11 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     person.cycle = cycleOf(person.look);
   }
 
-  /** True when somebody who does not belong to them is nearer than `space` m to (x, z). */
-  function crowded(
-    x: number,
-    z: number,
-    space: number,
-    own: (other: Pedestrian) => boolean = () => false,
-  ) {
+  /** True when somebody is nearer than PERSON_SPACING to (x, z). */
+  function crowded(x: number, z: number) {
     return people.some((other) => {
-      if (own(other)) return false;
       const there = writePose(graph.walk, other, spot);
-      return Math.hypot(there.x - x, there.z - z) < space;
+      return Math.hypot(there.x - x, there.z - z) < PERSON_SPACING;
     });
   }
 
@@ -1493,7 +1484,8 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
       const hitAt = struck(id, box, { point, vx: 0, vz: 0 }, crash);
       const pressed = pileup.pressDown(id, lane, point, closing);
       if (pressed) cars = cars.filter((car) => car.id !== id);
-      else if (lane) stopOnLane(lane.car, hitAt, crash);
+      // Room is short only for a car that is no wreck yet, so it is on its lane.
+      else stopOnLane((lane as NonNullable<typeof lane>).car, hitAt, crash);
     },
     /**
      * REQ-058, REQ-082: a tank rolls over every car that it touches: a traffic car leaves its lane.

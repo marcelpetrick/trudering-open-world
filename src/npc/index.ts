@@ -59,7 +59,8 @@ import {
   type NpcView,
   type PlayerVehicle,
 } from "./simulation";
-import type { WreckEvent } from "../cars/pileup";
+import type { CarDamage } from "../cars/crashDamage";
+import type { Wreck, WreckEvent } from "../cars/pileup";
 import type { BreakKind } from "../street/breakRules";
 import type { PostKind } from "../street/posts";
 import * as palette from "./palette";
@@ -404,7 +405,8 @@ export function createNpcLayer(streets: RoadGraph, options: NpcLayerOptions) {
   let ramming = false;
 
   function forward(fx: Omit<WreckFx, "vx" | "vy" | "vz" | "paint" | "byPlayer">, body: Body) {
-    const paint = simulation.wrecks.find(({ id }) => id === fx.id)?.paint ?? 0;
+    // Only a car that is a wreck now is hit or loses glass.
+    const { paint } = simulation.wrecks.find(({ id }) => id === fx.id) as Wreck;
     const byPlayer = ramming && (fx.kind === "thrown" || fx.kind === "hit");
     options.onWreck?.({ ...fx, vx: body.vx, vy: body.vy, vz: body.vz, paint, byPlayer });
   }
@@ -415,15 +417,15 @@ export function createNpcLayer(streets: RoadGraph, options: NpcLayerOptions) {
 
   /** Dents the wreck where it is hit or lands, knocks lids off, and passes it on. */
   function onWreck(event: WreckEvent) {
-    const wreck = simulation.wrecks.find(({ id }) => id === event.id);
-    if (!wreck) return;
+    const wreck = simulation.wrecks.find(({ id }) => id === event.id) as Wreck;
     const { kind, id, x, y, z, speed } = event;
     const fx = { kind, id, x, y, z, speed };
     if (event.kind !== "scrape") {
       wrecks.sync(ownMeshes());
       wrecks.dent(event.id, event);
-      const damage = simulation.aftermath.damageOf(id);
-      if (damage) scatter({ ...wreck, parts: wrecks.wear(id, damage) });
+      // The simulation has added this hit to the damage already.
+      const damage = simulation.aftermath.damageOf(id) as CarDamage;
+      scatter({ ...wreck, parts: wrecks.wear(id, damage) });
       scatter({ ...wreck, parts: wrecks.unlid(id, event) });
     }
     forward(fx, wreck.body);
@@ -669,7 +671,7 @@ export function createNpcLayer(streets: RoadGraph, options: NpcLayerOptions) {
       skidMarks.step(seconds, simulation.wrecks);
       steam.step(
         seconds,
-        own.map(({ id, body }) => ({ body, steam: aftermath.damageOf(id)?.steam ?? 0 })),
+        own.map(({ id, body }) => ({ body, steam: (aftermath.damageOf(id) as CarDamage).steam })),
       );
       options.profile?.begin("npcDraw");
       draw(camera, seconds, clear);

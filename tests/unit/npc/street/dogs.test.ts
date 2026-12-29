@@ -128,6 +128,20 @@ describe("a dog that follows its walker (REQ-087)", () => {
     expect([after.state, after.sniff < 0.05]).toEqual(["follow", true]);
   });
 
+  it("makes way when its walker is pushed onto it, and stays where a house is all round it", () => {
+    const moved = (housed: boolean) => {
+      const person = owner();
+      const { dogs, run } = pair(person);
+      const { x, z } = last(run(5));
+      Object.assign(person, { pushX: -0.3, pushZ: -0.4 });
+      dogs.step(DT, [person], around({ insideFootprint: () => housed }));
+      const { x: atX, z: atZ } = last(dogs.all);
+      return apart({ x, z }, { x: atX, z: atZ });
+    };
+    expect(moved(false)).toBeGreaterThan(0.1);
+    expect(moved(true)).toBe(0);
+  });
+
   it("sits down when its walker has stood for 2 s", () => {
     // They look at a crash for 3 s.
     const person = owner();

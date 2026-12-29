@@ -2,6 +2,7 @@
 // REQ-018, CR-09: nobody in the street goes through a fence that stands, whatever pushes them.
 import { describe, expect, it } from "vitest";
 import {
+  PERSON_RADIUS,
   createPedestrian,
   pedestrianPose,
   stepPedestrians,
@@ -119,6 +120,23 @@ describe("somebody behind a fence beside their path", () => {
       nearest = Math.min(nearest, 73.5 - x);
     }
     expect(nearest).toBeGreaterThan(0.2);
+  });
+
+  it("stays where they are while the corner of a car rolls right before them, and else goes on", () => {
+    /** Where they are after one step close to the fence, with the car `room` m before their body. */
+    const after = (room: number) => {
+      const one = person({ t: 70, dodgeZ: 0.72 });
+      // People keep 5 cm to a car.
+      const x = 70 + PERSON_RADIUS + 0.05 + room + 2;
+      const rolls = { x, z: 1.6, heading: Math.PI / 2, halfLength: 2, halfWidth: 0.8, speed: 5 };
+      stepPedestrians(walk, [one], DT, world({ boxes: [rolls], fenceBetween: beside }));
+      return pedestrianPose(walk, one);
+    };
+    // A step is 1.3 m/s / 30 = 0.043 m long.
+    const [stays, goes] = [after(0.03), after(0.1)];
+    expect([stays.x, stays.z]).toEqual([70, 0.72]);
+    expect(goes.x).toBeCloseTo(70 + 1.3 * DT, 6);
+    expect(goes.z).toBeCloseTo(0.72, 6);
   });
 });
 

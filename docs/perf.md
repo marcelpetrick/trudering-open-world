@@ -1904,6 +1904,20 @@ With 24 seeds at (620, −76), the median of the longest stop is 80.5 s before a
 
 The step costs the same: 2.33 → 2.29 ms at (620, −76), 2.17 → 2.23 ms at the start point and 0.73 → 0.65 ms at (940, 18), the median of 4 runs that took turns, on a busy machine.
 
+### The player on foot before a waiting car (REQ-026)
+
+Measured on 2026-12-29. A car that has stood for more than 3 s before the player on foot no longer keeps its place [in the queue of the street behind](tech.md#b23-npc-reactions-small-state-machines-req-028-2026-12-16).
+
+- **Small junction.** Two streets take turns for a link with one place, 300 s, and the player stands before the car of the side street. The main street gets 25 cars through instead of 19, and its front car stands for 17 s at most instead of 44 s.
+- **Shipped map, nobody on foot.** Nothing changes: 24 seeds at (620, −76) and 24 at the start point, last level, 10 minutes, without the turns at the cut ends, have the same cars, stops and hits before and after. The median of the longest stop is 86 s and 106 s, the longest is 95 s and 285 s.
+- **Shipped map, the player at the end of a street.** 8 seeds each, the same settings. The table shows the other street of the junction. No gain can be seen in 10 minutes, and single runs go both ways: at (161, −301) one longest stop fell from 72 to 11 s and another grew from 73 to 130 s. At (164, −311) the player blocks both streets, so that place shows nothing.
+- **Cost.** The median step takes 2.07 → 1.99 ms, 1.77 → 1.65 ms and 2.39 → 2.41 ms at the three places, in runs that took turns on a busy machine.
+
+| The player stands at | Cars from the other street, all 8 runs | Median of its longest stop, s | Longest, s |
+| --- | --- | --- | --- |
+| (161, −301) | 47 → 45 | 72.5 → 91 | 158 → 158 |
+| (497, −139) | 347 → 346 | 26.5 → 28.5 | 37 → 35 |
+
 ### Cars and people at crossings (REQ-091)
 
 Cars pass people beside the lane slowly, use gaps at crossings and ask for their turn ([rules](tech.md#b23-npc-reactions-small-state-machines-req-028-2026-12-16)). A grid finds the people near a lane. Measured on 2026-12-27: 3 places with 3 seeds each, 60 s, with traffic lights. "1x" is 200 people. The step is the median of 5 runs on a busy machine: old code / with the grid / with the grid and the rules.

@@ -347,6 +347,51 @@ describe("the next place on a full link goes to who has waited longer than 45 s 
       });
     expect([main.lane, side.lane, side.blocked > 4]).toEqual([2, 3, true]);
   });
+
+  describe("while the player on foot is before a car", () => {
+    /** Where the car of the main street is after 12 s; the player stands `ahead` m before the side car. */
+    function comes(ahead: number, one: ReturnType<typeof scene>, seconds = 12) {
+      const front = carPose(one.graph, one.side).z - half;
+      const player = { x: 5, z: front - ahead, radius: 0.35, player: true, speed: 0 };
+      let live: readonly TrafficCar[] = one.cars;
+      for (let i = 0; i < seconds / DT; i++)
+        live = stepTraffic(one.graph, live, DT, {
+          obstacles: [player],
+          trafficLightState: eastGreen,
+          pick: () => 0,
+        });
+      return one.main.lane;
+    }
+
+    it.each([
+      ["before the stop line", 1],
+      ["on the junction behind it", 4],
+    ])("nobody keeps the place for it: %s", (_, ahead) => {
+      const one = scene({ side: { waited: 46 } });
+      expect(comes(ahead, one)).toBe(2);
+      expect([one.side.lane, one.side.waited > 45]).toEqual([3, true]);
+    });
+
+    it("it keeps its place for the first 3 s, and with the player farther away than 8 m", () => {
+      expect(comes(1, scene({ side: { waited: 46 } }), 2.9)).toBe(0);
+      expect(comes(8.5, scene({ side: { waited: 46 } }))).toBe(0);
+    });
+
+    it("nobody keeps it for those behind that car, but for those before the player", () => {
+      const queue = (ahead: number) => {
+        const one = scene({ side: { waited: 46 } });
+        const behind = {
+          ...car(one.graph, 4, 3, one.side.s - LENGTH - 6),
+          route: [4, 2],
+          waited: 46,
+        };
+        return { one: { ...one, cars: [...one.cars, behind] }, ahead };
+      };
+      const [both, second] = [queue(1), queue(-LENGTH - 2)];
+      expect(comes(both.ahead, both.one)).toBe(2);
+      expect(comes(second.ahead, second.one)).toBe(0);
+    });
+  });
 });
 
 describe("two junctions with a link between them that is too short to stand on (REQ-026)", () => {

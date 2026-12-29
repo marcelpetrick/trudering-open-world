@@ -770,8 +770,8 @@ export function* buildBuggy(): Generator<undefined, BuggyModel> {
       const { motion } = chassis;
       motion.seconds += dt;
       showSoot(model, damage.health);
-      const turn = wheels.find(({ front }) => front)?.steering.rotation.y ?? 0;
-      showPanels(hinges, wear, motion.seconds, motion.speed, turn, separation);
+      const { steering } = wheels.find(({ front }) => front) as CarWheel;
+      showPanels(hinges, wear, motion.seconds, motion.speed, steering.rotation.y, separation);
       poseWheels(chassis, wear);
     },
     dent: (car, crash) => void dentCarModel(model, car, crash),

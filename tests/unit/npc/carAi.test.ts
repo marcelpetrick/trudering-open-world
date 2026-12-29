@@ -898,6 +898,29 @@ describe("traffic car states (REQ-028)", () => {
     expect(come(1.5)).toBe(3);
   });
 
+  it("goes past a car that is stuck beside its rear end and holds the junction ahead", () => {
+    // Two lanes come together at one junction; the ways after it lie apart.
+    const graph = graphOf([
+      lane([[0, 0], [0, -100]] as const, 30, [1], { to: 0 }), // prettier-ignore
+      lane([[0, -100], [0, -120]] as const, 30, [2], { j: 0 }), // prettier-ignore
+      lane([[0, -120], [0, -300]] as const, 30, [], { to: 1 }), // prettier-ignore
+      lane([[-12, 0], [-1.5, -90], [-1.5, -100]] as const, 30, [4], { to: 0 }), // prettier-ignore
+      lane([[-1.5, -100], [-30, -120]] as const, 30, [5], { j: 0 }), // prettier-ignore
+      lane([[-30, -120], [-60, -300]] as const, 30, [], { to: 2 }), // prettier-ignore
+    ]);
+    const other = car(graph, 2, 0, 100 - half - 2);
+    // Its middle is farther back than that of the other car, and nearer to its way than the cars are wide.
+    const stuck = { ...car(graph, 1, 3, 90), reserved: 0, blocked: 4 };
+    const at = carPose(graph, stuck);
+    expect([at.z > carPose(graph, other).z, Math.abs(at.x) < shape.width]).toEqual([true, true]);
+    // A thing as wide as the road stands before the stuck car only.
+    const wide = { heading: 0, halfLength: 0.5, halfWidth: 4 };
+    const obstacles = [shoved(-at.z + half + 1.5, 0, { x: -5.2, box: wide })];
+    run(graph, [stuck, other], 20, input({ obstacles }));
+    expect(stuck.lane).toBe(3);
+    expect(other.lane).toBe(2);
+  });
+
   it("turns the short way round when it looks for walls on a turning place", () => {
     // Up to z = -40 and back, 6 m to the side.
     const graph = graphOf([

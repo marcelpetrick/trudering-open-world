@@ -67,6 +67,8 @@ export interface TrafficCar {
   pass?: Pass | undefined;
   /** Seconds standing behind a standing obstacle (a wreck or the player's parked car). */
   blocked: number;
+  /** REQ-026: seconds that the car has stood with the player on foot right before it. */
+  barred?: number;
   /** Seconds left in the honk state (REQ-078). */
   honking: number;
   /** 1 while the driver flashes the headlights with a long honk, else 0 (REQ-078). */
@@ -550,7 +552,7 @@ function oncoming(
     if (Math.cos(heading - own) > OPPOSITE) return false;
     if (other.speed < STANDING && other.waitsFor !== undefined) return false;
     return (
-      lights(graph.nodeIds[at.node] ?? -1, heading) === "green" &&
+      lights(graph.nodeIds[at.node] as number, heading) === "green" &&
       !turnsLeft(graph, other, other.lane) &&
       waysMeet(graph, car, other, at.node)
     );
@@ -591,8 +593,9 @@ function noWayOut(
 /**
  * REQ-026: a car from another street that has waited long for a place on the link `at`: it gets the
  * next one, or a busy street would fill the link again and again. Two that have both waited long do
- * not wait for each other, and nobody keeps a place for one who cannot come. Who has claimed a
- * junction drives on: a car that stood in it would keep everybody there.
+ * not wait for each other, and nobody keeps a place for one who cannot come: a thing or the player on
+ * foot is in its way, or in that of a car before it. Who has claimed a junction drives on: a car that
+ * stood in it would keep everybody there.
  */
 function waitsLonger(
   graph: RoadGraph,
@@ -606,7 +609,7 @@ function waitsLonger(
       other.waited > LONG_WAIT &&
       other.lane !== car.lane &&
       wayThrough(graph, other, other.lane).includes(at) &&
-      !cars.some((one) => one.lane === other.lane && isStuck(one)),
+      !cars.some((one) => one.lane === other.lane && (isStuck(one) || isBarred(one, other))),
   );
 }
 
@@ -723,6 +726,9 @@ function inCircle(cars: readonly TrafficCar[], car: TrafficCar) {
 }
 
 const isStuck = (car: TrafficCar) => car.blocked > BLOCKED_PASS_SECONDS && !car.pass;
+/** True when the player on foot keeps this car, and so the other one on the same lane, from driving. */
+const isBarred = (car: TrafficCar, other: TrafficCar) =>
+  (car.barred ?? 0) > BLOCKED_PASS_SECONDS && car.s >= other.s;
 
 /**
  * REQ-059: true when the other car stands behind a thing that it cannot go round, or queues behind
@@ -1319,7 +1325,7 @@ interface Limit {
   readonly gap: number;
   readonly leader?: TrafficCar | undefined;
   readonly obstacle?: Obstacle | undefined;
-  /** The bumper gap to the red light ahead; Infinity without one. */
+  /** With an obstacle: the bumper gap to the red light ahead; Infinity without one. */
   readonly red?: number;
 }
 
@@ -1400,7 +1406,7 @@ function react(
     obstacle?.player === true &&
     obstacle.box !== undefined &&
     Math.abs(obstacle.speed ?? 0) < STANDING &&
-    (limit.red ?? Infinity) - limit.gap - 2 * obstacle.radius > LIGHT_REACH;
+    (limit.red as number) - limit.gap - 2 * obstacle.radius > LIGHT_REACH;
   const thrown = obstacle?.wreck === true && Math.abs(obstacle.speed ?? 0) < STANDING;
   const wreck = standing && ((limit.leader?.stalled ?? 0) > 0 || thrown);
   car.blocked = parked || wreck ? car.blocked + dt : 0;
@@ -1457,6 +1463,17 @@ export interface ViewAhead {
   readonly line?: { readonly gap: number; readonly light: LightState };
 }
 
+/** Where the thing is on the way of the car, and the bumper gap to it; undefined when it is not in the way. */
+function meets(path: readonly Stretch[], car: TrafficCar, thing: Obstacle) {
+  for (const { index, lane, bounds, start } of path) {
+    if (clearOf(bounds, thing, car.shift)) continue;
+    const hit = nearestOnLane(lane, thing.x, thing.z);
+    if (start + hit.s <= 0 || !inTheWay(lane, hit, thing, car.shift)) continue;
+    return { index, lane, hit, gap: start + hit.s - halfLength(car) - thing.radius };
+  }
+  return undefined;
+}
+
 /** REQ-078: the car ahead, the next light, and where `thing` is on the way of the car. */
 export function viewAhead(
   graph: RoadGraph,
@@ -1478,24 +1495,19 @@ export function viewAhead(
       },
     }),
   };
-  if (!thing) return seen;
-  for (const { index, lane, bounds, start } of path) {
-    if (clearOf(bounds, thing, car.shift)) continue;
-    const hit = nearestOnLane(lane, thing.x, thing.z);
-    if (start + hit.s <= 0 || !inTheWay(lane, hit, thing, car.shift)) continue;
-    const { heading } = lanePose(lane, hit.s);
-    return {
-      ...seen,
-      thing: {
-        ...{ gap: start + hit.s - half - thing.radius, offset: hit.offset, heading },
-        half: () => {
-          const width = oppositeWidth(graph, index, hit.s, seenWidths) ?? Infinity;
-          return Math.min(LANE_HALF_WIDTH, width / 2);
-        },
+  const met = thing && meets(path, car, thing);
+  if (!met) return seen;
+  const { index, lane, hit, gap: toThing } = met;
+  return {
+    ...seen,
+    thing: {
+      ...{ gap: toThing, offset: hit.offset, heading: lanePose(lane, hit.s).heading },
+      half: () => {
+        const width = oppositeWidth(graph, index, hit.s, seenWidths) ?? Infinity;
+        return Math.min(LANE_HALF_WIDTH, width / 2);
       },
-    };
-  }
-  return seen;
+    },
+  };
 }
 
 /** Moves the car `travel` m along its route. False when it has come to the end of the road. */
@@ -1538,6 +1550,7 @@ export function stepTraffic(
   const passing = passObstacles(graph, placed);
   const obstacles = passing.length > 0 ? [...input.obstacles, ...passing] : input.obstacles;
   grid.fill(obstacles);
+  const walker = input.obstacles.find(({ player, box }) => player === true && !box);
   const kept: TrafficCar[] = [];
   for (const [index, car] of cars.entries()) {
     car.honking = Math.max(0, car.honking - dt);
@@ -1583,6 +1596,9 @@ export function stepTraffic(
     if (travel === blocked.contactGap) car.speed = 0;
     if (stop < Infinity && car.speed < 0.5) car.waited += time;
     askForTurn(car, limit, time);
+    // Before a red light it would wait anyway, but it cannot come at green either.
+    const barred = walker && car.speed < STANDING && meets(path, car, walker);
+    car.barred = barred && barred.gap <= BLOCK_REACH ? (car.barred ?? 0) + time : 0;
     const held = car.speed < STANDING && waitsFor !== undefined;
     car.waitsFor = held ? waitsFor : undefined;
     car.stood = held ? car.stood + time : 0;

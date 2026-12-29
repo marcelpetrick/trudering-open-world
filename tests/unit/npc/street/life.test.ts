@@ -128,10 +128,10 @@ describe("REQ-088 a near miss", () => {
     const scene = street();
     const person = somebody(scene);
     alone(scene, person.id);
-    scene.pass(person.id);
-    scene.run(1.5);
+    // Fast enough that the line comes only after the car has passed.
+    scene.pass(person.id, 1, 15);
     const last = scene.person(person.id);
-    // Gone behind the player, long before the line.
+    expect(scene.heard()).toEqual([]);
     const gone = scene.simulation.pedestrians.indexOf(person);
     (scene.simulation.pedestrians as unknown[]).splice(gone, 1);
     scene.run(1.5);

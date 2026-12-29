@@ -35,11 +35,12 @@ interface Scene {
   readonly people: boolean;
 }
 
-/** This many seconds on the last level; calls `each` once per second. */
+/** This many seconds on the last level, and more while it `goesOn`; calls `each` once per second. */
 function traffic(
   seconds: number,
   { place, seed, people }: Scene,
   each?: (npc: ReturnType<typeof createNpcSimulation>) => void,
+  goesOn = () => false,
 ) {
   let now = 0;
   const { lights, walkLight } = lightsOf(world, () => now);
@@ -53,7 +54,7 @@ function traffic(
     pedestrianRing: { ...PEDESTRIAN_RING, target: people ? START.people : 0 },
   });
   npc.want({ cars: MOST?.cars ?? 0, people: people ? (MOST?.people ?? 0) : 0 }, true);
-  for (let i = 0; i < seconds / DT; i++) {
+  for (let i = 0; i < seconds / DT || goesOn(); i++) {
     now = i * DT;
     npc.step(DT, place);
     if (i % 30 === 0) each?.(npc);
@@ -63,15 +64,25 @@ function traffic(
 
 /** Notes how long (s) each car stands; `longest` is the most so far. */
 function createWatch() {
-  const stood = new Map<number, number>();
+  let stood = new Map<number, number>();
+  /** Those who stand at the end of the run and have not moved since then. */
+  let late: number[] | undefined;
   const watch = {
     longest: 0,
     see({ cars }: Pick<ReturnType<typeof createNpcSimulation>, "cars">) {
-      for (const { id, speed } of cars) {
-        const time = speed < 0.1 ? (stood.get(id) ?? 0) + 1 : 0;
-        stood.set(id, time);
-        watch.longest = Math.max(watch.longest, time);
-      }
+      const next = cars.map(
+        ({ id, speed }) => [id, speed < 0.1 ? (stood.get(id) ?? 0) + 1 : 0] as const,
+      );
+      stood = new Map(next);
+      watch.longest = Math.max(watch.longest, ...stood.values());
+    },
+    /**
+     * Ask it from the end of the run on: true until each car that stood then has moved or left, or one
+     * has stood for `most` s. Else nobody sees a car that stops for good late in the run.
+     */
+    waits(most: number) {
+      late = (late ?? [...stood.keys()]).filter((id) => (stood.get(id) ?? 0) > 0);
+      return late.length > 0 && watch.longest < most;
     },
   };
   return watch;
@@ -81,7 +92,7 @@ it("Wasserburger Landstraße is busy in both directions for six minutes, and nob
   const near = { east: 0, west: 0 };
   const watch = createWatch();
   let [samples, touching] = [0, 0];
-  traffic(360, { place: PLACE, seed: 1, people: false }, (npc) => {
+  const each = (npc: ReturnType<typeof createNpcSimulation>) => {
     samples += 1;
     watch.see(npc);
     for (const car of npc.cars) {
@@ -96,7 +107,8 @@ it("Wasserburger Landstraße is busy in both directions for six minutes, and nob
         if (Math.hypot(one.x - other.x, one.z - other.z) < 6 && boxGap(one, other) <= 0)
           touching += 1;
     });
-  });
+  };
+  traffic(360, { place: PLACE, seed: 1, people: false }, each, () => watch.waits(5 * CYCLE));
   expect(near.east / samples).toBeGreaterThan(4);
   expect(near.west / samples).toBeGreaterThan(4);
   // The link at (156, -304) has one place, for about one car in each cycle, and the queues of two streets
@@ -109,11 +121,26 @@ it("Wasserburger Landstraße is busy in both directions for six minutes, and nob
 // seed a car of the side street stood there from second 41 to second 261.
 it("a car of a side street gets its turn within two minutes, with people on foot", () => {
   const watch = createWatch();
-  const npc = traffic(180, { place: EAST, seed: 11, people: true }, (one) => {
+  const each = (one: ReturnType<typeof createNpcSimulation>) => {
     watch.see(one);
-  });
+  };
+  const npc = traffic(180, { place: EAST, seed: 11, people: true }, each, () => watch.waits(120));
   expect(npc.pedestrians.length).toBeGreaterThan(START.people);
   expect(watch.longest).toBeLessThan(120);
+}, 60_000);
+
+it("a car that stops for good near the end of a run is seen", () => {
+  const watch = createWatch();
+  let seconds = 0;
+  const each = (npc: ReturnType<typeof createNpcSimulation>) => {
+    seconds += 1;
+    const [car] = npc.cars;
+    if (seconds === 15 && car) car.stalled = Infinity;
+    watch.see(npc);
+  };
+  traffic(20, { place: PLACE, seed: 1, people: false }, each, () => watch.waits(60));
+  expect(watch.longest).toBe(60);
+  expect(seconds).toBeLessThan(80);
 }, 60_000);
 
 it("the same seed has the same cars", () => {

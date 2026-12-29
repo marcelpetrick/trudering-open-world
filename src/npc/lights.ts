@@ -240,7 +240,7 @@ export function createJunctionLights(
   const walkLight: WalkLight = (edge) => {
     const signal = people?.crossings.get(edge);
     if (people === undefined || signal === undefined) return "off";
-    return dark.has(junctionOfSignal[signal] ?? -1) ? "off" : people.light(signal);
+    return dark.has(junctionOfSignal[signal] as number) ? "off" : people.light(signal);
   };
   return {
     junctionOfSignal,

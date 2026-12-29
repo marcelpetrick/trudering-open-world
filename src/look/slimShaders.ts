@@ -32,10 +32,9 @@ function shaderPieces(node: Node, code: string, found: Node[]): Node[] {
 }
 
 /** The same code with smaller shaders. A remark with a value in it stays, and so does each line. */
-export function slimShaders(code: string, parse: (code: string) => unknown): string {
+export function slimShaders(code: string, parse: (code: string) => Node): string {
   if (!SHADER.test(code)) return code;
   const program = parse(code);
-  if (!isNode(program)) return code;
   let slim = "";
   let from = 0;
   for (const { start, end } of shaderPieces(program, code, []).sort((a, b) => a.start - b.start)) {

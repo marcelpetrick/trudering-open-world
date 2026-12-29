@@ -455,6 +455,20 @@ describe("REQ-088 the driver of a car that the player hit", () => {
     expect(kinds()).toEqual(["yell"]);
   });
 
+  it("looks at the car that is taken from them when the player is gone all at once (REQ-098)", () => {
+    const { run, move } = scene({ ...car, taken: true, drives: false }, nowhere, { x: 60, z: 20 });
+    const out = run(GET_OUT_SECONDS + 10);
+    // They stand on the kerb, on the side of -x, and the player is in the direction of +x.
+    expect([out?.stage, Math.sign((out?.x ?? 0) - box.x)]).toEqual(["look", -1]);
+    const faces = (x: number, z: number) =>
+      Math.cos((out?.heading ?? 0) - Math.atan2(x - (out?.x ?? 0), z - (out?.z ?? 0)));
+    expect(faces(60, 20)).toBeCloseTo(1, 6);
+    expect(faces(box.x, box.z)).toBeLessThan(0.99);
+    move(undefined);
+    run(3);
+    expect(faces(box.x, box.z)).toBeCloseTo(1, 6);
+  });
+
   it("yells from where they stand when the player hits a car whose driver is out already", () => {
     const { run, kinds, set } = scene(car, nowhere, playerAt(5));
     const out = run(GET_OUT_SECONDS + 8);

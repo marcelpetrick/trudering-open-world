@@ -26,6 +26,11 @@ test("a shader inside a value of another text is found", () => {
   expect(slim(code)).toBe("f(`a ${ g(`\nfloat b;\n`) }`);");
 });
 
+test("another text beside a shader stays as it is", () => {
+  const page = "const page = `\n  <p>Grüße</p>\n  // no shader\n`;";
+  expect(slim(`${page} const a = \`\n  float b;\n\`;`)).toBe(`${page} const a = \`\nfloat b;\n\`;`);
+});
+
 test("other texts stay as they are", () => {
   for (const code of [
     "const page = `\n  <p>float; it</p>\n  // no shader\n`;",

@@ -136,6 +136,17 @@ describe("REQ-098 a car of the traffic", () => {
     expect(Math.hypot(place().x - from.x, place().z - from.z)).toBeGreaterThan(20);
   });
 
+  it("drives on when the player lets go before the driver has even heard of it", () => {
+    const { npc, car, run, offer, place } = stopped();
+    npc.rob(offer.id, offer.box);
+    npc.letGo(car.id);
+    expect(npc.aftermath.isTaken(car.id)).toBe(false);
+    const from = place();
+    run(10);
+    expect(npc.states().drivers).toEqual([]);
+    expect(Math.hypot(place().x - from.x, place().z - from.z)).toBeGreaterThan(20);
+  });
+
   it("drives on with its driver when the player goes away", () => {
     const { npc, car, run, offer, place } = stopped();
     npc.rob(offer.id, offer.box);
@@ -167,6 +178,24 @@ describe("REQ-098 a hit car", () => {
     expect(offers).toHaveLength(1);
     expect(offers[0]?.health).toBeLessThan(100);
     expect(offers[0]?.health).toBeGreaterThanOrEqual(1);
+  });
+
+  it("its driver leaves the damage for the player who takes the car, and complains once more", () => {
+    const { npc, car, run, offers } = hitAtSpeed(20);
+    run(4);
+    const [offer] = offers;
+    const driver = npc.aftermath.driverOf(car.id);
+    if (!offer || !driver) throw new Error("nobody to rob");
+    expect([driver.stage, npc.aftermath.isOut(car.id)]).toEqual(["look", true]);
+    const complaints = () => npc.events.filter(({ kind }) => kind === "complain").length;
+    const before = complaints();
+    npc.rob(offer.id, offer.box);
+    // The same person, where they stood, among those whose car is gone.
+    expect(npc.aftermath.driverOf(car.id)).toBe(driver);
+    expect(npc.aftermath.drivers).toEqual([driver]);
+    run(4);
+    expect(npc.aftermath.driverOf(car.id)).toBe(driver);
+    expect(complaints()).toBe(before + 1);
   });
 
   it("cannot be taken when it does not drive any more", () => {
