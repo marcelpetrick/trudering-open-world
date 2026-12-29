@@ -5,11 +5,18 @@
  * shaders; `rest` takes the light away again, so that nothing else is drawn with it (a room has
  * places of its own).
  */
-import { InstancedMesh, Vector3, type Camera, type Object3D, type WebGLRenderer } from "three";
+import {
+  InstancedMesh,
+  Matrix4,
+  Vector3,
+  type Box3,
+  type BufferGeometry,
+  type Camera,
+  type MeshStandardMaterial,
+  type Object3D,
+  type WebGLRenderer,
+} from "three";
 import type { DamageState } from "../car/damage";
-import type { VehicleId } from "../car/spec";
-import { CAR_DESIGNS, type CarDesign, type LampDesign } from "../cars/carDesigns";
-import { CAR_SHAPES, type CarShape } from "../cars/carShapes";
 import type { CarDamage } from "../cars/crashDamage";
 import { lampLight } from "../look/lampLight";
 import type { PolicePose } from "../police/drive";
@@ -17,7 +24,7 @@ import { LENS_HEIGHT } from "../street/furniture";
 import { createGlow } from "./glow";
 import { createLampMap, fieldFor } from "./lampMap";
 import type { Tint } from "./patches";
-import { frontBroken, playerLamps } from "./vehicles";
+import { BLUE_LIGHT, frontBroken, playerLamps, STREET_LAMPS, type LampsId } from "./vehicles";
 
 interface Place {
   readonly x: number;
@@ -47,39 +54,46 @@ export interface LampSources {
       }
     | undefined;
   readonly police: () => readonly PolicePose[];
-  /** The meshes that draw the cars (src/cars/carFleet.ts), with their lamps as they are now. */
+  /** The meshes that draw the cars (src/cars/carFleet.ts) and the blue lights, as they are now. */
   readonly drawn: () => readonly Object3D[];
   readonly player: () =>
     | {
         readonly root: Object3D;
-        readonly id: VehicleId;
+        readonly id: LampsId;
         readonly damage: DamageState;
         readonly driven: boolean;
         readonly braking: boolean;
       }
     | undefined;
+  /** The vehicles that the player has left in the street (REQ-098). */
+  readonly left: () => readonly Object3D[];
 }
 
 /** Colours of the light. */
 const STREET: Tint = [1, 0.78, 0.5];
 const HEAD: Tint = [1, 0.92, 0.78];
 const TAIL: Tint = [1, 0.035, 0.02];
+const BLUE: Tint = [0.05, 0.16, 1];
 const times = ([r, g, b]: Tint, by: number): Tint => [r * by, g * by, b * by];
 
 /** The strength of the light on the ground, on the scale of three.js. */
-const LIGHT = { street: 4.6, traffic: 22, player: 26, tail: 1.6 } as const;
+const LIGHT = { street: 4.6, traffic: 22, player: 26, tail: 1.6, blue: 7 } as const;
 /** ... and in the air, on the scale of the screen. */
 const AIR = { halo: 0.62, cone: 0.34, head: 0.7, beam: 0.34, tail: 0.6 } as const;
 /** What each street lamp has, worked out once: there are thousands of them. */
 const POOL_LIGHT = times(STREET, LIGHT.street);
 const HALO_LIGHT = times(STREET, AIR.halo);
 const CONE_LIGHT = times(STREET, AIR.cone);
+const FLASH_LIGHT = times(BLUE, LIGHT.blue);
 /** The driver flashes, or brakes. */
 const FLASH = 2.4;
 const BRAKE = 2.2;
 /** Radius (m) of the pool below a street lamp, and of the red shine behind a car. */
 const POOL = 15;
 const SHINE = 2.6;
+/** ... and of the light of a blue lamp, whose middle lies so far (m) to the side of that lamp. */
+const FLASH_POOL = 11;
+const FLASH_ASIDE = 2.5;
 /** The cone below a street lamp: how far down and how wide (m). */
 const HANG = 5.9;
 const WIDE = 3.1;
@@ -88,8 +102,6 @@ const CONE = { length: 8, width: 1.1, fall: 0.35 } as const;
 /** Halos and cones are drawn within these distances (m). */
 const SEEN = { halo: 260, cone: 110, car: 200 } as const;
 const POLICE_HALF = 2.05;
-
-const middleOf = ({ low, high }: LampDesign) => (low[0] + high[0]) / 2;
 
 export function createLamps(
   renderer: Pick<WebGLRenderer, "extensions">,
@@ -100,6 +112,7 @@ export function createLamps(
   glow.mesh.visible = false;
   const own = playerLamps();
   const way = new Vector3();
+  const [middle, slotPlace] = [new Vector3(), new Matrix4()];
   const { numbers, maps } = lampLight;
 
   function streetLamps({ street }: LampSources, eye: Place) {
@@ -164,21 +177,44 @@ export function createLamps(
         const ahead = { x: number(8), y: 0, z: number(0) };
         const behind = { x: -ahead.x, y: 0, z: -ahead.z };
         const variant = instanceVariant.getX(slot);
-        const { length, width } = CAR_SHAPES[variant] as CarShape;
-        const { headlamp: front, taillamp: rear } = CAR_DESIGNS[variant] as CarDesign;
+        const { front, rear } = STREET_LAMPS[variant] as (typeof STREET_LAMPS)[number];
         const braking = instanceLamps.getX(slot) > 0.5 ? BRAKE : 1;
         const spot = (aside: number, high: number, along: number) => ({
           x: x + aside * ahead.z + along * ahead.x,
           y: y + high,
           z: z - aside * ahead.x + along * ahead.z,
         });
-        for (const aside of [0.5 * width - 0.26, 0.26 - 0.5 * width]) {
-          const lamp = spot(aside, middleOf(front), 0.5 * length - 0.06);
+        for (const side of [1, -1]) {
+          const lamp = spot(side * front[0], front[1], front[2]);
           headlamp(lamp, ahead, driver > 1.5 ? FLASH : 1, far < SEEN.cone);
-          tailLamp(spot(aside, middleOf(rear), 0.03 - 0.5 * length), behind, braking);
+          tailLamp(spot(side * rear[0], rear[1], rear[2]), behind, braking);
         }
-        const shine = spot(0, 0, -0.5 * length - 1);
+        const shine = spot(0, 0, rear[2] - 1.03);
         map.pool(shine.x, y, shine.z, SHINE, times(TAIL, LIGHT.tail * braking));
+      }
+    }
+  }
+
+  /**
+   * The blue lights of the police flash in turn. The one that is lit throws its light to its own side
+   * of the street.
+   */
+  function blueLights(meshes: readonly Object3D[]) {
+    for (const mesh of meshes) {
+      if (!(mesh instanceof InstancedMesh) || mesh.name !== BLUE_LIGHT) continue;
+      const { geometry, material, count, parent } = mesh as InstancedMesh<
+        BufferGeometry,
+        MeshStandardMaterial
+      >;
+      if (material.emissiveIntensity === 0 || !parent?.visible) continue;
+      if (!geometry.boundingBox) geometry.computeBoundingBox();
+      (geometry.boundingBox as Box3).getCenter(way);
+      mesh.updateWorldMatrix(true, false);
+      for (let slot = 0; slot < count; slot++) {
+        mesh.getMatrixAt(slot, slotPlace);
+        middle.set(way.x + Math.sign(way.x) * FLASH_ASIDE, 0, way.z).applyMatrix4(slotPlace);
+        middle.applyMatrix4(mesh.matrixWorld);
+        map.pool(middle.x, middle.y, middle.z, FLASH_POOL, FLASH_LIGHT);
       }
     }
   }
@@ -186,11 +222,13 @@ export function createLamps(
   function player(sources: LampSources) {
     const now = sources.player();
     numbers[7] = 0;
+    for (const root of sources.left()) own.darken(root);
     if (!now) return;
     const { root, id, damage, driven, braking } = now;
     const lamps = own.show(root, id, { driven, braking, broken: frontBroken(damage) });
     if (!lamps) return;
-    const { at, ahead, power, wide, fronts, rears } = lamps;
+    const { at, ahead, power, wide, fronts, rears, blue } = lamps;
+    blueLights(blue);
     const behind = { x: -ahead.x, y: -ahead.y, z: -ahead.z };
     for (const lamp of fronts) headlamp(lamp, ahead, 1, true);
     const by = braking ? BRAKE : 1;
@@ -221,7 +259,9 @@ export function createLamps(
       glow.begin();
       streetLamps(now, eye);
       beams(now);
-      carsInView(now.drawn(), eye);
+      const drawn = now.drawn();
+      carsInView(drawn, eye);
+      blueLights(drawn);
       player(now);
       glow.end();
       map.draw(gl);

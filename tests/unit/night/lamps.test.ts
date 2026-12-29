@@ -6,6 +6,7 @@ import {
   Matrix4,
   Mesh,
   PerspectiveCamera,
+  type MeshStandardMaterial,
   type Object3D,
   type WebGLRenderer,
 } from "three";
@@ -13,8 +14,10 @@ import { describe, expect, it, vi } from "vitest";
 import { createCarMeshes, STILL, type CarPose } from "../../../src/cars/carFleet";
 import { newDamage, type CarDamage } from "../../../src/cars/crashDamage";
 import { FULL_HEALTH } from "../../../src/car/damage";
+import { createTakenModel, type TakenType } from "../../../src/car/taken";
 import { lampLight } from "../../../src/look/lampLight";
 import { createLamps, type LampSources } from "../../../src/night/lamps";
+import { createPoliceModel } from "../../../src/police/model";
 import { createAnyVehicle } from "../car/anyVehicle";
 
 const GROUND = 13;
@@ -64,6 +67,7 @@ function setUp(sources: Partial<LampSources> = {}) {
     police: () => [],
     drawn: () => [],
     player: () => undefined,
+    left: () => [],
     ...sources,
   }));
   const map = () => {
@@ -107,7 +111,7 @@ describe("REQ-075 one picture of the night", () => {
     Object.assign(renderer, { extensions: { has: () => false } });
     const lamps = createLamps(renderer, () => ({
       ...{ street: undefined, heightAt: () => GROUND, traffic: () => undefined },
-      ...{ police: () => [], drawn: () => [], player: () => undefined },
+      ...{ police: () => [], drawn: () => [], player: () => undefined, left: () => [] },
     }));
     lamps.light(renderer, lookNorth());
     expect(lampLight.numbers[0]).toBe(10);
@@ -350,5 +354,113 @@ describe("REQ-075 the vehicle of the player", () => {
     expect(lampLight.numbers[7]).toBe(0);
     expect(glow()).toHaveLength(2);
     lamps.rest();
+  });
+});
+
+describe("REQ-075 a car of the street that the player drives", () => {
+  const taken = (type: TakenType, { driven = true, health = 100 } = {}) => {
+    const model = createTakenModel({ type, colour: 0x2f6aa8, health: 100 });
+    const move = (dt: number) => {
+      model.place({ x: 0, z: -5, heading: 0, speed: 0, steerAngle: 0 }, () => GROUND, dt);
+    };
+    move(0);
+    const damage = { ...FULL_HEALTH, health };
+    const player = () => ({ root: model.root, id: type, damage, driven, braking: false });
+    return { model, move, player };
+  };
+  /** The strength of the headlamps, and how many squares are in the map and in the air. */
+  function picture(sources: Partial<LampSources>) {
+    const { lamps, renderer, map, glow } = setUp(sources);
+    lamps.light(renderer, lookNorth());
+    const all = { power: lampLight.numbers[7], map: map(), glow: glow() };
+    lamps.rest();
+    return all;
+  }
+
+  it.each([0, 1, 2, 3, 4, 5, 6, 7, "police"] as const)("lights the street as type %s", (type) => {
+    const { power, map, glow } = picture({ player: taken(type).player });
+    const { root } = createAnyVehicle("hatchback");
+    const red = {
+      root,
+      id: "hatchback" as const,
+      damage: FULL_HEALTH,
+      driven: true,
+      braking: false,
+    };
+    expect(power).toBe(picture({ player: () => red }).power);
+    // Two lamps in front with their cones, two behind, and the red shine.
+    expect([map.length, glow.length]).toEqual([1, 6]);
+  });
+
+  it("is dark while it is parked, and has only its tail lamps with a broken front", () => {
+    const parked = picture({ player: taken(6, { driven: false }).player });
+    expect(parked).toEqual({ power: 0, map: [], glow: [] });
+    const broken = picture({ player: taken(6, { health: 0 }).player });
+    expect([broken.power, broken.map.length, broken.glow.length]).toEqual([0, 1, 2]);
+  });
+
+  describe("and the blue lights of the police", () => {
+    const blueIn = (map: Record<string, number[]>[]) =>
+      map.filter(({ tint }) => (tint?.[2] ?? 0) > 3 * (tint?.[0] ?? 0));
+
+    it("throw a soft light to the side of the one that is lit, while they flash", () => {
+      const { model, move, player } = taken("police");
+      expect(blueIn(picture({ player }).map)).toEqual([]);
+      if (!model.siren) throw new Error("no siren");
+      model.siren.on = true;
+      // The first light is on the left, and with heading 0 that is +x.
+      const sides = [1 / 60, 0.35].map((dt) => {
+        move(dt);
+        const [blue, ...more] = blueIn(picture({ player }).map);
+        expect(more).toEqual([]);
+        expect((blue?.place?.[2] ?? 0) * 200 - 50).toBeCloseTo(GROUND, 3);
+        return blue?.place?.[0] ?? NaN;
+      });
+      expect(sides[0]).toBeGreaterThan(1);
+      expect(sides[1]).toBeCloseTo(-(sides[0] as number), 5);
+      model.siren.on = false;
+      move(1 / 60);
+      expect(blueIn(picture({ player }).map)).toEqual([]);
+    });
+
+    it("shine from each police car of a chase, but not from one that is done for", () => {
+      const model = createPoliceModel();
+      const pose = { x: 4, y: GROUND, z: -12, heading: Math.PI / 2, speed: 9 };
+      const poses = [pose, { ...pose, x: 30 }, { ...pose, x: -30, dead: true as const }];
+      const draw = (flashing: boolean) => {
+        model.update(poses, { x: 0, y: GROUND, z: 0 }, flashing, 0);
+        return blueIn(picture({ drawn: () => model.group.children }).map);
+      };
+      expect(draw(false)).toEqual([]);
+      const blue = draw(true);
+      expect(blue).toHaveLength(2);
+      // Heading a quarter turn: ahead is +x, and the left side is -z.
+      expect(Math.abs((blue[0]?.place?.[0] ?? NaN) - 4)).toBeLessThan(0.5);
+      expect(blue[0]?.place?.[1]).toBeLessThan(-13);
+      // After an error the police cars are hidden with their lights as they were (REQ-080).
+      model.clear();
+      const lights = [...model.group.children];
+      expect(blueIn(picture({ drawn: () => lights }).map)).toEqual([]);
+      model.group.clear();
+      expect(blueIn(picture({ drawn: () => lights }).map)).toEqual([]);
+    });
+  });
+});
+
+describe("REQ-075 the vehicles that the player has left", () => {
+  it("have dark glass at night, and their glass of the day after the picture", () => {
+    const { root } = createAnyVehicle("hatchback");
+    const strengths = () =>
+      ["headlight", "taillight"].map((name) => {
+        const { material } = root.getObjectByName(name) as Mesh<never, MeshStandardMaterial>;
+        return material.emissiveIntensity;
+      });
+    const day = strengths();
+    const { lamps, renderer, map, glow } = setUp({ left: () => [root] });
+    lamps.light(renderer, lookNorth());
+    expect(Math.max(...strengths())).toBeLessThan(0.05);
+    expect([map(), glow(), lampLight.numbers[7]]).toEqual([[], [], 0]);
+    lamps.rest();
+    expect(strengths()).toEqual(day);
   });
 });

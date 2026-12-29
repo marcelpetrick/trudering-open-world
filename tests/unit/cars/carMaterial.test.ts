@@ -219,13 +219,27 @@ describe("REQ-077 the material of the cars", () => {
     for (const code of [
       "bool carNight = lampLight[0].x > 0.0;",
       "float carDriven = step(0.5, vCarLamps.w);",
+      "float carBrake = carNight ? carDriven * vCarLamps.x : vCarLamps.x;",
       "* strip * 0.55;",
-      "if (carNight) carGlow += vec3(0.8, 0.88, 1.0) * strip * 0.55 * (2.2 * carDriven - 1.0) + ",
-      "* lens * 0.5 * carDriven;",
+      "if (carNight) carGlow += vec3(0.8, 0.88, 1.0) * strip * 0.55 * (2.2 * carBeam - 1.0) + ",
+      "* lens * 0.5 * carBeam;",
       "* band;",
       "if (carNight) carGlow += vec3(0.25, 0.004, 0.006) * band * (3.2 * carDriven - 1.0);",
+      "carGlow += vec3(1.0, 0.004, 0.006) * carBrake * ",
+      "carGlow = vec3(1.1, 0.004, 0.006) * carBrake;",
     ])
       expect(fragmentShader).toContain(code);
+  });
+
+  it("lets the night switch off the headlamps of a car with a mesh of its own (REQ-075)", () => {
+    const own = createCarMaterial(0, true);
+    const headlamps = own.userData.headlamps as { value: number };
+    expect(headlamps.value).toBe(1);
+    // The shader reads this very object, so a change needs no new shader.
+    expect(compile(own).uniforms.carHeadlamps).toBe(headlamps);
+    expect(compile(own).fragmentShader).toContain("carBeam *= carHeadlamps;");
+    expect((createCarMaterial(0, true).userData.headlamps as object) === headlamps).toBe(false);
+    expect(createCarMaterial(0).userData.headlamps).toBeUndefined();
   });
 
   it("says so when an update of three.js has moved a part of the shader", () => {

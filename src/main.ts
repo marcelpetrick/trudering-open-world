@@ -991,10 +991,13 @@ async function start() {
       ...(npcs.now?.object3d.children ?? []),
     ],
     player: () => ({
-      ...{ root: play.vehicle.root, id: play.vehicle.spec.id, damage: play.session.damage },
-      driven: currentMode(play.mode) === "car" && play.session.wreck === undefined,
+      ...{ root: play.vehicle.root, damage: play.session.damage },
+      id: play.vehicle.spec.taken ?? play.vehicle.spec.id,
+      // As the driver in the vehicle (driving.ts): in the arrest scene they get out.
+      driven: currentMode(play.mode) === "car" && play.session.wreck === undefined && !police.out,
       braking: play.car.drive?.braking ?? false,
     }),
+    left: () => taking.left.map(({ vehicle }) => vehicle.root),
   };
   const home = { x: spawnX, z: spawnZ };
   const air = createPlaneScene(host, {

@@ -89,6 +89,8 @@ function createLight(side: number) {
     BAR_Z,
   );
   const mesh = new InstancedMesh(geometry, material, POLICE.most);
+  // REQ-075: the night finds it by this name (src/night/vehicles.ts).
+  mesh.name = "blue light";
   // The cars move in every frame, so cached bounds would be stale.
   mesh.frustumCulled = false;
   mesh.instanceMatrix.setUsage(DynamicDrawUsage);

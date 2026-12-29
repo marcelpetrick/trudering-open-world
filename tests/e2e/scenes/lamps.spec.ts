@@ -161,6 +161,27 @@ test("REQ-075 lamps light the street at night, but not a broken one and not a pa
   expect(broken.warmth).toBeLessThan(1);
 });
 
+test("REQ-075 a car that the player has taken lights the street ahead until they get out", async ({
+  page,
+}) => {
+  await openScene(page, "&quality=high&time=night&teleport");
+  const start = { ...spot(14, 3), heading: HEADING };
+  const { ground } = await play(page, { mode: "car", car: start, ticks: 1 });
+  await page.evaluate(() => {
+    const game = window.__game;
+    if (!game?.takeCar || !game.capture) throw new Error("Missing hooks");
+    // The delivery van: its lamps stand elsewhere than those of the red car.
+    game.takeCar(6);
+    for (let i = 0; i < 2; i++) game.capture.tick([]);
+  });
+  const ahead = spot(24, 3);
+  const lit = await lightAt(page, ahead, ground);
+  expect(await getOut(page)).toBe("walk");
+  const parked = await lightAt(page, ahead, ground);
+  console.log("Ahead of the van:", lit, parked);
+  expect(lit.bright).toBeGreaterThan(1.5 * parked.bright);
+});
+
 test("REQ-075 low quality has the pools of light, too, and the day has none", async ({ page }) => {
   await openScene(page, "&quality=low&time=night");
   const player = { ...spot(6), heading: HEADING };

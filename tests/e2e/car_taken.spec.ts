@@ -14,12 +14,12 @@ const expect = expectNow.configure({ timeout: 60_000 });
 /** A free run of 7 m up to a trunk, facing +z. */
 const BEFORE_A_TREE = { x: -84.5, z: -101.9, heading: 0 };
 
-async function load(page: Page) {
+async function load(page: Page, query = "") {
   const errors: string[] = [];
   page.on("console", (message) => {
     if (message.type() === "error") errors.push(message.text());
   });
-  await page.goto("./?teleport&mute=0&volume=0");
+  await page.goto(`./?teleport&mute=0&volume=0${query}`);
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 120_000 });
   return errors;
 }
@@ -94,5 +94,29 @@ test("REQ-098 a taken police car has its dial, its siren, its damage and its rep
   await page.keyboard.press("KeyG");
   await menu.getByRole("radio", { name: "Red car" }).click();
   await expect.poll(() => now(page)).toMatchObject({ taken: undefined, siren: undefined });
+  expect(errors).toEqual([]);
+});
+
+test("REQ-075, REQ-098 at night a taken car drives with its lamps on, and no shader is built for it", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  await withoutPicture(page);
+  const errors = await load(page, "&time=night");
+  await allLoaded(page);
+  await drawnNow(page);
+  const programs = () => page.evaluate(() => window.__game?.memory.programs);
+  const compiled = await programs();
+  for (const type of [6, "police"] as const) {
+    await page.evaluate((type) => window.__game?.takeCar?.(type), type);
+    await expect.poll(() => now(page)).toMatchObject({ mode: "car", taken: type });
+    if (type === "police") await page.keyboard.press("KeyB");
+    await page.keyboard.down("KeyW");
+    await expect.poll(async () => (await now(page)).speed).toBeGreaterThan(2);
+    await page.keyboard.up("KeyW");
+    await drawnNow(page);
+    expect(await programs(), `type ${type}`).toBe(compiled);
+  }
+  expect((await now(page)).siren).toBe(true);
   expect(errors).toEqual([]);
 });

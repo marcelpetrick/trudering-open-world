@@ -4,7 +4,12 @@ import { Box3, Vector3, type Mesh, type MeshStandardMaterial } from "three";
 import { describe, expect, it } from "vitest";
 import { FULL_HEALTH, type DamageState } from "../../../src/car/damage";
 import { VEHICLES } from "../../../src/car/spec";
-import { frontBroken, LAMPS_OF, playerLamps } from "../../../src/night/vehicles";
+import { createTakenModel, type TakenType } from "../../../src/car/taken";
+import { TAKEN_TYPES } from "../../../src/car/takenSpecs";
+import { carForm } from "../../../src/cars/carForms";
+import { PIECE } from "../../../src/cars/carMold";
+import { POLICE_VARIANT } from "../../../src/cars/carShapes";
+import { frontBroken, LAMPS_OF, lampsOf, playerLamps } from "../../../src/night/vehicles";
 import { createAnyVehicle } from "../car/anyVehicle";
 
 const IDS = VEHICLES.map(({ id }) => id);
@@ -42,6 +47,89 @@ describe("REQ-075 where the lamps are", () => {
       expect(Math.abs(middle.y - high), `${id} ${names[0]} y`).toBeLessThan(0.03);
       expect(Math.abs(middle.z - ahead), `${id} ${names[0]} z`).toBeLessThan(0.06);
     }
+  });
+});
+
+describe("REQ-075 the lamps of a car of the street that the player drives", () => {
+  const drive = { driven: true, broken: false, braking: false };
+  const taken = (type: TakenType) => {
+    const model = createTakenModel({ type, colour: 0x2f6aa8, health: 100 });
+    model.place({ x: 100, z: -50, heading: Math.PI / 2, speed: 0, steerAngle: 0 }, () => 13, 0);
+    return model;
+  };
+  /** What the shader makes of the glass in front: 1 as the driver has it, 0 dark. */
+  const glassOf = ({ root }: ReturnType<typeof taken>) => {
+    const { material } = root.getObjectByName("NPC wreck") as Mesh<never, MeshStandardMaterial>;
+    return (material.userData.headlamps as { value: number }).value;
+  };
+
+  it.each(TAKEN_TYPES)("are on the glass of type %s", (type) => {
+    const { front, rear } = lampsOf(type);
+    const { positions, pieces } = carForm(type === "police" ? POLICE_VARIANT : type, 0);
+    for (const [first, spot] of [
+      [PIECE.lamp, front],
+      [PIECE.lamp + 2, rear],
+    ] as const) {
+      const lamp = new Box3();
+      pieces.forEach((piece, i) => {
+        if (piece === first) lamp.expandByPoint(new Vector3().fromArray(positions, 3 * i));
+      });
+      // The halo hangs up to 8 cm before the glass.
+      expect(lamp.distanceToPoint(new Vector3(...spot)), `${type} ${first}`).toBeLessThan(0.08);
+    }
+  });
+
+  it.each(TAKEN_TYPES)("shine as those of the red car, from type %s", (type) => {
+    const { root } = taken(type);
+    const lamps = playerLamps().show(root, type, drive);
+    const { front, rear } = lampsOf(type);
+    // Heading a quarter turn: ahead is +x, and the left side is -z.
+    expect(lamps?.at.x).toBeCloseTo(100 + front[2], 5);
+    expect(lamps?.at.y).toBeCloseTo(13 + front[1], 5);
+    expect(lamps?.at.z).toBeCloseTo(-50, 5);
+    expect(lamps?.ahead.x).toBeGreaterThan(0.99);
+    expect([lamps?.power, lamps?.wide]).toEqual([
+      LAMPS_OF.hatchback.power,
+      LAMPS_OF.hatchback.wide,
+    ]);
+    expect(lamps?.fronts.map(({ z }) => z + 50)).toEqual([
+      expect.closeTo(-front[0], 5),
+      expect.closeTo(front[0], 5),
+    ]);
+    expect(lamps?.rears.map(({ x }) => x - 100)).toEqual([
+      expect.closeTo(rear[2], 5),
+      expect.closeTo(rear[2], 5),
+    ]);
+  });
+
+  it("have dark glass when the front is broken, only for the picture of the night", () => {
+    const model = taken(1);
+    const { show, rest } = playerLamps();
+    const lamps = show(model.root, 1, { ...drive, broken: true });
+    expect([lamps?.fronts.length, lamps?.rears.length, glassOf(model)]).toEqual([0, 2, 0]);
+    rest();
+    expect(glassOf(model)).toBe(1);
+    show(model.root, 1, drive);
+    expect(glassOf(model)).toBe(1);
+  });
+
+  it("follow the car also after a repair, which gives it a new mesh", () => {
+    const model = taken(6);
+    const { show, rest } = playerLamps();
+    show(model.root, 6, drive);
+    rest();
+    model.repair();
+    model.place({ x: 200, z: -50, heading: 0, speed: 0, steerAngle: 0 }, () => 13, 0);
+    expect(show(model.root, 6, { ...drive, broken: true })?.at.x).toBeCloseTo(200, 5);
+    expect(glassOf(model)).toBe(0);
+  });
+
+  it("are dark while nobody drives, and only the police car has blue lights", () => {
+    const [van, police] = [taken(3), taken("police")];
+    const { show } = playerLamps();
+    expect(show(van.root, 3, { ...drive, driven: false })).toBeUndefined();
+    expect(show(van.root, 3, drive)?.blue).toHaveLength(0);
+    expect(show(police.root, "police", drive)?.blue).toHaveLength(2);
   });
 });
 

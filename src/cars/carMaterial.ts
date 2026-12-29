@@ -245,6 +245,10 @@ ${tables}
 uniform vec4 carTints[${FINISHES.length}];
 uniform vec2 carGloss[${FINISHES.length}];
 uniform sampler2D carLetters;
+#ifdef CAR_OWN
+${"" /* REQ-075: 0 while the front of the car that the player drives is broken, for the night only. */}
+uniform float carHeadlamps;
+#endif
 ${VARYINGS}#define TINT(colour, share) carTint.rgb = mix(carTint.rgb, colour, share)
 ${"" /* 1 up to this place, and then 0; the way between is "soft" long. */}
 float carCut(float at, float place, float soft) {
@@ -407,6 +411,10 @@ vec2 carShine = carGloss[finish];
 float carLight = vCarSpot.z;
 vec3 carGlow = vec3(0.0);
 float carSide = carP.x > 0.0 ? vCarLamps.y : vCarLamps.z;
+${"" /* REQ-075: 0 by day. At night the lamps of a parked car are dark. */}
+bool carNight = lampLight[0].x > 0.0;
+float carDriven = step(0.5, vCarLamps.w);
+float carBrake = carNight ? carDriven * vCarLamps.x : vCarLamps.x;
 if (${is(FINISH.paint)}) {
   carTint.rgb = vCarPaint;
   ${"" /* White and other light paints are not metallic. */}
@@ -435,9 +443,6 @@ if (${is(FINISH.paint)}) {
   float edge = min(min(spot.x * size.x, (1.0 - spot.x) * size.x), min(spot.y * size.y, (1.0 - spot.y) * size.y));
   float rim = carCut(edge, 0.004, carPixel);
   carLight = 1.0;
-  ${"" /* REQ-075: 0 by day. At night the lamps of a parked car are dark. */}
-  bool carNight = lampLight[0].x > 0.0;
-  float carDriven = step(0.5, vCarLamps.w);
   if (${is(FINISH.headlamp)}) {
     float bulbs = 9.0;
     for (int i = 0; i < 2; i++) {
@@ -453,7 +458,11 @@ if (${is(FINISH.paint)}) {
     TINT(vec3(0.75, 0.8, 0.85), strip);
     carGlow += vec3(0.8, 0.88, 1.0) * strip * 0.55;
     carGlow += vec3(2.4, 2.3, 2.0) * lens * max(0.0, vCarLamps.w - 1.0);
-    if (carNight) carGlow += vec3(0.8, 0.88, 1.0) * strip * 0.55 * (2.2 * carDriven - 1.0) + vec3(2.4, 2.2, 1.8) * lens * 0.5 * carDriven;
+    float carBeam = carDriven;
+    #ifdef CAR_OWN
+    carBeam *= carHeadlamps;
+    #endif
+    if (carNight) carGlow += vec3(0.8, 0.88, 1.0) * strip * 0.55 * (2.2 * carBeam - 1.0) + vec3(2.4, 2.2, 1.8) * lens * 0.5 * carBeam;
     float amber = smoothstep(0.82, 0.84, spot.x);
     TINT(vec3(0.5, 0.2, 0.03), amber * 0.75);
     carGlow += vec3(2.0, 0.5, 0.01) * max(amber, 0.6 * strip) * carSide;
@@ -468,13 +477,13 @@ if (${is(FINISH.paint)}) {
     TINT(vec3(0.5, 0.48, 0.46) * ribs, back);
     carGlow += vec3(0.25, 0.004, 0.006) * band;
     if (carNight) carGlow += vec3(0.25, 0.004, 0.006) * band * (3.2 * carDriven - 1.0);
-    carGlow += vec3(1.0, 0.004, 0.006) * vCarLamps.x * (1.0 - turn) * (1.0 - back) * (0.55 + 0.45 * band);
+    carGlow += vec3(1.0, 0.004, 0.006) * carBrake * (1.0 - turn) * (1.0 - back) * (0.55 + 0.45 * band);
     carGlow += vec3(2.0, 0.5, 0.01) * turn * carSide;
     carGlow *= 1.0 - rim;
   }
   TINT(vec3(0.012), rim);
 } else if (${is(FINISH.stoplamp)}) {
-  carGlow = vec3(1.1, 0.004, 0.006) * vCarLamps.x;
+  carGlow = vec3(1.1, 0.004, 0.006) * carBrake;
 } else if (${is(FINISH.plate)}) {
   carTint.rgb = carPlate(vCarSpot.xy, vCarPlate, carPixel);
   carLight = 1.0;
@@ -675,10 +684,14 @@ export function createCarMaterial(level: number, own = false): MeshPhysicalMater
     ...(near && { CAR_NEAR: "" }),
     ...(own && { CAR_OWN: "" }),
   };
+  // REQ-075: the night writes into it (src/night/vehicles.ts); the shader reads this very object.
+  const headlamps = own ? { value: 1 } : undefined;
+  if (headlamps) material.userData.headlamps = headlamps;
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniformsOf(), {
       carPoints: { value: texture },
       carCount: { value: count },
+      ...(headlamps && { carHeadlamps: headlamps }),
     });
     let { vertexShader: vertex, fragmentShader: fragment } = shader;
     vertex = after(vertex, "common", VERTEX_HEADER);

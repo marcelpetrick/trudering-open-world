@@ -145,6 +145,11 @@ export function createTakenModel(car: TakenCar): VehicleModel {
   root.name = "taken car";
   const chassis = createChassis(spec, root);
   const { motion } = chassis;
+  // REQ-075: the lamps move with the body on its springs; this has the frame of the car (night/vehicles.ts).
+  const lamps = new Object3D();
+  lamps.name = "lamps";
+  lamps.position.y = -PIVOT;
+  chassis.body.add(lamps);
   // All wheels turn as this one in the picture; the rear ones stand still on the handbrake.
   const wheel = chassis.wheels.find(({ front }) => front) as CarWheel;
   // The whole car follows the ground; only its body leans on the springs, in the shader.
