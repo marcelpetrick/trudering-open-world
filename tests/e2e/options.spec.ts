@@ -40,6 +40,8 @@ const mapBox = (page: Page) =>
   page.getByRole("checkbox", { name: "Map turns with me", exact: true });
 const speedometerBox = (page: Page) =>
   page.getByRole("checkbox", { name: "Speedometer", exact: true });
+const smoothBox = (page: Page) =>
+  page.getByRole("checkbox", { name: "Smooth picture", exact: true });
 const choices = (page: Page) => page.evaluate(() => ({ ...window.__game?.options }));
 
 const car = (page: Page) =>
@@ -143,6 +145,7 @@ test("REQ-052 all options are on at first, work with the keyboard and stay after
     arrestScene: true,
     mapTurns: true,
     speedometer: true,
+    smoothPicture: true,
   });
   await page.keyboard.press("KeyO");
   await expect(damageBox(page)).toBeChecked();
@@ -173,6 +176,7 @@ test("REQ-052 all options are on at first, work with the keyboard and stay after
     arrestScene: true,
     mapTurns: true,
     speedometer: true,
+    smoothPicture: true,
   });
   await page.keyboard.press("Tab");
   await expect(policeBox(page)).toBeFocused();
@@ -187,12 +191,17 @@ test("REQ-052 all options are on at first, work with the keyboard and stay after
   await expect(speedometerBox(page)).toBeFocused();
   await page.keyboard.press("Space");
   await page.keyboard.press("Tab");
+  await expect(smoothBox(page)).toBeFocused();
+  await expect(smoothBox(page)).toHaveAccessibleDescription(/When you stand still, it is always/);
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Tab");
   expect(await choices(page)).toEqual({
     carDamage: false,
     policeChases: false,
     arrestScene: false,
     mapTurns: false,
     speedometer: false,
+    smoothPicture: false,
   });
 
   await page.reload();
@@ -203,6 +212,7 @@ test("REQ-052 all options are on at first, work with the keyboard and stay after
     arrestScene: false,
     mapTurns: false,
     speedometer: false,
+    smoothPicture: false,
   });
   await page.keyboard.press("KeyO");
   await expect(damageBox(page)).not.toBeChecked();
@@ -217,6 +227,7 @@ test("REQ-052 all options are on at first, work with the keyboard and stay after
     arrestScene: false,
     mapTurns: false,
     speedometer: false,
+    smoothPicture: false,
   });
   expect(errors).toEqual([]);
 });
@@ -262,6 +273,7 @@ test("REQ-052 the game starts with the defaults and the options work when storag
     arrestScene: true,
     mapTurns: true,
     speedometer: true,
+    smoothPicture: true,
   });
   await page.keyboard.press("KeyO");
   await damageBox(page).click();
@@ -272,6 +284,7 @@ test("REQ-052 the game starts with the defaults and the options work when storag
     arrestScene: true,
     mapTurns: true,
     speedometer: true,
+    smoothPicture: true,
   });
   expect(errors).toEqual([]);
 });
@@ -376,7 +389,7 @@ for (const [name, viewport] of [
     test("REQ-052 Game options in the touch settings opens the options, which fit the screen or scroll", async ({
       page,
     }) => {
-      // 30 parts scroll into view one by one.
+      // 32 parts scroll into view one by one.
       test.setTimeout(300_000);
       const errors = await load(page);
       const gear = page.locator(".touch-settings summary");
@@ -401,10 +414,10 @@ for (const [name, viewport] of [
       const options = dialogOf(page);
       await expect(options).toBeVisible();
       await expectOnScreen(page, options);
-      // Close, 5 checkboxes and 17 radio buttons (REQ-072, REQ-075, REQ-084), each with its label, and
-      // 7 notes. The notes of a language and of a night that did not load are empty.
+      // Close, 6 checkboxes and 17 radio buttons (REQ-072, REQ-075, REQ-084), each with its label, and
+      // 8 notes. The notes of a language and of a night that did not load are empty.
       const parts = options.locator("button, label, p:not(:empty)");
-      await expect(parts).toHaveCount(30);
+      await expect(parts).toHaveCount(32);
       const boxes = [];
       for (const part of await parts.all()) {
         const box = await part.boundingBox();
@@ -439,6 +452,7 @@ for (const [name, viewport] of [
         arrestScene: true,
         mapTurns: true,
         speedometer: true,
+        smoothPicture: true,
       });
       await options.getByRole("button", { name: "Close" }).tap();
       await expect(options).toBeHidden();

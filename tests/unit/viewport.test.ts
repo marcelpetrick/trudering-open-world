@@ -13,6 +13,12 @@ describe("choosePixelRatio", () => {
   it("uses a given cap", () => {
     expect(choosePixelRatio(3, 1.25)).toBe(1.25);
   });
+  it("REQ-073 takes its share under load, also below 1", () => {
+    expect(choosePixelRatio(2, MAX_PIXEL_RATIO, 1)).toBe(1.5);
+    expect(choosePixelRatio(2, MAX_PIXEL_RATIO, 0.7)).toBeCloseTo(1.05, 10);
+    expect(choosePixelRatio(1, MAX_PIXEL_RATIO, 0.85)).toBe(0.85);
+    expect(choosePixelRatio(Number.NaN, MAX_PIXEL_RATIO, 0.85)).toBe(0.85);
+  });
   it("never goes below 1", () => {
     expect(choosePixelRatio(0.5, MAX_PIXEL_RATIO)).toBe(1);
   });

@@ -12,6 +12,7 @@ import {
   type Computer,
 } from "../../../src/npc/governor";
 import { LEVELS, type CrowdState, type Reading } from "../../../src/npc/levels";
+import type { SizeState } from "../../../src/look/pictureSize";
 import type { QualitySetting } from "../../../src/look/quality";
 import type { People } from "../../../src/npc/scene";
 
@@ -514,7 +515,8 @@ describe("REQ-091 the governor in the game", () => {
     const load = { busy: 0, drawn: 0, refused: 0, intervals: [] as number[] };
     const now = { indoors: false, view: "walk" as Game["frame"]["now"]["view"], ticks: 0 };
     const clock = { ms: 1000 };
-    const at = { x: 0, z: 0 };
+    const at = { x: 0, z: 0, speed: 0, height: 0 };
+    const eye = { x: 0, y: 3, z: 0 };
     const police = { phase: "idle" as string | undefined };
     const computer = {
       quality,
@@ -533,9 +535,10 @@ describe("REQ-091 the governor in the game", () => {
       begin: (): void => undefined,
       end: (): void => undefined,
       mood: undefined as Computer["mood"],
+      ...{ smooth: () => true, share: 1 },
     };
     let slot: Step | undefined;
-    const seen: { crowd?: CrowdState } = {};
+    const seen: { crowd?: CrowdState; pictureSize?: SizeState } = {};
     const errors: unknown[] = [];
     const parts = createParts((_, error) => errors.push(error));
     let listener: ((people: People) => void) | undefined;
@@ -568,6 +571,8 @@ describe("REQ-091 the governor in the game", () => {
           if (!nobody) next(first.people);
         },
         player: () => at,
+        camera: { position: eye, quaternion: { x: 0, y: 0, z: 0, w: 1 } },
+        play: { session: { wreck: undefined }, car: {} },
         police: {
           get patrol() {
             return police.phase && { phase: police.phase };
@@ -590,7 +595,11 @@ describe("REQ-091 the governor in the game", () => {
       for (let i = 0; i < time * 60; i++) picture(work);
     };
     return {
-      ...{ load, now, clock, at, police, computer, parts, errors, first, layer, picture, seconds },
+      ...{ load, now, clock, at, eye, police, computer, parts, errors, first, layer, picture },
+      seconds,
+      get size() {
+        return seen.pictureSize as NonNullable<typeof seen.pictureSize>;
+      },
       get crowd() {
         return seen.crowd as NonNullable<typeof seen.crowd>;
       },
@@ -850,5 +859,58 @@ describe("REQ-091 the governor in the game", () => {
     g.crowd.pretend?.({ busy: 4, card: undefined, late: 0, median: 33.4 });
     g.seconds(4, 5);
     expect(g.crowd).toMatchObject({ grows: false, reading: { median: 33.4 } });
+  });
+
+  /** From now on each window shows a card that needs so many ms for a picture. */
+  const slowCard = (g: ReturnType<typeof game>, card: number) =>
+    g.crowd.pretend?.({ busy: 5, card, late: 0, median: Math.max(16.7, card) });
+  /** The player goes on for so many seconds. */
+  function walk(g: ReturnType<typeof game>, time: number) {
+    for (let i = 0; i < time * 60; i++) {
+      g.eye.x += 0.05;
+      g.picture(5);
+    }
+    return g.computer.share;
+  }
+
+  it("REQ-073 the picture gets smaller after the crowd, and is sharp again before it grows", () => {
+    const g = game(true);
+    slowCard(g, 8);
+    walk(g, FIRST);
+    expect(g.crowd.level).toBe(1);
+    slowCard(g, 30);
+    while (g.crowd.level > 0) expect(walk(g, 1)).toBe(1);
+    expect(walk(g, 8)).toBe(0.85);
+    expect(g.size).toMatchObject({ share: 0.85, changes: [{ from: 1, to: 0.85, reason: "load" }] });
+    // Time enough again. The rest of the crowd after its fall is over long before the picture is sharp.
+    slowCard(g, 8);
+    let seconds = 0;
+    while (g.computer.share < 1) {
+      expect([walk(g, 1) <= 1, g.crowd.level, g.crowd.grows]).toEqual([true, 0, false]);
+      if (++seconds > 100) throw new Error("the picture stays small");
+    }
+    walk(g, 80);
+    expect([g.computer.share, g.crowd.level]).toEqual([1, 2]);
+  });
+
+  it("REQ-073 a menu counts for the size of the picture, too", () => {
+    const g = game(true);
+    slowCard(g, 30);
+    walk(g, 9);
+    g.computer.menu = true;
+    walk(g, 60);
+    g.computer.menu = false;
+    expect(walk(g, 10)).toBe(1);
+    expect(walk(g, 4)).toBe(0.85);
+  });
+
+  it("REQ-073 the picture has its full size again when this part goes off", () => {
+    const g = game(true);
+    slowCard(g, 30);
+    expect(walk(g, 14)).toBe(0.85);
+    g.parts.breakNext("crowd governor");
+    g.picture(5);
+    expect(g.computer.share).toBe(1);
+    expect(g.size).toEqual({ share: 1, changes: [] });
   });
 });

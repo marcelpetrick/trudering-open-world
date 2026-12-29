@@ -44,8 +44,9 @@ function render(
   });
   const [element] = container.children;
   if (!element) throw new Error("no dialog");
-  const [damage, police, arrest, map, speedometer] = checkboxes(element);
-  if (!damage || !police || !arrest || !map || !speedometer) throw new Error("no checkboxes");
+  const [damage, police, arrest, map, speedometer, smooth] = checkboxes(element);
+  if (!damage || !police || !arrest || !map || !speedometer || !smooth)
+    throw new Error("no checkboxes");
   if (!note) throw new Error("nobody watches the note");
   return {
     container,
@@ -59,6 +60,7 @@ function render(
     arrest,
     map,
     speedometer,
+    smooth,
   };
 }
 
@@ -111,8 +113,10 @@ describe("renderOptions (REQ-052)", () => {
       "Arrest scene",
       "Map turns with me",
       "Speedometer",
+      "Smooth picture",
     ]);
     expect(labels.map((label) => label.children.map(({ tag }) => tag))).toEqual([
+      ["input", "span"],
       ["input", "span"],
       ["input", "span"],
       ["input", "span"],
@@ -125,6 +129,7 @@ describe("renderOptions (REQ-052)", () => {
       { type: "checkbox", name: "arrestScene", "aria-describedby": "option-arrestScene" },
       { type: "checkbox", name: "mapTurns", "aria-describedby": "option-mapTurns" },
       { type: "checkbox", name: "speedometer", "aria-describedby": "option-speedometer" },
+      { type: "checkbox", name: "smoothPicture", "aria-describedby": "option-smoothPicture" },
     ]);
     const notes = all(element, "p").filter((note) =>
       note.attributes.get("id")?.startsWith("option-"),
@@ -150,6 +155,10 @@ describe("renderOptions (REQ-052)", () => {
         "option-speedometer",
         "A dial while you drive or fly. Off: the speed stands in the text at the top.",
       ],
+      [
+        "option-smoothPicture",
+        "On a slow graphics card the picture gets less sharp while you move. When you stand still, it is always sharp. Off: it is sharp all the time.",
+      ],
     ]);
   });
 
@@ -173,10 +182,13 @@ describe("renderOptions (REQ-052)", () => {
     expect(northUp.speedometer.checked).toBe(true);
     const dialOff = render({ ...DEFAULT_OPTIONS, speedometer: false });
     expect([dialOff.map.checked, dialOff.speedometer.checked]).toEqual([true, false]);
+    expect([both.smooth.checked, dialOff.smooth.checked]).toEqual([true, true]);
+    const sharp = render({ ...DEFAULT_OPTIONS, smoothPicture: false });
+    expect([sharp.speedometer.checked, sharp.smooth.checked]).toEqual([true, false]);
   });
 
   it("reports each change of a checkbox at once", () => {
-    const { damage, police, arrest, map, speedometer, calls } = render();
+    const { damage, police, arrest, map, speedometer, smooth, calls } = render();
     damage.checked = false;
     damage.listeners.get("change")?.();
     police.checked = false;
@@ -189,6 +201,8 @@ describe("renderOptions (REQ-052)", () => {
     map.listeners.get("change")?.();
     speedometer.checked = false;
     speedometer.listeners.get("change")?.();
+    smooth.checked = false;
+    smooth.listeners.get("change")?.();
     expect(calls).toEqual([
       ["carDamage", false],
       ["policeChases", false],
@@ -196,6 +210,7 @@ describe("renderOptions (REQ-052)", () => {
       ["arrestScene", false],
       ["mapTurns", false],
       ["speedometer", false],
+      ["smoothPicture", false],
     ]);
   });
 });

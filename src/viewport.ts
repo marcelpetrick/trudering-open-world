@@ -8,12 +8,13 @@ export interface ViewportSize {
 /** The highest pixel ratio of the game's picture. */
 export const MAX_PIXEL_RATIO = 1.5;
 
-/** Device pixel ratio for the renderer: between 1 and the cap, 1 for bad input. */
-export function choosePixelRatio(devicePixelRatio: number, cap: number): number {
-  if (!Number.isFinite(devicePixelRatio)) {
-    return 1;
-  }
-  return Math.min(Math.max(devicePixelRatio, 1), cap);
+/**
+ * Device pixel ratio for the renderer: between 1 and the cap, 1 for bad input. A picture under load has
+ * only `share` of it (REQ-073, src/look/pictureSize.ts).
+ */
+export function choosePixelRatio(devicePixelRatio: number, cap: number, share = 1): number {
+  const full = Number.isFinite(devicePixelRatio) ? Math.min(Math.max(devicePixelRatio, 1), cap) : 1;
+  return full * share;
 }
 
 /** Whole-pixel canvas size (at least 1 x 1) and its aspect ratio for the camera. */

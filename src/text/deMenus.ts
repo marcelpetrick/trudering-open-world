@@ -10,7 +10,7 @@ const errand =
 const vehicles =
   "das rote Auto, den Buggy, den Panzer, den Schulbus oder das Kinderrad und die Farbe wählen (solange das Fahrzeug steht)";
 const options =
-  "Sprache, Textgröße, Tageszeit, Schäden am Auto, Verfolgungsjagden, Festnahme-Szene, drehende Karte, Tacho und technische Angaben";
+  "Sprache, Textgröße, Tageszeit, Schäden am Auto, Verfolgungsjagden, Festnahme-Szene, drehende Karte, Tacho, flüssiges Bild und technische Angaben";
 const everywhere = (text: string) => ({ walk: text, car: text, fly: text });
 
 export const deMenus: MenuTexts = {
@@ -252,6 +252,10 @@ export const deMenus: MenuTexts = {
     speedometer: {
       label: "Tacho",
       note: "Eine Anzeige beim Fahren und Fliegen. Aus: Das Tempo steht im Text oben.",
+    },
+    smoothPicture: {
+      label: "Flüssiges Bild",
+      note: "Mit einer langsamen Grafikkarte wird das Bild unterwegs weniger scharf. Wenn du stehst, ist es immer scharf. Aus: Es ist die ganze Zeit scharf.",
     },
     textSize: "Textgröße",
     size: {

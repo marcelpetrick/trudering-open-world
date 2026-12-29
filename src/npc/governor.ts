@@ -12,6 +12,7 @@ import type { Game } from "../game/features";
 import type { Load } from "../game/frame";
 import type { Mood } from "../game/mood";
 import { STEP } from "../game/walker";
+import { openPictureSize } from "../look/fitPicture";
 import type { QualitySetting } from "../look/quality";
 import {
   LEVELS,
@@ -243,11 +244,15 @@ export interface Computer {
   end: () => void;
   /** REQ-092: the governor tells how much time is left; without it nobody knows. */
   mood?: (() => Mood) | undefined;
+  /** REQ-073: the player allows a smaller picture on a slow graphics card. */
+  readonly smooth: () => boolean;
+  /** The share of the full width and height for the next picture; the governor sets it. */
+  share: number;
 }
 
 export type GovernorGame = Pick<
   Game,
-  "computer" | "frame" | "guard" | "onPeople" | "player" | "police" | "view"
+  "camera" | "computer" | "frame" | "guard" | "onPeople" | "play" | "player" | "police" | "view"
 >;
 
 /** So long (s) the times do not count after the start, a menu, a house, a flight or a jump. */
@@ -265,6 +270,7 @@ export function openGovernor(
   const meter = createMeter(frame.load);
   let people: People | undefined;
   let governor = createGovernor(levels.length, computer.quality);
+  let size = openPictureSize(game);
   let reading: Reading | undefined;
   let pretended: Reading | undefined;
   let close: () => void = nothing;
@@ -272,6 +278,7 @@ export function openGovernor(
     off() {
       close();
       governor = createGovernor(levels.length, computer.quality);
+      size = openPictureSize(game);
       reading = undefined;
       ask();
     },
@@ -306,12 +313,12 @@ export function openGovernor(
       wasLong = long;
       return jumped || once || frame.now.indoors || frame.now.view === "fly" || computer.rests();
     }
-    function run() {
-      const now = seconds();
+    function watch(now: number) {
       const pause = isBreak(now);
       if (pause) {
         from = now + SETTLE;
         governor.window(undefined, now, false);
+        size.window(undefined, governor.level);
       }
       if (now <= from) {
         meter.start();
@@ -321,10 +328,17 @@ export function openGovernor(
       if (now - from < WINDOW) return;
       reading = pretended ?? meter.read(now - from, clock.take());
       const { phase = "idle" } = game.police.patrol ?? {};
-      governor.window(reading, now, phase !== "idle");
+      // REQ-073: the picture gets smaller after the crowd, and is sharp again before it grows.
+      size.window(reading, governor.level);
+      governor.window(reading, now, phase !== "idle" || size.small);
       ask();
       from = now;
       meter.start();
+    }
+    function run() {
+      const now = seconds();
+      watch(now);
+      computer.share = size.picture(now);
     }
     computer.begin = () => {
       clock.begin();
@@ -338,6 +352,7 @@ export function openGovernor(
       close = nothing;
       computer.begin = computer.end = nothing;
       computer.mood = undefined;
+      computer.share = 1;
       clock.forget();
       empty();
     };
@@ -350,6 +365,9 @@ export function openGovernor(
   part.run(open, undefined);
 
   game.view.add({
+    get pictureSize() {
+      return size.state;
+    },
     crowd: {
       get level() {
         return governor.level;

@@ -9,7 +9,8 @@ const spaced = (numbers: readonly string[]) => list(numbers).replace("和", " �
 
 const errand = "3 秒内按两次停止正在进行的任务；任务完成后，按一下关闭结果";
 const vehicles = "选择红色汽车、沙滩车、坦克、校车或儿童自行车，以及它的颜色（停车时）";
-const options = "语言、文字大小、时间、车辆损坏、警察追捕、逮捕场面、地图转动、速度表和技术信息";
+const options =
+  "语言、文字大小、时间、车辆损坏、警察追捕、逮捕场面、地图转动、速度表、流畅画面和技术信息";
 const everywhere = (text: string) => ({ walk: text, car: text, fly: text });
 
 export const zhMenus: MenuTexts = {
@@ -201,6 +202,10 @@ export const zhMenus: MenuTexts = {
     speedometer: {
       label: "速度表",
       note: "驾驶或飞行时显示的表盘。关闭后，速度显示在上方的文字里。",
+    },
+    smoothPicture: {
+      label: "流畅画面",
+      note: "显卡较慢时，移动中的画面会降低清晰度。站着不动时，画面始终清晰。关闭后，画面一直保持清晰。",
     },
     textSize: "文字大小",
     size: {

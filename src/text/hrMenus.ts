@@ -10,7 +10,7 @@ const errand =
 const vehicles =
   "odaberi crveni auto, buggy, tenk, školski autobus ili bicikl i boju (dok vozilo stoji)";
 const options =
-  "jezik, veličina teksta, doba dana, šteta na autu, policijske potjere, scena uhićenja, karta koja se okreće, brzinomjer i tehnički podaci";
+  "jezik, veličina teksta, doba dana, šteta na autu, policijske potjere, scena uhićenja, karta koja se okreće, brzinomjer, glatka slika i tehnički podaci";
 const everywhere = (text: string) => ({ walk: text, car: text, fly: text });
 
 export const hrMenus: MenuTexts = {
@@ -226,6 +226,10 @@ export const hrMenus: MenuTexts = {
     speedometer: {
       label: "Brzinomjer",
       note: "Brojčanik dok voziš ili letiš. Isključeno: brzina stoji u tekstu na vrhu.",
+    },
+    smoothPicture: {
+      label: "Glatka slika",
+      note: "Na sporoj grafičkoj kartici slika je manje oštra dok se krećeš. Dok stojiš, uvijek je oštra. Isključeno: oštra je cijelo vrijeme.",
     },
     textSize: "Veličina teksta",
     size: {

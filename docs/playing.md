@@ -101,6 +101,7 @@ Press **O**. On a phone, tap **⚙**, then **Game options**. The browser remembe
 - **Arrest scene.** Off: a catch only holds you for 5 seconds.
 - **Map turns with me.** Off: north stays up on the map.
 - **Speedometer.** Off: the text at the top shows the speed.
+- **Smooth picture.** On a slow graphics card the picture gets less sharp while you move. When you stand still, it is always sharp. Off: it is sharp all the time.
 - **Show technical details.** On: a box shows the frames per second and a graph of the last 10 seconds with the longest frames. It is off at first.
 
 ## On a phone

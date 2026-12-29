@@ -1581,6 +1581,7 @@ The wave uses the existing instanced figure. The walk attribute of a person (`in
 - **Grow.** After 10 s with spare time the next level holds, and people and cars come a few at a time. Spare time means: at most 9 ms for the processor and 12 ms for the card, at most 1 % late, and a median within the budget. The budget is 16.7 ms on high quality and 33.4 ms on low, each with 5 % for clocks that are not exact. In a chase nobody new comes.
 - **Shrink.** After 6 s of load the level below holds. Load means: more than 13 ms for the processor, or late or slow pictures while the game itself works hard (more than 8 ms for the processor or 11 ms for the card).
 - **Hold.** A slow display with an idle computer changes nothing: fewer people would not make it faster. If the browser does not tell the time of the card, only late pictures count against the card.
+- **Picture size.** At the first level and with a slow graphics card, the picture gets smaller next. Nobody new comes until it has its full size again ([B67](#b67-the-size-of-the-picture-follows-the-load-req-073)).
 - **Rest.** After a fall nobody new comes for 60 s. A level that was too much twice stays closed until the page closes.
 - **Not counted.** A menu, a house, the airplane, a jump, a hidden page, and the 5 s after each of them.
 - **Animals.** `mood` tells the animals of the woods the state after each look: `rise` (spare time), `hold`, `pause` (load) or `fall` (load for 6 s). A chase and the rest of 60 s do not count for it ([B58](#b58-the-animals-of-the-woods-req-092)).
@@ -2482,7 +2483,7 @@ How it works:
 
 ### B38. Options menu (REQ-052)
 
-The options turn car damage, police chases, the arrest scene, the turn of the minimap and the [speedometer](#b45-speedometer-req-064) on and off ([REQ-052](requirements.md#requirements), [REQ-061](requirements.md#requirements), [REQ-062](requirements.md#requirements), [REQ-064](requirements.md#requirements), [A-49](requirements.md#assumptions-to-confirm)). All are on by default. The language, day or night, the text size and the FPS box have rows of their own there. The menu is an HTML `<dialog>` like Help and About. It adds no library.
+The options turn car damage, police chases, the arrest scene, the turn of the minimap, the [speedometer](#b45-speedometer-req-064) and the [smooth picture](#b67-the-size-of-the-picture-follows-the-load-req-073) on and off ([REQ-052](requirements.md#requirements), [REQ-061](requirements.md#requirements), [REQ-062](requirements.md#requirements), [REQ-064](requirements.md#requirements), [A-49](requirements.md#assumptions-to-confirm)). All are on by default. The language, day or night, the text size and the FPS box have rows of their own there. The menu is an HTML `<dialog>` like Help and About. It adds no library.
 
 | File | Job |
 |---|---|
@@ -2496,12 +2497,13 @@ The options turn car damage, police chases, the arrest scene, the turn of the mi
 
 How it works:
 
-- **Read a choice.** Read `gameOptions.current.carDamage`, `policeChases`, `arrestScene`, `mapTurns` or `speedometer` at the moment it counts. Do not keep a copy: a change counts from the next step on.
+- **Read a choice.** Read `gameOptions.current.carDamage`, `policeChases`, `arrestScene`, `mapTurns`, `speedometer` or `smoothPicture` at the moment it counts. Do not keep a copy: a change counts from the next step on.
 - **Police chases off.** The chase reads `policeChases` in every step and at every hit ([B39](#b39-police-chase-req-051)). Off, no hit counts and no chase starts. A running chase ends in the same step: the police cars, the siren and the banner go.
 - **Arrest scene off.** A catch holds the player for 5 s ([REQ-061](#the-arrest-scene-req-061)). Off during the scene, the scene ends in the same step.
 - **Map turns with me off.** North stays up on the minimap ([B37](#b37-minimap-req-054-and-req-062)). The map turns back in the next drawn frame.
 - **Speedometer off.** The dial goes in the next drawn frame, and the speed shows as text ([B45](#b45-speedometer-req-064)).
-- **Storage.** Each choice has its own key in `localStorage`: `trudering-open-world.car-damage`, `trudering-open-world.police-chases`, `trudering-open-world.arrest-scene`, `trudering-open-world.map-turns` and `trudering-open-world.speedometer`, with `1` for on and `0` for off. A missing, unknown or blocked value gives the default.
+- **Smooth picture off.** The picture has its full size from the next drawn frame on ([B67](#b67-the-size-of-the-picture-follows-the-load-req-073)). On again, the rule begins as if it were new.
+- **Storage.** Each choice has its own key in `localStorage`: `trudering-open-world.car-damage`, `trudering-open-world.police-chases`, `trudering-open-world.arrest-scene`, `trudering-open-world.map-turns`, `trudering-open-world.speedometer` and `trudering-open-world.smooth-picture`, with `1` for on and `0` for off. A missing, unknown or blocked value gives the default.
 - **Car damage off.** The crash is still worked out in full, so the car stops, the sound plays and posts break. Then the health and the wear from before the step are put back. The crash event has the cost 0, and a crash with the cost 0 makes no dent in the model. The one-second pause between two crashes stays.
 
 **Check it.**
@@ -3853,3 +3855,41 @@ Check: `npx vitest run tests/unit/riders`.
 1. Run `npx vitest run tests/unit/border`. All tests pass. One of them walks along the whole edge of the shipped map with each size of vehicle, and finds a place to land everywhere. It fails when a new map has a pond in reach that is not in [ponds.ts](../src/border/ponds.ts); add the pond there.
 2. Run `npm run build`, then `npx playwright test tests/e2e/border.spec.ts`. The test passes.
 3. Drive to the edge of the map. Read `window.__game.edge` for the number of posts and throws.
+
+### B67. The size of the picture follows the load (REQ-073)
+
+On a slow graphics card the picture on the way has fewer pixels, and the browser stretches it over the window ([REQ-073](requirements.md#requirements), [D-057](decisions.md#decisions), [A-380](requirements.md#assumptions-to-confirm)). Text, maps and everything else of the page stay sharp, because only the canvas of the world changes.
+
+| File | Job |
+|---|---|
+| [pictureSize.ts](../src/look/pictureSize.ts) | The rule: which size, and when. Pure. All its numbers stand at the top. |
+| [fitPicture.ts](../src/look/fitPicture.ts) | Tells the rule where the player and the camera are, and whether the moment is a calm one. |
+| [governor.ts](../src/npc/governor.ts) | Loads both after the first picture, gives them its readings, and writes the share of the size into `computer.share`. |
+| [viewport.ts](../src/viewport.ts), [main.ts](../src/main.ts) | Multiply the pixel ratio by this share. |
+
+**Three sizes.** 100, 85 and 70 % of the width and the height. That is 100, 72 and 49 % of the pixels.
+
+**It acts last.** All of this must hold for three readings of the governor (6 s) in a row:
+
+1. The crowd is on its first level ([how it gets there](#b23-npc-reactions-small-state-machines-req-028-2026-12-16)).
+2. A picture takes more than 20 ms on high quality, or more than 40 ms on low.
+3. The graphics card is the reason. It works for at least 70 % of that time and longer than the processor. Where the browser does not tell the time of the card, the processor works for less than 60 % of it.
+4. The player moves, and has done so for a while.
+
+**Each new step is a trial.** The two readings after the change must show pictures in at most 92 % of the time before, or fast enough ones. If not, the card was not the reason: the size goes back. The next trial needs a full minute of slow pictures. After the second failure the step stays closed until the page closes.
+
+**Back up.** The next larger size comes when the card would need at most 12 ms for it (24 ms on low), worked out from the number of pixels. If nobody knows the time of the card, fluid pictures count, or a processor that needs the time itself. The first way up takes 20 s of this, and each further one twice as long, up to 320 s. Until the size is full, no new people and cars come. So the crowd and the size never work against each other.
+
+**Standing still is sharp.** When the player and the camera have not moved for 0.5 s, the picture has its full size, however slow the card is. It gets smaller again after 4 s on the move, and only if the full size was too much in the last reading. After each way back up this wait doubles, up to 32 s. A size that held for a minute sets it back to 4 s. In a house the picture is always full.
+
+**When it changes.** A new size makes the canvas empty and costs new buffers. So `main.ts` sets it right before a picture that is certain to come (`full` in the loop), never when the card refuses one. The rule waits while the player is in the air, for 1 s after a crash or an explosion, and beside a picture that took twice as long as usual. A player who has stood still for 2 s waits for nothing: an airplane may stand on a roof for minutes.
+
+**What one change costs.** Measured on 2026-12-29 without a graphics card (SwiftShader, low quality, 960 x 540 pixels, a very busy machine): the command holds the page for 3 to 10 ms, and one picture comes 17 to 33 ms late. The cost on a graphics card is not measured yet.
+
+**What never changes its size.** The rule runs only where the governor does. So the scenes of the tests, `?profile` and a browser that a test drives without `?crowd=auto` always have the full size. The same holds after an error in the governor, and with the option **Smooth picture** off ([B38](#b38-options-menu-req-052)).
+
+**Check it.**
+
+1. Run `npx vitest run tests/unit/look/pictureSize.test.ts tests/unit/look/fitPicture.test.ts tests/unit/npc/governor.test.ts`. All tests pass. The first file plays hours on made-up computers: a fast card, a slow card, a slow processor, a load that comes and goes, a hidden page and a lost card.
+2. Run `npm run build`, then `npx playwright test tests/e2e/picture_size.spec.ts`. The test passes.
+3. In the game, read `window.__game.pictureSize`: the share of now and the last 20 changes, each with its time and reason.

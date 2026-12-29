@@ -15,7 +15,7 @@ const errand =
 const vehicles =
   "choose the red car, the buggy, the tank, the school bus or the bicycle, and its colour (while it stands)";
 const options =
-  "language, text size, time of day, car damage, police chases, the arrest scene, the turning map, the speedometer and the technical details";
+  "language, text size, time of day, car damage, police chases, the arrest scene, the turning map, the speedometer, the smooth picture and the technical details";
 const everywhere = (text: string) => ({ walk: text, car: text, fly: text });
 
 export const enMenus = {
@@ -249,6 +249,10 @@ export const enMenus = {
     speedometer: {
       label: "Speedometer",
       note: "A dial while you drive or fly. Off: the speed stands in the text at the top.",
+    },
+    smoothPicture: {
+      label: "Smooth picture",
+      note: "On a slow graphics card the picture gets less sharp while you move. When you stand still, it is always sharp. Off: it is sharp all the time.",
     },
     textSize: "Text size",
     /** What the size on the screen is, in percent, and why it is less than the choice. */

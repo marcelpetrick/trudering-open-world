@@ -172,6 +172,8 @@ interface Window {
      * seen. Undefined until the part has loaded, and where the numbers are fixed (governorFeature.ts).
      */
     readonly crowd?: import("./npc/levels").CrowdState | undefined;
+    /** REQ-073: the share of the full size of the picture, and its last changes; there with `crowd`. */
+    readonly pictureSize?: import("./look/pictureSize").SizeState | undefined;
     /** REQ-035: phase and world positions of the visible picnic items and cats. */
     readonly picnic: {
       readonly state: import("./picnic/state").PicnicState["phase"];

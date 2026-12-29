@@ -33,7 +33,14 @@ export interface OptionsModel {
   };
 }
 
-const ROWS = ["carDamage", "policeChases", "arrestScene", "mapTurns", "speedometer"] as const;
+const ROWS = [
+  "carDamage",
+  "policeChases",
+  "arrestScene",
+  "mapTurns",
+  "speedometer",
+  "smoothPicture",
+] as const;
 
 /** The line below the text sizes: what shows, and why it is less than the choice. */
 export function sizeText({ choice, shown, largest }: SizeNote): string {
@@ -84,7 +91,7 @@ export function renderOptions(container: HTMLElement, model: OptionsModel): HTML
     const text = sayMenu().options;
     const notes = {
       ...{ carDamage: text.carDamage.note, mapTurns: text.mapTurns.note },
-      speedometer: text.speedometer.note,
+      ...{ speedometer: text.speedometer.note, smoothPicture: text.smoothPicture.note },
       policeChases: text.policeChases.note({
         hits: POLICE.hitsToStart,
         seconds: POLICE.hitWindow,

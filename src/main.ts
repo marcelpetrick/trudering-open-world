@@ -380,17 +380,22 @@ async function start() {
 
   const camera = new PerspectiveCamera(CHASE_BASE_FOV, 1, 0.2, FAR);
   camera.layers.enable(MOVER_LAYER);
+  /** REQ-073: the share of its full size that the picture has (src/look/pictureSize.ts). */
+  let share = 1;
   function resize() {
     // A window can have no size for a moment (REQ-080).
     const { width, height, aspect } = viewportSize(innerWidth, innerHeight);
     // A zoom of the browser and another monitor change the pixels too (REQ-001).
-    const ratio = choosePixelRatio(devicePixelRatio, MAX_PIXEL_RATIO);
+    const ratio = choosePixelRatio(devicePixelRatio, MAX_PIXEL_RATIO, share);
     const fits = renderer.getSize(drawingBuffer).equals(wantedSize.set(width, height));
     if (fits && renderer.getPixelRatio() === ratio) return;
     renderer.setPixelRatio(ratio);
-    renderer.setSize(width, height);
-    camera.aspect = aspect;
-    camera.updateProjectionMatrix();
+    // Each of the two makes new buffers, so another ratio alone does it once.
+    if (!fits) {
+      renderer.setSize(width, height);
+      camera.aspect = aspect;
+      camera.updateProjectionMatrix();
+    }
     effects.setViewport(renderer.getDrawingBufferSize(drawingBuffer).y, camera.fov);
   }
   const drawingBuffer = new Vector2();
@@ -1565,7 +1570,8 @@ async function start() {
   const inFlight = createFramesInFlight(gl);
   // REQ-091: the crowd grows while there is time for it (src/npc/governor.ts).
   const computer: Computer = {
-    ...{ quality: look.quality, gl, begin: () => undefined, end: () => undefined },
+    ...{ quality: look.quality, gl, begin: () => undefined, end: () => undefined, share: 1 },
+    smooth: () => gameOptions.current.smoothPicture,
     rests: () => menus.open || police.asks || late.left > 0,
   };
 
@@ -2141,9 +2147,12 @@ async function start() {
       begin: resize,
       wind: (time) => updateTrees(time / 1000),
       full(time) {
-        const full = inFlight.full(time);
-        if (!full) computer.begin();
-        return full;
+        if (inFlight.full(time)) return true;
+        // A canvas of another size is empty until the next picture, so it changes only before one.
+        share = computer.share;
+        resize();
+        computer.begin();
+        return false;
       },
       drawn: pictureDone,
     },

@@ -15,6 +15,8 @@ export interface GameOptions {
   readonly mapTurns: boolean;
   /** The speedometer shows while driving and flying (REQ-064). */
   readonly speedometer: boolean;
+  /** A picture on the move may get smaller when the graphics card is too slow (REQ-073). */
+  readonly smoothPicture: boolean;
 }
 
 export const DEFAULT_OPTIONS: GameOptions = {
@@ -23,6 +25,7 @@ export const DEFAULT_OPTIONS: GameOptions = {
   arrestScene: true,
   mapTurns: true,
   speedometer: true,
+  smoothPicture: true,
 };
 
 /** The key of each choice in localStorage: "1" on, "0" off. */
@@ -32,6 +35,7 @@ export const OPTION_STORAGE_KEYS: Readonly<Record<keyof GameOptions, string>> = 
   arrestScene: "trudering-open-world.arrest-scene",
   mapTurns: "trudering-open-world.map-turns",
   speedometer: "trudering-open-world.speedometer",
+  smoothPicture: "trudering-open-world.smooth-picture",
 };
 
 /**
@@ -53,6 +57,7 @@ export function readOptions(storage: () => Pick<Storage, "getItem">): GameOption
     arrestScene: read("arrestScene"),
     mapTurns: read("mapTurns"),
     speedometer: read("speedometer"),
+    smoothPicture: read("smoothPicture"),
   };
 }
 
