@@ -83,6 +83,11 @@ KNOWN = {
         "expect(worker.terminate).toHaveBeenCalledTimes(1);",
         "expect(worker.terminate).toHaveBeenCalledTimes(1);",
     ],
+    "tests/unit/roads/load.test.ts": [
+        # The stand-in for that worker of the page.
+        "readonly terminate = vi.fn();",
+        "expect(worker.terminate).toHaveBeenCalledTimes(1);",
+    ],
 }
 
 
