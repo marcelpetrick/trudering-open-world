@@ -18,6 +18,39 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.40.0",
+    changes: [
+      "Every vehicle has its own engine sound: small car, sports car, van, bus and electric taxi.",
+      "The driver who smokes after a crash now sounds like an old German man.",
+      "Cars, people, fences and hedges cast shadows in the sun, and hit cars keep theirs.",
+      'New option "Smooth picture": it gets a little softer when your computer is too slow.',
+      "At the edge of the map cars turn round, and none appears on top of somebody.",
+    ],
+    texts: {
+      hr: [
+        "Svako vozilo ima svoj zvuk motora: mali auto, sportski, kombi, autobus i električni taksi.",
+        "Vozač koji zapali nakon sudara sada zvuči kao stariji Nijemac.",
+        "Auti, ljudi, ograde i živice bacaju sjenu na suncu, a udareni auti je zadržavaju.",
+        "Nova opcija „Glatka slika”: slika je malo mekša kad je računalo presporo.",
+        "Na rubu karte auti se okreću, i nijedan se ne pojavi na nekome.",
+      ],
+      zh: [
+        "每种车都有自己的发动机声：小汽车、跑车、货车、公交车和电动出租车。",
+        "撞车后抽烟的司机，现在听起来像一位上了年纪的德国人。",
+        "汽车、行人、栅栏和树篱在阳光下有了影子，被撞的车也有。",
+        "新选项“流畅画面”：电脑太慢时，画面会稍微变柔和。",
+        "汽车在地图边缘掉头，也不会再出现在别人身上。",
+      ],
+      de: [
+        "Jedes Fahrzeug klingt anders: Kleinwagen, Sportwagen, Transporter, Bus und Elektrotaxi.",
+        "Wer nach einem Unfall raucht, klingt jetzt wie ein älterer deutscher Mann.",
+        "Autos, Leute, Zäune und Hecken werfen Schatten, und gerammte Autos behalten ihren.",
+        "Neue Option „Flüssiges Bild“: Das Bild wird weicher, wenn der Computer zu langsam ist.",
+        "Am Rand der Karte wenden die Autos, und keines erscheint mehr auf jemandem.",
+      ],
+    },
+  },
+  {
     version: "0.39.0",
     released: "2026-12-29T10:12:34Z",
     changes: [

@@ -7,7 +7,7 @@ Each requirement has:
 - a priority (**M** = must for the first prototype, **S** = should, **L** = later);
 - a testable acceptance criterion.
 
-Status on 2026-12-29: this list describes version 0.39.0, and the world has three circles of 1 km. "Not in the game yet" marks what is built and tested, but the game does not use. The "Verified by" column names the tests that check the criterion today. "Planned" marks the test levels that do not exist yet; "partly" means a test covers only part of the criterion. A mark such as CR-01.2 names a checkbox of the [change requests](change-requests-2026-12-26.md): the second one of request CR-01.
+Status on 2026-12-29: this list describes version 0.40.0, and the world has three circles of 1 km. "Not in the game yet" marks what is built and tested, but the game does not use. The "Verified by" column names the tests that check the criterion today. "Planned" marks the test levels that do not exist yet; "partly" means a test covers only part of the criterion. A mark such as CR-01.2 names a checkbox of the [change requests](change-requests-2026-12-26.md): the second one of request CR-01.
 
 | ID | Requirement | Source | Prio | Acceptance criterion | Verified by |
 |---|---|---|---|---|---|

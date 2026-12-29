@@ -98,7 +98,7 @@ Every deploy adds an entry to [timeline.md](timeline.md): a screenshot, the vers
 | Light (step 28) | 0.30.36 | on `main` |
 | Calm display (step 34) | 0.30.37 | on `main` |
 
-**v0.39.0 is the latest release** ([2026-12-29](timeline.md)): busy main streets (step 60) and wider tests (step 58). **v0.38.0**, earlier on the same day: the night, the prettier world, taking cars, races, bicycles to borrow, the question of the police, steeper ramps, the red line and traffic lights with phases ([steps 48 to 61](#wishes-of-the-owner-of-2026-12-28)). **v0.37.0** came the evening before. **v0.35.0**, earlier on the same day, closes most of what [the check of all 23 change requests](reviews/2026-12-28.md#all-23-change-requests-against-v0340) found open in v0.34.0 (62 of 80 criteria met): look around while driving, hedges with a fence behind them, the pogo stick that crushes hedges, "What's new" in four languages, bubbles inside the picture, larger far splashes, and shade below everybody.
+**v0.40.0 is the latest release** ([2026-12-29](timeline.md)): a sound for each kind of engine, the voice of an old man, sun shadows of cars and people, a picture size that follows the load, and cars that turn round at the edge ([steps 62 to 67](#after-v0390)). **v0.39.0**, earlier on the same day: busy main streets (step 60) and wider tests (step 58). **v0.38.0**, earlier on the same day: the night, the prettier world, taking cars, races, bicycles to borrow, the question of the police, steeper ramps, the red line and traffic lights with phases ([steps 48 to 61](#wishes-of-the-owner-of-2026-12-28)). **v0.37.0** came the evening before. **v0.35.0**, earlier on the same day, closes most of what [the check of all 23 change requests](reviews/2026-12-28.md#all-23-change-requests-against-v0340) found open in v0.34.0 (62 of 80 criteria met): look around while driving, hedges with a fence behind them, the pogo stick that crushes hedges, "What's new" in four languages, bubbles inside the picture, larger far splashes, and shade below everybody.
 
 **v0.34.0**, earlier on the same day, adds the boost, the horns, people who ride in the school bus, a crowd that follows the time of the computer, and cheaper streets. With it all 23 [change requests](#change-requests-of-2026-12-26) are in the game. v0.33.0, earlier on the same day, brought most of them:
 
@@ -251,8 +251,8 @@ Order: work on the same files runs one after the other; everything else runs at 
 | 18 | Realistic traffic cars and parked cars (REQ-077) | six body types that stand the comparison with the red car in pictures side by side; crashes still work on all of them | done (0.28.8 to 0.28.12) with eight types, in v0.29.0 |
 | 19 | Honking with a reason, a horn per type of car, patient and impatient drivers (REQ-078) | each reason has a test; no concert in a traffic jam | done (0.30.20 to 0.30.22), in v0.31.0. The owner still judges the sound by ear; quieter at night comes with step 16 |
 | 20 | Release and pipeline: the release tests in the same six parallel jobs as CI (REQ-012, REQ-013) | a release takes about 30 minutes instead of 75 | done (0.26.16), in v0.27.0 |
-| 21 | 100 % of lines and branches in the unit tests; the browser-only files are measured (REQ-045) | the gates stand at 100 % | v0.34.0 |
-| 22 | Performance iteration 3 with the new cars and the night (REQ-073) | one table "before and now" since v0.23.0 | v0.34.0 |
+| 21 | 100 % of lines and branches in the unit tests; the browser-only files are measured (REQ-045) | the gates stand at 100 % | done (0.39.29), in v0.40.0 |
+| 22 | Performance iteration 3 with the new cars and the night (REQ-073) | one table "before and now" since v0.23.0 | done in another form: most releases since v0.33.0 have a table against the one before ([the newest](perf.md#v0400-against-v0390)); v0.36.0 and v0.37.0 have none of their own |
 
 **How it runs:** the [working style in AGENTS.md](../AGENTS.md#working-style-owner-2026-12-24). Subagents do the work, up to eight at a time; the plan is attacked in a fresh context before the night and the horns start; a release follows each group of steps.
 
@@ -412,12 +412,12 @@ What was left open, for v0.40.0. A hard shutdown of the computer on 2026-12-29 a
 
 | Step | What | Done when | State |
 |---|---|---|---|
-| 62 | The light uses the time that the owner gave it (REQ-079, [D-054](decisions.md#decisions)) | at most 1.5 ms more for each picture on a graphics card, on high quality only; pictures before and after | in work |
+| 62 | The light uses the time that the owner gave it (REQ-079, [D-054](decisions.md#decisions)) | at most 1.5 ms more for each picture on a graphics card, on high quality only; pictures before and after | done (0.39.22, 0.39.24): cars, people, fences and hedges cast shadows; 0.4 ms more at 1280 × 720 at most, [measured](perf.md#v0400-against-v0390) |
 | 63 | The picture size follows the load (step 27, REQ-073) | standing still is always sharp; it never swings up and down | done (0.39.18) |
 | 64 | Cars at the two cut road ends, and cars that appear on top of somebody (step 60, REQ-026) | no car vanishes in view; the waits do not grow | done (0.39.21): cars turn round at five of the six ends, and nobody stands under a new car. Open, low: at (-624, -782) a car can still vanish; stops above 150 s at the start point came in 19 of 76 runs, 12 before, which can be chance |
 | 65 | The open tests of step 58: [a crash, a catch and the vehicle menu on a borrowed bicycle](../tests/e2e/borrow.spec.ts), [the paint shop with a taken car](../tests/e2e/car_taken.spec.ts), [a reload during the question](../tests/e2e/quiz.spec.ts), [people and left turns at a light](../tests/e2e/scenes/lights.spec.ts), [a picture of each type of car](../tests/e2e/scenes/taken_cars.spec.ts) | each one is seen to fail once | done (0.39.12) |
 | 66 | The browser test of the school bus failed twice in one run (REQ-090) | the cause is found and mended | done (0.39.11): the test put the bus on top of a car, which pushed it out of the stop |
-| 67 | Small faults that the plan and the reviews left open, and the findings of [review 25](reviews/2026-12-29.md#review-25-what-no-review-had-seen-and-the-architecture) | each is mended, or written down with the reason | in work |
+| 67 | Small faults that the plan and the reviews left open, and the findings of [review 25](reviews/2026-12-29.md#review-25-what-no-review-had-seen-and-the-architecture) | each is mended, or written down with the reason | done (0.39.8 to 0.39.31): the findings of the [reviews 25 to 32](reviews/2026-12-29.md) are mended |
 
 #### After v0.24.0
 
