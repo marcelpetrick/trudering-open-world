@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // needs a GPU: feeds facade vertex attributes into Three.js WebGL material shaders.
 import { MeshStandardMaterial, type WebGLProgramParametersWithUniforms } from "three";
+import { GLOW_FUNCTIONS, GLOW_ON_WALL, glowUniforms } from "../night/windowGlow";
 import { STOREY_HEIGHT } from "./facade";
 import { DOOR_SILL, GARAGE_SILL } from "./facadeGeometry";
 import { plainBatching } from "./plainBatching";
@@ -111,7 +112,7 @@ function useSurfaces(
 const WALL_FINISH = `
         // The finish: brightness, tint and relief come from the image, the colour from the data.
         // Until the image arrives (or when it is missing) the courses and boards are drawn.
-        vec3 wall = vLookFacadeColor;
+        vec3 wall = vLookFacadeColor.rgb;
         vec3 image = vec3(1.0);
         vec2 slope = vec2(0.0);
         float drawn = 1.0;
@@ -181,6 +182,7 @@ const DOWNPIPE = `
 export function createFacadeMaterial(surfaces: HouseSurfaces) {
   const material = new MeshStandardMaterial({ roughness: 0.93, vertexColors: true });
   useSurfaces(material, surfaces, "look-facade", (shader) => {
+    Object.assign(shader.uniforms, glowUniforms);
     shader.vertexShader = shader.vertexShader
       .replace(
         "#include <common>",
@@ -190,7 +192,7 @@ export function createFacadeMaterial(surfaces: HouseSurfaces) {
         attribute vec4 lookWallStyle;
         attribute vec4 lookDoor;
         varying vec4 vLookFacadeLayout;
-        varying vec3 vLookFacadeColor;
+        varying vec4 vLookFacadeColor;
         varying vec4 vLookWallStyle;
         varying vec4 vLookDoor;`,
       )
@@ -198,7 +200,8 @@ export function createFacadeMaterial(surfaces: HouseSurfaces) {
         "#include <begin_vertex>",
         `#include <begin_vertex>
         vLookFacadeLayout = lookFacadeLayout;
-        vLookFacadeColor = lookFacadeColor;
+        // The fourth number tells the walls of a house apart, 0 to 15: it comes from their bay width.
+        vLookFacadeColor = vec4(lookFacadeColor, floor(16.0 * fract(lookFacadeLayout.z * 37.7)));
         vLookWallStyle = lookWallStyle;
         vLookDoor = lookDoor;`,
       );
@@ -207,10 +210,12 @@ export function createFacadeMaterial(surfaces: HouseSurfaces) {
         "#include <common>",
         `#include <common>
         varying vec4 vLookFacadeLayout;
-        varying vec3 vLookFacadeColor;
+        varying vec4 vLookFacadeColor;
         varying vec4 vLookWallStyle;
         varying vec4 vLookDoor;
-        ${surfaceShader(surfaces.relief)}`,
+        uniform float lookNight;
+        ${surfaceShader(surfaces.relief)}
+        ${GLOW_FUNCTIONS}`,
       )
       .replace(
         "#include <color_fragment>",
@@ -395,6 +400,7 @@ export function createFacadeMaterial(surfaces: HouseSurfaces) {
         surface = mix(surface, vec3(0.42, 0.40, 0.36) * lookSurface(${LAYER.plinth}, uv / 1.5), stepFace);
 
         float covered = max(max(max(opening, sill), max(shutters, bars)), max(casing, stepFace));
+        float panes = glass;
         glass = max(glass, doorGlass);
         wallRough = mix(wallRough, 0.55, covered);
         covered = max(covered, pipe);
@@ -411,6 +417,11 @@ export function createFacadeMaterial(surfaces: HouseSurfaces) {
         "#include <roughnessmap_fragment>",
         `#include <roughnessmap_fragment>
         roughnessFactor = mix(wallRough, 0.07, glass);`,
+      )
+      .replace(
+        "#include <emissivemap_fragment>",
+        `#include <emissivemap_fragment>
+        ${GLOW_ON_WALL.replace("STOREY", STOREY)}`,
       )
       .replace(
         "#include <normal_fragment_maps>",

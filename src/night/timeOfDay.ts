@@ -10,8 +10,8 @@ import { DAY, light, type LightState } from "../look/light";
 export const TIMES = ["day", "night"] as const;
 export type TimeOfDay = (typeof TIMES)[number];
 
-/** Whether every player has the night. Set it to true with the last part of the night (step 29). */
-const COMPLETE = false;
+/** Whether every player has the night. */
+const COMPLETE = true;
 
 /**
  * The time to start with, and whether the menu offers the choice. `?time=night` or `?time=day` in the

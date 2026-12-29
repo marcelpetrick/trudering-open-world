@@ -6,6 +6,7 @@ import {
   HemisphereLight,
   type Material,
   Mesh,
+  type MeshBasicMaterial,
   Scene,
   Texture,
 } from "three";
@@ -15,6 +16,7 @@ import { createHouse, EXPOSURE } from "../../../src/inside/house";
 import type { HouseFacts } from "../../../src/inside/facts";
 import { START } from "../../../src/inside/walk";
 import { DAY, light } from "../../../src/look/light";
+import { lampMapStrength } from "../../../src/night/lampMap";
 import { speechCanvas } from "./fixtures";
 import { KINDS, someHouse } from "./plans";
 
@@ -179,6 +181,47 @@ describe("a house (REQ-065)", () => {
     expect([sun.intensity, sky?.intensity]).toEqual([1.2, 0.7375]);
     light.set(DAY);
     house.dispose();
+  });
+
+  it("REQ-075 is lit at night, with a dark view and without spots of the sun", () => {
+    const seen: number[] = [];
+    const renderer = {
+      ...{ toneMappingExposure: 1, info: { reset: vi.fn() } },
+      render: () => seen.push(lampMapStrength()),
+    };
+    const look = () => {
+      const house = open(someHouse("home", 3, HOME));
+      house.draw(renderer as never, 2);
+      const { children } = house.scene;
+      const sun = children.find((one) => one instanceof DirectionalLight && one.castShadow);
+      const sky = children.find((one) => one instanceof HemisphereLight);
+      // The view and the lawn below the windows.
+      const colours = children
+        .filter(({ name }) => name === "inside view")
+        .map((one) => (one as unknown as { material: MeshBasicMaterial }).material.color.toArray());
+      house.dispose();
+      return { sun: (sun as DirectionalLight).intensity, sky: sky?.intensity, colours };
+    };
+    const day = look();
+    expect(day).toEqual({
+      ...{ sun: 2.4, sky: 2.95 },
+      colours: [
+        [1, 1, 1],
+        [1, 1, 1],
+      ],
+    });
+    light.set({ sun: 0.3, sky: 0.32, unlit: 0.25, lamps: 1 });
+    const night = look();
+    expect([night.sun, night.sky]).toEqual([0, 2.95]);
+    expect(night.colours).toHaveLength(2);
+    for (const [red = 1, green = 1, blue = 1] of night.colours) {
+      expect(Math.max(red, green, blue)).toBeLessThan(0.15);
+      expect(blue).toBeGreaterThan(red);
+    }
+    // The lamps of the street do not shine in here.
+    expect(seen).toEqual([0, 0]);
+    light.set(DAY);
+    expect(look()).toEqual(day);
   });
 
   it("REQ-080 leaves the brightness of the world as it was when a picture fails", () => {

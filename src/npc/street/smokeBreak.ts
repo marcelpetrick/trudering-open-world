@@ -14,6 +14,7 @@ import {
   MeshBasicMaterial,
 } from "three";
 import { createRng } from "../../rng";
+import { unlit } from "../../look/light";
 import type { Aftermath } from "../aftermath";
 import { YELL_RANGE, type Driver, type DriverCue } from "../drivers";
 import { MOUTH, handAt } from "../look";
@@ -166,16 +167,28 @@ function createMesh() {
   fades.setUsage(DynamicDrawUsage);
   geometry.setAttribute("instanceFade", fades);
   const material = new MeshBasicMaterial({ transparent: true, depthWrite: false });
+  // REQ-075: no light falls on it, so at night all of it is dark but the glow and the flame.
+  const { ember, flame } = PIECES;
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.unlit = unlit;
     shader.vertexShader = shader.vertexShader
       .replace(
         "#include <common>",
-        "#include <common>\nattribute float instanceFade;\nvarying float vFade;",
+        "#include <common>\nattribute float instanceFade;\nuniform float unlit;\nvarying float vFade;\nvarying float vLight;",
       )
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvFade = instanceFade;");
+      .replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>\nvFade = instanceFade;\nvLight = gl_InstanceID == ${ember} || gl_InstanceID == ${flame} ? 1.0 : unlit;`,
+      );
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying float vFade;")
-      .replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.a *= vFade;");
+      .replace(
+        "#include <common>",
+        "#include <common>\nvarying float vFade;\nvarying float vLight;",
+      )
+      .replace(
+        "#include <color_fragment>",
+        "#include <color_fragment>\ndiffuseColor.a *= vFade;\ndiffuseColor.rgb *= vLight;",
+      );
   };
   material.customProgramCacheKey = () => "NPC cigarette";
   const mesh = new InstancedMesh(geometry, material, COUNT);

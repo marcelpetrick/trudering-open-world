@@ -21,6 +21,7 @@ import {
   MeshStandardMaterial,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { dimWithLight } from "../look/unlit";
 import type { PlanePose } from "./flight";
 
 const YELLOW = 0xffc21a;
@@ -211,15 +212,17 @@ export function createPlaneModel() {
   const propeller = new Mesh(propellerGeometry(), paint);
   propeller.position.z = 0.73;
   // The blur of the turning blades.
-  const disc = new Mesh(
-    new CircleGeometry(0.31, 24),
-    new MeshBasicMaterial({
-      color: 0xf4efe2,
-      transparent: true,
-      opacity: 0.16,
-      side: DoubleSide,
-      depthWrite: false,
-    }),
+  const disc = dimWithLight(
+    new Mesh(
+      new CircleGeometry(0.31, 24),
+      new MeshBasicMaterial({
+        color: 0xf4efe2,
+        transparent: true,
+        opacity: 0.16,
+        side: DoubleSide,
+        depthWrite: false,
+      }),
+    ),
   );
   disc.position.z = 0.755;
   body.castShadow = true;

@@ -42,10 +42,13 @@ describe("REQ-075 the time in the address", () => {
     expect(startTime("?time=noon", "day")).toEqual(day);
   });
 
-  it("keeps the night closed without it, until the night is complete", () => {
-    expect(startTime("", "night")).toEqual({ start: "day", menu: false });
-    expect(startTime("", "night", true)).toEqual(night);
-    expect(startTime("", "day", true)).toEqual(day);
+  it("is not needed: every player has the choice, and it holds", () => {
+    expect(startTime("", "night")).toEqual(night);
+    expect(startTime("", "day")).toEqual(day);
+  });
+
+  it("can keep the night closed while a part of it is missing", () => {
+    expect(startTime("", "night", false)).toEqual({ start: "day", menu: false });
   });
 });
 

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// REQ-075: day and night in the built game. Until the night is complete, only `?time` in the address
-// opens it and its row in the options.
+// REQ-075: day and night in the built game: the address, the options, by key and by finger.
 import { expect, test, type Page } from "./helpers/test";
 import { draws, drawsOnDemand, goesOn, graphics, open, SLOW } from "./helpers/guard";
 import { MAX_CALLS, MAX_TRIANGLES } from "./helpers/budget";
@@ -106,14 +105,50 @@ test("REQ-075 the address starts the night, the options switch it, and the choic
   expect(Math.abs(again.upper - night.upper)).toBeLessThan(8);
   expect(Math.abs(again.lower - night.lower)).toBeLessThan(8);
 
-  await open(page, "?time&volume=0");
-  expect(Math.abs((await brightness(page)).upper - night.upper)).toBeLessThan(8);
-  // Without the address the night stays closed, whatever is stored.
+  // The next visit starts as this one ended.
   await open(page, "?volume=0");
-  expect((await brightness(page)).upper).toBeGreaterThan(1.8 * night.upper);
+  expect(Math.abs((await brightness(page)).upper - night.upper)).toBeLessThan(8);
   await page.keyboard.press("KeyO");
-  await expect(options(page)).toBeVisible(SLOW);
-  await expect(times(page)).toHaveCount(0);
+  await expect(times(page).getByRole("radio", { name: "Night" })).toBeChecked(SLOW);
+});
+
+test("REQ-075, REQ-080 the day stays when the night does not load, and the options say so", async ({
+  page,
+  missing,
+}) => {
+  missing.push("The night");
+  // The part of the game with the night. The rooms have a file of the same name.
+  await page.route("**/assets/open-*.js", async (route) => {
+    const response = await route.fetch();
+    if ((await response.text()).includes("night sky")) await route.abort();
+    else await route.fulfill({ response });
+  });
+  await open(page);
+  await page.keyboard.press("KeyO");
+  const day = times(page).getByRole("radio", { name: "Day" });
+  await expect(day).toBeChecked(SLOW);
+  await times(page).getByText("Night", { exact: true }).click(SLOW);
+  await expect(times(page).getByRole("status")).toHaveText(
+    "The night did not load, so it stays day. Check the connection and choose it again.",
+    SLOW,
+  );
+  await expect(day).toBeChecked();
+  expect(await stored(page)).toBeNull();
+});
+
+test.describe("with a finger", () => {
+  test.use({ viewport: { width: 360, height: 553 }, hasTouch: true, isMobile: true });
+
+  test("REQ-075 the player chooses the night in the options, and it holds", async ({ page }) => {
+    await open(page);
+    await page.locator(".touch-settings summary").tap(SLOW);
+    await page.getByRole("button", { name: "Game options", exact: true }).tap(SLOW);
+    await expect(times(page).getByRole("radio", { name: "Day" })).toBeChecked(SLOW);
+    await times(page).getByText("Night", { exact: true }).tap(SLOW);
+    await expect(times(page).getByRole("radio", { name: "Night" })).toBeChecked();
+    await expect.poll(() => stored(page), SLOW).toBe("night");
+    await expect(times(page).getByRole("status")).toHaveText("");
+  });
 });
 
 test("REQ-075, REQ-080 the night comes back after a lost picture", async ({ page }) => {

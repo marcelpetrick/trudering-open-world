@@ -3,6 +3,7 @@
 // that nothing of it is left when somebody ends the scene.
 import { Matrix4, type WebGLProgramParametersWithUniforms } from "three";
 import { describe, expect, it } from "vitest";
+import { unlit } from "../../../../src/look/light";
 import type { Driver, DriverCue } from "../../../../src/npc/drivers";
 import { MOUTH, handAt } from "../../../../src/npc/look";
 import {
@@ -292,12 +293,21 @@ describe("REQ-088 the picture of the cigarette", () => {
     const shader = {
       vertexShader: "#include <common>\n#include <begin_vertex>",
       fragmentShader: "#include <common>\n#include <color_fragment>",
+      uniforms: {},
     } as unknown as WebGLProgramParametersWithUniforms;
     material.onBeforeCompile(shader, {} as never);
     expect(shader.vertexShader).toContain("attribute float instanceFade;");
     expect(shader.vertexShader).toContain("vFade = instanceFade;");
     expect(shader.fragmentShader).toContain("diffuseColor.a *= vFade;");
     expect(material.customProgramCacheKey()).toBe("NPC cigarette");
+    // REQ-075: at night all of it is dark but the glow and the flame.
+    expect(shader.uniforms).toEqual({ unlit });
+    expect(shader.uniforms.unlit).toBe(unlit);
+    expect([PIECES.ember, PIECES.flame]).toEqual([2, 4]);
+    expect(shader.vertexShader).toContain(
+      "vLight = gl_InstanceID == 2 || gl_InstanceID == 4 ? 1.0 : unlit;",
+    );
+    expect(shader.fragmentShader).toContain("diffuseColor.rgb *= vLight;");
   });
 
   it("lets the arm down and frees the graphics card at the end", () => {

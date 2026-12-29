@@ -33,6 +33,7 @@ import { furnish } from "./furnish";
 import { createLights } from "./light";
 import { createPerson, whoIsHome } from "./people";
 import { light } from "../look/light";
+import { withoutLampMap } from "../night/lampMap";
 import { createPlan, type Rect, type Room, STOREY } from "./plan";
 import { drawShell } from "./shell";
 import { createStyle } from "./style";
@@ -44,6 +45,8 @@ export const EXPOSURE = 0.9;
 /** The strength of the sun and of the light from everywhere by day. */
 const SUN = 2.4;
 const SKY = 2.95;
+/** REQ-075: what is left of the view from the windows at night (linear). */
+const NIGHT_VIEW = [0.03, 0.045, 0.1] as const;
 /** The view from the windows: a cylinder of this size (m), with the lawn at height 0. */
 const VIEW = { radius: 34, height: 50, ground: 0.345 } as const;
 
@@ -147,6 +150,7 @@ export function createHouse({ facts, player: figure, createCanvas, onStep }: Hou
   const outside = new CylinderGeometry(VIEW.radius, VIEW.radius, VIEW.height, 48, 1, true);
   geometries.add(outside);
   const view = new Mesh(outside, MATERIALS.view);
+  view.name = "inside view";
   view.position.y = VIEW.height * (0.5 - VIEW.ground);
   scene.add(view);
   // The lawn below the windows, in the green of the picture. The material shows back sides.
@@ -155,6 +159,7 @@ export function createHouse({ facts, player: figure, createCanvas, onStep }: Hou
   for (let i = 0; i < places.count; i++) places.setY(i, places.getY(i) * 0.3);
   geometries.add(lawn);
   const ground = new Mesh(lawn, MATERIALS.view);
+  ground.name = "inside view";
   ground.rotation.x = Math.PI / 2;
   ground.position.y = -0.4;
   scene.add(ground);
@@ -173,7 +178,7 @@ export function createHouse({ facts, player: figure, createCanvas, onStep }: Hou
   const size = Math.hypot(high - low, hall.z1) / 2 + 3;
   sun.target.position.set(middle.x, STOREY / 2, middle.z);
   let shone = -1;
-  /** The light of the world outside falls in (REQ-079). */
+  /** The light of the world outside falls in (REQ-079). At night the lamps of the room burn (REQ-075). */
   function shine() {
     const { now, version } = light;
     if (version === shone) return;
@@ -181,8 +186,12 @@ export function createHouse({ facts, player: figure, createCanvas, onStep }: Hou
     const { x, y, z } = now.toSun;
     const { x: sx, z: sz } = toHouse({ x: 0, z: 0, heading: facts.heading }, x, z);
     sun.position.set(middle.x + sx / 4, STOREY / 2 + y / 4, middle.z + sz / 4);
-    sun.intensity = SUN * now.sun;
-    sky.intensity = SKY * now.sky;
+    const lamps = now.lamps;
+    const between = (day: number, night: number) => day + (night - day) * lamps;
+    sun.intensity = SUN * between(now.sun, 0);
+    sky.intensity = SKY * between(now.sky, 1);
+    const [red, green, blue] = NIGHT_VIEW;
+    MATERIALS.view.color.setRGB(between(1, red), between(1, green), between(1, blue));
   }
   shine();
   sun.castShadow = true;
@@ -266,7 +275,9 @@ export function createHouse({ facts, player: figure, createCanvas, onStep }: Hou
       renderer.toneMappingExposure = EXPOSURE;
       try {
         renderer.info.reset();
-        renderer.render(scene, camera);
+        withoutLampMap(() => {
+          renderer.render(scene, camera);
+        });
       } finally {
         renderer.toneMappingExposure = outside;
       }

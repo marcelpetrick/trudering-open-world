@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-057: the airplane model, and the ball that stands for it in contacts.
-import { Mesh, Vector3 } from "three";
-import { describe, expect, it } from "vitest";
+import { Mesh, type MeshBasicMaterial, Vector3 } from "three";
+import { afterEach, describe, expect, it } from "vitest";
+import { DAY, light } from "../../../src/look/light";
 import { PLANE_RADIUS } from "../../../src/plane/flight";
 import { createPlaneModel } from "../../../src/plane/model";
 
@@ -18,6 +19,10 @@ function points(model: ReturnType<typeof createPlaneModel>) {
   });
   return all;
 }
+
+afterEach(() => {
+  light.set(DAY);
+});
 
 describe("REQ-057 airplane model", () => {
   it("lies inside the ball of the contacts, however the propeller stands", () => {
@@ -64,6 +69,22 @@ describe("REQ-057 airplane model", () => {
     group.updateMatrixWorld(true);
     // Heading 0 looks along +z, so the right wing points to -x.
     expect(group.localToWorld(new Vector3(-1, 0, 0)).y - 2).toBeCloseTo(-Math.sin(0.4), 10);
+  });
+
+  it("REQ-075 has a disc of the propeller that does not shine at night", () => {
+    const { group } = createPlaneModel();
+    const disc = group.children[2] as Mesh;
+    const { color } = disc.material as MeshBasicMaterial;
+    const day = color.g;
+    // What three.js does just before it draws the disc.
+    const draw = () => {
+      (disc.onBeforeRender as unknown as () => void)();
+    };
+    draw();
+    expect(color.g).toBe(day);
+    light.set({ unlit: 0.25 });
+    draw();
+    expect(color.g).toBeCloseTo(day / 4, 12);
   });
 
   it("turns the propeller, faster with more power", () => {
