@@ -110,8 +110,9 @@ describe("the vehicles that load after the start (REQ-073)", () => {
     let shaders: (value?: unknown) => void = () => undefined;
     finished.mockReturnValue(new Promise((done) => (shaders = done)));
     const there = late.of("bus")?.get(true);
-    await settled();
-    expect(finished).toHaveBeenCalledOnce();
+    await vi.waitFor(() => {
+      expect(finished).toHaveBeenCalledOnce();
+    });
     expect(late.of("bus")?.ready).toBe(false);
     shaders();
     expect(await there).toBe(true);

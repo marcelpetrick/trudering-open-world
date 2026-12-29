@@ -305,6 +305,7 @@ test("REQ-080 the game starts without its lanes, its shops, its pictures and its
     ...["The picture of the concrete", "The street life", "Street signs are off"],
     // The grass needs the map of the lawns.
     ...["The sports ground did not load", "A late part (meadow) does not load"],
+    "The courts of sports.bin",
   );
   await withoutPicture(page);
   const files = [
