@@ -5,6 +5,7 @@ import { createRandom } from "../fx/random";
 import type { Game } from "../game/features";
 import type { Moment } from "../game/frame";
 import type { Part } from "../guard/parts";
+import { takeAway } from "../takeAway";
 import { say } from "../text/language";
 import { blast } from "./blast";
 import type { LandingWorld } from "./landing";
@@ -32,7 +33,7 @@ export function openEdge(game: Game, part: Pick<Part, "run">, first: number) {
     onStreet: (x, z) => roads?.surfaceAt(x, z) === "carriageway",
   };
   const marker = createMarker(world);
-  const takeAway = game.join(marker.group);
+  const leave = game.join(marker.group);
   const random = createRandom(102);
   let line = first;
 
@@ -80,7 +81,8 @@ export function openEdge(game: Game, part: Pick<Part, "run">, first: number) {
     close() {
       toss.end();
       view.end();
-      takeAway();
+      leave();
+      takeAway(marker.group);
     },
   };
 }

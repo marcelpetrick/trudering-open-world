@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-102: who crosses the red line flies back about 100 m: each vehicle, the figure and the pogo
 // stick. What happens on the way, and who is not thrown.
-import type { Group } from "three";
+import { Mesh, type BufferGeometry, type Group, type Material } from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FLIGHT, FLIGHT_STEPS } from "../../../src/border/arc";
 import type { ChaseCameraState } from "../../../src/car/camera";
@@ -386,6 +386,34 @@ describe("the part", () => {
     expect(play.toss?.figure).toBeUndefined();
     expect(play.walker).toMatchObject({ y: GROUND });
     expect(play.walker.z).toBeCloseTo(LINE_Z + 1 - 100, 6);
+  });
+
+  it("frees the meshes of each red line on the graphics card: after each error", async () => {
+    const { calls, slots } = await edgeGame();
+    const freed: string[] = [];
+    const watch = (line: number) => {
+      const [group] = calls.join.mock.calls[line] as [Group];
+      for (const mesh of group.children.filter((child) => child instanceof Mesh)) {
+        const say = (what: string) => () => void freed.push(`${line} ${mesh.name} ${what}`);
+        (mesh.geometry as BufferGeometry).addEventListener("dispose", say("shape"));
+        (mesh.material as Material).addEventListener("dispose", say("paint"));
+      }
+    };
+    const all = (line: number) =>
+      ["line shape", "line paint", "posts shape", "posts paint"].map(
+        (one) => `${line} edge ${one}`,
+      );
+    const work = slots.get("step border");
+    for (let line = 0; line <= RESTARTS; line++) {
+      watch(line);
+      expect(freed).toEqual(Array.from({ length: line }, (_, old) => all(old)).flat());
+      work?.guard?.run(() => {
+        throw new Error("broken");
+      }, undefined);
+      expect(freed.slice(-4)).toEqual(all(line));
+    }
+    // It stays off now, so there is no further line.
+    expect([slots.size, calls.join.mock.calls.length, freed.length]).toEqual([0, 3, 12]);
   });
 
   it("gives the scene one group with two meshes, both without a shadow", async () => {
