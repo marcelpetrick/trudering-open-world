@@ -1325,6 +1325,21 @@ On 2026-12-28 three builds ran in turn on the same idle laptop (load about 1), t
 
 All three hold 60 pictures per second in all five scenes: the median interval is 16.67 ms, and 95 % are below 17 ms. The gain of v0.34.0 is smaller here than in the two runs above: traffic and people need about 0.35 ms less in the streets, and other parts take most of that again. In a third round of the night before, the junction once took 7.36 ms with v0.34.0 while other programs ran; it did not come back in these three rounds.
 
+### v0.38.0 against v0.37.0
+
+On 2026-12-29 both builds ran in turn on the same laptop with its graphics card, four runs each. v0.38.0 is the build of 0.37.44. Other programs ran at the same time (load 9 to 13), so the times of the processor jump from run to run. The table shows the median of the runs for the graphics card, and for the processor the lowest run, in ms per picture:
+
+| Scene | Graphics card: v0.37.0 → v0.38.0 | Processor, lowest run |
+|---|---|---|
+| start | 10.6 → 10.3 | 3.9 → 4.2 |
+| drive50 | 10.5 → 9.4 | 3.9 → 4.3 |
+| junction | 10.9 → 11.1 | 3.9 → 4.0 |
+| planeLow | 10.0 → 9.3 | 3.3 → 4.4 |
+
+A profile of 36 s for each build says the same: 6.7 → 7.3 ms of the processor per picture while driving, and 5.9 → 7.0 ms at the start. No single part is large; the fences for people, the lamps and the traffic lights take the most of it. Both builds hold 60 pictures per second in all four scenes. The runs are to be repeated on an idle computer.
+
+At night a picture takes 1 to 6 % more of the graphics card than by day (limit: 10 %).
+
 ### Day sky and night, first part (REQ-075)
 
 On 2026-12-28 the build before and the build with the new sky were compared on a busy machine (load about 100), without a graphics card. So this section has counts and sizes only. The times on the graphics card are still to be measured.
