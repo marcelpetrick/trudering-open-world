@@ -1,0 +1,133 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* REQ-104: the display of one racer (half.ts) and the line between the halves (divider.ts). The sizes
+   follow the half: cqh is a hundredth of its height. */
+.race-half {
+  --side: #ff3b30;
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  container: race-half / size;
+  border: 0.3rem solid var(--side);
+  color: #f5f4ed;
+  pointer-events: none;
+}
+.race-half.blue {
+  --side: #2f7bff;
+}
+.race-half [hidden] {
+  display: none;
+}
+.race-half p {
+  margin: 0;
+}
+
+.race-bar {
+  position: absolute;
+  top: 0.6rem;
+  left: 0.6rem;
+  display: flex;
+  align-items: stretch;
+  overflow: hidden;
+  max-width: calc(100% - 1.2rem);
+  background: var(--glass);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  font-size: clamp(0.95rem, 5cqh, 1.6rem);
+}
+.race-who {
+  display: flex;
+  align-items: center;
+  padding: 0 0.75em;
+  background: var(--side);
+  color: #ffffff;
+}
+.race-bar span {
+  display: flex;
+  flex-direction: column;
+  padding: 0.25em 0.75em;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.race-bar small {
+  color: #d3ddd8;
+  font-size: 0.65em;
+}
+.race-bar b {
+  font-variant-numeric: tabular-nums;
+  font-weight: 750;
+}
+/* The tenths run: the box keeps its width. */
+.race-clock b {
+  min-width: 4.2em;
+}
+
+.race-big {
+  position: absolute;
+  top: 17cqh;
+  left: 0;
+  right: 0;
+  text-align: center;
+  text-shadow:
+    0 0 0.12em #000000,
+    0 0 0.4em #000000;
+}
+.race-word {
+  font-size: 13cqh;
+  font-weight: 850;
+  line-height: 1.05;
+}
+/* The countdown and START. */
+.race-word:not([data-kind="text"]) {
+  font-size: 38cqh;
+}
+.race-word[data-kind="start"] {
+  color: #39ff14;
+}
+.race-hint {
+  font-size: clamp(0.95rem, 5cqh, 1.6rem);
+  font-weight: 650;
+}
+
+.race-foot {
+  position: absolute;
+  right: 0.6rem;
+  bottom: 0.7rem;
+  left: 0.6rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+}
+.race-prompts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
+.race-prompts p,
+.race-give-up {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  padding: 0.3em 0.75em;
+  background: var(--glass);
+  border: 1px solid var(--side);
+  border-radius: var(--radius);
+  font-size: clamp(0.9rem, 4.6cqh, 1.4rem);
+}
+.race-give-up progress {
+  width: 6em;
+  accent-color: var(--side);
+}
+
+.race-divider {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  right: 0;
+  left: 0;
+  height: 0.25rem;
+  background: #0b1012;
+  transform: translateY(-50%);
+  pointer-events: none;
+}

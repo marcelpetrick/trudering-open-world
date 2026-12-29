@@ -186,7 +186,7 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 | `guard/` | keeps an error inside one part of the game ([B51](#b51-the-game-does-not-crash-req-080)) |
 | `map/` | the shortest way over the streets, and the pictures, marks and names of the big map ([B44](#b44-big-map-and-route-req-063)) |
 | `roads/`, `signs/`, `street/`, `trees/`, `look/` | roads, street-name signs, street furniture and what breaks, trees, houses, ground, sky and light |
-| `modes/` | the rules of a mode. `modes/cityRace/` has the split-screen race without a picture: course, gates, countdown, laps, clock, results and best times ([the design](split-screen-design.md#6-the-course-and-the-garage), [REQ-104](requirements.md#requirements)) |
+| `modes/` | the rules of a mode. `modes/cityRace/` has the split-screen race without a picture: course, gates, countdown, laps, clock, results and best times ([the design](split-screen-design.md#6-the-course-and-the-garage), [REQ-104](requirements.md#requirements)). Its [view/](../src/modes/cityRace/view/contract.ts) is the picture: the arches and the arrows, the display of each half, the start screen and the result, from plain values and callbacks |
 | `night/` | the switch between day and night, the sky of the night with the moon and the stars where they stand over Trudering, the light of the moon, and the light of the lamps ([REQ-075](#day-and-night-req-075)) |
 | `audio/` | sound ([B20](#b20-sound-procedural-web-audio-2026-12-15)); some of it loads after the start ([the later sounds](#the-later-sounds-req-086)) |
 | `text/` | all texts of the game by key, in four languages, and in `spoken/` the subtitle of each spoken line ([B61](#b61-languages-and-subtitles-req-084)) |
