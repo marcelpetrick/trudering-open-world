@@ -38,7 +38,7 @@ function game({ kmh = 50, length = 200, changes = {} } = {}) {
   const checks = createChecks(world, createRng(1), START);
   const base: ChecksView = {
     ...{ driven: undefined, vehicles: () => [], people: () => [] },
-    ...{ phase: "idle", eye: AWAY, canSee: () => true },
+    ...{ phase: "idle", eye: AWAY, canSee: () => true, hasPlace: true },
   };
   const step = (now: Partial<ChecksView> = {}) => checks.step({ ...base, ...now });
   const run = (count: number, now: Partial<ChecksView> = {}) =>
@@ -96,7 +96,7 @@ describe("the search for the places (REQ-073, REQ-094)", () => {
     const checks = createChecks(world, createRng(1), START);
     const view: ChecksView = {
       ...{ driven: undefined, vehicles: () => [], people: () => [] },
-      ...{ phase: "idle", eye: { x: 0, z: 0 }, canSee: () => false },
+      ...{ phase: "idle", eye: { x: 0, z: 0 }, canSee: () => false, hasPlace: true },
     };
     for (let i = 1; i < turns; i++) checks.step(view);
     // The player is near all the time, but without places nothing opens.
@@ -119,6 +119,16 @@ describe("when a speed check opens (REQ-094)", () => {
     expect(checks.live?.state).toBe("open");
     step({ eye: eye(260.1) });
     expect([checks.live, checks.car, checks.draw(1)]).toEqual([undefined, undefined, undefined]);
+  });
+
+  it("waits while a dead police car has the place of its patrol car, and an open one stays", () => {
+    const { checks, step, eye } = game();
+    step({ eye: eye(210), hasPlace: false });
+    expect([checks.live, checks.car]).toEqual([undefined, undefined]);
+    step({ eye: eye(210) });
+    expect(checks.live?.state).toBe("open");
+    step({ eye: eye(210), hasPlace: false });
+    expect(checks.live?.state).toBe("open");
   });
 
   it("does not appear in view nearer than 200 m, nor beside the player at all", () => {

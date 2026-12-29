@@ -4,7 +4,8 @@
  * the patrol car do, and when a check goes. Pure; inGame.ts brings
  * them into the game.
  *
- * far -> open: the camera of the game comes near, no chase runs, and nobody sees it appear.
+ * far -> open: the camera of the game comes near, no chase runs, no dead police car of the last one has
+ *   the place of the patrol car, and nobody sees it appear.
  * open -> chasing: a chase runs, for a ticket or for something else. Nobody is measured any more.
  * open, chasing -> broken: a vehicle touched the speed camera, which falls.
  * open -> far: the player has gone.
@@ -80,6 +81,8 @@ export interface ChecksView {
   /** The people in the streets; asked for only when a check is about to open. */
   readonly people: () => readonly Spot[];
   readonly phase: ChasePhase;
+  /** The patrol car of a new check has its place among the police cars: no dead car stands in it. */
+  readonly hasPlace: boolean;
   /** The camera of the game, and what it sees. */
   readonly eye: Spot;
   readonly canSee: PoliceView["canSee"];
@@ -154,8 +157,8 @@ export function createChecks(world: ChecksWorld, random: Rng, start: Spot) {
   let flashedAt = -Infinity;
   const since = (at: number) => clock - at;
 
-  function open({ driven, vehicles, people, phase, eye, canSee }: ChecksView) {
-    if (phase !== "idle") return;
+  function open({ driven, vehicles, people, phase, hasPlace, eye, canSee }: ChecksView) {
+    if (phase !== "idle" || !hasPlace) return;
     const index = sites.findIndex((one) => !spent.has(one) && apart(one, eye) < CHECK.opens);
     const site = sites[index];
     if (!site) return;

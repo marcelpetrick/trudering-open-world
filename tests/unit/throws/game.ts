@@ -64,6 +64,7 @@ export function throwGame({ yard, start, bodies, people = [], scenes, empty }: S
     player: flat.player,
     seat: () => seatOf(flat.player().state, play.vehicle.spec.id),
     held: () => now.held,
+    calm: () => false,
     frame: {
       give(list: string, name: string, work: Work) {
         const slot = `${list} ${name}`;

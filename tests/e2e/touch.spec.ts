@@ -110,8 +110,14 @@ async function expectCleanLayout(page: Page) {
   const count = await controls.count();
   expect(count).toBeGreaterThan(2);
   for (let index = 0; index < count; index++) {
+    // On a slow machine it can still be pressed here: then it grows back in a moment.
+    await expect
+      .poll(async () => {
+        const { width, height } = await boxOf(controls.nth(index));
+        return Math.min(width, height);
+      })
+      .toBeGreaterThanOrEqual(LEAST);
     const box = await boxOf(controls.nth(index));
-    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(LEAST);
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.y).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);

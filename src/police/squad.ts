@@ -125,7 +125,11 @@ export function createSquad(world: PoliceWorld, cars: readonly SquadCar[] = POLI
         const lies = dead.has(index);
         const comes = calls
           ? index === called
-          : !(parkedCame && index === 0) && isDue(slots[index] as SquadCar) && chasing >= nextAt;
+          : !(parkedCame && index === 0) &&
+            isDue(slots[index] as SquadCar) &&
+            chasing >= nextAt &&
+            // Others came while dead cars had these slots.
+            next.filter(drivesOn).length < wanted;
         const drives = !lies && (poses[index] !== undefined || comes);
         const partners = next.flatMap((pose, other) =>
           pose && !pose.dead && other !== index ? [bodyOf(pose)] : [],

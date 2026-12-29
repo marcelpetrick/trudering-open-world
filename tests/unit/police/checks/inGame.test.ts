@@ -68,7 +68,7 @@ function setup() {
   bringChecks(game as unknown as Game, graph, 1, { x: 0, z: -100 });
   const near: ChecksView = {
     ...{ driven: undefined, vehicles: () => [], people: () => [], phase: "idle" },
-    ...{ eye: { x: 0, z: 9000 }, canSee: () => true },
+    ...{ eye: { x: 0, z: 9000 }, canSee: () => true, hasPlace: true },
   };
   const seen = () => view[0]?.police?.checks as Seen | undefined;
   const open = () => {

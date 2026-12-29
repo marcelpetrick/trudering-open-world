@@ -116,6 +116,18 @@ describe("a drop", () => {
     expect(view().balls).toBe(2);
   });
 
+  it("does not turn the camera of a player who wants less motion", async () => {
+    const { game, flying, press, picture, view, play } = setup({ start: inFlight(6) });
+    vi.spyOn(game, "calm").mockReturnValue(true);
+    await flying();
+    press("drop");
+    picture();
+    expect(view().balls).toBe(1);
+    expect(play.flight?.view.watched).toEqual([]);
+    while (view().balls > 0) picture();
+    expect([view().bursts, play.flight?.view.watched]).toEqual([1, []]);
+  });
+
   it("tells the camera of the airplane where it is, and where it has burst for 1.5 s", async () => {
     const { flying, press, picture, run, view, play } = setup({ start: inFlight(6) });
     await flying();

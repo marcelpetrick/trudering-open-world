@@ -36,6 +36,10 @@ const touchAgain = (page: Page) =>
       window.dispatchEvent(new PointerEvent(type, { pointerType: "touch" }));
   });
 
+/** Many systems have no condensed letters. These are as wide as Arial, and all test machines have them. */
+const wideLetters = (page: Page) =>
+  page.addStyleTag({ content: '#street { font-family: "Liberation Sans" !important; }' });
+
 async function choose(page: Page, size: number, touch: boolean) {
   await page.keyboard.press("KeyO");
   const options = page.getByRole("dialog", { name: "Options" });
@@ -170,6 +174,7 @@ test("REQ-079 on a desktop no part covers the middle or another part, at 100 to 
 
 test("REQ-016 the sign with the street name cuts no word in a small window", async ({ page }) => {
   await load(page);
+  await wideLetters(page);
   // The longest words of the map.
   const names = ["Heimgartenstraße", "Matterhornstraße", "Schwarzspechtstraße"];
   for (const text of [100, 200]) {
@@ -196,6 +201,92 @@ test("REQ-016 the sign with the street name cuts no word in a small window", asy
       expect(rows, `${width} x ${height} at ${text} %`).toEqual([1, 1, 1]);
     }
   }
+});
+
+test.describe("a narrow touch screen", () => {
+  test.use({
+    viewport: { width: 320, height: 568 },
+    ...{ hasTouch: true, isMobile: true, deviceScaleFactor: 1 },
+  });
+
+  test("REQ-016 the sign with the street name cuts no word, without and with the map", async ({
+    page,
+  }) => {
+    test.setTimeout(300_000);
+    await load(page);
+    await wideLetters(page);
+    /** The words of the longest names that do not stand on one line, at each size of the screen. */
+    const cutWords = async () => {
+      const cut: string[] = [];
+      for (const [width, height] of [
+        [320, 300],
+        [320, 568],
+        [360, 320],
+        [360, 640],
+        [400, 360],
+        [401, 360],
+        [440, 360],
+        [480, 320],
+        [520, 360],
+        [521, 360],
+        [640, 320],
+        [390, 844],
+        [768, 1024],
+      ] as const) {
+        await page.setViewportSize({ width, height });
+        const words = await page.locator("#street").evaluate((sign) => {
+          // The game writes the name again only when it changes, so the old one comes back.
+          const before = sign.textContent;
+          const found = ["Großfriedrichsburger Straße", "Schwarzspechtstraße"].flatMap((name) => {
+            sign.textContent = name;
+            const letters = document.createRange();
+            const text = sign.firstChild as Text;
+            let at = 0;
+            return name.split(" ").filter((word) => {
+              letters.setStart(text, at);
+              letters.setEnd(text, at + word.length);
+              at += word.length + 1;
+              return letters.getClientRects().length > 1;
+            });
+          });
+          sign.textContent = before;
+          return found;
+        });
+        cut.push(...words.map((word) => `${width} x ${height}: ${word}`));
+        await expect
+          .poll(async () => {
+            const parts = await shownParts(page, "#street, .touch-controls :is(button, summary)");
+            return overlappingPairs(parts).filter((pair) => pair.includes("street"));
+          })
+          .toEqual([]);
+      }
+      return cut;
+    };
+    const languages = ["en", "de", "hr", "zh"];
+    for (const map of ["without", "with"]) {
+      if (map === "with") {
+        await page.locator("#minimap-button").tap();
+        await expect(page.locator("#minimap")).toBeVisible();
+      }
+      for (const [language, text] of [
+        ...languages.map((one) => [one, 100] as const),
+        ...[150, 200].map((size) => ["en", size] as const),
+      ]) {
+        await page.keyboard.press("KeyO");
+        for (const [name, value] of [
+          ["language", language],
+          ["textSize", text],
+        ] as const)
+          await page
+            .locator(`dialog[open] input[name="${name}"][value="${value}"]`)
+            .evaluate((input) => (input as HTMLInputElement).click());
+        await page.keyboard.press("Escape");
+        await touchAgain(page);
+        await expect(page.locator("body")).toHaveClass(/touch-active/);
+        expect(await cutWords(), `${map} the map, ${language}, ${text} %`).toEqual([]);
+      }
+    }
+  });
 });
 
 for (const device of [

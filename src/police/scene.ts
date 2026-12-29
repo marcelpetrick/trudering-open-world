@@ -38,7 +38,7 @@ import { createPatrol, type Parked, type Patrol } from "./patrol";
 import { apart } from "./footpath";
 import { POLICE, steps } from "./rules";
 import { longerBy } from "./space";
-import { bodyOf, type Squad } from "./squad";
+import { bodyOf, PARKED_SLOT, type Squad } from "./squad";
 import { wrapAngle } from "./steer";
 
 /** Half the width of somebody on foot, for the traffic that waits for them. */
@@ -360,6 +360,7 @@ export function createPoliceScene(game: PoliceGame, { squad, model, stage, banne
       ],
       people: npcs.everybody,
       phase: police.phase,
+      hasPlace: police.places[PARKED_SLOT] === undefined,
       eye: game.camera.position,
       canSee: game.sight.canSee,
     });

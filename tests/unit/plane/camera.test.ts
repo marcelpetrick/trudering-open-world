@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { PerspectiveCamera, Vector3 } from "three";
 import { CHASE_BASE_FOV } from "../../../src/car/camera";
 import { EYE_RADIUS } from "../../../src/game/eyeWay";
+import { FAST_SPEED, SPEED } from "../../../src/plane/flight";
 import { dropFrom } from "../../../src/throws/flight";
 import {
   newPlaneCamera,
@@ -224,9 +225,93 @@ describe("REQ-096 the camera of the airplane looks at a balloon that falls", () 
     const { camera, at, solids } = dropped(100);
     expect(camera.dip).toBeGreaterThan(0.2);
     camera.watched = [];
-    for (let i = 0; i < 180; i++) updatePlaneCamera(camera, at, 1 / 60, true, solids);
+    for (let i = 0; i < 240; i++) updatePlaneCamera(camera, at, 1 / 60, true, solids);
     expect(camera.dip).toBe(0);
     expect(camera.target).toMatchObject({ x: at.x, y: at.y + 0.4, z: at.z });
+  });
+
+  /**
+   * The same drop at another speed, until the view has come to rest: how the view turns after the
+   * burst, and for how long (s) the splash is in the picture. The camera hears of it for 1.5 s.
+   */
+  function splashed(height: number, speed: number) {
+    const [camera, solids] = [newPlaneCamera(0), solidsOf({})];
+    const at = pose(0, height, 0);
+    settle(camera, at);
+    const ball = dropFrom({ ...at, vx: 0, vy: 0, vz: speed }, "water", 0);
+    const dips = [camera.dip];
+    /** The turn down (rad) while the splash was not in the picture before. */
+    let blind = 0;
+    let seconds = 0;
+    const picture = (watched: PlaneCamera["watched"]) => {
+      at.z += speed / 60;
+      camera.watched = watched;
+      updatePlaneCamera(camera, at, 1 / 60, true, solids);
+      dips.push(camera.dip);
+    };
+    for (;;) {
+      ball.vy -= 9.81 / 60;
+      ball.y += ball.vy / 60;
+      ball.z += ball.vz / 60;
+      // As in the game: from the step of the burst on there is only the splash.
+      if (ball.y <= 0) break;
+      picture([ball]);
+    }
+    const atBurst = camera.dip;
+    const splash = { x: 0, y: 0, z: ball.z, on: "ground" };
+    const seen = () => Math.abs(heightInPicture(camera, splash)) < 1;
+    for (let i = 0; i < 90; i++) {
+      const [before, was] = [camera.dip, seen()];
+      picture([splash]);
+      if (!was) blind += Math.max(0, camera.dip - before);
+      if (seen()) seconds += 1 / 60;
+    }
+    for (let i = 0; i < 300; i++) picture([]);
+    const turns = dips.slice(1).map((dip, i) => dip - (dips[i] as number));
+    const ways = turns.filter(Boolean).map(Math.sign);
+    const changes = ways.filter((way, i) => i > 0 && way !== ways[i - 1]).length;
+    return { atBurst, most: Math.max(...dips), blind, seconds, turns, changes, end: camera.dip };
+  }
+  const HEIGHTS = [12, 25, 40, 60, 120, 200];
+  /** Backwards at full speed, hovering, ahead, and with Shift. */
+  const SPEEDS = [-8, 0, SPEED, FAST_SPEED];
+  const DROPS = HEIGHTS.flatMap((height) => SPEEDS.map((speed) => [height, speed] as const));
+
+  it.each(DROPS)("from %i m at %d m/s it never turns down for a splash out of view", (...drop) => {
+    const { blind, changes, turns, most, end } = splashed(...drop);
+    // One frame may pass until the camera knows.
+    expect(blind).toBeLessThan(0.01);
+    // Down once and up once, softly: at most 40 degrees in a second.
+    expect(changes).toBeLessThanOrEqual(1);
+    expect(Math.max(...turns.map(Math.abs))).toBeLessThan((40 * Math.PI) / 180 / 60);
+    expect(most).toBeLessThanOrEqual(0.4);
+    expect(end).toBe(0);
+  });
+
+  it.each(SPEEDS)("from a low height the view stays as it is, at %d m/s", (speed) => {
+    for (const height of [12, 25]) expect(splashed(height, speed).most).toBe(0);
+  });
+
+  it("goes on down with the splash of a high drop, about 1 s in view", () => {
+    const { seconds, atBurst, most } = splashed(60, SPEED);
+    expect(seconds).toBeGreaterThan(0.9);
+    expect(most).toBeGreaterThan(atBurst + 0.1);
+    // Hovering, it sees the splash to its end.
+    for (const height of HEIGHTS) expect(splashed(height, 0).seconds).toBeCloseTo(1.5, 5);
+  });
+
+  it("does not follow a splash that has left the picture at the side or behind", () => {
+    const place = { x: 0, y: 0, z: 40 };
+    const camera = newPlaneCamera(0);
+    camera.watched = [place];
+    const { dip } = settle(camera, pose(0, 60, 0));
+    expect(dip).toBeGreaterThan(0.1);
+    camera.watched = [{ ...place, on: "ground" }];
+    expect(settle(camera, pose(0, 60, 0)).dip).toBe(dip);
+    // It is lost for good, also when the view comes back to it.
+    settle(camera, pose(0, 60, 0, Math.PI / 2));
+    expect(camera.dip).toBe(0);
+    expect(settle(camera, pose(0, 60, 0)).dip).toBe(0);
   });
 
   it("turns only the view: the eye stays where it was, and the view as long", () => {

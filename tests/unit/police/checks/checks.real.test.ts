@@ -38,7 +38,7 @@ function session(seed: number) {
     room.refresh();
     return checks.step({
       ...{ driven: undefined, vehicles: () => [], people: () => [] },
-      ...{ phase: "idle", eye: { x: 1e5, z: 1e5 }, canSee: () => false, ...now },
+      ...{ phase: "idle", hasPlace: true, eye: { x: 1e5, z: 1e5 }, canSee: () => false, ...now },
     });
   };
   while (!checks.ready) step({});

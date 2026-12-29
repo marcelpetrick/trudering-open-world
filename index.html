@@ -130,10 +130,11 @@
           text-box: trim-both cap alphabetic;
         }
       }
-      /* In a small window the longest word still takes one line. */
+      /* In a small window the longest word still takes one line: it is 10.4 times as wide as its letters
+         are high in Arial, and the sign itself takes 1.75rem. */
       @container game (max-width: 48rem) {
         body:not(.touch-active) #street {
-          font-size: 0.85rem;
+          font-size: min(0.85rem, (var(--errand) - 1.75rem) / 10.4);
         }
       }
       /* It keeps its place, so the errand does not jump. */
@@ -631,10 +632,16 @@
         body.touch-active header {
           max-width: min(22rem, 100% - 16.25rem);
         }
-        /* Beside the map, the longest name takes one line. The longest errand takes two or three, and
-           the notices still end above the credit. */
+        /* The longest word takes one line: it is 10.4 times as wide as its letters are high in Arial,
+           and most condensed letters need less. The round buttons, the margins and the sign itself take 18.9rem. */
+        body.touch-active #street {
+          padding-inline: 0.4rem;
+          font-size: clamp(0.6rem, (100cqw - 18.9rem) / 10.4, 1.1rem);
+        }
+        /* The map takes 7.5rem more. The longest errand takes two or three lines, and the notices still
+           end above the credit. */
         body.touch-active header:has(#minimap) #street {
-          font-size: 0.8rem;
+          font-size: clamp(0.6rem, (100cqw - 26.4rem) / 10.4, 0.8rem);
         }
         body.touch-active #mission {
           padding-block: 0.1rem;
@@ -644,6 +651,39 @@
         body.touch-active #mission p + p {
           margin: 0;
           font-size: 0.7rem;
+        }
+      }
+      /* A narrower one has no room for the name beside the map: a small map stands below the name. */
+      @container game (orientation: landscape) and (max-width: 32.5rem) {
+        body.touch-active .hud {
+          --map: 4.5rem;
+        }
+        body.touch-active header:has(#minimap) {
+          padding-right: 0;
+        }
+        body.touch-active header #minimap {
+          position: relative;
+          inset: auto;
+          order: -1;
+        }
+        body.touch-active header:has(#minimap) #street {
+          font-size: clamp(0.6rem, (100cqw - 18.9rem) / 10.4, 0.8rem);
+        }
+      }
+      /* The narrowest ones have no room for the name beside the round buttons: it stands below them, and
+         is wider than the header. */
+      @container game (orientation: landscape) and (max-width: 25rem) {
+        /* Alone in its line. */
+        body.touch-active #minimap-button {
+          margin-right: 100%;
+        }
+        body.touch-active #street,
+        body.touch-active header:has(#minimap) #street {
+          flex: none;
+          width: max-content;
+          max-width: calc(100cqw - 1.5rem);
+          margin-top: 1.3rem;
+          font-size: 0.8rem;
         }
       }
       /* A short phone held upright: the header and the round buttons end above the middle. */

@@ -271,6 +271,23 @@ describe("REQ-094 the speed checks in the chase", () => {
     expect(now().people()).toEqual(everybody());
   });
 
+  it("hear whether a dead car has the place of their patrol car", () => {
+    const { police, checks, cars, now } = withChecks();
+    checks.car = undefined;
+    police.step();
+    expect(now().hasPlace).toBe(true);
+    // The chase is over, and the player still looks at a dead car.
+    const dead = { ...FAR, dead: true };
+    cars.step.mockReturnValue([...Array.from({ length: 9 }, () => undefined), dead]);
+    police.step();
+    police.step();
+    expect(now()).toMatchObject({ phase: "idle", hasPlace: false });
+    cars.step.mockReturnValue([dead]);
+    police.step();
+    police.step();
+    expect(now()).toMatchObject({ phase: "idle", hasPlace: true });
+  });
+
   it("have a car that the player can take, and an officer who sees it (REQ-098)", () => {
     const { police, checks, options } = withChecks();
     const at = { x: 44, z: 3 };

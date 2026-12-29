@@ -4,7 +4,9 @@
  * once it flies on, the view swings back behind it. The eye moves out from the plane like a small
  * ball and stops at the first wall, crown or ground, so it is never inside a house or below the
  * ground. When something is right behind the plane, the view goes over it or beside it. While a balloon
- * falls, the view turns down as far as it takes to see it (REQ-096); the eye does not move for that.
+ * falls, the view turns down as far as it takes to see it (REQ-096); the eye does not move for that. After
+ * the burst the view only goes on with that turn, and only as long as the splash is in the picture. So it
+ * stays as it is for a balloon from a low height, whose splash is gone before the view could follow.
  */
 import { CHASE_BASE_FOV } from "../car/camera";
 import { freeWay, type Touch } from "../game/eyeWay";
@@ -38,6 +40,8 @@ const CLOSE = 1.5;
 const FOLLOW_RATE = 4.5;
 const OUT_RATE = 2.5;
 const SWING_RATE = 1.6;
+/** How fast the view comes back up when there is no balloon to see, per second. */
+const UP_RATE = 1.6;
 /** The view swings back this long after the last drag, in seconds. */
 const LOOK_SECONDS = 1.2;
 /** A balloon stays so far above the lower edge of the picture, as an angle at the eye. */
@@ -46,8 +50,14 @@ const EDGE = 0.09;
 const LOWEST = (CHASE_BASE_FOV * Math.PI) / 360 - EDGE;
 /** The view turns down by so much at most (rad), so that the plane stays in the picture. */
 const MOST_DIP = 0.4;
+/** For a splash the view turns down so many times as far as it had to for the balloon at its burst. */
+const GOES_ON = 2;
+/** Half the width of the picture at a distance of 1 m, as if it were square. */
+const HALF_WIDTH = Math.tan((CHASE_BASE_FOV * Math.PI) / 360);
 
 type Place = Readonly<Record<"x" | "y" | "z", number>>;
+/** A balloon that falls, or the place where one has burst; only that has an `on` (throws/flight.ts). */
+type Watched = Place & { readonly on?: string };
 
 export interface PlaneCamera {
   /** The view of the player relative to the plane: 0 is straight behind it. */
@@ -62,8 +72,10 @@ export interface PlaneCamera {
   readonly eye: { x: number; y: number; z: number };
   readonly target: { x: number; y: number; z: number };
   /** Balloons that fall or have just burst (throws/scene.ts), and how far the view turns down (rad). */
-  watched: readonly Place[];
+  watched: readonly Watched[];
   dip: number;
+  /** How far the view may turn down for each splash (rad); 0 once it has left the picture. */
+  readonly splashes: WeakMap<Place, number>;
 }
 
 export function newPlaneCamera(heading: number): PlaneCamera {
@@ -75,7 +87,7 @@ export function newPlaneCamera(heading: number): PlaneCamera {
     detour: { index: 0, yaw: 0, pitch: 0 },
     eye: { x: 0, y: 0, z: 0 },
     target: { x: 0, y: 0, z: 0 },
-    ...{ watched: [], dip: 0 },
+    ...{ watched: [], dip: 0, splashes: new WeakMap() },
   };
 }
 
@@ -130,6 +142,13 @@ function evade({ look, follow, target, detour }: PlaneCamera, solids: Touch) {
   return best;
 }
 
+/** How far the view turns down for a splash that needs so much (rad), and that is seen or not. */
+function dipFor({ splashes }: PlaneCamera, splash: Place, need: number, seen: boolean): number {
+  const most = seen ? (splashes.get(splash) ?? Math.min(MOST_DIP, GOES_ON * need)) : 0;
+  splashes.set(splash, most);
+  return Math.min(need, most);
+}
+
 /** Turns the view down about the eye when a balloon would leave the picture at its lower edge. */
 function watch(camera: PlaneCamera, seconds: number) {
   const { eye, target, watched } = camera;
@@ -140,10 +159,22 @@ function watch(camera: PlaneCamera, seconds: number) {
   const down = Math.atan2(-y, flat);
   let wish = 0;
   for (const at of watched) {
-    const ahead = ((at.x - eye.x) * x + (at.z - eye.z) * z) / flat;
-    if (ahead > 0) wish = Math.max(wish, Math.atan2(eye.y - at.y, ahead) - down - LOWEST);
+    const [dx, dz] = [at.x - eye.x, at.z - eye.z];
+    const ahead = (dx * x + dz * z) / flat;
+    const below = Math.atan2(eye.y - at.y, ahead) - down;
+    const need = below - LOWEST;
+    if (at.on === undefined) {
+      if (ahead > 0) wish = Math.max(wish, need);
+      continue;
+    }
+    const depth = Math.hypot(ahead, eye.y - at.y) * Math.cos(below - camera.dip);
+    const aside = Math.abs(dx * z - dz * x) / flat;
+    const seen = need < camera.dip + EDGE && aside < depth * HALF_WIDTH;
+    wish = Math.max(wish, dipFor(camera, at, need, seen));
   }
-  camera.dip = approach(camera.dip, Math.min(MOST_DIP, wish), share(FOLLOW_RATE, seconds));
+  wish = Math.min(MOST_DIP, wish);
+  const rate = wish > camera.dip ? FOLLOW_RATE : UP_RATE;
+  camera.dip = approach(camera.dip, wish, share(rate, seconds));
   const turned = Math.min(STEEPEST, down + camera.dip);
   if (turned <= down) return;
   const wide = (Math.hypot(flat, y) * Math.cos(turned)) / flat;

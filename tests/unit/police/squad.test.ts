@@ -242,6 +242,35 @@ describe("the police cars of a chase (REQ-061)", () => {
       expect(others.at(-1)).toBe(3);
     });
 
+    it.each([
+      [1, 10],
+      [1, 55],
+      [2, 2],
+      [2, 55],
+      [4, 2],
+      [4, 55],
+    ])("%i dead ones that go after %i s bring no car too many", (count, watched) => {
+      const police = squad();
+      let clock = 0;
+      const go = (phase: ChasePhase, seconds: number, seen: boolean, incidents = 0) =>
+        Array.from({ length: steps(seconds) }, () => {
+          const now = view({ player: fleeing(clock++), boxes: [], canSee: () => seen });
+          const cars = police.step(phase, now, incidents).filter((pose) => pose !== undefined);
+          const drive = cars.filter(({ dead }) => !dead).length;
+          return { drive, lie: cars.length - drive, wanted: police.wanted };
+        });
+      // Rammed cars call others, so that all have come.
+      const came = go("chasing", 30, false, 2).at(-1)?.drive ?? 0;
+      expect(came).toBeGreaterThanOrEqual(count);
+      for (let slot = 0; slot < POLICE.most; slot++)
+        if (slot < count) police.stall(slot);
+        else police.leave(slot);
+      expect(go("leaving", 1, true).at(-1)).toMatchObject({ drive: 0, lie: count });
+      const next = [...go("chasing", watched, true), ...go("chasing", 70, false)];
+      expect(next.filter(({ drive, wanted }) => drive > wanted)).toEqual([]);
+      expect(next.at(-1)).toEqual({ drive: 4, lie: 0, wanted: 4 });
+    });
+
     it("the patrol car of a speed check takes the place of a dead one (REQ-094)", () => {
       const { police } = chase(1);
       const pose = { x: -4.3, z: -30, heading: 0, speed: 0, y: 0 };

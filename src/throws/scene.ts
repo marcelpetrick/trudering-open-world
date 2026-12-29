@@ -73,7 +73,8 @@ export function installThrows(game: Game) {
         if (shots.step() && armed) game.audio.burst("loaded", 1);
       }
       later.now?.step(steps);
-      if (play.flight) play.flight.view.watched = later.now?.watched ?? [];
+      // A player who wants less motion looks ahead all the time.
+      if (play.flight) play.flight.view.watched = game.calm() ? [] : (later.now?.watched ?? []);
     }
     function draw({ seconds, rest }: Moment) {
       const { flight } = play;
