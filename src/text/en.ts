@@ -144,6 +144,7 @@ export const en = {
     near: "Your car is right here.",
     asNear: "Your car waits as near as it can.",
     nowhere: "There is no room for your car here.",
+    impounded: "Your car is impounded. Try again a little later.",
   },
   /** The hint beside a car of the street (REQ-098). */
   take: {

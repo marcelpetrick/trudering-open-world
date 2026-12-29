@@ -140,6 +140,7 @@ const start: Texts = {
     near: "Tvoj auto je tu.",
     asNear: "Tvoj auto čeka što je moguće bliže.",
     nowhere: "Ovdje nema mjesta za tvoj auto.",
+    impounded: "Tvoj auto je zaplijenjen. Pokušaj ponovno malo kasnije.",
   },
   /** The hint beside a car of the street (REQ-098). */
   take: { keys: "Pritisni F i uzmi ovaj auto", touch: "Dodirni Uzmi: ovaj auto je tvoj" },

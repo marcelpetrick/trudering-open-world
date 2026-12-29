@@ -1,0 +1,130 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* The question of the police (REQ-100). Its base is the look of all dialogs in index.html. */
+dialog.quiz {
+  box-sizing: border-box;
+  width: min(26rem, calc(100vw - 1.5rem));
+  max-width: none;
+  max-height: calc(100dvh - 1rem);
+  padding: 1rem 1.25rem;
+  overflow-y: auto;
+  border-top: 0.35rem solid #0b4fa8;
+  font-size: 1rem;
+  text-align: center;
+}
+dialog.quiz:focus {
+  outline: none;
+}
+/* The player is on the way to the start: the picture waits until the world there is loaded. */
+dialog.quiz.wrong::backdrop {
+  background: #10191c;
+}
+dialog.quiz h2 {
+  margin: 0;
+  color: #d3ddd8;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+dialog.quiz p {
+  margin: 0.4rem 0;
+}
+#quiz-line {
+  font-size: 1.1rem;
+  font-weight: 650;
+}
+dialog.quiz form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  margin: 0.8rem 0;
+  font-size: 2rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+dialog.quiz input {
+  box-sizing: border-box;
+  width: 5.5rem;
+  padding: 0.1rem 0.3rem;
+  background: #10191c;
+  border: 0.125rem solid #9fd8c4;
+  border-radius: 0.35rem;
+  color: #ffffff;
+  font: inherit;
+  text-align: center;
+  opacity: 1;
+}
+dialog.quiz.right input {
+  background: #1d6b45;
+}
+dialog.quiz.wrong input {
+  border-color: #ffdc72;
+  color: #ffdc72;
+}
+dialog.quiz button {
+  min-height: 2.75rem;
+  padding: 0.35rem 1rem;
+  background: rgb(255 255 255 / 12%);
+  border: 1px solid rgb(255 255 255 / 30%);
+  border-radius: 0.35rem;
+  color: inherit;
+  font: inherit;
+  font-size: 1rem;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+dialog.quiz button[type="submit"],
+.quiz-pad button:last-child {
+  background: #9fd8c4;
+  color: #10191c;
+  font-weight: 700;
+}
+dialog.quiz :is(button, input):focus-visible {
+  outline: 0.1875rem solid #ffdc72;
+  outline-offset: 0.125rem;
+}
+dialog.quiz button:disabled {
+  opacity: 0.35;
+}
+/* Always as high as one line, so the pad stays under the finger. */
+#quiz-status {
+  min-height: 1.4em;
+  color: #ffdc72;
+  line-height: 1.4;
+}
+.quiz-pad {
+  display: none;
+}
+body.touch-active .quiz-pad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
+}
+body.touch-active dialog.quiz .quiz-pad button {
+  min-height: max(44px, 3.4rem);
+  padding: 0;
+  font-size: 1.5rem;
+}
+body.touch-active dialog.quiz form button {
+  display: none;
+}
+/* A phone held sideways: the pad stands beside the question. */
+@container game (max-height: 32rem) and (min-width: 34rem) {
+  body.touch-active dialog.quiz {
+    width: min(44rem, calc(100vw - 1.5rem));
+    padding: 0.5rem 1rem;
+  }
+  body.touch-active dialog.quiz[open] {
+    display: grid;
+    grid-template: auto auto auto 1fr / 1fr 1fr;
+    column-gap: 1.25rem;
+    align-items: center;
+  }
+  body.touch-active .quiz-pad {
+    grid-area: 1 / 2 / -1 / 3;
+    gap: 0.4rem;
+  }
+  body.touch-active dialog.quiz .quiz-pad button {
+    min-height: max(44px, min(3.4rem, calc((100dvh - 5rem) / 4)));
+  }
+}

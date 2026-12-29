@@ -132,6 +132,7 @@ import { createArrestStage } from "./police/arrestStage";
 import { VIEW } from "./police/arrestView";
 import { createPoliceModel } from "./police/model";
 import { createPoliceScene } from "./police/scene";
+import { createWayHome } from "./police/sendHome";
 import { createSight } from "./police/sight";
 import { createSquad } from "./police/squad";
 import { installRamps, rampWorld } from "./street/installRamps";
@@ -1046,6 +1047,7 @@ async function start() {
     changed() {
       showPlayer();
       showControls();
+      call.bring();
     },
   });
 
@@ -1357,6 +1359,11 @@ async function start() {
     carEvents.hitTraffic(detail);
   });
 
+  function letGo() {
+    actions.clear();
+    pointer.stop();
+    touchControls.release();
+  }
   const menus = createMenus({
     page: window,
     containers: { help: helpContainer, sources: sourcesContainer },
@@ -1401,11 +1408,7 @@ async function start() {
       finish: () => garage.finish(play.vehicle),
       attribution: world.attribution,
     }),
-    letGo() {
-      actions.clear();
-      pointer.stop();
-      touchControls.release();
-    },
+    letGo,
     mayChangeVehicle: () => !porch?.refuse(),
     atWorkshop: () => missions?.state.workshop !== undefined,
     hint: (text) => notes.show("call", text),
@@ -1497,7 +1500,7 @@ async function start() {
   // REQ-091: the crowd grows while there is time for it (src/npc/governor.ts).
   const computer: Computer = {
     ...{ quality: look.quality, gl, begin: () => undefined, end: () => undefined },
-    rests: () => menus.open || late.left > 0,
+    rests: () => menus.open || police.asks || late.left > 0,
   };
 
   let effectSeconds = 0;
@@ -2024,7 +2027,10 @@ async function start() {
       steady: { run: () => shake && camera.position.sub(shake) },
     },
     loop: {
-      most: MAX_FRAME,
+      // REQ-100: the world stands still while the police wait for an answer.
+      get most() {
+        return police.asks ? 0 : MAX_FRAME;
+      },
       clock: () => performance.now(),
       // A phone can turn or settle its viewport without a resize event (REQ-015).
       begin: resize,
@@ -2122,7 +2128,14 @@ async function start() {
       return meadow?.mesh.visible ? meadow.mesh.geometry.instanceCount : 0;
     },
   });
+  const wayHome = createWayHome(host, {
+    ...{ home: { ...home, heading }, leavePogo, streets: world.streets, look: world.look },
+    ...{ resetCar: driving.reset, placeCar: driving.place },
+    failErrand: () => errandPart.run(() => missions?.fail(), undefined),
+    leaveHouse: () => porch?.eject(),
+  });
   installFeatures({
+    ...{ letGo, wayHome },
     join: createJoin(scene, (group) => late.during(compile(group))),
     ...{ gauges, notes, police, computer },
     ...{ scenes: manual, play, frame, view, guard, late, scene, compile, effects, bodiesNow },

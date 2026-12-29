@@ -27,7 +27,7 @@ function setup(start: Partial<Play> = {}, options: Partial<CallOptions> = {}) {
   play.walker = { ...play.walker, ...PLAYER };
   const session = newCarSession({ x: 300, z: 300, heading: 0 });
   play.session = { ...session, damage: { ...FULL_HEALTH, health: 60 }, ...start.session };
-  const police = { holds: false };
+  const police = { holds: false, impounded: false, tookVehicle: false };
   const takeAway = vi.fn();
   const give = vi.fn<CallGame["actions"]["give"]>(() => takeAway);
   const inHouse = vi.fn(() => false);
@@ -149,6 +149,24 @@ describe("a call", () => {
     },
   );
 
+  it("does not bring an impounded car, and a new one only when the police had taken it (REQ-100)", () => {
+    const all = setup();
+    const { play, police, tap, call } = all;
+    Object.assign(police, { impounded: true, tookVehicle: true });
+    const { session } = play;
+    tap();
+    expect(play.session).toBe(session);
+    expect(wordsOf(said(all))).toEqual([["call", say().call.impounded]]);
+    // Another vehicle comes by itself after the time, but not when the old one stood in the street.
+    Object.assign(police, { impounded: false, tookVehicle: false });
+    call.bring();
+    expect(play.session).toBe(session);
+    police.tookVehicle = true;
+    call.bring();
+    expect(call.drives()).toBe(true);
+    expect(Math.hypot(play.car.x - PLAYER.x, play.car.z - PLAYER.z)).toBeLessThan(CALL.to);
+  });
+
   it("says that there is no room, after a search in parts; the car stays where it is", () => {
     const all = setup();
     all.inHouse.mockReturnValue(true);
@@ -236,6 +254,7 @@ describe("without the lanes, or after an error (REQ-080)", () => {
     const { session } = play;
     call.step();
     call.cancel();
+    call.bring();
     expect([call.drives(), play.session]).toEqual([false, session]);
   });
 

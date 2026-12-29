@@ -72,7 +72,7 @@ export function stepAside(
 }
 
 /** Why the vehicle cannot change; the vehicle menu has the words (REQ-084). */
-export type VehicleProblem = "wreck" | "moving" | "police" | "crowded" | "notLoaded";
+export type VehicleProblem = "wreck" | "moving" | "police" | "impounded" | "crowded" | "notLoaded";
 /** At once, or when a vehicle that loads late has come; undefined when it has changed. */
 export type VehicleAnswer = VehicleProblem | undefined | Promise<VehicleProblem | undefined>;
 

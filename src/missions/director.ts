@@ -114,6 +114,8 @@ export interface MissionDirector {
   /** The errand key: accept, ask and stop, or close the result. */
   readonly press: () => void;
   readonly closeResult: () => void;
+  /** The running errand ends at once, as when the player stops it (REQ-100). */
+  readonly fail: () => void;
 }
 
 const apart = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -246,6 +248,10 @@ export function createDirector(options: DirectorOptions): MissionDirector {
       news = { kind: "confirm" };
       return;
     }
+    abort(mission, player);
+  }
+
+  function abort(mission: Mission, player: MissionPlayer) {
     ended = abortMission(mission).phase as "aborted";
     running = undefined;
     confirmSteps = 0;
@@ -299,6 +305,9 @@ export function createDirector(options: DirectorOptions): MissionDirector {
     },
     closeResult() {
       result = undefined;
+    },
+    fail() {
+      if (running && last) abort(running, last);
     },
   };
 }

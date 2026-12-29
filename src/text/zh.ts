@@ -128,6 +128,7 @@ const start: Texts = {
     near: "你的车就在这里。",
     asNear: "你的车已停在离你尽可能近的地方。",
     nowhere: "这里没有地方停你的车。",
+    impounded: "你的车被扣押了。请稍后再试。",
   },
   /** The hint beside a car of the street (REQ-098). */
   take: { keys: "按 F 开走这辆车", touch: "点“开走”开走这辆车" },

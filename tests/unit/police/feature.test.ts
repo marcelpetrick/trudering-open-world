@@ -3,12 +3,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Game } from "../../../src/game/features";
 import type { TestView } from "../../../src/game/debug";
-import { policeFeature } from "../../../src/police/feature";
+import { policeFeature, quizOf } from "../../../src/police/feature";
 
 const checks = vi.hoisted(() => vi.fn());
 const bring = vi.hoisted(() => vi.fn());
 vi.mock("../../../src/police/checks/feature", () => ({ speedChecks: checks }));
 vi.mock("../../../src/police/tankOfficer", () => ({ bringTankOfficer: bring }));
+const ask = vi.hoisted(() => vi.fn());
+vi.mock("../../../src/police/quizScene", () => ({ bringQuiz: ask }));
 afterEach(() => {
   vi.unstubAllGlobals();
   checks.mockClear();
@@ -16,6 +18,8 @@ afterEach(() => {
 
 function install(changes: object = {}, search = "") {
   vi.stubGlobal("location", { search });
+  // As in a browser test: no question after a catch.
+  vi.stubGlobal("navigator", { webdriver: true });
   const add = vi.fn<TestView["add"]>();
   const patrol = {
     ...{ incidents: 0, wanted: 0, land: vi.fn() },
@@ -68,6 +72,19 @@ describe("the police in the test view (REQ-061)", () => {
     await late.add.mock.lastCall?.[1]();
     expect(bring.mock.calls).toEqual([[game]]);
     expect(install({ scenes: true }).late.add).not.toHaveBeenCalled();
+  });
+
+  it("brings the question after a catch late, in a browser test only on demand (REQ-100)", async () => {
+    expect(quizOf("", false)).toEqual({});
+    expect(quizOf("?teleport", true)).toBeUndefined();
+    expect(quizOf("?quiz=1", true)).toBeUndefined();
+    expect(quizOf("?teleport&quiz=6x7", true)).toEqual({ first: { a: 6, b: 7 } });
+    const { game, late } = install({}, "?quiz=6x7");
+    expect(late.add.mock.calls.map(([name]) => name)).toEqual([
+      ...["officer at the tank", "question after a catch"],
+    ]);
+    await late.add.mock.lastCall?.[1]();
+    expect(ask.mock.calls).toEqual([[game, expect.any(Number), { a: 6, b: 7 }]]);
   });
 
   it("brings the speed checks, and changes nothing in the scenes of the tests", () => {

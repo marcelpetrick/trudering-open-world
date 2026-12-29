@@ -616,6 +616,58 @@ function heldOnFoot() {
   return all;
 }
 
+describe("REQ-100 the question after a catch in the chase", () => {
+  function withQuiz(of: Setup = {}) {
+    const all = setup(of);
+    const quiz = {
+      ...{ open: false, still: false, away: false, impounded: false, reset: vi.fn() },
+      ask: vi.fn(() => void (quiz.open = quiz.still = true)),
+    };
+    const detach = all.police.attachQuiz(quiz);
+    return { ...all, quiz, detach };
+  }
+
+  it.each([true, false])("comes once, when the player is free (arrest scene %s)", (scene) => {
+    const { police, options, alert, quiz, until } = withQuiz();
+    options.arrestScene = scene;
+    alert();
+    until(() => police.patrol?.phase === "caught");
+    police.step();
+    expect(quiz.ask).not.toHaveBeenCalled();
+    until(() => police.patrol?.phase === "leaving");
+    expect(quiz.ask).toHaveBeenCalledOnce();
+    expect([police.asks, police.busy, police.holds]).toEqual([true, true, true]);
+    for (let step = 0; step < 100; step++) police.step();
+    expect(quiz.ask).toHaveBeenCalledOnce();
+    quiz.still = false;
+    expect([police.asks, police.busy, police.holds]).toEqual([false, true, true]);
+    quiz.open = false;
+    expect([police.busy, police.holds]).toEqual([false, false]);
+  });
+
+  it("does not come when the player turns the chases off in the hold", () => {
+    const { police, options, alert, quiz, until } = withQuiz();
+    options.arrestScene = false;
+    alert();
+    until(() => police.patrol?.phase === "caught");
+    options.policeChases = false;
+    police.step();
+    expect([police.patrol?.phase, quiz.ask.mock.calls.length]).toEqual(["idle", 0]);
+  });
+
+  it("tells who asks for the vehicle, and goes with an error of the police", () => {
+    const { police, parts, quiz, detach } = withQuiz();
+    expect([police.tookVehicle, police.impounded]).toEqual([false, false]);
+    Object.assign(quiz, { away: true, impounded: true });
+    expect([police.tookVehicle, police.impounded]).toEqual([true, true]);
+    parts.breakNext("police");
+    police.step();
+    expect(quiz.reset).toHaveBeenCalledOnce();
+    detach();
+    expect([police.asks, police.tookVehicle, police.impounded]).toEqual([false, false, false]);
+  });
+});
+
 describe("REQ-061 the arrest scene in the game", () => {
   it("begins when everybody stands: the engine stops, and nobody but the police acts", () => {
     const { police, audio, play } = caught();

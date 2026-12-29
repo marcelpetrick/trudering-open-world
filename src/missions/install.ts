@@ -61,6 +61,8 @@ export interface MissionGame {
   frame(atDoor?: boolean): MissionView;
   /** The errand key or button. */
   press(): void;
+  /** The running errand fails; without one nothing happens (REQ-100). */
+  fail(): void;
   /** Closes the result box; false when it is not open. */
   closeResult(): boolean;
   /** REQ-080: takes the signs, the marker, the line and the result box away. */
@@ -91,6 +93,7 @@ export function installMissions(options: MissionGameOptions): MissionGame | unde
   return {
     step: director.step,
     press: director.press,
+    fail: director.fail,
     frame(atDoor = false) {
       const { view } = director;
       hud.show(view, options.touch(), atDoor);

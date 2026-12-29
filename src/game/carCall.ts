@@ -47,7 +47,7 @@ export interface CallOptions {
   readonly graph: RoadGraph | undefined;
   /** What a vehicle can run into. */
   readonly grid: () => CarCollisionGrid;
-  readonly police: Pick<PoliceScene, "holds">;
+  readonly police: Pick<PoliceScene, "holds" | "impounded" | "tookVehicle">;
   /** The player is in a house. */
   readonly house: () => boolean;
   readonly honk: (from: HonkingCar) => void;
@@ -56,10 +56,18 @@ export interface CallOptions {
   readonly place: (seconds: number) => void;
 }
 
-export function createCarCall(game: CallGame, options: CallOptions): CalledCar {
+export interface CarCall extends CalledCar {
+  /** REQ-100: another vehicle was chosen while the old one was impounded: it comes to the player. */
+  bring(): void;
+}
+
+export function createCarCall(game: CallGame, options: CallOptions): CarCall {
   const { play, world, bodiesNow, sight } = game;
   const { graph, police, notes } = options;
-  if (!graph) return { cancel: () => undefined, drives: () => false, step: () => undefined };
+  if (!graph) {
+    const nothing = () => undefined;
+    return { cancel: nothing, drives: () => false, step: nothing, bring: nothing };
+  }
 
   const part = game.guard.part("car call", {
     off() {
@@ -113,16 +121,18 @@ export function createCarCall(game: CallGame, options: CallOptions): CalledCar {
   }
 
   function press() {
-    const problem = callProblem({
-      police: police.holds,
-      indoors: options.house(),
-      // No vehicle tows yet.
-      towing: false,
-      airborne: play.flight !== undefined || play.chute !== undefined,
-      wreck: play.session.wreck !== undefined,
-      coming: caller.coming,
-      distance: distance(),
-    });
+    const problem = police.impounded
+      ? "impounded"
+      : callProblem({
+          police: police.holds,
+          indoors: options.house(),
+          // No vehicle tows yet.
+          towing: false,
+          airborne: play.flight !== undefined || play.chute !== undefined,
+          wreck: play.session.wreck !== undefined,
+          coming: caller.coming,
+          distance: distance(),
+        });
     if (problem) notes.show("call", () => say().call[problem]);
     else answer(guarded.call(play.walker));
   }
@@ -134,6 +144,9 @@ export function createCarCall(game: CallGame, options: CallOptions): CalledCar {
   });
 
   return {
+    bring() {
+      if (police.tookVehicle) press();
+    },
     cancel() {
       stop(caller);
     },

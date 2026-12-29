@@ -139,6 +139,7 @@ const start: Texts = {
     near: "Dein Auto steht gleich hier.",
     asNear: "Dein Auto wartet so nah wie möglich.",
     nowhere: "Hier ist kein Platz für dein Auto.",
+    impounded: "Dein Auto ist beschlagnahmt. Versuch es etwas später noch einmal.",
   },
   /** The hint beside a car of the street (REQ-098). */
   take: {

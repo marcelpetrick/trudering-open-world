@@ -37,6 +37,7 @@ Press **G** while the vehicle stands to choose one of them, one of ten colours, 
 - **Speed checks.** A camera, an officer and a parked police car stand at the edge of a street, at other places in each visit. Pass faster than the limit of the street, 30 or 50 km/h, and the screen flashes red. A ticket shows your speed, and the police car starts after you.
 - **The chase.** Hit four cars, signs or lamps within 30 s, and the police come with blue lights and a recorded siren. The blue dots on the map are their cars. They drive round queues, over the sidewalk if they must, and follow you off the street. Up to four come with time, and up to ten if you ram them.
 - **The catch.** Officers get out and beat you up as in a cartoon. If your tank stands still, an officer runs to it and pulls you out.
+- **The question.** After a catch the police ask you a times-table question, up to 10 × 10. Type the answer and press **Enter**; on a phone, use the number pad in the window. The game waits for you. Right: you go on. Wrong: you are back at the start on foot, and your car is impounded for 60 seconds. After that, press **S** to call it, or choose one in the vehicle menu (**G**).
 - **A place to hide.** Go into a house.
 
 The [table in the README](../README.md#controls) has the exact rules. Press **O** and clear **Police chases** to have no chases.

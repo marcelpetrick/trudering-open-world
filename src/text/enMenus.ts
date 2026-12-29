@@ -325,6 +325,7 @@ export const enMenus = {
       wreck: "Wait until the wreck has burnt out, then choose again.",
       moving: "Stop first, then choose again.",
       police: "Not now: the police hold you. Choose again when they have gone.",
+      impounded: "Your car is impounded. Choose again a little later.",
     },
     noRoom: {
       hatchback: "No room here for the red car. Go to a free place and choose again.",
@@ -392,5 +393,27 @@ export const enMenus = {
       rule: ({ metres, seconds, minutes }: { metres: number; seconds: number; minutes: number }) =>
         `more than ${num(metres)} m away from all of them for ${num(seconds)} s, or ${num(minutes)} minutes after the start or your last hit on a police car`,
     },
+  },
+  /** The question of the police after a catch (REQ-100). */
+  quiz: {
+    title: "The police have a question",
+    /** One of them, as the officer says it. */
+    lines: [
+      "No fine today. Only maths!",
+      "Solve this one and I never saw you.",
+      "The calculator stays in the glove box!",
+      "Breathe in, breathe out, multiply.",
+      "My colleague bets a pretzel that you know it.",
+      "You may use your fingers. Your toes too.",
+      "You drive like a rocket. Can you count like one?",
+      "My granny knows this one in her sleep.",
+    ],
+    how: ({ a, b }: { a: number; b: number }) => `How much is ${num(a)} × ${num(b)}?`,
+    answer: "Answer",
+    erase: "Delete the last digit",
+    again: "Type a number, please.",
+    right: "Correct! Well done. Drive carefully!",
+    wrong: ({ a, b, result, seconds }: { a: number; b: number; result: number; seconds: number }) =>
+      `Not quite: ${num(a)} × ${num(b)} = ${num(result)}. You are back at the start, on foot, and your car is impounded for ${num(seconds)} s.`,
   },
 };

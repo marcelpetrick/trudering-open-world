@@ -25,6 +25,7 @@ import type { Solids } from "../plane/solids";
 import { policeFeature } from "../police/feature";
 import { busRiders } from "../riders/scene";
 import type { PoliceScene } from "../police/scene";
+import type { WayHome } from "../police/sendHome";
 import type { StreetLifeData } from "../street/furniture";
 import type { Ramp } from "../street/ramps";
 import type { Breakables } from "../street/breakables";
@@ -59,6 +60,10 @@ export interface Game {
   held(): boolean;
   /** The keys and the touch buttons: `actions.give("boost", { press, release, allowed })`. */
   readonly actions: Actions;
+  /** Lets go of every key and touch control, before a dialog opens. */
+  letGo(): void;
+  /** Back to the start on foot, without the vehicle (REQ-100). */
+  readonly wayHome: WayHome;
 
   readonly frame: Pick<Frame, "give" | "now" | "load">;
   readonly view: TestView;

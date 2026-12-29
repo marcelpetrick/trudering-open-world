@@ -323,6 +323,7 @@ export const deMenus: MenuTexts = {
       wreck: "Warte, bis das Wrack ausgebrannt ist, und wähle dann noch einmal.",
       moving: "Halte erst an und wähle dann noch einmal.",
       police: "Nicht jetzt: Die Polizei hält dich fest. Wähle noch einmal, wenn sie weg ist.",
+      impounded: "Dein Auto ist beschlagnahmt. Wähle etwas später noch einmal.",
     },
     noRoom: {
       hatchback:
@@ -379,5 +380,25 @@ export const deMenus: MenuTexts = {
       rule: ({ metres, seconds, minutes }) =>
         `${num(seconds)} s lang mehr als ${num(metres)} m von allen entfernt oder ${num(minutes)} Minuten nach dem Beginn oder deinem letzten Treffer an einem Polizeiauto`,
     },
+  },
+  quiz: {
+    title: "Die Polizei hat eine Frage",
+    lines: [
+      "Heute kein Bußgeld. Nur Mathe!",
+      "Lös das, und ich hab dich nie gesehen.",
+      "Der Taschenrechner bleibt im Handschuhfach!",
+      "Einatmen, ausatmen, malnehmen.",
+      "Mein Kollege wettet eine Breze, dass du das weißt.",
+      "Finger sind erlaubt. Zehen auch.",
+      "Du fährst wie eine Rakete. Rechnest du auch so?",
+      "Das kann meine Oma im Schlaf.",
+    ],
+    how: ({ a, b }) => `Wie viel ist ${num(a)} × ${num(b)}?`,
+    answer: "Antworten",
+    erase: "Letzte Ziffer löschen",
+    again: "Gib bitte eine Zahl ein.",
+    right: "Richtig! Gut gemacht. Fahr vorsichtig!",
+    wrong: ({ a, b, result, seconds }) =>
+      `Nicht ganz: ${num(a)} × ${num(b)} = ${num(result)}. Du bist wieder am Start, zu Fuß, und dein Auto ist ${num(seconds)} s lang beschlagnahmt.`,
   },
 };

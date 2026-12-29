@@ -260,6 +260,20 @@ describe("stopping an errand", () => {
     });
   });
 
+  it("fails at once for the police, and only a running errand does (REQ-100)", () => {
+    const { director, stand } = game();
+    director.fail();
+    stand(walking(0));
+    director.fail();
+    expect(director.view.phase).toBe("offered");
+    director.press();
+    stand(walking(0));
+    director.fail();
+    expect(director.view).toMatchObject({
+      ...{ phase: "idle", ended: "aborted", confirming: false, news: { kind: "aborted" } },
+    });
+  });
+
   it("starts the next errand without a question", () => {
     const { director, stand } = game();
     stand(walking(0));

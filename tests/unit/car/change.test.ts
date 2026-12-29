@@ -299,7 +299,7 @@ async function changeOf(
   const order: string[] = [];
   const applied: Step[] = [];
   const change = createVehicleChange(game, {
-    ...{ garage, police: { busy: false, patrol: undefined } },
+    ...{ garage, police: { busy: false, impounded: false, patrol: undefined } },
     breakables: { grid: createCarCollisionGrid([]), gives: () => false },
     breaking: { breaks: () => undefined },
     canStand: () => true,
@@ -348,11 +348,20 @@ describe("REQ-058 another vehicle in place of the old one", () => {
   it("is refused while the police hold the player", async () => {
     const { change, play, order } = await changeOf(
       {},
-      { police: { busy: true, patrol: undefined } },
+      { police: { busy: true, impounded: false, patrol: undefined } },
     );
     expect(change("buggy")).toBe("police");
     expect(play.vehicle.spec).toBe(redHatchback);
     expect(order).toEqual(["cancel"]);
+  });
+
+  it("is refused while the old one is impounded (REQ-100)", async () => {
+    const { change, play } = await changeOf(
+      {},
+      { police: { busy: false, impounded: true, patrol: undefined } },
+    );
+    expect(change("buggy")).toBe("impounded");
+    expect(play.vehicle.spec).toBe(redHatchback);
   });
 
   it.each([
@@ -364,7 +373,10 @@ describe("REQ-058 another vehicle in place of the old one", () => {
       const fresh = newCarSession({ x: 0, z: 0, heading: 0 });
       const session = { ...fresh, damage: { ...fresh.damage, health: 40 } };
       const patrol = { flashing } as ChangeOptions["police"]["patrol"];
-      const { change, play } = await changeOf({ session }, { police: { busy: false, patrol } });
+      const { change, play } = await changeOf(
+        { session },
+        { police: { busy: false, impounded: false, patrol } },
+      );
       void change("buggy");
       expect(play.session.damage.health).toBe(health);
     },
@@ -374,7 +386,7 @@ describe("REQ-058 another vehicle in place of the old one", () => {
     const fresh = newCarSession({ x: 0, z: 0, heading: 0 });
     const session = { ...fresh, damage: { ...fresh.damage, health: 40 } };
     const patrol = { flashing: true };
-    const police = { busy: false, patrol } as ChangeOptions["police"];
+    const police = { busy: false, impounded: false, patrol } as ChangeOptions["police"];
     const { change, play } = await changeOf({ session }, { police });
     const health = async (id: VehicleId) => {
       await change(id);
@@ -499,7 +511,10 @@ describe("a change to a vehicle that has not loaded yet (REQ-073)", () => {
   });
 
   it("says at once why it cannot change, and loads nothing", async () => {
-    const { change, code } = await waiting({}, { police: { busy: true, patrol: undefined } });
+    const { change, code } = await waiting(
+      {},
+      { police: { busy: true, impounded: false, patrol: undefined } },
+    );
     expect(change("bus")).toBe("police");
     expect(code.bus).not.toHaveBeenCalled();
   });

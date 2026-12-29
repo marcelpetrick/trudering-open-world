@@ -119,6 +119,21 @@ export interface TankOfficer extends Pick<
   step(view: OfficerView, chased: boolean): ReturnType<Grab["step"]>;
 }
 
+/** The question after a catch (REQ-100); it loads late (quizScene.ts). */
+export interface Quiz {
+  ask(): void;
+  /** The player has the question, or is on the way to the start: no key of the game does anything. */
+  readonly open: boolean;
+  /** The world stands still. */
+  readonly still: boolean;
+  /** The vehicle is off the map since a wrong answer ... */
+  readonly away: boolean;
+  /** ... and cannot come back yet. */
+  readonly impounded: boolean;
+  /** Ends the question; the player is free. */
+  reset(): void;
+}
+
 export function createPoliceScene(game: PoliceGame, { squad, model, stage, banner }: PoliceParts) {
   const { play, player, npcs, world, bodiesNow, figure } = game;
   let patrol: Patrol | undefined;
@@ -132,6 +147,7 @@ export function createPoliceScene(game: PoliceGame, { squad, model, stage, banne
   let films = false;
   let checks: StreetChecks | undefined;
   let officer: TankOfficer | undefined;
+  let quiz: Quiz | undefined;
   /** The officer at the tank was in the last picture. */
   let walking = false;
   /** So many steps longer the player reads who got them out. */
@@ -152,6 +168,7 @@ export function createPoliceScene(game: PoliceGame, { squad, model, stage, banne
       arrest.stop();
       checks?.clear();
       officer?.reset();
+      quiz?.reset();
       game.audio.siren(undefined);
       banner?.show("idle");
       model?.clear();
@@ -400,6 +417,7 @@ export function createPoliceScene(game: PoliceGame, { squad, model, stage, banne
     const now = player();
     const driving = now.state === "car";
     const out = seen(1);
+    const { phase } = police;
     police.step({
       driving,
       player: driving && play.vehicle.spec.tracks ? overGround(now, from) : now,
@@ -422,6 +440,8 @@ export function createPoliceScene(game: PoliceGame, { squad, model, stage, banne
       game.knock(pose.post.point, pose.post.normal, pose.post.impactSpeed, travelOf(pose));
     }
     stepArrest(police);
+    // REQ-100: the scene or the hold is over. Not when the player turns the chases off.
+    if (phase === "caught" && police.phase === "leaving") quiz?.ask();
   }
 
   return {
@@ -454,6 +474,25 @@ export function createPoliceScene(game: PoliceGame, { squad, model, stage, banne
         officer = undefined;
       };
     },
+    /** Brings the question after a catch; the result takes it out again. */
+    attachQuiz(late: Quiz): () => void {
+      quiz = late;
+      return () => {
+        quiz = undefined;
+      };
+    },
+    /** The world stands still for the question (REQ-100). */
+    get asks(): boolean {
+      return quiz?.still === true;
+    },
+    /** The vehicle is off the map since a wrong answer (REQ-100) ... */
+    get tookVehicle(): boolean {
+      return quiz?.away === true;
+    },
+    /** ... and it cannot come back yet. */
+    get impounded(): boolean {
+      return quiz?.impounded === true;
+    },
     /** What the officer at a tank does, while one is out of their car. */
     get atTank(): Exclude<TankOfficer["state"], "watch"> | undefined {
       return !officer || officer.state === "watch" ? undefined : officer.state;
@@ -470,13 +509,13 @@ export function createPoliceScene(game: PoliceGame, { squad, model, stage, banne
       fresh = true;
       return room.free(x, z, margin);
     },
-    /** The arrest scene runs: the player can do nothing. */
+    /** The arrest scene runs or the police ask: the player can do nothing. */
     get busy(): boolean {
-      return custody?.busy === true;
+      return custody?.busy === true || quiz?.open === true;
     },
-    /** The police hold the vehicle, or the arrest scene runs. */
+    /** The police hold the vehicle, the arrest scene runs, or they ask. */
     get holds(): boolean {
-      return custody?.busy === true || patrol?.held === true;
+      return custody?.busy === true || patrol?.held === true || quiz?.open === true;
     },
     /** The player's figure is out of the vehicle in the running scene. */
     get out(): boolean {

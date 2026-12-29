@@ -154,7 +154,7 @@ export interface ChangeGame {
 
 export interface ChangeOptions {
   readonly garage: Garage;
-  readonly police: Pick<PoliceScene, "busy" | "patrol">;
+  readonly police: Pick<PoliceScene, "busy" | "patrol" | "impounded">;
   readonly breakables: Pick<Breakables, "grid" | "gives">;
   readonly breaking: { readonly breaks: Breaks };
   readonly canStand: (x: number, z: number) => boolean;
@@ -198,6 +198,7 @@ export function createVehicleChange(
   /** Why it cannot change now, or where the player on foot has to stand. */
   function look(next: VehicleSpec) {
     if (police.busy) return { problem: "police" as const };
+    if (police.impounded) return { problem: "impounded" as const };
     // On foot the player steps aside for a bigger vehicle, but not from a picnic or the pogo stick.
     const free = (x: number, z: number) =>
       play.picnic.phase === "idle" && !play.pogo && canStand(x, z);

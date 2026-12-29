@@ -398,6 +398,18 @@ interface Window {
           readonly slots?: readonly ("empty" | "car" | "dead")[] | undefined;
           /** REQ-095: what the officer at a tank does, while one is out of their car. */
           readonly tank?: "door" | "run" | "back" | "pull" | undefined;
+          /**
+           * REQ-100: the question after a catch, once its part is there: whether it is open, the last
+           * question, and whether the vehicle is off the map and cannot come back yet.
+           */
+          readonly quiz?:
+            | {
+                readonly open: boolean;
+                readonly question: import("./police/quiz").Question | undefined;
+                readonly away: boolean;
+                readonly impounded: boolean;
+              }
+            | undefined;
           /** Only with ?teleport: as if the player had rammed the car with this place among them. */
           readonly ram?: (id: number) => void;
           /**

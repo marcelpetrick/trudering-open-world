@@ -2436,6 +2436,26 @@ After a catch officers get out and beat the player's figure up as in a cartoon (
 2. The run includes [the real map](../tests/unit/police/drive.real.test.ts): the police car reaches the player at 12 places, on 4 routes, behind a queue at 8 places and at least at nine of ten of 24 places off the street. A player at 140 km/h gets away on 4 routes. It is never inside a house or an obstacle, and it touches no player on foot at 8 places when it drives off.
 3. Run `npm run build`, then `npx playwright test tests/e2e/police.spec.ts tests/e2e/arrest.spec.ts`. All tests pass.
 
+#### The question after a catch (REQ-100)
+
+When the police let the player go, a window asks a times-table question ([A-300](requirements.md#assumptions-to-confirm)).
+
+| File | Job |
+|---|---|
+| [src/police/quiz.ts](../src/police/quiz.ts) | The rules: the next question, what counts as an answer, the 60 s. Pure. |
+| [src/police/quizScene.ts](../src/police/quizScene.ts) | Brings the question into the game after the first picture: asks, reads the answer, frees the player or sends them home. |
+| [src/ui/quizWindow.ts](../src/ui/quizWindow.ts) | The window: the entry, the number pad for touch, the keys. |
+| [src/police/sendHome.ts](../src/police/sendHome.ts) | The way home: ends the errand, leaves house and pogo stick, takes the vehicle off the map and puts the player at the start. |
+
+- **When it asks.** [scene.ts](../src/police/scene.ts) asks in the step in which the chase goes from `caught` to `leaving`. This is after the arrest scene or the hold, for every vehicle and on foot.
+- **The world stands still.** While `police.asks`, the frame loop runs no steps, but it still draws. `busy` and `holds` stay true as in the arrest scene.
+- **The way home.** The window turns opaque, the player is put at the start, and the steps run again behind it. It closes when the ground and the look around the camera are there, at the latest after 8 s.
+- **The impounded vehicle.** It stands at `POUND`, 20 km off the map. `police.tookVehicle` comes from this place, so there is no second state. `police.impounded` is true for 60 s of steps. Then the [called car](#b47-leaving-the-airplane-and-calling-the-car-req-071) brings it.
+- **Errors.** The part "question" of the [guard](#b51-the-game-does-not-crash-req-080) closes the window and takes the question out of the chase for this visit. The player is free. A lost graphics card closes the window too, so that its own message can be read.
+- **Browser tests** have no question, so that it does not stand in their way. `?quiz=6x7` in the address turns it on, with this first question.
+
+**Check it.** Run `npx vitest run tests/unit/police/quiz.test.ts tests/unit/police/quizScene.test.ts tests/unit/police/sendHome.test.ts`, then `npm run build` and `npx playwright test tests/e2e/quiz.spec.ts`. All tests pass.
+
 #### An officer at a standing tank (REQ-095)
 
 Police cars cannot stop a tank, so an officer gets out and pulls the player out of it. The rules are pure; [tankOfficer.ts](../src/police/tankOfficer.ts) puts them into the chase. The numbers are first guesses ([A-95](requirements.md#assumptions-to-confirm)).

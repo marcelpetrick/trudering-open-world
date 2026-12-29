@@ -262,6 +262,7 @@ export const zhMenus: MenuTexts = {
       wreck: "请等残骸烧完，再重新选择。",
       moving: "请先停车，再重新选择。",
       police: "现在不行：警察正扣着你。等他们离开后再选择。",
+      impounded: "你的车被扣押了。请稍后再选择。",
     },
     noRoom: {
       hatchback: "这里放不下红色汽车。请到空旷的地方再选择。",
@@ -316,5 +317,25 @@ export const zhMenus: MenuTexts = {
       rule: ({ metres, seconds, minutes }) =>
         `离所有警察超过 ${num(metres)} m 并保持 ${num(seconds)} 秒，或者从追捕开始或最后一次撞到警车算起过了 ${num(minutes)} 分钟`,
     },
+  },
+  quiz: {
+    title: "警察有个问题",
+    lines: [
+      "今天不罚款，只考数学！",
+      "答对了，我就当没见过你。",
+      "计算器请留在手套箱里！",
+      "吸气，呼气，做乘法。",
+      "我同事赌一个碱水结，说你会做。",
+      "可以数手指，脚趾也行。",
+      "你开车像火箭，算数也这么快吗？",
+      "这道题我奶奶睡着了都会。",
+    ],
+    how: ({ a, b }) => `${num(a)} × ${num(b)} 等于多少？`,
+    answer: "回答",
+    erase: "删除最后一位数字",
+    again: "请输入一个数字。",
+    right: "答对了！真棒。小心驾驶！",
+    wrong: ({ a, b, result, seconds }) =>
+      `不对：${num(a)} × ${num(b)} = ${num(result)}。你要步行从起点重新开始，你的车会被扣押 ${num(seconds)} 秒。`,
   },
 };

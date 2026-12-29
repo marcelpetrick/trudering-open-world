@@ -293,6 +293,7 @@ export const hrMenus: MenuTexts = {
       wreck: "Pričekaj da olupina izgori pa odaberi ponovno.",
       moving: "Prvo stani pa odaberi ponovno.",
       police: "Ne sada: policija te drži. Odaberi ponovno kad ode.",
+      impounded: "Tvoj auto je zaplijenjen. Odaberi ponovno malo kasnije.",
     },
     noRoom: {
       hatchback: "Ovdje nema mjesta za crveni auto. Nađi slobodno mjesto i odaberi ponovno.",
@@ -347,5 +348,25 @@ export const hrMenus: MenuTexts = {
       rule: ({ metres, seconds, minutes }) =>
         `${num(seconds)} s na više od ${num(metres)} m od svih, ili nakon ${plural(minutes, { one: "# minute", few: "# minute", other: "# minuta" })} od početka ili od tvog zadnjeg udarca u policijski auto`,
     },
+  },
+  quiz: {
+    title: "Policija ima pitanje",
+    lines: [
+      "Danas nema kazne. Samo matematika!",
+      "Riješi ovo i nikad te nisam vidio.",
+      "Kalkulator ostaje u pretincu!",
+      "Udahni, izdahni, pomnoži.",
+      "Kolega se kladi u perec da ovo znaš.",
+      "Smiješ računati na prste. I na nožne.",
+      "Voziš kao raketa. Računaš li isto tako?",
+      "Moja baka ovo zna i u snu.",
+    ],
+    how: ({ a, b }) => `Koliko je ${num(a)} × ${num(b)}?`,
+    answer: "Odgovori",
+    erase: "Izbriši zadnju znamenku",
+    again: "Upiši broj, molim.",
+    right: "Točno! Bravo. Vozi oprezno!",
+    wrong: ({ a, b, result, seconds }) =>
+      `Nije točno: ${num(a)} × ${num(b)} = ${num(result)}. Opet si na početku, pješice, a auto ti je zaplijenjen na ${num(seconds)} s.`,
   },
 };
