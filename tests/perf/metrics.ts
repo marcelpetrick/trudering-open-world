@@ -27,6 +27,13 @@ export function fileBytes(root: string, suffix = ""): number {
     .reduce((sum, entry) => sum + statSync(join(entry.parentPath, entry.name)).size, 0);
 }
 
+/**
+ * REQ-104: the most bytes of the code that loads at the start. It had 1,593,228 before the game got its
+ * list of players, and all tasks of the race together may add 3 KB: the race itself loads later.
+ * docs/perf.md says how to raise it.
+ */
+export const START_JS_LIMIT = 1_593_228 + 3 * 1024;
+
 /** The most bytes of one part of the code that loads later, for example the rooms. */
 export const LATER_JS_LIMIT = 200_000;
 

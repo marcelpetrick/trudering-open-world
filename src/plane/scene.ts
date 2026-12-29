@@ -7,7 +7,7 @@
 import { createFigurePose, type FigurePose } from "../character/pose";
 import type { CarEffects } from "../fx";
 import { figureFits, type BodiesNow } from "../game/bodies";
-import type { Moment } from "../game/frame";
+import type { PlayerMoment } from "../game/frame";
 import { planeStart, pressFly, type Mode, type ModeState } from "../game/mode";
 import type { Flight, Play } from "../game/play";
 import { RADIUS, STEP, type MoveInput } from "../game/walker";
@@ -228,13 +228,13 @@ export function createPlaneScene(game: PlaneGame, options: PlaneOptions) {
       model.group.visible = play.flight !== undefined;
     },
     /** The houses and trees around are ready when V starts the airplane (REQ-057). */
-    warmUp: ({ view }: Pick<Moment, "view">) => {
+    warmUp: ({ view }: Pick<PlayerMoment, "view">) => {
       if (view === "fly") return;
       const { x, z } = view === "car" ? play.car : play.walker;
       solids.warmUp(x, z);
     },
     /** Fixed steps of the airplane, its model and its camera (REQ-057). */
-    fly({ seconds, steps, rest }: Moment, { forward, strafe, run }: MoveInput, rise: number) {
+    fly({ seconds, steps, rest }: PlayerMoment, { forward, strafe, run }: MoveInput, rise: number) {
       if (!play.flight) return;
       const { plane, pose, view } = play.flight;
       for (let step = 0; step < steps; step++) {

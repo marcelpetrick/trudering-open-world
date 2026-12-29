@@ -10,20 +10,13 @@
  * row in the README.
  */
 import { VEHICLES, type VehicleId } from "../car/spec";
+import * as keys from "../input/keys";
+import { SHIFT, SPACE, WAYS } from "../input/keys";
 import type { enMenus } from "../text/enMenus";
 import type { TouchMode } from "../touch/core";
 import type { LineEntry } from "../ui/controls";
 import type { Mode } from "./mode";
 import type { Seat } from "./play";
-
-/** The keys of the four ways; input.ts reads each way for itself. */
-export const WAYS = {
-  forward: ["KeyW", "ArrowUp"],
-  back: ["KeyS", "ArrowDown"],
-  left: ["KeyA", "ArrowLeft"],
-  right: ["KeyD", "ArrowRight"],
-} as const;
-const SHIFT = ["ShiftLeft", "ShiftRight"] as const;
 
 export const ALL_VEHICLES: readonly VehicleId[] = VEHICLES.map(({ id }) => id);
 /** What has a motor, and a body to repair. Nothing on the bicycle breaks (REQ-093). */
@@ -64,7 +57,7 @@ export const ACTIONS = {
     line: { walk: "walk", car: "drive", fly: "flight" },
   },
   /** S held walks backwards (REQ-071). */
-  call: { codes: ["KeyS"], press: "tap", seats: ["walk"], help: "call" },
+  call: { codes: [keys.CALL_KEY], press: "tap", seats: ["walk"], help: "call" },
   turn: {
     codes: [...WAYS.left, ...WAYS.right],
     ...{ press: "read", seats: SEATS, help: "turn", line: { car: "steer" } },
@@ -81,64 +74,85 @@ export const ACTIONS = {
     line: { walk: "look", fly: "look" },
   },
   /** On a touch screen the drag does it. */
-  back: { codes: ["KeyQ"], press: "read", seats: ALL_VEHICLES, help: "back" },
-  jump: { codes: ["Space"], press: "read", seats: ["pogo"], help: "jump" },
+  back: { codes: [keys.BACK_KEY], press: "read", seats: ALL_VEHICLES, help: "back" },
+  jump: { codes: [SPACE], press: "read", seats: ["pogo"], help: "jump" },
   handbrake: {
-    ...{ codes: ["Space"], press: "read", seats: ALL_VEHICLES, help: "jump" },
+    ...{ codes: [SPACE], press: "read", seats: ALL_VEHICLES, help: "jump" },
     line: { car: "handbrake" },
   },
-  climb: { codes: ["Space"], press: "read", seats: ["fly"], help: "jump", line: { fly: "climb" } },
+  climb: { codes: [SPACE], press: "read", seats: ["fly"], help: "jump", line: { fly: "climb" } },
   repair: {
-    ...{ codes: ["KeyR"], press: "read", seats: ["walk", "pogo", ...MOTOR_VEHICLES] },
+    ...{ codes: [keys.REPAIR_KEY], press: "read", seats: ["walk", "pogo", ...MOTOR_VEHICLES] },
     ...{ help: "repair", line: { car: "repair" } },
   },
   /** On the bicycle it is the bell. */
   honk: {
-    ...{ codes: ["KeyB"], press: "held", seats: [...ALL_VEHICLES, "fly", "pogo"], help: "honk" },
+    ...{
+      codes: [keys.HONK_KEY],
+      press: "held",
+      seats: [...ALL_VEHICLES, "fly", "pogo"],
+      help: "honk",
+    },
     ...{ line: { car: "honk", fly: "honk" }, free: true },
   },
   fire: {
-    ...{ codes: ["KeyT"], press: "once", seats: ["tank"], help: "fire" },
+    ...{ codes: [keys.FIRE_KEY], press: "once", seats: ["tank"], help: "fire" },
     ...{ line: { car: "fire" }, free: true },
   },
   drop: {
-    ...{ codes: ["KeyT"], press: "once", seats: ["fly"], help: "fire" },
+    ...{ codes: [keys.FIRE_KEY], press: "once", seats: ["fly"], help: "fire" },
     ...{ line: { fly: "drop" }, free: true },
   },
   load: {
-    ...{ codes: ["KeyX"], press: "once", seats: ["fly"], help: "load" },
+    ...{ codes: [keys.LOAD_KEY], press: "once", seats: ["fly"], help: "load" },
     ...{ line: { fly: "load" }, free: true },
   },
   /** In a house it says why it does not work, as pogo, picnic and fly do. */
   enter: {
-    ...{ codes: ["KeyF", "Enter", "NumpadEnter"], press: "once" },
+    ...{ codes: keys.ENTER_KEYS, press: "once" },
     ...{ seats: [...AFOOT, ...ALL_VEHICLES], help: "enter" },
     line: { walk: "enter", car: "leave" },
   },
-  vehicles: { ...menu("KeyG"), help: "vehicles", line: { walk: "vehicles", car: "vehicles" } },
-  pogo: { codes: ["KeyJ"], press: "once", seats: AFOOT, help: "pogo", line: { walk: "pogo" } },
+  vehicles: {
+    ...menu(keys.VEHICLES_KEY),
+    help: "vehicles",
+    line: { walk: "vehicles", car: "vehicles" },
+  },
+  pogo: {
+    codes: [keys.POGO_KEY],
+    press: "once",
+    seats: AFOOT,
+    help: "pogo",
+    line: { walk: "pogo" },
+  },
   picnic: {
-    ...{ codes: ["KeyP"], press: "once", seats: AFOOT, help: "picnic" },
+    ...{ codes: [keys.PICNIC_KEY], press: "once", seats: AFOOT, help: "picnic" },
     line: { walk: "picnic" },
   },
   /**
    * The race in a vehicle at a start line and while one runs (REQ-099); else the door, the crows or the
    * errand: src/inside/doorKey.ts has the one rule.
    */
-  use: { codes: ["KeyE"], press: "once", seats: SEATS, help: "errand" },
-  paint: { codes: ["KeyC"], press: "once", seats: ALL_VEHICLES, help: "paint" },
-  sink: { codes: ["KeyC"], press: "read", seats: ["fly"], help: "paint", line: { fly: "sink" } },
+  use: { codes: [keys.USE_KEY], press: "once", seats: SEATS, help: "errand" },
+  paint: { codes: [keys.PAINT_KEY], press: "once", seats: ALL_VEHICLES, help: "paint" },
+  sink: {
+    codes: [keys.PAINT_KEY],
+    press: "read",
+    seats: ["fly"],
+    help: "paint",
+    line: { fly: "sink" },
+  },
   fly: {
-    ...{ codes: ["KeyV"], press: "once", seats: SEATS, help: "plane" },
+    ...{ codes: [keys.PLANE_KEY], press: "once", seats: SEATS, help: "plane" },
     line: { walk: "fly", car: "fly", fly: "land" },
   },
-  sound: { ...menu("KeyU"), help: "sound" },
-  map: { ...menu("KeyM"), help: "map", line: { walk: "map", car: "map" } },
-  help: { ...menu("KeyH"), help: "help", line: { walk: "help", car: "help", fly: "help" } },
-  about: { ...menu("KeyI"), help: "about" },
-  options: { ...menu("KeyO"), help: "options" },
-  news: { ...menu("KeyL"), help: "news" },
-  minimap: { ...menu("KeyN"), help: "minimap" },
+  sound: { ...menu(keys.MUTE_KEY), help: "sound" },
+  map: { ...menu(keys.BIG_MAP_KEY), help: "map", line: { walk: "map", car: "map" } },
+  help: { ...menu(keys.HELP_KEY), help: "help", line: { walk: "help", car: "help", fly: "help" } },
+  about: { ...menu(keys.ABOUT_KEY), help: "about" },
+  options: { ...menu(keys.OPTIONS_KEY), help: "options" },
+  news: { ...menu(keys.CHANGELOG_KEY), help: "news" },
+  minimap: { ...menu(keys.MAP_KEY), help: "minimap" },
 } as const satisfies Readonly<Record<string, ActionRow>>;
 
 export type ActionId = keyof typeof ACTIONS;

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-063, A-62: the big map, its keys, its fingers and what it draws.
 import { afterEach, describe, expect, it } from "vitest";
+import { BIG_MAP_KEY } from "../../../src/input/keys";
 import {
-  BIG_MAP_KEY,
   isBigMapToggle,
   renderBigMap,
   type BigMapModel,

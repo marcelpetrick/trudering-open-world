@@ -6,6 +6,7 @@
  */
 import type { HornId } from "../audio/ownHorn";
 import { pressSiren } from "../car/ownSiren";
+import { soloPlayer } from "../players/player";
 import type { ButtonText } from "./actionTable";
 import type { Game } from "./features";
 import type { Seat } from "./play";
@@ -25,37 +26,38 @@ const SIREN: ButtonText = { name: "siren", label: "siren" };
 export function installHonk(game: Game) {
   // A person who turns would change the pictures of the scenes of the tests.
   if (game.scenes) return;
-  const { play } = game;
+  const player = soloPlayer(game);
+  const { play } = player;
   const nothing = () => undefined;
   /** Who sees or hears it. An error there leaves the horn itself as it is (REQ-080). */
   const notice = game.guard.part("honk", { off: nothing, restart: nothing });
-  const rides = () => game.seat() === "bicycle";
+  const rides = () => player.seat() === "bicycle";
   /**
    * REQ-098: a car of the street has a horn of its own, and the police car its siren. In the airplane
    * and on the pogo stick it only stands there.
    */
   function hornOfCar() {
     const { spec } = play.vehicle;
-    return game.seat() === spec.id ? spec.horn : undefined;
+    return player.seat() === spec.id ? spec.horn : undefined;
   }
 
-  game.actions.give("honk", {
+  player.actions.give("honk", {
     allowed() {
-      const seat = game.seat();
+      const seat = player.seat();
       // The wreck of the car does not matter to who flies or jumps beside it.
       return seat === "fly" || seat === "pogo" || play.session.wreck === undefined;
     },
     text: () => (rides() ? BELL : hornOfCar() === "siren" ? SIREN : undefined),
     press() {
       // The table lets a press through only in these seats.
-      const seat = game.seat() as Honking;
+      const seat = player.seat() as Honking;
       const own = hornOfCar();
       if (own === "siren") pressSiren(play.vehicle);
       else game.audio.ownHorn(own ?? HORN_OF[seat]);
       // Also while the sound is off.
       notice.run(() => {
         if (rides()) play.vehicle.ring?.();
-        const { x, z, height } = game.player();
+        const { x, z, height } = player.place();
         game.people()?.honk(x, z, height);
       }, undefined);
     },

@@ -46,7 +46,7 @@ export const busRiders: Feature = (game) => {
     const leave = game.frame.give("step", "riders", {
       guard: part,
       run(moment: Moment) {
-        const hasBus = game.play.vehicle.spec.id === "bus";
+        const hasBus = game.players.some(({ play }) => play.vehicle.spec.id === "bus");
         // After a load that failed the next bus asks again.
         if (hasBus && !hadBus && !later.now) {
           game.late.add("the passengers of the bus", () => (closed ? undefined : later.ahead()));

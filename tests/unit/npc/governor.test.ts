@@ -15,6 +15,7 @@ import { LEVELS, type CrowdReading, type CrowdState } from "../../../src/npc/lev
 import type { SizeState } from "../../../src/look/pictureSize";
 import type { QualitySetting } from "../../../src/look/quality";
 import type { People } from "../../../src/npc/scene";
+import { gameOfOne } from "../game/players";
 
 const SPARE: CrowdReading = { busy: 5, card: 10, late: 0, median: 16.7 };
 const FULL: CrowdReading = { busy: 10, card: 10, late: 0, median: 16.7 };
@@ -532,9 +533,10 @@ describe("REQ-091 the governor in the game", () => {
   /** A game with a made-up clock: each picture takes 1/60 s and `work` ms. */
   function game(driven = false, browser = false, nobody = false, quality: QualitySetting = "high") {
     const load = { busy: 0, drawn: 0, refused: 0, intervals: [] as number[] };
-    const now = { indoors: false, view: "walk" as Game["frame"]["now"]["view"], ticks: 0 };
+    const now = { ticks: 0 };
     const clock = { ms: 1000 };
-    const at = { x: 0, z: 0, speed: 0, height: 0 };
+    const at = { x: 0, z: 0, speed: 0, height: 0, state: "foot" };
+    const mode = { ground: "walk", flying: false };
     const eye = { x: 0, y: 3, z: 0 };
     const police = { phase: "idle" as string | undefined };
     const computer = {
@@ -569,7 +571,7 @@ describe("REQ-091 the governor in the game", () => {
     };
     const first = layer();
     openGovernor(
-      {
+      gameOfOne({
         ...{ computer: computer as Computer, guard: parts },
         frame: {
           ...{ now, load },
@@ -589,15 +591,15 @@ describe("REQ-091 the governor in the game", () => {
           listener = next;
           if (!nobody) next(first.people);
         },
-        player: () => at,
+        place: () => at,
         camera: { position: eye, quaternion: { x: 0, y: 0, z: 0, w: 1 } },
-        play: { session: { wreck: undefined }, car: {} },
+        play: { mode, session: { wreck: undefined }, car: {} },
         police: {
           get patrol() {
             return police.phase && { phase: police.phase };
           },
         },
-      } as unknown as Game,
+      }),
       ...(browser ? [] : [{ driven, now: () => clock.ms }]),
     );
     const picture = (work: number, ms = 1000 / 60) => {
@@ -614,7 +616,7 @@ describe("REQ-091 the governor in the game", () => {
       for (let i = 0; i < time * 60; i++) picture(work);
     };
     return {
-      ...{ load, now, clock, at, eye, police, computer, parts, errors, first, layer, picture },
+      ...{ load, mode, clock, at, eye, police, computer, parts, errors, first, layer, picture },
       seconds,
       get size() {
         return seen.pictureSize as NonNullable<typeof seen.pictureSize>;
@@ -703,8 +705,8 @@ describe("REQ-091 the governor in the game", () => {
 
   it.each<[string, (g: ReturnType<typeof game>, on: boolean) => void]>([
     ["a menu or a part that loads", (g, on) => (g.computer.menu = on)],
-    ["a house", (g, on) => (g.now.indoors = on)],
-    ["the airplane", (g, on) => (g.now.view = on ? "fly" : "walk")],
+    ["a house", (g, on) => (g.at.state = on ? "inside" : "foot")],
+    ["the airplane", (g, on) => (g.mode.flying = on)],
   ])("%s is no load and no spare time, and 5 s after it do not count, either", (_, set) => {
     const g = game();
     g.seconds(FIRST, 5);

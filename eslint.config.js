@@ -2,6 +2,23 @@
 import js from "@eslint/js";
 import { defineConfig } from "eslint/config";
 import tseslint from "typescript-eslint";
+import { FORBIDDEN, KEY_NAMES, NAMES_KEYS, READS_KEYS } from "./tests/unit/borders.ts";
+
+// REQ-104: only src/input knows the keys. The files that still break a rule stand in borders.ts.
+const NAMES = {
+  selector: `Literal[value=${KEY_NAMES}]`,
+  message: "The names of the keys stand in src/input/keys.ts.",
+};
+const READS = [
+  "MemberExpression[object.name=/^(event|key)$/][property.name=/^(code|key)$/]",
+  "ObjectPattern > Property[key.name='code'][value.type='Identifier']",
+].map((selector) => ({ selector, message: "Only src/input reads the key of an event." }));
+// The last block that fits a file gives the whole rule, so no file is in two of these blocks.
+const keyRule = (files, ignores, rules) =>
+  files.length === 0
+    ? []
+    : [{ files, ignores, rules: { "no-restricted-syntax": ["error", ...rules] } }];
+const only = (files, others) => files.filter((file) => !others.includes(file));
 
 export default defineConfig(
   {
@@ -41,4 +58,24 @@ export default defineConfig(
       ],
     },
   },
+  // REQ-104: the same table as in tests/unit/moduleBorders.test.ts.
+  FORBIDDEN.map(([folder, others]) => ({
+    files: [`src/${folder}/**/*.ts`],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex: `^(\\.\\./)+(${others.join("|")})/`,
+              message: `src/${folder} must not know ${others.join(", ")} (docs/tech.md, The interfaces).`,
+            },
+          ],
+        },
+      ],
+    },
+  })),
+  keyRule(["src/**/*.ts"], ["src/input/**", ...NAMES_KEYS, ...READS_KEYS], [NAMES, ...READS]),
+  keyRule(only(NAMES_KEYS, READS_KEYS), [], READS),
+  keyRule(only(READS_KEYS, NAMES_KEYS), [], [NAMES]),
 );

@@ -34,7 +34,7 @@ import type { createBreakScene } from "../street/breakScene";
 import type { loadWorld } from "../loadWorld";
 import { say } from "../text/language";
 import type { Notes } from "../ui/notes";
-import type { Moment } from "./frame";
+import type { PlayerMoment } from "./frame";
 import { carInput, looksBack, repairPressed, type TouchInput } from "./input";
 import { distanceToCar, DRIVERLESS, type Mode } from "./mode";
 import type { PlayerPlace } from "./playerPlace";
@@ -323,7 +323,7 @@ export function createDriving(game: DrivingGame, options: DrivingOptions) {
    * The fixed steps of the vehicle with its damage. One that was left while it rolled brakes to a
    * stop by itself, the handbrake on; a wreck burns out and a new car appears at the spawn.
    */
-  function move({ steps, view }: Pick<Moment, "steps" | "view">) {
+  function move({ steps, view }: Pick<PlayerMoment, "steps" | "view">) {
     profile?.begin("car");
     // Anything else that happens to the player ends the drive of the called car.
     const waits = view === "walk" && !play.chute && !play.toss?.figure && !police.holds;
@@ -384,7 +384,7 @@ export function createDriving(game: DrivingGame, options: DrivingOptions) {
      * The chase view widens with speed; the walk and fly views use the base view. The player can
      * look around from it, and it finds a free side of a tank that waits for an officer.
      */
-    chase: ({ seconds }: Pick<Moment, "seconds">) => {
+    chase: ({ seconds }: Pick<PlayerMoment, "seconds">) => {
       const { car, chase, vehicle } = play;
       const rear = updateChaseCamera(car, vehicle.root.position.y, seconds, chase, vehicle.spec);
       const { atTank } = police;
@@ -408,7 +408,7 @@ export function createDriving(game: DrivingGame, options: DrivingOptions) {
      * The engine, brakes, tyres and wind follow the car only on frames that stepped it, and the
      * tracks too. In the airplane the vehicle is off (REQ-057).
      */
-    sound: ({ steps, view }: Pick<Moment, "steps" | "view">) => {
+    sound: ({ steps, view }: Pick<PlayerMoment, "steps" | "view">) => {
       const { audio } = game;
       const { spec } = play.vehicle;
       driving = player().state === "car";
@@ -429,7 +429,7 @@ export function createDriving(game: DrivingGame, options: DrivingOptions) {
     },
 
     /** REQ-030: hold R in the car or within 4 m of it: from 0 to 100 % in 3 s. */
-    repair: ({ seconds, view }: Pick<Moment, "seconds" | "view">) => {
+    repair: ({ seconds, view }: Pick<PlayerMoment, "seconds" | "view">) => {
       repairing =
         repairPressed(keys, touch) &&
         canBreak() &&

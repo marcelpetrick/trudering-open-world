@@ -9,9 +9,11 @@ import type { Game } from "../game/features";
 import { STEP } from "../game/walker";
 import { messageOf } from "../guard/parts";
 import type { NpcEvent } from "../npc/simulation";
+import { soloPlayer } from "../players/player";
 import { numbers, onLanguage } from "../text/language";
 import type { Spoken, SpokenLine } from "../text/spoken/en";
 import type { Words } from "../text/words";
+import { soloView } from "../views/view";
 import { showSpeech } from "./speech";
 import { createSubtitles, NEAR, type Sight } from "./subtitles";
 import "./subtitles.css";
@@ -38,7 +40,7 @@ function lookOf({ matrixWorld }: Pick<Camera, "matrixWorld">) {
 const wideOf = ({ projectionMatrix }: Pick<Camera, "projectionMatrix">) =>
   1 / projectionMatrix.elements[0];
 
-type SubtitleGame = Pick<Game, "guard" | "frame" | "people" | "player" | "camera" | "speakers">;
+type SubtitleGame = Pick<Game, "guard" | "frame" | "people" | "players" | "views" | "speakers">;
 
 export function openSubtitles(game: SubtitleGame, page: Document, tables = TABLES): void {
   let close: () => unknown = () => undefined;
@@ -101,11 +103,11 @@ export function openSubtitles(game: SubtitleGame, page: Document, tables = TABLE
       guard: part,
       run(now) {
         put();
-        const player = game.player();
+        const player = soloPlayer(game).place();
         // Nobody reads a shout from far below.
         hearStreet(player.height > NEAR);
         hearBubbles();
-        const { camera } = game;
+        const { camera } = soloView(game);
         const sight = now.indoors
           ? ROOM
           : { player, camera: camera.position, look: lookOf(camera), wide: wideOf(camera) };

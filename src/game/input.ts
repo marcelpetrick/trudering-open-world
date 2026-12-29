@@ -1,14 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import type { CarInput } from "../car/physics";
-import { ACTIONS, ACTION_IDS, WAYS, rowOf } from "./actionTable";
+import { ACTIVATE, HELP_KEY, TAB, WAYS } from "../input/keys";
+import { ACTIONS, ACTION_IDS, rowOf } from "./actionTable";
 import type { MoveInput } from "./walker";
 
-/** Shows or hides the help overlay (REQ-048). Esc closes it too, by the dialog itself. */
-export const [HELP_KEY] = ACTIONS.help.codes;
-/** Opens the paint shop while the car stands at a car repair shop (REQ-050). */
-export const [PAINT_KEY] = ACTIONS.paint.codes;
-/** Keys that press a focused button or link. */
-const ACTIVATE = ["Enter", "NumpadEnter", "Space"];
 /** Below this speed (m/s) the brake key drives the other way instead of braking. */
 const STANDSTILL = 0.1;
 
@@ -106,8 +101,8 @@ export function routeKey(
   code: string,
   onControl: boolean,
 ): { navigating: boolean; toPage: boolean } {
-  if (code === "Tab") return { navigating: true, toPage: false };
-  const toPage = navigating && onControl && ACTIVATE.includes(code);
+  if (code === TAB) return { navigating: true, toPage: false };
+  const toPage = navigating && onControl && ACTIVATE.some((key) => key === code);
   return { navigating: toPage || (navigating && !isGameKey(code)), toPage };
 }
 

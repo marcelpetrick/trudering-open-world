@@ -2,7 +2,6 @@
 import { describe, expect, it } from "vitest";
 import {
   GAME_KEY_CODES,
-  HELP_KEY,
   NO_TOUCH,
   carInput,
   flyRise,
@@ -15,6 +14,7 @@ import {
   routeKey,
   type TouchInput,
 } from "../../src/game/input";
+import { HELP_KEY } from "../../src/input/keys";
 
 describe("moveInput", () => {
   it("is idle without keys", () => {

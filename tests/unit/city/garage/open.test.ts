@@ -10,12 +10,12 @@ import type { GarageHost } from "../../../../src/city/garage/desk";
 import { tankGarage } from "../../../../src/city/garage/feature";
 import { OLIVE, openGarage } from "../../../../src/city/garage/open";
 import { DOOR_REACH, GARAGE, HOUSE, placeAt, TANK_OUT } from "../../../../src/city/garage/site";
-import type { Game } from "../../../../src/game/features";
 import type { Moment, Work } from "../../../../src/game/frame";
 import { createTakeCar } from "../../../../src/game/takeCar";
 import { createBreakables } from "../../../../src/street/breakables";
 import { emptyStreetLife, LENS_HEIGHT } from "../../../../src/street/furniture";
 import { asVehicle, fakeVehicle, flatGame, GROUND, heightAt } from "../../game/flatGame";
+import { gameOfOne } from "../../game/players";
 
 type Shown = NonNullable<Window["__game"]>;
 const FRONT = HOUSE.length / 2;
@@ -73,7 +73,7 @@ function setup({ compiled = Promise.resolve() } = {}) {
   const game = {
     ...{ play, guard: base.parts, groundAt: heightAt, bodiesNow: base.bodiesNow, scenes: false },
     ...{ audio: { burst }, ear: () => ({ ...play.walker, y: GROUND }), tankGarage: host },
-    ...{ seat: () => state.seat, held: () => state.held, player: base.player },
+    ...{ seat: () => state.seat, held: () => state.held, place: base.player },
     compile: vi.fn(() => compiled),
     late: { add: (_name: string, load: () => Promise<unknown>) => late.push(load) },
     view: { add: (view: Shown) => (state.view = view) },
@@ -111,7 +111,7 @@ function setup({ compiled = Promise.resolve() } = {}) {
       { ...placeAt(along, across), heading: 0, speed: 0, steerAngle: 0 },
       { length: 0.6, width: 0.6, crushes: false },
     );
-  const all = { game: game as unknown as Game, host, state, play, own, scene, group, breakables };
+  const all = { game: gameOfOne(game), host, state, play, own, scene, group, breakables };
   return {
     ...all,
     ...base.parts,

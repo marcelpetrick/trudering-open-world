@@ -2317,7 +2317,12 @@ The route was measured in Node.js on the shipped streets, at a load average of 5
 2. Read the actual and allowed values if the check fails. The check fails for growth strictly
    above 10 % in draw calls, triangles, JavaScript bytes of the start or world bytes. It also fails
    for a JavaScript part that loads later and has more than 200,000 bytes.
-3. If the owner accepts the cost, run `npm run bench -- --update-baseline`. Check the
+3. The code of the start has a second, smaller limit: `START_JS_LIMIT` in
+   [metrics.ts](../tests/perf/metrics.ts), 1,596,300 bytes. That is the size before the game got its list
+   of players (1,593,228 bytes) and 3 KB for all tasks of the race together (REQ-104). Load a new part
+   with `import()` before you raise it. If a part of another requirement needs the room, raise the
+   number by the bytes of that part and write the reason here.
+4. If the owner accepts the cost, run `npm run bench -- --update-baseline`. Check the
    [baseline diff](../tests/perf/baseline.json). Add the old values, new values and reason here.
    Run the pipeline again and check that the budget passes.
 

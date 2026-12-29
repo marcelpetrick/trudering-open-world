@@ -9,6 +9,7 @@ import { bringQuiz, SHOWS } from "../../../src/police/quizScene";
 import type { Quiz } from "../../../src/police/scene";
 import { sayMenu } from "../../../src/text/sayMenu";
 import { flatGame } from "../game/flatGame";
+import { gameOfOne } from "../game/players";
 import { all, TestElement, textOf } from "../ui/testDom";
 
 /** An element that knows what the window needs of a browser. */
@@ -58,7 +59,7 @@ function setup() {
   const letGo = vi.fn();
   const add = vi.fn<Game["view"]["add"]>();
   bringQuiz(
-    {
+    gameOfOne({
       ...{ ...game, letGo, wayHome: { go, settled }, frame: { now, load }, view: { add } },
       police: {
         attachQuiz(late: Quiz) {
@@ -66,7 +67,7 @@ function setup() {
           return detach;
         },
       },
-    } as unknown as Game,
+    }),
     7,
     { a: 6, b: 7 },
   );

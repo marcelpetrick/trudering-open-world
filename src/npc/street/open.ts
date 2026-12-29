@@ -10,6 +10,7 @@ import type { BodyKind } from "../../game/bodies";
 import type { Game } from "../../game/features";
 import { createJoin } from "../../game/late";
 import type { Seat } from "../../game/play";
+import { soloPlayer, type Player } from "../../players/player";
 import { speech } from "../../ui/speech";
 import type { RoadGraph } from "../graph";
 import type { LayerLife } from "../index";
@@ -19,9 +20,9 @@ import type { XZ } from "./nearMiss";
 
 export type StreetGame = Pick<
   Game,
-  "guard" | "onPeople" | "compile" | "view" | "player" | "seat" | "held" | "ear" | "groundAt"
+  "guard" | "onPeople" | "compile" | "view" | "players" | "ear" | "groundAt" | "audio" | "collider"
 > &
-  Pick<Game, "audio" | "collider" | "bodiesNow" | "lanes">;
+  Pick<Game, "bodiesNow" | "lanes">;
 
 /** Nobody speaks to somebody in a house or high above the street. */
 const AWAY: readonly Seat[] = ["inside", "fly", "chute"];
@@ -40,12 +41,15 @@ const OWN_AND_POLICE: readonly BodyKind[] = [
 ];
 
 /** What stands near the player, for the dogs. */
-export function createNearBodies({ bodiesNow, player }: Pick<Game, "bodiesNow" | "player">) {
+export function createNearBodies(
+  { bodiesNow }: Pick<Game, "bodiesNow">,
+  player: Pick<Player, "place">,
+) {
   let parked: readonly Box[] = [];
   let steps = 0;
   let read: XZ = { x: Infinity, z: Infinity };
   return (): readonly Box[] => {
-    const { x, z } = player();
+    const { x, z } = player.place();
     if (steps-- <= 0 || Math.hypot(x - read.x, z - read.z) > PARKED_WAY) {
       steps = PARKED_STEPS;
       read = { x, z };
@@ -58,19 +62,20 @@ export function createNearBodies({ bodiesNow, player }: Pick<Game, "bodiesNow" |
 }
 
 function worldOf(game: StreetGame, { walk }: RoadGraph): LifeWorld {
+  const player = soloPlayer(game);
   /** How loud something on the ground is where the player hears it. */
   function gainAt({ x, z }: XZ): number {
-    const ear = game.ear();
+    const ear = game.ear({ x, z });
     return honkGain(Math.hypot(x - ear.x, game.groundAt(x, z) - ear.y, z - ear.z));
   }
   return {
     walk,
     heightAt: game.groundAt,
     insideFootprint: game.collider.insideFootprint,
-    player: game.player,
-    drives: () => game.player().state === "car",
-    quiet: () => game.held() || AWAY.includes(game.seat()),
-    bodies: createNearBodies(game),
+    player: () => player.place(),
+    drives: () => player.place().state === "car",
+    quiet: () => player.held() || AWAY.includes(player.seat()),
+    bodies: createNearBodies(game, player),
     speech,
     talk: (at, manner) => {
       game.audio.shout(gainAt(at), manner);

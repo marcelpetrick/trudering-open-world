@@ -4,6 +4,7 @@
 // minimap opens it. It is a dialog as the other overlays, so the game goes on behind it.
 import type { WorldBounds } from "../game/worldArea";
 import type { createBackdrop } from "../map/backdrop";
+import { BIG_MAP_KEY, ENTER } from "../input/keys";
 import { layoutLabels, type Label } from "../map/labels";
 import {
   GARAGE_MARK,
@@ -34,9 +35,6 @@ import type { StreetLine } from "../signs/streetLookup";
 import { inLanguage, say, type Texts } from "../text/language";
 import { CAR, ERRAND, OUTLINE, PLAYER, TEXT, context2d, createPen } from "./mapInk";
 import { canvasAngle, type MapErrand, type MapPoint, type MapPose } from "./minimap";
-
-/** The key that shows or hides the big map (A-62). It is not a game key: the game never reads it. */
-export const BIG_MAP_KEY = "KeyM";
 
 /** What moves on the map. */
 export interface BigMapNow {
@@ -405,7 +403,7 @@ export function renderBigMap(container: HTMLElement, model: BigMapModel): BigMap
   dialog.addEventListener("keydown", (event) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const onMap = event.target === canvas;
-    const act = onMap && event.key === "Enter" ? chooseMiddle : keys[event.key];
+    const act = onMap && event.key === ENTER ? chooseMiddle : keys[event.key];
     if (!act) return;
     event.preventDefault();
     aiming = onMap;

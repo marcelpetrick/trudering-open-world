@@ -11,6 +11,7 @@ import type { VehicleModel } from "../../car/vehicleModel";
 import { boxContact, type Box } from "../../cars/collision";
 import type { Game } from "../../game/features";
 import { STEP } from "../../game/walker";
+import { nearestPlayer, soloPlayer } from "../../players/player";
 import type { Steps } from "../../guard/steps";
 import { markMovers } from "../../shadows";
 import { takeAway } from "../../takeAway";
@@ -45,7 +46,7 @@ const NOTHING: GarageState = {
 };
 
 export function openGarage(game: Game) {
-  const { play, tankGarage: host } = game;
+  const { tankGarage: host } = game;
   const groundAt = (x: number, z: number) => game.groundAt(x, z);
   let state: () => GarageState = () => NOTHING;
   let close: () => void = () => undefined;
@@ -106,7 +107,7 @@ export function openGarage(game: Game) {
       let bodies: readonly Box[] | undefined;
       return (along) => {
         // The figure of a player who drives or flies stays where they got in.
-        const afoot = ["walk", "pogo"].includes(game.seat());
+        const afoot = game.players.some((player) => ["walk", "pogo"].includes(player.seat()));
         bodies ??= game.bodiesNow({ without: afoot ? [] : ["walker"] });
         const way = wayOut(along);
         return bodies.some((one) => boxContact(way, one) !== undefined);
@@ -133,7 +134,7 @@ export function openGarage(game: Game) {
     function step(steps: number) {
       const { phase } = rollout;
       if (phase === "out") return;
-      const { x, z } = game.player();
+      const { x, z } = nearestPlayer(game.players, GARAGE).place();
       const near = Math.hypot(x - GARAGE.x, z - GARAGE.z) < BUILD_FROM;
       if (!model && (near || phase === "opening")) build();
       if (phase === "shut") return;
@@ -154,8 +155,11 @@ export function openGarage(game: Game) {
     }
 
     /** The player of the one-player game while they walk and are free. */
-    const own = () => (game.seat() === "walk" && !game.held() ? play.walker : undefined);
-    const offers = (from: typeof play.walker | { x: number; z: number } | undefined) =>
+    const own = () => {
+      const player = soloPlayer(game);
+      return player.seat() === "walk" && !player.held() ? player.play.walker : undefined;
+    };
+    const offers = (from: { x: number; z: number } | undefined) =>
       from !== undefined && rollout.phase === "shut" && doorGap(from) <= DOOR_REACH;
 
     host.desk = {
@@ -163,7 +167,7 @@ export function openGarage(game: Game) {
       press: (from = own()) =>
         part.run(() => {
           if (!offers(from)) return false;
-          const ear = game.ear();
+          const ear = game.ear(GARAGE);
           game.audio.burst("shutter", throwLevel(Math.hypot(GARAGE.x - ear.x, GARAGE.z - ear.z)));
           return rollout.press();
         }, false),

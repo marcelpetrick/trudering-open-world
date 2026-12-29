@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { isGameKey } from "../game/input";
+import { ACTIVATE, ARROWS, SHIFT, SPACE } from "../input/keys";
 
 /**
  * The button set shown: "pogo" is walking on the pogo stick (REQ-047), "chute" under the parachute
@@ -54,8 +55,7 @@ export function switchesToKeyboard(
     !altKey &&
     !ctrlKey &&
     !metaKey &&
-    code !== "ShiftLeft" &&
-    code !== "ShiftRight" &&
+    !SHIFT.some((key) => key === code) &&
     isGameKey(code)
   );
 }
@@ -65,9 +65,9 @@ export type FocusControl = "button" | "checkbox" | "range";
 
 /** The game keys that work the focused control itself; the game gets all others. */
 const CONTROL_KEYS: Readonly<Record<FocusControl, readonly string[]>> = {
-  button: ["Space", "Enter", "NumpadEnter"],
-  checkbox: ["Space"],
-  range: ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"],
+  button: ACTIVATE,
+  checkbox: [SPACE],
+  range: ARROWS,
 };
 
 export function controlKeeps(control: FocusControl, code: string): boolean {

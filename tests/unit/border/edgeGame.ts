@@ -9,13 +9,14 @@ import { newCarSession } from "../../../src/car/session";
 import { redHatchback, type VehicleSpec } from "../../../src/car/spec";
 import type { Particle } from "../../../src/fx/particles";
 import type { BodySources } from "../../../src/game/bodies";
-import type { Game } from "../../../src/game/features";
-import type { Moment, Work } from "../../../src/game/frame";
+import type { PlayerMoment, Work } from "../../../src/game/frame";
 import type { Play } from "../../../src/game/play";
 import { playerPlace } from "../../../src/game/playerPlace";
 import { spawnWalker } from "../../../src/game/walker";
+import { soloPlayer } from "../../../src/players/player";
 import type { NoteText } from "../../../src/ui/notes";
 import { asVehicle, fakeVehicle, flatGame, GROUND, heightAt } from "../game/flatGame";
+import { gameOfOne } from "../game/players";
 
 export const DRIVING: Play["mode"] = { ground: "car", flying: false };
 /** On the line in the north. A car there looks out of the map. */
@@ -35,7 +36,7 @@ export async function edgeGame({ spec, start, bodies, scenes = false, bare }: Se
   const flat = flatGame(bodies && { bodies }, { vehicle: asVehicle(vehicle), ...start });
   const { play, parts, camera, walkerWorld } = flat;
   const now = { held: false, called: false, calm: false, inHouse: false, pound: false };
-  const slots = new Map<string, Work>();
+  const slots = new Map<string, Work<"player">>();
   const values: { edge?: { posts?: number; throws?: number; flying?: boolean } } = {};
   const puffs: Particle[] = [];
   const takeAway = vi.fn();
@@ -51,8 +52,8 @@ export async function edgeGame({ spec, start, bodies, scenes = false, bare }: Se
       ...{ chute: play.chute ?? play.toss?.figure, groundAt: heightAt },
     });
   const late: (() => unknown)[] = [];
-  const game = {
-    ...{ scenes, play, player, camera, guard: parts, groundAt: heightAt },
+  const game = gameOfOne({
+    ...{ scenes, play, place: player, camera, guard: parts, groundAt: heightAt },
     ...{ held: () => now.held, called: () => now.called, calm: () => now.calm },
     bodiesNow: flat.bodiesNow,
     police: {
@@ -65,7 +66,7 @@ export async function edgeGame({ spec, start, bodies, scenes = false, bare }: Se
       play.previousWalker = play.walker;
     },
     frame: {
-      give(list: string, name: string, work: Work) {
+      give(list: string, name: string, work: Work<"player">) {
         slots.set(`${list} ${name}`, work);
         return () => void slots.delete(`${list} ${name}`);
       },
@@ -89,7 +90,8 @@ export async function edgeGame({ spec, start, bodies, scenes = false, bare }: Se
         ? undefined
         : { surfaceAt: (x: number) => (Math.abs(x) < 4 ? "carriageway" : "other") },
     },
-  } as unknown as Game;
+  });
+  const one = soloPlayer(game);
   edgeOfMap(game);
   for (const work of late) await work();
 
@@ -106,7 +108,7 @@ export async function edgeGame({ spec, start, bodies, scenes = false, bare }: Se
     if (view === "walk") for (let i = 0; i < steps; i++) figure?.step();
     const work = slots.get("step border");
     work?.guard?.run(() => {
-      work.run({ steps, view, seconds: steps / 60 } as Moment);
+      work.run({ steps, view, seconds: steps / 60 } as PlayerMoment, one);
     }, undefined);
   }
   const run = (steps: number) => {
@@ -117,11 +119,11 @@ export async function edgeGame({ spec, start, bodies, scenes = false, bare }: Se
     play.session = { ...fresh, car: { ...fresh.car, speed }, damage: play.session.damage };
   };
   const putWalker = (x: number, z: number) => {
-    game.placeWalker({ x, z }, 0);
+    one.placeWalker({ x, z }, 0);
   };
   const edge = () => values.edge;
   return {
-    ...{ game, play, parts, vehicle, camera, now, slots, puffs, calls, late, edge },
+    ...{ game, one, play, parts, vehicle, camera, now, slots, puffs, calls, late, edge },
     ...{ picture, run, putCar, putWalker },
   };
 }

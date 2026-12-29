@@ -5,9 +5,12 @@
  * test view (`game.view.add`) and puts what loads late into the queue (`game.late.add`). main.ts
  * calls `installFeatures` once, when the frame is there and before the first picture.
  *
+ * REQ-104: the game has a list of players, and one player is a list with one entry. How a part asks for
+ * a player, a view or a rule stands in docs/tech.md, "The interfaces".
+ *
  * Still to come with the part that brings it: `splash`, the drops of a burst balloon (REQ-096).
  */
-import type { Camera, Object3D, Scene } from "three";
+import type { Object3D, Scene } from "three";
 import type { GameAudio } from "../audio/facade";
 import { edgeOfMap } from "../border/feature";
 import { installRampCheers } from "../car/cheers";
@@ -27,6 +30,8 @@ import { streetLife } from "../npc/street/feature";
 import type { Solids } from "../plane/solids";
 import { policeFeature } from "../police/feature";
 import { busRiders } from "../riders/scene";
+import type { Rules } from "../modes/rules";
+import type { Player } from "../players/player";
 import type { PoliceScene } from "../police/scene";
 import type { WayHome } from "../police/sendHome";
 import type { StreetLifeData } from "../street/furniture";
@@ -35,12 +40,10 @@ import { races } from "../race/scene";
 import type { Breakables } from "../street/breakables";
 import type { PostField } from "../street/posts";
 import { installThrows } from "../throws/scene";
-import type { Gauges } from "../ui/gauges";
-import type { Notes } from "../ui/notes";
+import type { View } from "../views/view";
 import { wildlife } from "../wildlife/near";
 import type { Speaker } from "../ui/speech";
 import { subtitles } from "../ui/subtitlesFeature";
-import type { Actions } from "./actions";
 import type { BodiesNow } from "./bodies";
 import type { BorrowHost } from "./borrowBike";
 import { bikesToBorrow } from "./borrowNear";
@@ -50,26 +53,18 @@ import type { TestView } from "./debug";
 import type { Frame } from "./frame";
 import { installHonk } from "./honk";
 import type { LateQueue } from "./late";
-import type { Play, Seat } from "./play";
-import type { PlayerPlace } from "./playerPlace";
 
 export interface Game {
   /** The scenes of the tests run by hand. A feature that would change their pictures stays away. */
   readonly scenes: boolean;
-  /** The state that all parts share and change. */
-  readonly play: Play;
-  /** Where the player is, how they move and how high above the ground. */
-  player(): PlayerPlace;
-  /** The same in one word: it decides what a key does. */
-  seat(): Seat;
-  /** The police hold the player: no key does anything but look around. */
-  held(): boolean;
-  /** The called car (REQ-071) is on its way and drives by itself. */
-  called(): boolean;
-  /** Puts the walker on their feet at a place, or at the height `y` in the air. */
-  placeWalker(spot: { readonly x: number; readonly z: number }, heading: number, y?: number): void;
-  /** The keys and the touch buttons: `actions.give("boost", { press, release, allowed })`. */
-  readonly actions: Actions;
+  /** Everybody at the keyboard, one at least. It is live: a player may join later. */
+  readonly players: readonly Player[];
+  /** Calls `listener` for each player of now at once, and for each one who joins later. */
+  onPlayer(listener: (player: Player) => void): void;
+  /** The rectangles of the canvas, one for each player. Ask each time: one may join later. */
+  readonly views: readonly View[];
+  /** What the mode of now allows: ask when you need it, do not keep it. */
+  readonly rules: Rules;
   /** Lets go of every key and touch control, before a dialog opens. */
   letGo(): void;
   /** Back to the start on foot, without the vehicle (REQ-100). */
@@ -84,32 +79,30 @@ export interface Game {
   /** REQ-091: what the size of the crowd goes by. */
   readonly computer: Computer;
 
-  /** The short notes at the top of the page, and the bars beside the dial (REQ-084). */
-  readonly notes: Notes;
-  readonly gauges: Gauges;
-
   /** Who says something in a bubble of their own: in the arrest scene and in a house (REQ-084). */
   speakers(): readonly Speaker[];
 
   readonly scene: Scene;
-  /** The camera of the world outside. */
-  readonly camera: Camera;
   /** Builds the shaders of a group beside the game. It ends also when the graphics card is gone. */
   compile(group: Object3D): Promise<void>;
   /** Adds a late group to the scene once its shaders are built; the result takes it out. */
   join(group: Object3D): () => void;
   readonly effects: Pick<CarEffects, "puff" | "dust" | "bump">;
-  /** The player asks for calm: less motion, and quieter surprises. */
+  /** The computer asks for calm: less motion, and quieter surprises. */
   calm(): boolean;
 
   /** The sound of now: after an error the guard makes a new one, so do not keep it. */
   readonly audio: GameAudio;
-  /** Where the player hears from; in a house the walls count as height. */
-  ear(): { readonly x: number; readonly y: number; readonly z: number };
+  /** Where the player nearest to a place hears from; in a house the walls count as height. */
+  ear(from: { readonly x: number; readonly z: number }): {
+    readonly x: number;
+    readonly y: number;
+    readonly z: number;
+  };
 
   /** The ground with the roads and the ramps (m). */
   groundAt(x: number, z: number): number;
-  /** The camera sees a car that stands there; houses in between do not count. */
+  /** A view sees a car that stands there; houses in between do not count. */
   canSee(x: number, z: number): boolean;
   /** Houses and trunks on the ground, and as solids in the air. */
   readonly collider: Collider;

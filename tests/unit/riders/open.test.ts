@@ -5,10 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createCarCollisionGrid } from "../../../src/car/collision";
 import { bus as BUS } from "../../../src/car/busSpec";
 import { redHatchback } from "../../../src/car/spec";
-import type { Game } from "../../../src/game/features";
 import type { Moment, Work } from "../../../src/game/frame";
 import { seatOf } from "../../../src/game/play";
 import type { People } from "../../../src/npc/scene";
+import type { Player } from "../../../src/players/player";
 import { createNpcSimulation, type Guest } from "../../../src/npc/simulation";
 import * as late from "../../../src/riders/open";
 import { busRiders } from "../../../src/riders/scene";
@@ -16,6 +16,7 @@ import { berthAt, type Berth } from "../../../src/riders/stops";
 import { spoken as german } from "../../../src/text/de";
 import { say, setLanguage } from "../../../src/text/language";
 import { asVehicle, fakeVehicle, flatGame } from "../game/flatGame";
+import { gameOfOne } from "../game/players";
 import { busAt, site, street } from "./street";
 
 vi.mock("../../../src/riders/open", async (original) => {
@@ -76,10 +77,10 @@ function setup({
   };
   let listener: (layer: People) => void = () => undefined;
   let view: Pick<NonNullable<Window["__game"]>, "riders"> = {};
-  const notes = vi.fn<Game["notes"]["show"]>();
+  const notes = vi.fn<Player["notes"]["show"]>();
   const missing = vi.fn();
-  const game = {
-    ...{ scenes, play, player: flat.player, bodiesNow: flat.bodiesNow },
+  const game = gameOfOne({
+    ...{ scenes, play, place: flat.player, bodiesNow: flat.bodiesNow },
     seat: () => seatOf(flat.player().state, play.vehicle.spec.id),
     held: () => now.held,
     police: {
@@ -112,7 +113,7 @@ function setup({
         surfaceAt: (x: number) => (Math.abs(x) < 3 ? "carriageway" : "sidewalk"),
       },
     },
-  } as unknown as Game;
+  });
   play.session = { ...play.session, car: { ...play.car, ...busAt(-200), speed: 0 } };
   busRiders(game);
 

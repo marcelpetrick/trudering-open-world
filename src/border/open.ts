@@ -3,10 +3,12 @@
 import { throwLevel } from "../audio/throwSound";
 import { createRandom } from "../fx/random";
 import type { Game } from "../game/features";
-import type { Moment } from "../game/frame";
+import type { PlayerMoment } from "../game/frame";
 import type { Part } from "../guard/parts";
+import { soloPlayer } from "../players/player";
 import { takeAway } from "../takeAway";
 import { say } from "../text/language";
+import { soloView } from "../views/view";
 import { blast } from "./blast";
 import type { LandingWorld } from "./landing";
 import { createMarker } from "./marker";
@@ -20,7 +22,9 @@ const HEAVY = 2;
 
 /** The edge in the game. `first` is the number of the first line that the player reads. */
 export function openEdge(game: Game, part: Pick<Part, "run">, first: number) {
-  const { play, effects } = game;
+  const { effects } = game;
+  const player = soloPlayer(game);
+  const { play } = player;
   const { roads, area } = game.world;
   const world: LandingWorld = {
     border: createBorder(area.circles),
@@ -38,11 +42,11 @@ export function openEdge(game: Game, part: Pick<Part, "run">, first: number) {
   let line = first;
 
   const levelAt = ({ x, y, z }: { readonly x: number; readonly y: number; readonly z: number }) => {
-    const ear = game.ear();
+    const ear = game.ear({ x, z });
     return throwLevel(Math.hypot(x - ear.x, y - ear.y, z - ear.z));
   };
-  const toss = createToss(game, {
-    ...{ world, called: () => game.called(), guard: part },
+  const toss = createToss(game, player, {
+    ...{ world, called: () => player.called(), guard: part },
     thrown(at, { long }, mine) {
       for (const particle of blast(at, long, random)) effects.puff(particle);
       game.audio.burst("bang", levelAt(at));
@@ -52,7 +56,7 @@ export function openEdge(game: Game, part: Pick<Part, "run">, first: number) {
       effects.bump(1);
       // The next one each time, so never the same twice in a row.
       const number = line++;
-      game.notes.show("border", () => {
+      player.notes.show("border", () => {
         const { thrown } = say().border;
         return thrown[number % thrown.length] as string;
       });
@@ -64,7 +68,11 @@ export function openEdge(game: Game, part: Pick<Part, "run">, first: number) {
       if (mine) effects.bump(0.7 * weight);
     },
   });
-  const view = createTossView(game);
+  const view = createTossView({
+    ...{ play, camera: soloView(game).camera },
+    groundAt: (x, z) => game.groundAt(x, z),
+    calm: () => game.calm(),
+  });
 
   return {
     /** The posts that show now, and the throws so far. */
@@ -72,11 +80,11 @@ export function openEdge(game: Game, part: Pick<Part, "run">, first: number) {
       return { posts: marker.posts, throws: toss.count, flying: toss.flying };
     },
     /** After the vehicle and the figure have moved, and before the sounds follow the camera. */
-    step({ steps, view: seen }: Moment) {
-      const { x, z } = game.player();
+    step({ steps, view: seen }: PlayerMoment) {
+      const { x, z } = player.place();
       marker.show(x, z);
       if (seen !== "fly" || play.flight) toss.watch(steps);
-      view.show(toss.vehicle, seen === "car" && !game.held());
+      view.show(toss.vehicle, seen === "car" && !player.held());
     },
     close() {
       toss.end();

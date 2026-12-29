@@ -12,6 +12,7 @@ import { STEP } from "../game/walker";
 import { REACT_SECONDS } from "../npc/splash";
 import type { Plane } from "../plane/flight";
 import { takeAway } from "../takeAway";
+import { soloView } from "../views/view";
 import { createBalloons, type Hanging } from "./balloons";
 import { createBreakWatch } from "./broken";
 import {
@@ -106,10 +107,10 @@ export async function openThrows(game: Game) {
     const { at, size } = markOf(burst, groundAt);
     marks.add(at, size, bursts);
     const floor = groundAt(x, z);
-    const { x: eyeX, y: eyeY, z: eyeZ } = game.camera.position;
+    const { x: eyeX, y: eyeY, z: eyeZ } = soloView(game).camera.position;
     const scale = splashScale(Math.hypot(x - eyeX, y - eyeY, z - eyeZ));
     for (const drop of spray(burst, floor, random, scale)) game.effects.puff(drop);
-    const ear = game.ear();
+    const ear = game.ear(burst);
     const level = loudness(Math.hypot(x - ear.x, y - ear.y, z - ear.z));
     game.audio.burst(load === "water" ? "splash" : "splat", level);
     if (y - floor >= SPLASH_BELOW) return;

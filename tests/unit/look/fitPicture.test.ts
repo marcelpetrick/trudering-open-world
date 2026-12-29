@@ -2,25 +2,26 @@
 // REQ-073: what the game tells the rule of the picture size, and when a change has to wait.
 import { describe, expect, it } from "vitest";
 import { openPictureSize, type SizeGame } from "../../../src/look/fitPicture";
+import { gameOfOne } from "../game/players";
 
 describe("REQ-073 the size in the game", () => {
   /** A player who drives at 10 m/s on a card that is too slow. */
   function game() {
-    const player = { x: 0, z: 0, speed: 10, height: 0 };
+    const player = { x: 0, z: 0, speed: 10, height: 0, state: "car" };
     const eye = { x: 0, y: 3, z: -6 };
     const quaternion = { x: 0, y: 0, z: 0, w: 1 };
-    const now = { indoors: false };
     const car: { flight?: object } = {};
     const session: { wreck: number | undefined } = { wreck: undefined };
     // The edge of the map puts this object in place for the whole game (src/border/toss.ts).
     const toss: { vehicle?: object | undefined; figure?: object | undefined } = {};
     const play = { car, session, toss };
     const choice = { smooth: true };
-    const size = openPictureSize({
-      computer: { quality: "high", smooth: () => choice.smooth },
+    const parts = gameOfOne({
       camera: { position: eye, quaternion },
-      ...{ frame: { now }, play, player: () => player },
-    } as unknown as SizeGame);
+      ...{ play, place: () => player },
+    });
+    const computer = { quality: "high", smooth: () => choice.smooth };
+    const size = openPictureSize({ ...parts, computer } as unknown as SizeGame);
     const clock = { seconds: 100 };
     const picture = (gap = 1 / 60) => {
       clock.seconds += gap;
@@ -35,7 +36,7 @@ describe("REQ-073 the size in the game", () => {
       }
       return size.state.share;
     }
-    return { size, player, quaternion, now, car, session, play, choice, clock, picture, drive };
+    return { size, player, quaternion, car, session, play, choice, clock, picture, drive };
   }
 
   it("gets smaller on the way, and is sharp for a player who stands still", () => {
@@ -65,7 +66,7 @@ describe("REQ-073 the size in the game", () => {
   it("is sharp in a house", () => {
     const g = game();
     g.drive(13);
-    g.now.indoors = true;
+    g.player.state = "inside";
     expect(g.picture()).toBe(1);
   });
 
@@ -94,7 +95,7 @@ describe("REQ-073 the size in the game", () => {
     const g = game();
     g.drive(13);
     before(g);
-    g.now.indoors = true;
+    g.player.state = "inside";
     return g;
   }
 

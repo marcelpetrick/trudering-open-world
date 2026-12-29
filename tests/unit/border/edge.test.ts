@@ -164,7 +164,7 @@ describe("a vehicle", () => {
 
 describe("the figure", () => {
   it("flies back with flapping arms and stands on its feet", async () => {
-    const { putWalker, picture, run, play, game, calls } = await edgeGame();
+    const { putWalker, picture, run, play, one, calls } = await edgeGame();
     putWalker(0, LINE_Z + 1);
     picture();
     run(FLIGHT_STEPS / 2);
@@ -172,7 +172,7 @@ describe("the figure", () => {
     expect(figure?.y).toBeCloseTo(GROUND + FLIGHT.height, 6);
     expect(play.walker).toMatchObject({ x: figure?.x, y: figure?.y, z: figure?.z });
     expect(play.previousWalker.y).not.toBe(play.walker.y);
-    expect(game.player()).toMatchObject({ state: "chute" });
+    expect(one.place()).toMatchObject({ state: "chute" });
     const pose = figure?.pose(createFigurePose());
     expect(Math.abs(pose?.arms[0].roll ?? 0)).toBeGreaterThan(0.6);
     run(FLIGHT_STEPS / 2);
@@ -180,7 +180,7 @@ describe("the figure", () => {
     expect(play.walker).toMatchObject({ y: GROUND, speed: 0 });
     expect(play.walker.z).toBeCloseTo(LINE_Z + 1 - 100, 6);
     expect(play.previousWalker).toBe(play.walker);
-    expect(game.player()).toMatchObject({ state: "foot", height: 0 });
+    expect(one.place()).toMatchObject({ state: "foot", height: 0 });
     // A person comes down softly.
     expect(calls.crash.mock.calls[0]?.[1]).toBeCloseTo(0.15, 9);
   });
@@ -375,11 +375,11 @@ describe("the part", () => {
   });
 
   it("puts the figure down after an error too", async () => {
-    const { putWalker, picture, run, play, game } = await edgeGame();
+    const { putWalker, picture, run, play, one } = await edgeGame();
     putWalker(0, LINE_Z + 1);
     picture();
     run(60);
-    vi.spyOn(game, "placeWalker").mockImplementationOnce(() => {
+    vi.spyOn(one, "placeWalker").mockImplementationOnce(() => {
       throw new Error("no place");
     });
     picture();

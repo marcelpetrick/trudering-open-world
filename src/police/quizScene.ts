@@ -7,6 +7,7 @@
  */
 import type { Game } from "../game/features";
 import { STEP } from "../game/walker";
+import { soloPlayer } from "../players/player";
 import { createRng } from "../rng";
 import { createQuizWindow } from "../ui/quizWindow";
 import { nextQuestion, POUND, QUIZ, readAnswer, resultOf, type Question } from "./quiz";
@@ -24,7 +25,8 @@ export const SHOWS = {
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 export function bringQuiz(game: Game, seed: number, first?: Question) {
-  const { play, frame, police } = game;
+  const { frame, police } = game;
+  const { play } = soloPlayer(game);
   const random = createRng(seed);
   const part = game.guard.part("question", {
     off() {

@@ -64,6 +64,8 @@ export interface Play {
   vehicle: VehicleModel;
   /** REQ-101: the player's own vehicle, which stands somewhere while they ride a borrowed bicycle. */
   parked?: CarSession | undefined;
+  /** REQ-104: the vehicle that stays theirs also when they leave it (src/players/owner.ts). */
+  keeps?: VehicleModel | undefined;
   /** The player on foot. In a vehicle, a house or the airplane the walker waits. */
   walker: WalkerState;
   /** The walker one step before: figures are drawn between two steps. */

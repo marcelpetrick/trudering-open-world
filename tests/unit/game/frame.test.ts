@@ -9,19 +9,26 @@ import {
   createFrame,
   type FrameOptions,
   type Moment,
+  type PlayerMoment,
   type Work,
 } from "../../../src/game/frame";
 import type { Mode } from "../../../src/game/mode";
 import { STEP } from "../../../src/game/walker";
 import { RESTARTS, createParts, type Part } from "../../../src/guard/parts";
+import type { Player } from "../../../src/players/player";
+import type { View } from "../../../src/views/view";
+import { fakePlayer, fakeView } from "./players";
 
 const GUARDED = ["police", "arrest", "crows", "errands", "maps", "dial"];
 
 /** One piece of work for each of these names. */
-const works = (slots: readonly { readonly name: string }[], work: (name: string) => Work) =>
+const works = (slots: readonly { readonly name: string }[], work: (name: string) => object) =>
   Object.fromEntries(slots.map(({ name }) => [name, work(name)])) as never;
 const STEP_PARTS = [...BEGIN, ...STEP_ORDER];
+const ONE = fakePlayer(0);
+const alone = { players: [ONE], views: [fakeView(ONE)] };
 const quiet = {
+  ...alone,
   ...{ scenes: false, view: () => "walk", indoors: () => false },
   loop: {
     ...{ most: 1, clock: () => 0, full: () => false },
@@ -40,10 +47,10 @@ function game({ scenes = false }: { scenes?: boolean } = {}) {
   const guards = new Map<string, Part>(
     GUARDED.map((name) => [name, parts.part(name, { off: () => ran.push(`${name} off`) })]),
   );
-  const moments: Record<string, Moment> = {};
+  const moments: Record<string, PlayerMoment> = {};
   /** What a part does to the game beside its name. */
   const does: Record<string, () => void> = {};
-  const work = (name: string): Work => {
+  const work = (name: string): Work<"player"> => {
     const guard = guards.get(name);
     return {
       run(moment) {
@@ -67,7 +74,7 @@ function game({ scenes = false }: { scenes?: boolean } = {}) {
     drawn: vi.fn(),
   };
   const frame = createFrame({
-    scenes,
+    ...{ ...alone, scenes },
     step: works(STEP_PARTS, work),
     picture: works(PICTURE_ORDER, work),
     view: () => now.view,
@@ -93,8 +100,8 @@ describe("the order of the parts", () => {
     const { frame, now, take } = game();
     frame.step(STEP, 1, 0);
     const common = [
-      ...["sounds", "police", "repair", "line", "figure", "arrest", "cats", "streets", "sun"],
-      ...["crows", "people", "mix"],
+      ...["sounds", "police", "repair", "line", "figure", "arrest", "cats", "streets", "focus"],
+      ...["sun", "crows", "people", "mix"],
     ];
     expect(take()).toEqual([
       ...BEGINNING,
@@ -211,7 +218,7 @@ describe("a part that throws", () => {
     const step = take();
     expect(step).toContain("no police");
     expect(step.slice(step.indexOf("no police"))).toEqual([
-      ...["no police", "repair", "line", "figure", "arrest", "cats", "streets", "sun"],
+      ...["no police", "repair", "line", "figure", "arrest", "cats", "streets", "focus", "sun"],
       ...["crows", "people", "mix"],
     ]);
     frame.draw();
@@ -271,7 +278,7 @@ describe("the scenes of the tests", () => {
     frame.step(STEP, 1, 0);
     expect(take()).toEqual([
       ...["clock", "sight", "posts", "input", "picnic", "solids", "car", "walker", "sounds"],
-      ...["repair", "line", "figure", "cats", "streets", "sun", "people", "mix"],
+      ...["repair", "line", "figure", "cats", "streets", "focus", "sun", "people", "mix"],
     ]);
     frame.draw();
     expect(take()).toEqual([
@@ -504,10 +511,12 @@ describe("REQ-045 the open slots, which a feature fills from its own file", () =
     const seen: Moment[] = [];
     const away = frame.give("step", "boost", { run: (now) => seen.push({ ...now }) });
     frame.step(STEP, 2, 0.001);
-    expect(seen).toEqual([moments.car]);
+    // Once in each of the two steps, as the car after it.
+    expect(seen).toHaveLength(2);
+    expect(seen.at(-1)).toEqual(moments.car);
     away();
     frame.step(STEP, 1, 0);
-    expect(seen).toHaveLength(1);
+    expect(seen).toHaveLength(2);
   });
 
   it("refuse a second work, and keep that of the next owner", () => {
@@ -588,5 +597,215 @@ describe("REQ-045 the load of the computer", () => {
     frame.loop(9000)(9016);
     expect(frame.load.intervals).not.toContain(9016 - 1050 - 1190);
     expect(frame.load.intervals).toHaveLength(120);
+  });
+});
+
+describe("REQ-104 one pass of the list for each step", () => {
+  /** Writes down what each part gets. */
+  function passes(steps: number, seconds = steps * STEP) {
+    const seen: Record<string, Pick<Moment, "steps" | "seconds" | "rest" | "ticks">[]> = {};
+    const order: string[] = [];
+    const work = (name: string): Work => ({
+      run({ steps, seconds, rest, ticks }) {
+        (seen[name] ??= []).push({ steps, seconds, rest, ticks });
+        order.push(name);
+      },
+    });
+    const frame = createFrame({
+      ...quiet,
+      step: works(STEP_PARTS, work),
+      picture: works(PICTURE_ORDER, work),
+    });
+    frame.step(STEP, 1, 0);
+    for (const name of Object.keys(seen)) seen[name] = [];
+    order.length = 0;
+    frame.step(seconds, steps, 0.004);
+    return { frame, seen, order };
+  }
+
+  it("the parts take turns after each step, and what is asked once has its place at the edges", () => {
+    const { order } = passes(3);
+    const each = ["posts", "input", "nearDoor", "picnic", "solids", "car", "walker", "repair"];
+    expect(order).toEqual([
+      ...["clock", "sight", "posts", "door", ...each.slice(1), "focus", "crows"],
+      ...[...each, "focus", "crows"],
+      ...[...each.slice(0, 7), "arrestView", "sounds", "police", "repair", "line", "figure"],
+      ...["arrest", "cats", "streets", "focus", "sun", "crows", "people", "mix"],
+    ]);
+  });
+
+  it("a part of a step gets one step and its share of the time; the others get the whole", () => {
+    const { frame, seen } = passes(3, 0.06);
+    const whole = { steps: 3, seconds: 0.06, rest: 0.004, ticks: 4 };
+    expect(seen.car).toEqual(
+      [2, 3, 4].map((ticks) => ({ steps: 1, seconds: 0.06 / 3, rest: 0.004, ticks })),
+    );
+    expect([seen.clock, seen.people, seen.line]).toEqual([[whole], [whole], [whole]]);
+    // The picture that follows reads the whole, too.
+    expect(frame.now).toMatchObject(whole);
+  });
+
+  it.each([0, 1])("%i steps are one pass, in which every part gets the same", (steps) => {
+    const { order, seen } = passes(steps, 0.0123);
+    const all = { steps, seconds: 0.0123, rest: 0.004, ticks: 1 + steps };
+    expect(new Set(order).size).toBe(order.length);
+    for (const name of order) expect(seen[name]).toEqual([all]);
+  });
+
+  it("two steps in one picture lead to the same as one step in each of two pictures", () => {
+    /** A car and a walker who follow each other: each looks where the other one is now. */
+    const play = (pictures: readonly number[]) => {
+      const at = { car: 0, walker: 10 };
+      const work = (name: string): Work => ({
+        run({ steps }) {
+          for (let i = 0; i < steps; i++) {
+            if (name === "car") at.car += (at.walker - at.car) / 4;
+            if (name === "walker") at.walker += 1 + at.car / 8;
+          }
+        },
+      });
+      const frame = createFrame({
+        ...quiet,
+        step: works(STEP_PARTS, work),
+        picture: works(PICTURE_ORDER, work),
+      });
+      for (const steps of pictures) frame.step(steps * STEP, steps, 0);
+      return at;
+    };
+    expect(play([2, 2, 3])).toEqual(play([1, 1, 1, 1, 1, 1, 1]));
+  });
+
+  it("asks for the view again before each step: who is thrown out of the car walks in the next", () => {
+    const { frame, now, does, moments, take } = game();
+    now.view = "car";
+    does.car = () => (now.view = "walk");
+    frame.step(2 * STEP, 2, 0);
+    const ran = take();
+    expect(ran.filter((name) => name === "car" || name === "walker")).toEqual([
+      ...["car", "car", "walker"],
+    ]);
+    expect(ran).not.toContain("chase");
+    expect(moments.line?.view).toBe("walk");
+  });
+
+  it("closes the last section of each pass", () => {
+    const { frame, sections } = game();
+    frame.step(2 * STEP, 2, 0);
+    for (const name of ["walker", "crows"]) {
+      expect(sections.filter((one) => one.endsWith(name))).toEqual([
+        ...[`+${name}`, `-${name}`, `+${name}`, `-${name}`],
+      ]);
+    }
+  });
+});
+
+describe("REQ-104 for whom a part runs", () => {
+  /** Two people, each with a view of their own. Every part writes down whom it gets. */
+  function two() {
+    const [red, blue] = [fakePlayer(0), fakePlayer(1)];
+    const now = new Map<Player, { view: Mode; indoors: boolean }>(
+      [red, blue].map((player) => [player, { view: "walk", indoors: false }]),
+    );
+    const of = (player: Player) => now.get(player) as { view: Mode; indoors: boolean };
+    const players = [red, blue];
+    const views = [fakeView(red), fakeView(blue)];
+    const ran: string[] = [];
+    const scopes = new Map<string, string>();
+    for (const { name, scope } of [...STEP_PARTS, ...PICTURE_ORDER]) scopes.set(name, scope);
+    const work = (name: string) => ({
+      run(moment: PlayerMoment, whom?: Player | View) {
+        const player = whom && "player" in whom ? whom.player : whom;
+        // The door is asked after the parts of BEGIN.
+        const now = player && of(player);
+        const begins = BEGIN.some((slot) => slot.name === name);
+        if (now) expect(moment).toMatchObject(begins ? { view: now.view } : now);
+        ran.push(player ? `${name} ${player.id}` : name);
+      },
+    });
+    const frame = createFrame({
+      ...{ ...quiet, players, views },
+      ...{ view: (player) => of(player).view, indoors: (player) => of(player).indoors },
+      step: works(STEP_PARTS, work),
+      picture: works(PICTURE_ORDER, work),
+    });
+    const take = () => ran.splice(0);
+    return { ...{ frame, red: of(red), blue: of(blue), players, views, scopes, take, work } };
+  }
+
+  it("a part of the city runs once in each step, whatever the number of players", () => {
+    const { frame, scopes, take } = two();
+    frame.step(3 * STEP, 3, 0);
+    const ran = take();
+    const count = (name: string) => ran.filter((one) => one === name).length;
+    expect(scopes.get("posts")).toBe("city");
+    expect([count("posts"), count("crows"), count("people"), count("clock")]).toEqual([3, 3, 1, 1]);
+    for (const name of ran) if (!/ \d$/.test(name)) expect(scopes.get(name)).toBe("city");
+  });
+
+  it("a part of the player runs once for each player, and one of the view for each view", () => {
+    const { frame, take } = two();
+    frame.step(2 * STEP, 2, 0);
+    const ran = take();
+    const cars = ran.filter((name) => /^(car|walker) /.test(name));
+    const one = ["car 0", "car 1", "walker 0", "walker 1"];
+    expect(cars).toEqual([...one, ...one]);
+    expect(ran.filter((name) => name.startsWith("line"))).toEqual(["line 0", "line 1"]);
+    frame.draw();
+    const drawn = take();
+    expect(drawn.filter((name) => name.startsWith("world"))).toEqual(["world 0", "world 1"]);
+    expect(drawn.filter((name) => name === "effects")).toHaveLength(1);
+  });
+
+  it("each player has a view of their own: one drives, and one walks", () => {
+    const { frame, red, take } = two();
+    red.view = "car";
+    frame.step(STEP, 1, 0);
+    const ran = take();
+    expect(ran.filter((name) => /^(chase|walker)/.test(name))).toEqual(["chase 0", "walker 1"]);
+  });
+
+  it("the city outside goes on until everybody is in a house", () => {
+    const { frame, red, blue, take } = two();
+    red.indoors = true;
+    frame.step(STEP, 1, 0);
+    frame.draw();
+    const some = take();
+    expect(some).toEqual(expect.arrayContaining(["rooms 0", "walker 1", "people", "world 1"]));
+    expect(some).not.toContain("crowsRest");
+    expect(some).not.toContain("walker 0");
+    expect(some).not.toContain("world 0");
+    expect(frame.now.first).toBe(false);
+    blue.indoors = true;
+    frame.step(STEP, 1, 0);
+    const all = take();
+    expect(all).toContain("crowsRest");
+    expect(all).not.toContain("people");
+  });
+
+  it("who joins plays from the next step on", () => {
+    const { frame, players, views, take } = two();
+    const [blue, half] = [players.pop() as Player, views.pop() as View];
+    frame.step(STEP, 1, 0);
+    expect(take()).not.toContain("car 1");
+    // The view is there before its player: nothing is drawn for it yet.
+    views.push(half);
+    frame.draw();
+    expect(take()).not.toContain("world 1");
+    players.push(blue);
+    frame.step(STEP, 1, 0);
+    expect(take()).toContain("car 1");
+  });
+
+  it("a feature gets the player or the view of its slot, also after an error", () => {
+    const { frame, players, views } = two();
+    const run = vi.fn<(now: PlayerMoment, player: Player) => void>();
+    const instead = vi.fn<(now: PlayerMoment, view: View) => void>();
+    frame.give("step", "boost", { run });
+    const guard = { run: <T>(_: () => T, fallback: T) => fallback };
+    frame.give("picture", "gauges", { guard, run: vi.fn(), instead });
+    frame.step(STEP, 1, 0);
+    frame.draw();
+    expect(run.mock.calls.map(([, player]) => player)).toEqual(players);
+    expect(instead.mock.calls.map(([, view]) => view)).toEqual(views);
   });
 });

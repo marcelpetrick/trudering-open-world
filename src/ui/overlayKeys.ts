@@ -1,14 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The keys of the dialogs, and which dialog a key opens or closes. The dialogs themselves load after
 // the start (REQ-073, dialogs.ts), so nothing here may import them.
-import { PAINT_KEY, isHelpToggle } from "../game/input";
+import { isHelpToggle } from "../game/input";
+import { ABOUT_KEY, CHANGELOG_KEY, OPTIONS_KEY, PAINT_KEY, VEHICLES_KEY } from "../input/keys";
 import { isBigMapToggle } from "./bigMap";
-
-/** The keys of the dialogs (A-47, A-49, A-52, A-58). They are not game keys: the game never reads them. */
-export const ABOUT_KEY = "KeyI";
-export const OPTIONS_KEY = "KeyO";
-export const CHANGELOG_KEY = "KeyL";
-export const VEHICLES_KEY = "KeyG";
 
 interface KeyPress {
   readonly code: string;

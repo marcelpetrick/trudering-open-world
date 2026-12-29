@@ -4,6 +4,7 @@
  * for the places come after the first picture (inGame.ts).
  */
 import type { Feature } from "../../game/features";
+import { soloPlayer } from "../../players/player";
 
 /**
  * The number that chooses the places. `?checks=7` in the address gives the same places each time. A
@@ -27,7 +28,7 @@ export const speedChecks: Feature = (game) => {
   const seed = seedOf(location.search, navigator.webdriver, anyNumber);
   if (seed === undefined) return;
   // The first place is near the start of the car, which may be gone when the checks come.
-  const { x, z } = game.play.car;
+  const { x, z } = soloPlayer(game).play.car;
   game.late.add("speed checks", async () => {
     const { bringChecks } = await import("./inGame");
     bringChecks(game, lanes, seed, { x, z });

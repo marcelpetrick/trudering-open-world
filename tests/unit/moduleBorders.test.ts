@@ -4,7 +4,8 @@
 /// <reference types="node" />
 import { globSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import { FORBIDDEN, KEY_NAMES, NAMES_KEYS, READS_KEYS } from "./borders";
 
 /** The files of a folder of src/ that import from another folder there, also only a type. */
 const importers = (folder: string, other: string) =>
@@ -67,4 +68,70 @@ it("finds what a file loads, also through another file", () => {
 
 it("REQ-039 the flight of a thrown car needs no three.js", () => {
   expect([...loads("src/cars/flight.ts")]).not.toContain("three");
+});
+
+/** The files of src/ whose text has something. */
+const having = (what: RegExp, files = globSync("src/**/*.ts")) =>
+  files.filter((name) => what.test(readFileSync(name, "utf8"))).sort();
+
+describe("REQ-104 the borders of the layers", () => {
+  it.each(FORBIDDEN)("%s takes nothing from %j", (folder, others) => {
+    expect(others.filter((other) => importers(folder, other).length > 0)).toEqual([]);
+  });
+
+  it("a mode draws only in its view files, and no part takes anything from main.ts", () => {
+    const rules = globSync("src/modes/**/*.ts").filter((name) => !/\bview(\/|\.ts$)/.test(name));
+    expect(rules).toContain("src/modes/rules.ts");
+    expect(rules.filter((name) => loads(name).has("three"))).toEqual([]);
+    expect(having(/from "(\.\.?\/)+main"/)).toEqual([]);
+  });
+
+  it("nobody outside src/modes knows a mode by its name or a player by their number", () => {
+    const outside = globSync("src/**/*.ts").filter((name) => !name.startsWith("src/modes/"));
+    expect(having(/city.?race/i, outside)).toEqual([]);
+    expect(having(/\bid [!=]== \d/, outside)).toEqual([]);
+  });
+
+  it("main.ts gets no longer; each task that splits it lowers the number, 600 at the end", () => {
+    const lines = readFileSync("src/main.ts", "utf8").trimEnd().split("\n").length;
+    expect(lines).toBeLessThanOrEqual(2452);
+  });
+
+  it("these parts know one player still; the list only gets shorter", () => {
+    expect(having(/\bsoloPlayer\(/)).toEqual([
+      "src/border/open.ts",
+      "src/car/boostFeature.ts",
+      "src/city/garage/open.ts",
+      "src/game/borrowBike.ts",
+      "src/game/honk.ts",
+      "src/look/fitPicture.ts",
+      "src/npc/governor.ts",
+      "src/npc/street/open.ts",
+      "src/police/checks/feature.ts",
+      "src/police/checks/inGame.ts",
+      "src/police/quizScene.ts",
+      "src/race/open.ts",
+      "src/riders/open.ts",
+      "src/throws/scene.ts",
+      "src/ui/subtitlesOpen.ts",
+      "src/wildlife/forest.ts",
+    ]);
+    expect(having(/\bsoloView\(/)).toEqual([
+      "src/border/open.ts",
+      "src/game/borrowBike.ts",
+      "src/look/fitPicture.ts",
+      "src/race/open.ts",
+      "src/throws/open.ts",
+      "src/ui/subtitlesOpen.ts",
+    ]);
+  });
+
+  it("only src/input knows the keys, but for the files that the table names", () => {
+    const outside = globSync("src/**/*.ts").filter((name) => !name.startsWith("src/input/"));
+    const names = new RegExp(`["'](${KEY_NAMES.source.slice(1, -1)})["']`);
+    expect(having(names, outside)).toEqual(NAMES_KEYS);
+    // `event.code`, and `{ code }` taken out of an event.
+    const reads = /\b(event|key)\.(code|key)\b|\bcode\b[^{}()]*\}(: Pick<KeyboardEvent|\) =>| of )/;
+    expect(having(reads, outside)).toEqual(READS_KEYS);
+  });
 });

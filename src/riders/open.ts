@@ -11,6 +11,7 @@ import type { Moment } from "../game/frame";
 import type { RoadGraph } from "../npc/graph";
 import { coloursOf } from "../npc/palette";
 import type { People } from "../npc/scene";
+import { soloPlayer } from "../players/player";
 import { createRoads } from "../police/route";
 import { clearOfWalls } from "../police/space";
 import type { RoadSurface } from "../roads/height";
@@ -21,9 +22,8 @@ import { createStops } from "./stops";
 
 export type RidersGame = Pick<
   Game,
-  "play" | "player" | "seat" | "held" | "police" | "canSee" | "bodiesNow" | "grid" | "calm"
-> &
-  Pick<Game, "notes" | "people" | "lanes" | "street">;
+  "players" | "police" | "canSee" | "bodiesNow" | "grid" | "calm" | "people" | "lanes" | "street"
+>;
 
 /** The groups at the stops follow from it alone, so the crowd in the streets stays the same. */
 const SEED = 1;
@@ -64,9 +64,10 @@ export function openRiders(
   game: RidersGame,
   { surfaceAt, newId, clock = () => performance.now() }: RidersOptions,
 ) {
-  const { play } = game;
+  const player = soloPlayer(game);
+  const { play } = player;
   const graph = game.lanes as RoadGraph;
-  const { x, z } = game.player();
+  const { x, z } = player.place();
   const crew = createCrew({
     ...{ graph, surfaceAt, newId, seed: SEED, start: { x, z } },
     free: (x, z, half) =>
@@ -108,9 +109,12 @@ export function openRiders(
     return {
       bus: busNow() && { x, z, heading, speed },
       driven:
-        game.seat() === "bus" && !game.held() && !game.police.busy && session.wreck === undefined,
+        player.seat() === "bus" &&
+        !player.held() &&
+        !game.police.busy &&
+        session.wreck === undefined,
       fire: session.wreck === undefined ? undefined : { x, z },
-      player: game.player(),
+      player: player.place(),
       canSee: game.canSee,
       threats: game.bodiesNow({ without: THREATS }),
       traffic: game.bodiesNow({ without: TRAFFIC }),
@@ -139,7 +143,7 @@ export function openRiders(
         ...{ bus: view.bus, driven: view.driven, stage, here, wanted, events },
         ...{ riders: aboard.length, next: (from) => crew.nextStop(from) },
       });
-      if (hint) game.notes.show("bus", wordsOf(hint));
+      if (hint) player.notes.show("bus", wordsOf(hint));
     }
     show();
   }

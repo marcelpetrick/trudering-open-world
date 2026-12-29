@@ -12,6 +12,7 @@ import { currentMode } from "../game/mode";
 import type { Toss } from "../game/play";
 import { RADIUS, STEP } from "../game/walker";
 import type { Part } from "../guard/parts";
+import type { Player } from "../players/player";
 import {
   FLIGHT_STEPS,
   isOver,
@@ -35,10 +36,7 @@ const WAITS = 60;
 const SINKS = 5;
 const FIGURE: Size = { long: RADIUS, wide: RADIUS };
 
-export type TossGame = Pick<
-  Game,
-  "play" | "player" | "held" | "groundAt" | "bodiesNow" | "placeWalker" | "police"
->;
+export type TossGame = Pick<Game, "groundAt" | "bodiesNow" | "police">;
 export interface TossOptions {
   readonly world: LandingWorld;
   /** The called car drives by itself (REQ-071), and its way may lead over the line. */
@@ -59,15 +57,21 @@ interface Flying {
   now: Throw;
 }
 
-export function createToss(game: TossGame, { world, called, guard, thrown, landed }: TossOptions) {
-  const { play, groundAt } = game;
+/** The throw of one player and of their vehicle. */
+export function createToss(
+  game: TossGame,
+  player: Pick<Player, "play" | "place" | "held" | "placeWalker">,
+  { world, called, guard, thrown, landed }: TossOptions,
+) {
+  const { groundAt } = game;
+  const { play } = player;
   const onGround = (pose: Pose): Start => ({ ...pose, y: groundAt(pose.x, pose.z) });
   let vehicle: (Flying & { car: typeof play.car; top: number }) | undefined;
   let figure: (Flying & { walker: typeof play.walker }) | undefined;
   let waits = 0;
   let count = 0;
 
-  const isMine = (kind: Kind) => kind === "figure" || game.player().state === "car";
+  const isMine = (kind: Kind) => kind === "figure" || player.place().state === "car";
 
   /** Everything that stands or drives, without the player and what they fly in. */
   const others = (kind: Kind) =>
@@ -131,7 +135,7 @@ export function createToss(game: TossGame, { world, called, guard, thrown, lande
 
   function moveFigure(flying: NonNullable<typeof figure>, at: Start, air: boolean) {
     const before = play.walker;
-    game.placeWalker(at, at.heading, at.y);
+    player.placeWalker(at, at.heading, at.y);
     // The picture shows the figure between two steps.
     if (air) play.previousWalker = before;
     flying.walker = play.walker;
@@ -219,7 +223,7 @@ export function createToss(game: TossGame, { world, called, guard, thrown, lande
       // Only who walks takes the steps of the figure: for anybody else the flight would never end.
       if (currentMode(play.mode) !== "walk") figure = undefined;
       waits = Math.max(0, waits - steps);
-      if (waits > 0 || game.held()) return;
+      if (waits > 0 || player.held()) return;
       const { car, session, walker, pogo } = play;
       if (!vehicle && session.wreck === undefined && beyond(car) && !called() && !inPound()) {
         const { length, width } = play.vehicle.spec;
@@ -228,7 +232,7 @@ export function createToss(game: TossGame, { world, called, guard, thrown, lande
         const flying = begin("vehicle", from, { long: length / 2, wide: width / 2 });
         vehicle = flying && { ...flying, car, top: 0 };
       }
-      const { state } = game.player();
+      const { state } = player.place();
       if (figure || (state !== "foot" && state !== "pogo") || !beyond(walker)) return;
       const { x, z, heading } = walker;
       const flying = begin("figure", { x, z, heading, y: pogo?.y ?? groundAt(x, z) }, FIGURE);

@@ -5,7 +5,7 @@ import { Group } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BodySources } from "../../../src/game/bodies";
 import { currentMode, planeStart, START_MODE } from "../../../src/game/mode";
-import type { Moment } from "../../../src/game/frame";
+import type { PlayerMoment } from "../../../src/game/frame";
 import type { Play } from "../../../src/game/play";
 import { spawnWalker, STEP } from "../../../src/game/walker";
 import { redHatchback } from "../../../src/car/spec";
@@ -97,8 +97,8 @@ function setup({ start, canStand = () => true, houses = [], height, options, bod
   return { ...game, ...parts, ...spies, scene, solids, model, canopy, fallen };
 }
 
-const moment = (more: Partial<Moment> = {}) =>
-  ({ seconds: 2 * STEP, steps: 2, rest: STEP / 2, ...more }) as Moment;
+const moment = (more: Partial<PlayerMoment> = {}) =>
+  ({ seconds: 2 * STEP, steps: 2, rest: STEP / 2, ...more }) as PlayerMoment;
 
 /** Glides until the figure is out of the air; gives the steps. */
 function comeDown({ scene, play }: ReturnType<typeof setup>, input = NO_KEYS) {

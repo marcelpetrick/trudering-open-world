@@ -11,35 +11,66 @@
  * a picture: in a hidden tab, and while the graphics context is lost. Then no part runs at all, and a
  * new `loop` goes on without the time that passed.
  *
+ * REQ-104: the list runs once for each step of 1/60 s, so the parts take turns after each step, and two
+ * players move side by side. A slot that is `once` runs once for each picture, with all its steps.
+ * `scope` says for whom a slot runs: once for the `city`, or for each `player` or `view` of the lists.
+ *
  * REQ-045: an `open` slot has its place here and its work from the file of a feature, also from one
  * that loads late: `frame.give`. While it is empty, nothing runs there.
  */
 import type { Part as Guard } from "../guard/parts";
 import type { FrameProfile } from "../perf/frameProfile";
+import type { Player } from "../players/player";
+import type { View } from "../views/view";
 import type { Mode } from "./mode";
 import { STEP, fixedSteps, frameSeconds } from "./walker";
 
 /** What every part may read. One object for the whole game, filled anew for each picture. */
 export interface Moment {
-  /** The time since the picture before (s). */
+  /** The time since the picture before (s); a slot that runs in each step gets its share of it. */
   readonly seconds: number;
-  /** The fixed steps of 1/60 s in it; none when the pictures come faster. */
+  /**
+   * The fixed steps of 1/60 s to do now: 1 in a slot that runs in each step, and all of the picture in
+   * one that is `once`. None when the pictures come faster; every slot runs once then, too.
+   */
   readonly steps: number;
   /** The time left over after the last step (s); figures are drawn between two steps by it. */
   readonly rest: number;
   /** Fixed steps since the world loaded. */
   readonly ticks: number;
+  /** The graphics card has not drawn the world yet, or it has lost everything since. */
+  readonly first: boolean;
+}
+/** What a part of a player or of a view may read besides. The city asks each player instead. */
+export interface PlayerMoment extends Moment {
   /** How the player moves when the step or the picture begins; an explosion changes the next one. */
   readonly view: Mode;
   /** The player is in a house, so the world outside is not drawn. */
   readonly indoors: boolean;
-  /** The graphics card has not drawn the world yet, or it has lost everything since. */
-  readonly first: boolean;
 }
 
-interface Slot {
+/** What the work of a slot gets. */
+interface Given {
+  /** Once for all: the traffic, the police, what stands in the streets. */
+  readonly city: readonly [now: Moment];
+  /** Once for each player: what they sit in, their figure, their keys. */
+  readonly player: readonly [now: PlayerMoment, player: Player];
+  /** Once for each view: its camera, its picture, its display. */
+  readonly view: readonly [now: PlayerMoment, view: View];
+}
+export type Scope = keyof Given;
+
+interface AnySlot {
   readonly name: string;
-  /** Only there; without it, both outside and in a house. */
+  readonly scope: Scope;
+  /**
+   * Once for each picture. In BEGIN that is before the first step, in STEP_ORDER after the last one.
+   * Without it a slot of these two lists runs in each step.
+   */
+  readonly once?: true;
+  /**
+   * Only there; without it, both outside and in a house. The city is outside as long as one player is.
+   */
   readonly where?: "outside" | "house";
   /** Only in this view. */
   readonly view?: Mode;
@@ -50,126 +81,169 @@ interface Slot {
   /** Empty until a feature gives its work (src/game/features.ts). */
   readonly open?: true;
 }
+/** The city has no `view`: one player drives while another one walks. */
+type Slot =
+  | (AnySlot & { readonly scope: "city"; readonly view?: never })
+  | (AnySlot & { readonly scope: "player" | "view" });
+
+// For whom a slot runs, and where. Written once, as the lists belong to the code that loads at the start.
+const CITY = { scope: "city" } as const;
+const PLAYER = { scope: "player" } as const;
+const VIEW = { scope: "view" } as const;
+const OUTSIDE = { where: "outside" } as const;
 
 /** How each step begins. The door comes last but one: it decides whether the player is in a house. */
 export const BEGIN = [
   // Every part below may read the time.
-  { name: "clock" },
+  { name: "clock", ...CITY, once: true },
   // What the last picture shows: the police and falling trees ask what the player sees.
-  { name: "sight" },
-  { name: "posts" },
-  { name: "door", scenes: false },
+  { name: "sight", ...CITY, once: true },
+  { name: "posts", ...CITY },
+  { name: "door", ...PLAYER, once: true, scenes: false },
   // Nobody walks while the police hold them or a door opens, so it comes after the door.
-  { name: "input" },
+  { name: "input", ...PLAYER },
   // The horn ends with its key and with a change of the seat, so it is asked everywhere (REQ-086).
-  { name: "honk", open: true },
+  { name: "honk", ...PLAYER, open: true },
 ] as const satisfies readonly Slot[];
 
 /** The rest of the step. */
 export const STEP_ORDER = [
   // Before the picnic: a move that ends the picnic is no stroll yet.
-  { name: "nearDoor", where: "outside", scenes: false },
-  { name: "picnic", where: "outside" },
+  { name: "nearDoor", ...PLAYER, ...OUTSIDE, scenes: false },
+  { name: "picnic", ...PLAYER, ...OUTSIDE },
   // Before the car, whose steps play the police and the errands: they see the plane where it is now.
-  { name: "plane", where: "outside", view: "fly" },
-  { name: "solids", where: "outside" },
+  { name: "plane", ...PLAYER, ...OUTSIDE, view: "fly" },
+  { name: "solids", ...PLAYER, ...OUTSIDE },
   // The player gets on a bicycle before it moves; in a house too, as that counts as not near (REQ-101).
-  { name: "bikes", scenes: false, open: true },
+  { name: "bikes", ...CITY, scenes: false, open: true },
   // The charge of the boost goes into the input of the car (REQ-085).
-  { name: "boost", open: true },
+  { name: "boost", ...PLAYER, open: true },
   // Before the walker, who makes way for it. A car left rolling goes on in every view.
-  { name: "car" },
+  { name: "car", ...PLAYER },
   // The guests of the bus and the balloons meet the vehicle where it is now (REQ-090, REQ-096).
-  { name: "riders", where: "outside", scenes: false, open: true },
-  { name: "throws", where: "outside", scenes: false, open: true },
+  { name: "riders", ...CITY, ...OUTSIDE, scenes: false, open: true },
+  { name: "throws", ...CITY, ...OUTSIDE, scenes: false, open: true },
   // A race sees the vehicle where it is now, and ends in every place (REQ-099).
-  { name: "race", scenes: false, open: true },
-  { name: "rooms", where: "house" },
+  { name: "race", ...PLAYER, scenes: false, open: true },
+  { name: "rooms", ...PLAYER, where: "house" },
   // The cameras come after what they follow, and that of the arrest after all others.
-  { name: "chase", where: "outside", view: "car" },
-  { name: "walker", where: "outside", view: "walk", section: "walker" },
-  { name: "arrestView", where: "outside", scenes: false },
+  { name: "chase", ...VIEW, once: true, ...OUTSIDE, view: "car" },
+  { name: "walker", ...PLAYER, ...OUTSIDE, view: "walk", section: "walker" },
+  { name: "arrestView", ...VIEW, once: true, ...OUTSIDE, scenes: false },
   // Who has crossed the red line flies from here on, with the camera at the vehicle (REQ-102).
-  { name: "border", where: "outside", scenes: false, open: true },
-  { name: "sounds", where: "outside" },
-  { name: "police", scenes: false },
+  { name: "border", ...PLAYER, ...OUTSIDE, scenes: false, open: true },
+  { name: "sounds", ...PLAYER, once: true, ...OUTSIDE },
+  { name: "police", ...CITY, once: true, scenes: false },
   // The speed checks (REQ-094) go on when nobody drives, as the police do.
-  { name: "checks", scenes: false, open: true },
+  { name: "checks", ...CITY, once: true, scenes: false, open: true },
   // Before the line that says so.
-  { name: "repair", where: "outside" },
-  { name: "line", where: "outside" },
+  { name: "repair", ...PLAYER, ...OUTSIDE },
+  { name: "line", ...VIEW, once: true, ...OUTSIDE },
   // The arrest scene takes the figure away from the walker, so it comes after it.
-  { name: "figure", where: "outside" },
-  { name: "arrest", where: "outside", scenes: false },
-  { name: "cats", where: "outside", section: "cats" },
-  { name: "streets", where: "outside", section: "streets" },
+  { name: "figure", ...PLAYER, once: true, ...OUTSIDE },
+  { name: "arrest", ...CITY, once: true, ...OUTSIDE, scenes: false },
+  { name: "cats", ...PLAYER, once: true, ...OUTSIDE, section: "cats" },
+  { name: "streets", ...CITY, once: true, ...OUTSIDE, section: "streets" },
   // From here on the camera stands: the sun, the crows and the people follow what it shows.
-  { name: "sun", where: "outside" },
-  { name: "crows", where: "outside", scenes: false, section: "crows" },
-  { name: "crowsRest", where: "house" },
+  { name: "focus", ...PLAYER, ...OUTSIDE },
+  { name: "sun", ...VIEW, once: true, ...OUTSIDE },
+  { name: "crows", ...CITY, ...OUTSIDE, scenes: false, section: "crows" },
+  { name: "crowsRest", ...CITY, once: true, where: "house" },
   // The tank rolls out of its garage: it waits for everybody above, and the people for it (REQ-105).
-  { name: "garage", scenes: false, open: true },
-  // Last of all that moves: they make way for everybody above.
-  { name: "people", where: "outside", section: "npc" },
+  { name: "garage", ...CITY, scenes: false, open: true },
+  // Last of all that moves: they make way for everybody above. Their steps follow with REQ-104.
+  { name: "people", ...CITY, once: true, ...OUTSIDE, section: "npc" },
   // The animals flee from everybody above (REQ-092).
-  { name: "wildlife", where: "outside", scenes: false, section: "wildlife", open: true },
-  { name: "lineInside", where: "house" },
+  {
+    name: "wildlife",
+    ...CITY,
+    ...OUTSIDE,
+    scenes: false,
+    section: "wildlife",
+    open: true,
+  },
+  { name: "lineInside", ...VIEW, once: true, where: "house" },
   // One crash per hit: the louder of the car's impact and the hit car's crash plays.
-  { name: "mix" },
+  { name: "mix", ...CITY, once: true },
   // Its reading of the step is complete here (REQ-091).
-  { name: "governor", scenes: false, open: true },
+  { name: "governor", ...CITY, once: true, scenes: false, open: true },
 ] as const satisfies readonly Slot[];
 
 /** One picture. */
 export const PICTURE_ORDER = [
-  { name: "effects" },
+  { name: "effects", ...CITY },
   // The balloons and their marks, beside the other particles (REQ-096, REQ-097).
-  { name: "throws", where: "outside", scenes: false, section: "throws", open: true },
-  { name: "arrival", where: "house" },
+  { name: "throws", ...CITY, ...OUTSIDE, scenes: false, section: "throws", open: true },
+  { name: "arrival", ...VIEW, where: "house" },
   // Before everything that looks through the camera; "steady" takes it back.
-  { name: "shake", where: "outside" },
-  { name: "trees", where: "outside", section: "trees" },
-  { name: "streetView", where: "outside", section: "streetView" },
-  { name: "bikes", where: "outside", scenes: false, section: "streetView", open: true },
-  { name: "roads", where: "outside", section: "roads" },
-  { name: "pose", where: "outside", section: "figure" },
+  { name: "shake", ...VIEW, ...OUTSIDE },
+  { name: "trees", ...CITY, ...OUTSIDE, section: "trees" },
+  { name: "streetView", ...VIEW, ...OUTSIDE, section: "streetView" },
+  {
+    name: "bikes",
+    ...VIEW,
+    ...OUTSIDE,
+    scenes: false,
+    section: "streetView",
+    open: true,
+  },
+  { name: "roads", ...CITY, ...OUTSIDE, section: "roads" },
+  { name: "pose", ...PLAYER, ...OUTSIDE, section: "figure" },
   // After everything that moves and falls, and after the camera is where the picture is taken.
-  { name: "contact", where: "outside", section: "figure" },
+  { name: "contact", ...VIEW, ...OUTSIDE, section: "figure" },
   // The page changes only with a drawn picture: while the graphics card is behind, each change of the
   // page would wait for it. The errands come first, as the buttons, the hint and the maps show them.
-  { name: "errands", scenes: false, section: "map" },
-  { name: "buttons", section: "map" },
-  { name: "doorHint", scenes: false, section: "map" },
-  { name: "maps", scenes: false, section: "map" },
-  { name: "dial", scenes: false, section: "map" },
+  { name: "errands", ...PLAYER, scenes: false, section: "map" },
+  { name: "buttons", ...VIEW, section: "map" },
+  { name: "doorHint", ...VIEW, scenes: false, section: "map" },
+  { name: "maps", ...VIEW, scenes: false, section: "map" },
+  { name: "dial", ...VIEW, scenes: false, section: "map" },
   // The bars stand beside the dial; the subtitle is the lowest line (REQ-084, REQ-085).
-  { name: "gauges", scenes: false, section: "map", open: true },
-  { name: "subtitles", scenes: false, section: "map", open: true },
+  { name: "gauges", ...VIEW, scenes: false, section: "map", open: true },
+  { name: "subtitles", ...VIEW, scenes: false, section: "map", open: true },
   // The gates, the arrow above the vehicle and the clock of a race (REQ-099).
-  { name: "race", scenes: false, section: "map", open: true },
-  { name: "house", where: "house" },
-  { name: "world", where: "outside", section: "render" },
-  { name: "counts", where: "outside" },
-  { name: "steady", where: "outside" },
+  { name: "race", ...VIEW, scenes: false, section: "map", open: true },
+  { name: "house", ...VIEW, where: "house" },
+  { name: "world", ...VIEW, ...OUTSIDE, section: "render" },
+  { name: "counts", ...CITY, ...OUTSIDE },
+  { name: "steady", ...VIEW, ...OUTSIDE },
 ] as const satisfies readonly Slot[];
 
-export interface Work {
+export interface Work<Whom extends Scope = "city"> {
   /** Without it the part belongs to the core, and its error is not caught. */
   readonly guard?: Pick<Guard, "run">;
-  readonly run: (now: Moment) => void;
+  readonly run: (...given: Given[Whom]) => void;
   /** What holds after an error of the part and while it is off. */
-  readonly instead?: () => void;
+  readonly instead?: (...given: Given[Whom]) => void;
+}
+type AnyWork = { [Whom in Scope]: Work<Whom> }[Scope];
+type Runs = (now: PlayerMoment, whom: Player | View | undefined) => void;
+/** The same as the frame calls it. */
+interface WorkForAny extends Pick<Work, "guard"> {
+  readonly run: Runs;
+  readonly instead?: Runs;
 }
 type OpenName<Slots extends readonly Slot[]> = Extract<Slots[number], { open: true }>["name"];
+type ScopeOf<Any extends Slot, Name> = Extract<Any, { name: Name }>["scope"];
 /** The work that main.ts has to give: that of every slot that is not open. */
-type Works<Slots extends readonly Slot[]> = Readonly<
-  Record<Exclude<Slots[number], { open: true }>["name"], Work>
->;
+type Works<Slots extends readonly Slot[]> = {
+  readonly [Name in Exclude<Slots[number], { open: true }>["name"]]: Work<
+    ScopeOf<Slots[number], Name>
+  >;
+};
 /** The open slots of each list. */
 export interface OpenSlots {
   readonly step: OpenName<typeof BEGIN> | OpenName<typeof STEP_ORDER>;
   readonly picture: OpenName<typeof PICTURE_ORDER>;
 }
+interface AllSlots {
+  readonly step: (typeof BEGIN)[number] | (typeof STEP_ORDER)[number];
+  readonly picture: (typeof PICTURE_ORDER)[number];
+}
+/** The work for an open slot: it gets the player or the view when the slot runs for each of them. */
+export type OpenWork<L extends keyof OpenSlots, Name extends OpenSlots[L]> = Work<
+  ScopeOf<AllSlots[L], Name>
+>;
 
 /** REQ-091: how busy the computer is. The sums only grow; who reads them keeps the last ones. */
 export interface Load {
@@ -202,8 +276,11 @@ export interface FrameOptions {
   readonly picture: Works<typeof PICTURE_ORDER>;
   /** The scenes of the tests run: they have fewer parts. */
   readonly scenes: boolean;
-  readonly view: () => Mode;
-  readonly indoors: () => boolean;
+  /** The lists of the game, which may grow while it runs. */
+  readonly players: readonly Player[];
+  readonly views: readonly View[];
+  readonly view: (player: Player) => Mode;
+  readonly indoors: (player: Player) => boolean;
   readonly loop: LoopWork;
   readonly profile?: Pick<FrameProfile, "begin" | "end" | "count"> | undefined;
 }
@@ -219,44 +296,70 @@ const LEAST_STEPS = 9;
 const INTERVALS = 120;
 
 /** A slot in play. */
-interface Place extends Slot {
+type Place = Slot & {
   /** Undefined while the slot is empty. */
   play: (() => void) | undefined;
+};
+/** A player as the step or the picture finds them. */
+interface Present {
+  readonly player: Player;
+  view: Mode;
+  indoors: boolean;
 }
 
 export function createFrame({ step, picture, scenes, profile, loop, ...ask }: FrameOptions) {
-  const now: { -readonly [K in keyof Moment]: Moment[K] } = {
+  const { players, views } = ask;
+  const now: { -readonly [K in keyof PlayerMoment]: PlayerMoment[K] } = {
     ...{ seconds: 0, steps: 0, rest: 0, ticks: 0 },
     ...{ view: "walk", indoors: false, first: true },
   };
+  /** What `now` says in a slot that is `once`, and in one that runs in each step. */
+  const whole = { seconds: 0, steps: 0, ticks: 0 };
+  const share = { seconds: 0, steps: 0, ticks: 0 };
   const drawn = { frames: 0, ticks: 0 };
   /** What one step of the last picture has cost (ms). */
   let cost = 0;
 
-  /** What a slot does in each picture. All closures are made here, none per picture. */
-  function player({ guard, run, instead }: Work) {
+  /** Whom the work of now is for; undefined for the city. */
+  let whom: Player | View | undefined;
+  /** What a slot does when it runs. All closures are made here, none per picture. */
+  function playing(work: AnyWork) {
+    // The scope of the slot says what `whom` is, and the type of its work agrees with it.
+    const { guard, run, instead } = work as WorkForAny;
     const bare = () => {
-      run(now);
+      run(now, whom);
       return true;
     };
     return guard
       ? () => {
-          if (!guard.run(bare, false)) instead?.();
+          if (!guard.run(bare, false)) instead?.(now, whom);
         }
       : bare;
   }
   /** Puts the works into the order of the slots; the open ones are empty. */
-  const inOrder = (slots: readonly Slot[], works: Readonly<Partial<Record<string, Work>>>) =>
+  const inOrder = (slots: readonly Slot[], works: Readonly<Partial<Record<string, AnyWork>>>) =>
     slots
       .filter((slot) => !scenes || slot.scenes !== false)
       .map((slot): Place => {
         const work = slot.open ? undefined : works[slot.name];
-        return { ...slot, play: work && player(work) };
+        return { ...slot, play: work && playing(work) };
       });
   const begin = inOrder(BEGIN, step);
   const rest = inOrder(STEP_ORDER, step);
   const parts = inOrder(PICTURE_ORDER, picture);
   const lists = { step: [...begin, ...rest], picture: parts };
+
+  /** The players of this step or picture; who joins in the middle of it comes with the next one. */
+  const present: Present[] = [];
+  function look() {
+    players.forEach((player, at) => {
+      present[at] ??= { player, view: "walk", indoors: false };
+    });
+    for (const one of present) one.view = ask.view(one.player);
+  }
+  function lookInside() {
+    for (const one of present) one.indoors = ask.indoors(one.player);
+  }
 
   const intervals: number[] = [];
   const load = { busy: 0, drawn: 0, refused: 0, intervals };
@@ -267,19 +370,44 @@ export function createFrame({ step, picture, scenes, profile, loop, ...ask }: Fr
     oldest = (oldest + 1) % INTERVALS;
   }
 
-  function play(list: readonly Place[]) {
-    const place = now.indoors ? "house" : "outside";
+  const fits = ({ where, view }: Slot, player: Present) =>
+    (where === undefined || (where === "house") === player.indoors) &&
+    (view === undefined || view === player.view);
+  const isOut = ({ indoors }: Present) => !indoors;
+
+  /** Runs the slots of a list with their time; those that are `once` only in the pass that has them. */
+  function play(list: readonly Place[], time: typeof share, hasOnce = true) {
     let open: string | undefined;
-    for (const { where, view, section, play } of list) {
-      if (!play) continue;
-      if ((where ?? place) !== place || (view ?? now.view) !== now.view) continue;
+    function run({ section, play }: Place, to?: Player | View) {
       if (profile && section !== open) {
         if (open) profile.end(open);
         if (section) profile.begin(section);
         open = section;
       }
-      play();
+      whom = to;
+      play?.();
     }
+    function runFor(slot: Place, player: Present, to: Player | View) {
+      if (!fits(slot, player)) return;
+      now.view = player.view;
+      now.indoors = player.indoors;
+      run(slot, to);
+    }
+    for (const slot of list) {
+      if (!slot.play || (slot.once && !hasOnce)) continue;
+      Object.assign(now, slot.once ? whole : time);
+      if (slot.scope === "city") {
+        if (!slot.where || (slot.where === "outside") === present.some(isOut)) run(slot);
+      } else if (slot.scope === "player") {
+        for (const player of present) runFor(slot, player, player.player);
+      } else {
+        for (const view of views) {
+          const player = present.find((one) => one.player === view.player);
+          if (player) runFor(slot, player, view);
+        }
+      }
+    }
+    if (profile && open) profile.end(open);
   }
 
   const frame = {
@@ -291,11 +419,15 @@ export function createFrame({ step, picture, scenes, profile, loop, ...ask }: Fr
      * Fills an open slot, also in the middle of the game, and returns what empties it again: the
      * `off` of a part calls that. In the scenes of the tests most of the slots are not there.
      */
-    give<L extends keyof OpenSlots>(list: L, name: OpenSlots[L], work: Work): () => void {
+    give<L extends keyof OpenSlots, Name extends OpenSlots[L]>(
+      list: L,
+      name: Name,
+      work: OpenWork<L, Name>,
+    ): () => void {
       const slot = lists[list].find((one) => one.name === name);
       if (!slot) return () => undefined;
       if (slot.play) throw new Error(`The slot "${name}" has work already.`);
-      const given = player(work);
+      const given = playing(work as AnyWork);
       slot.play = given;
       return () => {
         if (slot.play === given) slot.play = undefined;
@@ -303,23 +435,28 @@ export function createFrame({ step, picture, scenes, profile, loop, ...ask }: Fr
     },
     /** The game goes on by some fixed steps; `rest` is the time left over after them (s). */
     step(seconds: number, steps: number, rested: number) {
-      now.seconds = seconds;
-      now.steps = steps;
       now.rest = rested;
-      now.ticks += steps;
-      now.view = ask.view();
-      play(begin);
-      // The door may have let the player in or out.
-      now.indoors = ask.indoors();
-      play(rest);
+      Object.assign(whole, { seconds, steps, ticks: whole.ticks + steps });
+      // Without a step there is one pass all the same: figures and cameras move on by `rest`.
+      const passes = Math.max(1, steps);
+      Object.assign(share, { seconds: seconds / passes, steps: Math.min(1, steps) });
+      for (let pass = 1; pass <= passes; pass++) {
+        share.ticks = whole.ticks - passes + pass;
+        look();
+        play(begin, share, pass === 1);
+        // The door may have let a player in or out.
+        lookInside();
+        play(rest, share, pass === passes);
+      }
+      Object.assign(now, whole);
     },
     draw() {
-      now.view = ask.view();
-      now.indoors = ask.indoors();
-      play(parts);
+      look();
+      lookInside();
+      play(parts, whole);
       drawn.frames += 1;
       drawn.ticks = now.ticks;
-      if (!now.indoors) now.first = false;
+      if (present.some(isOut)) now.first = false;
     },
     /** A new graphics context: the next picture of the world is the first one again. */
     renew() {

@@ -21,6 +21,7 @@ import { TRACKS, type Gate, type Track } from "../../../src/race/tracks";
 import { setLanguage } from "../../../src/text/language";
 import type { NoteText } from "../../../src/ui/notes";
 import { asVehicle, fakeVehicle, flatGame } from "../game/flatGame";
+import { fakePlayer, gameOfOne } from "../game/players";
 import { button, TestElement, textOf } from "../ui/testDom";
 
 const short = TRACKS[0] as Track;
@@ -62,7 +63,7 @@ async function setup({ spec = redHatchback, at = line, bodies, walls = [] }: Set
   const header = new TestElement("header");
   const kept = new Map<string, string>();
   const compile = vi.fn<(group: Object3D) => Promise<void>>(() => Promise.resolve());
-  const game = {
+  const game = gameOfOne({
     ...{ play, police, scene, compile },
     guard: parts,
     seat: () => now.seat,
@@ -83,7 +84,7 @@ async function setup({ spec = redHatchback, at = line, bodies, walls = [] }: Set
     view: {
       add: (more: object) => Object.defineProperties(view, Object.getOwnPropertyDescriptors(more)),
     },
-  } as unknown as Game;
+  });
   const page = {
     querySelector: () => header,
     body: { classList: { contains: () => now.touch } },
@@ -433,7 +434,7 @@ describe("the late part", () => {
     const compile = vi.fn(() => Promise.resolve());
     const game = {
       ...{ scenes: false, late: { add }, guard: { part }, compile, view: { add: vi.fn() } },
-      ...{ play: {}, groundAt: () => 0 },
+      ...{ groundAt: () => 0, players: [fakePlayer(0, { play: {} })], views: [{}] },
     };
     races(game as unknown as Game);
     expect(add.mock.calls[0]?.[0]).toBe("races");

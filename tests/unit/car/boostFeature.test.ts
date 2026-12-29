@@ -9,12 +9,13 @@ import { bus } from "../../../src/car/busSpec";
 import type { CarInput } from "../../../src/car/physics";
 import { buggy, redHatchback, tank, type VehicleSpec } from "../../../src/car/spec";
 import { createActions } from "../../../src/game/actions";
-import type { Game } from "../../../src/game/features";
-import type { Moment, Work } from "../../../src/game/frame";
+import type { PlayerMoment, Work } from "../../../src/game/frame";
 import { seatOf, type Play } from "../../../src/game/play";
 import { RESTARTS } from "../../../src/guard/parts";
+import { soloPlayer } from "../../../src/players/player";
 import type { GaugeReading } from "../../../src/ui/gauges";
 import { asVehicle, fakeVehicle, flatGame } from "../game/flatGame";
+import { gameOfOne } from "../game/players";
 
 const DRIVING: Play["mode"] = { ground: "car", flying: false };
 const WALKING: Play["mode"] = { ground: "walk", flying: false };
@@ -27,12 +28,12 @@ function setup(spec: VehicleSpec = redHatchback, scenes = false) {
   const police = { hold: false };
   const seat = () => seatOf(flat.player().state, play.vehicle.spec.id);
   const actions = createActions({ seat, held: () => police.hold });
-  const slots = new Map<string, Work>();
+  const slots = new Map<string, Work<"player">>();
   const gauge = vi.fn<(id: string, read: () => GaugeReading | undefined) => void>();
-  boost({
+  const game = gameOfOne({
     ...{ scenes, play, actions, seat, held: () => police.hold, guard: parts },
     frame: {
-      give(list: string, name: string, work: Work) {
+      give(list: string, name: string, work: Work<"player">) {
         const slot = `${list} ${name}`;
         if (slots.has(slot)) throw new Error(`${slot} has work already`);
         slots.set(slot, work);
@@ -40,7 +41,8 @@ function setup(spec: VehicleSpec = redHatchback, scenes = false) {
       },
     },
     gauges: { add: gauge },
-  } as unknown as Game);
+  });
+  boost(game);
   const shift = (down: boolean) => {
     if (down) actions.down("ShiftLeft", false, 0);
     else actions.up("ShiftLeft", 0);
@@ -52,10 +54,10 @@ function setup(spec: VehicleSpec = redHatchback, scenes = false) {
     return active;
   };
   /** One picture with so many steps, before the car has its own. */
-  const picture = (steps: number, view: Moment["view"]) => {
+  const picture = (steps: number, view: PlayerMoment["view"]) => {
     const work = slots.get("step boost");
     work?.guard?.run(() => {
-      work.run({ steps, view } as Moment);
+      work.run({ steps, view } as PlayerMoment, soloPlayer(game));
     }, undefined);
   };
   const reading = () => gauge.mock.calls[0]?.[1]();

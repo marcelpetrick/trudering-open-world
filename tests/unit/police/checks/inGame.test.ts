@@ -3,7 +3,6 @@
 import { Group, Mesh, type BufferGeometry, type Object3D } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createCarCollisionGrid } from "../../../../src/car/collision";
-import type { Game } from "../../../../src/game/features";
 import type { Moment, Work } from "../../../../src/game/frame";
 import { STEP } from "../../../../src/game/walker";
 import { RESTARTS } from "../../../../src/guard/parts";
@@ -11,6 +10,7 @@ import type { ChecksView } from "../../../../src/police/checks/checks";
 import { bringChecks } from "../../../../src/police/checks/inGame";
 import type { StreetChecks } from "../../../../src/police/scene";
 import { flatGame, GROUND } from "../../game/flatGame";
+import { gameOfOne } from "../../game/players";
 import { graphOf, lane } from "../../npc/fixtures";
 import { car } from "../street";
 import { wordsOf } from "../../text/lines";
@@ -65,7 +65,7 @@ function setup() {
       return () => scene.remove(group);
     },
   };
-  bringChecks(game as unknown as Game, graph, 1, { x: 0, z: -100 });
+  bringChecks(gameOfOne(game), graph, 1, { x: 0, z: -100 });
   const near: ChecksView = {
     ...{ driven: undefined, vehicles: () => [], people: () => [], phase: "idle" },
     ...{ eye: { x: 0, z: 9000 }, canSee: () => true, hasPlace: true },

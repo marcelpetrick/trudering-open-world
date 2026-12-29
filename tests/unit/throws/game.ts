@@ -6,15 +6,16 @@ import { vi } from "vitest";
 import type { VehicleSpec } from "../../../src/car/spec";
 import type { Particle } from "../../../src/fx/particles";
 import type { BodySources } from "../../../src/game/bodies";
-import type { Game } from "../../../src/game/features";
 import type { Moment, Work } from "../../../src/game/frame";
 import { seatOf, type Flight, type Play } from "../../../src/game/play";
 import { STEP } from "../../../src/game/walker";
 import type { ThrowSound } from "../../../src/audio/throwSound";
 import { newPlaneCamera } from "../../../src/plane/camera";
 import { newPlane } from "../../../src/plane/flight";
+import type { Player } from "../../../src/players/player";
 import type { GaugeReading } from "../../../src/ui/gauges";
 import { asVehicle, fakeVehicle, flatGame } from "../game/flatGame";
+import { gameOfOne } from "../game/players";
 import { yardOf, type Yard } from "./fixtures";
 
 /** An airplane that stands in the air, with its nose towards +z. */
@@ -52,16 +53,16 @@ export function throwGame({ yard, start, bodies, people = [], scenes, empty }: S
     compile: vi.fn(() => Promise.resolve()),
     note: vi.fn(),
     missing: vi.fn(),
-    give: vi.fn<Game["actions"]["give"]>(),
+    give: vi.fn<Player["actions"]["give"]>(),
     gauge: vi.fn<(id: string, read: () => GaugeReading | undefined) => void>(),
   };
   const now = { held: false, ear: { x: 0, y: 0, z: 0 } };
   const scene = new Scene();
   const camera = new PerspectiveCamera();
-  const game = {
+  const game = gameOfOne({
     scenes: scenes ?? false,
     play,
-    player: flat.player,
+    place: flat.player,
     seat: () => seatOf(flat.player().state, play.vehicle.spec.id),
     held: () => now.held,
     calm: () => false,
@@ -95,11 +96,10 @@ export function throwGame({ yard, start, bodies, people = [], scenes, empty }: S
     posts: place.posts,
     breaks: place.breakables.breaks,
     world: { solids: { houses: place.source.houses, plants: place.source.plants } },
-  } as unknown as Game;
+  });
 
   const moment = (steps: number): Moment => ({
-    ...{ seconds: steps * STEP, steps, rest: 0, ticks: 0, view: "walk" },
-    ...{ indoors: false, first: false },
+    ...{ seconds: steps * STEP, steps, rest: 0, ticks: 0, first: false },
   });
   /** One picture with so many steps, as the frame plays it. */
   function picture(steps = 1) {

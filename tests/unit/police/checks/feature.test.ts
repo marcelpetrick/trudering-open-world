@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Game } from "../../../../src/game/features";
 import { seedOf, speedChecks } from "../../../../src/police/checks/feature";
 import type * as InGame from "../../../../src/police/checks/inGame";
+import { gameOfOne } from "../../game/players";
 
 const bring = vi.hoisted(() => vi.fn());
 vi.mock("../../../../src/police/checks/inGame", (): Partial<typeof InGame> => ({
@@ -36,8 +37,8 @@ function install(changes: Partial<Game> = {}, search = "?checks=5", webdriver = 
   vi.stubGlobal("navigator", { webdriver });
   const add = vi.fn<(name: string, load: () => unknown) => void>();
   const play = { car: { x: 3, z: 4 } };
-  const game = { scenes: false, lanes: "lanes", play, late: { add }, ...changes };
-  speedChecks(game as unknown as Game);
+  const game = gameOfOne({ scenes: false, lanes: "lanes", play, late: { add }, ...changes });
+  speedChecks(game);
   return { game, play, add };
 }
 

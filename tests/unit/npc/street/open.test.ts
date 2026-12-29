@@ -13,6 +13,7 @@ import { streetLife } from "../../../../src/npc/street/feature";
 import type { LifeStates } from "../../../../src/npc/street/life";
 import { createNearBodies, openStreetLife } from "../../../../src/npc/street/open";
 import { showSpeech } from "../../../../src/ui/speech";
+import { fakePlayer, gameOfOne } from "../../game/players";
 import { DT, GROUND, eyeAt, graph, longCanvas, peopleLayer } from "./street";
 
 afterEach(() => {
@@ -38,7 +39,7 @@ function setup(search = "", { compile = () => Promise.resolve() } = {}) {
     },
     compile: vi.fn(compile),
     view: { add: ({ npc }: { npc: typeof street }) => (street = npc) },
-    player: () => place,
+    place: () => place,
     seat: () => state.seat,
     held: () => state.held,
     ear: () => ({ x: place.x, y: GROUND + 1, z: place.z }),
@@ -50,7 +51,7 @@ function setup(search = "", { compile = () => Promise.resolve() } = {}) {
   };
   let layer = peopleLayer();
   layer.update(DT, place, eyeAt(place));
-  openStreetLife(game as unknown as Game, longCanvas, search);
+  openStreetLife(gameOfOne(game), longCanvas, search);
   const speech = { say: vi.fn(), hush: vi.fn() };
   showSpeech(speech);
   const names = () => layer.object3d.children.map(({ name }) => name);
@@ -95,7 +96,7 @@ describe("REQ-080 the life of the streets in the game", () => {
     const parts = {
       ...{ guard: createParts(vi.fn()), view: { add: vi.fn() } },
       ...{ lanes: graph, collider: { insideFootprint: () => false } },
-      compile: () => Promise.resolve(),
+      ...{ compile: () => Promise.resolve(), players: [fakePlayer(0)] },
     };
     streetLife({ ...game, ...parts, onPeople, scenes: false } as unknown as Game);
     expect(add.mock.calls.map(([name]) => name as string)).toEqual(["the life of the streets"]);
@@ -253,15 +254,13 @@ describe("REQ-087 what stands in the way of a dog", () => {
       traffic: () => [box(3)],
       people: () => [box(4)],
     };
-    const near = createNearBodies({
-      player: () => place as never,
-      bodiesNow: (options) =>
-        Object.entries(kinds).flatMap(([kind, bodies]) => {
-          if (options?.without.includes(kind as BodyKind)) return [];
-          asked.push(kind);
-          return bodies();
-        }),
-    });
+    const bodiesNow: Game["bodiesNow"] = (options) =>
+      Object.entries(kinds).flatMap(([kind, bodies]) => {
+        if (options?.without.includes(kind as BodyKind)) return [];
+        asked.push(kind);
+        return bodies();
+      });
+    const near = createNearBodies({ bodiesNow }, { place: () => place as never });
     const xs = () => near().map(({ x }) => x);
     expect(xs()).toEqual([10, 140, 1, 2]);
     parked = [box(11)];

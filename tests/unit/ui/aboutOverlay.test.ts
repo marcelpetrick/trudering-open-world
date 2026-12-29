@@ -1,14 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { describe, expect, it } from "vitest";
-import { HELP_KEY } from "../../../src/game/input";
+import { ABOUT_KEY, HELP_KEY } from "../../../src/input/keys";
 import { ABOUT } from "../../../src/ui/about";
 import { renderAbout } from "../../../src/ui/aboutOverlay";
-import {
-  ABOUT_KEY,
-  isAboutToggle,
-  overlayStep,
-  type OpenOverlay,
-} from "../../../src/ui/overlayKeys";
+import { isAboutToggle, overlayStep, type OpenOverlay } from "../../../src/ui/overlayKeys";
 import { TestElement, all, section } from "./testDom";
 
 const libraries = [

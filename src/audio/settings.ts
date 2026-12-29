@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /** Audio settings from the page: mute by default under automation, volume, the U key. Pure. */
+import { MUTE_KEY } from "../input/keys";
 
 export const MASTER_VOLUME = 0.7;
-/** Turns the sound off and on (A-62): M opens the big map. */
-export const MUTE_KEY = "KeyU";
 /** The viewer's mute choice in localStorage: "1" muted, "0" sound on. */
 export const MUTE_STORAGE_KEY = "trudering-open-world.muted";
 

@@ -17,11 +17,13 @@ import { inTurns, type Steps } from "../guard/steps";
 import type { HouseDoor } from "../inside/doors";
 import { CAR_COLOURS } from "../missions/paint";
 import type { Place } from "../missions/places";
+import { soloPlayer } from "../players/player";
 import { markMovers } from "../shadows";
 import type { Breakables } from "../street/breakables";
 import { createBikeMesh, sphereAt, standingMatrix, type DrawnBike } from "../street/bikeMesh";
 import { BIKE, placeBikes, type BikePlace } from "../street/bikes";
 import { takeAway } from "../takeAway";
+import { soloView } from "../views/view";
 import { BORROW, boards, goBack } from "./borrowRules";
 import type { Game } from "./features";
 import type { Moment } from "./frame";
@@ -125,7 +127,9 @@ function findPlaces(game: Game, host: BorrowHost): Steps<readonly BikePlace[]> |
 }
 
 export async function openBikes(game: Game, host: BorrowHost): Promise<void> {
-  const { play, guard, frame } = game;
+  const { guard, frame } = game;
+  const player = soloPlayer(game);
+  const { play } = player;
   const steps = findPlaces(game, host);
   if (!steps) return;
   const homes = await inTurns(steps);
@@ -214,7 +218,7 @@ export async function openBikes(game: Game, host: BorrowHost): Promise<void> {
     game.audio.ride("bump");
   }
 
-  function step({ steps: count, indoors }: Moment) {
+  function step({ steps: count }: Moment) {
     if (count === 0) return;
     clock += count / 60;
     const { walker } = play;
@@ -223,7 +227,7 @@ export async function openBikes(game: Game, host: BorrowHost): Promise<void> {
     if (!riding) {
       const free =
         !jumped &&
-        !indoors &&
+        player.place().state !== "inside" &&
         host.strolls() &&
         !host.taking.waits &&
         play.session.wreck === undefined &&
@@ -239,7 +243,7 @@ export async function openBikes(game: Game, host: BorrowHost): Promise<void> {
     }
     const back = goBack(
       moved.filter(({ down, since }) => !down || clock - since > LIES),
-      game.player(),
+      player.place(),
       (x, z) => game.canSee(x, z),
     );
     for (const bike of back) {
@@ -259,7 +263,7 @@ export async function openBikes(game: Game, host: BorrowHost): Promise<void> {
   const look = frame.give("picture", "bikes", {
     guard: part,
     run: () => {
-      mesh.look(game.camera.getWorldPosition(new Vector3()), (x, z) => game.canSee(x, z));
+      mesh.look(soloView(game).camera.getWorldPosition(new Vector3()), (x, z) => game.canSee(x, z));
     },
   });
   close = () => {

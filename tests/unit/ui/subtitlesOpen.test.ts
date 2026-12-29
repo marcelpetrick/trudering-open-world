@@ -3,7 +3,7 @@
 import { PerspectiveCamera, Vector3 } from "three";
 import { afterEach, describe, expect, it, vi, beforeAll } from "vitest";
 import type { Game } from "../../../src/game/features";
-import type { Moment, Work } from "../../../src/game/frame";
+import type { PlayerMoment, Work } from "../../../src/game/frame";
 import { createParts } from "../../../src/guard/parts";
 import type { NpcEvent } from "../../../src/npc/simulation";
 import { setLanguage } from "../../../src/text/language";
@@ -13,6 +13,8 @@ import { words, type Language } from "../../../src/text/words";
 import { showSpeech, speech, type Speaker } from "../../../src/ui/speech";
 import { subtitles } from "../../../src/ui/subtitlesFeature";
 import { openSubtitles } from "../../../src/ui/subtitlesOpen";
+import { soloView } from "../../../src/views/view";
+import { gameOfOne } from "../game/players";
 
 /** A node of the page that knows only where it hangs. */
 class Node {
@@ -83,7 +85,7 @@ async function open(tables?: Parameters<typeof openSubtitles>[2]) {
     querySelector: (selector: string) => (selector === "#notices" ? lane : hint),
     body: { classList: { contains: () => touch } },
   };
-  let work: Work | undefined;
+  let work: Work<"view"> | undefined;
   const parts = createParts(vi.fn());
   const missing = vi.fn();
   /** The player stands at (0, 0); the camera is 5 m behind and looks along +z. */
@@ -97,26 +99,27 @@ async function open(tables?: Parameters<typeof openSubtitles>[2]) {
   const game = {
     guard: { ...parts, missing },
     frame: {
-      give: (list: string, name: string, given: Work) => {
+      give: (list: string, name: string, given: Work<"view">) => {
         expect([list, name]).toEqual(["picture", "subtitles"]);
         work = given;
         return () => (work = undefined);
       },
     },
     people: () => layer,
-    player: () => ({ x: 0, z: 0, height: state.height }),
+    place: () => ({ x: 0, z: 0, height: state.height }),
     camera,
     speakers: () => state.speakers,
   };
-  openSubtitles(game as unknown as Game, page as unknown as Document, tables);
+  const one = gameOfOne(game);
+  openSubtitles(one, page as unknown as Document, tables);
   await loaded();
   /** One picture after so many seconds. Returns the words on the page. */
   const shown = () =>
     [...lane.children, ...hud.children].find(({ attributes }) => attributes.id === "subtitle");
   const picture = (seconds = 0) => {
     ticks += Math.round(seconds * 60);
-    const now = { ticks, seconds, indoors: state.indoors } as Moment;
-    work?.guard?.run(() => work?.run(now), undefined);
+    const now = { ticks, seconds, indoors: state.indoors } as PlayerMoment;
+    work?.guard?.run(() => work?.run(now, soloView(one)), undefined);
     return shown()?.textContent;
   };
   const shout = (line: string | undefined, z = 5) => {

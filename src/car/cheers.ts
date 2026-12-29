@@ -13,7 +13,7 @@ export const installRampCheers: Feature = (game) => {
     const cheers = createRampCheers({
       ramps: game.ramps,
       calm: () => game.calm(),
-      drives: () => currentMode(game.play.mode) === "car",
+      drives: () => game.players.some(({ play }) => currentMode(play.mode) === "car"),
       cheer: (level) => {
         game.audio.cheer(level);
       },

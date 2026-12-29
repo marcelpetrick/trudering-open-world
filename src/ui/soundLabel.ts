@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /** The sound state in the HUD (REQ-019): muted or on, and the key that toggles it. */
 
-import { MUTE_KEY } from "../audio/settings";
+import { MUTE_KEY } from "../input/keys";
 import { onLanguage, say } from "../text/language";
 
 export function soundText(muted: boolean): string {

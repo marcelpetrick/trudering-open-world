@@ -6,7 +6,8 @@ import { spoken as hr } from "../../../src/text/hr";
 import { setLanguage } from "../../../src/text/language";
 import { spoken as zh } from "../../../src/text/zh";
 import { releaseTimeText, renderChangelog, withBuildTime } from "../../../src/ui/changelogOverlay";
-import { CHANGELOG_KEY, isChangelogToggle } from "../../../src/ui/overlayKeys";
+import { CHANGELOG_KEY } from "../../../src/input/keys";
+import { isChangelogToggle } from "../../../src/ui/overlayKeys";
 import { TestElement, all, textOf } from "./testDom";
 
 const RELEASES = [

@@ -5,13 +5,12 @@
 // (REQ-050). It is a 2D canvas over the page, so it adds no draw call to the 3D view. The streets are the carriageway triangles
 // of the loaded road file; each road tile is drawn once into a bitmap of its own and then only
 // copied.
+import { MAP_KEY } from "../input/keys";
 import { createMarkPen, routeColour } from "../map/markPen";
 import type { RoadData, RoadMesh } from "../roads/format";
 import { inLanguage, say } from "../text/language";
 import { context2d, createPen, fillStreets } from "./mapInk";
 
-/** The key that shows or hides the map (A-48). It is not a game key: the game never reads it. */
-export const MAP_KEY = "KeyN";
 /** Metres from the player to each edge of the map, before the tiles are rounded to pixels. */
 export const MAP_RADIUS = 300;
 /** Width and height of the map in CSS pixels; a phone shows the same picture smaller. */

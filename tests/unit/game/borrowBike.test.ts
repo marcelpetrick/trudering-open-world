@@ -17,6 +17,8 @@ import type { Place } from "../../../src/missions/places";
 import { createBreakables } from "../../../src/street/breakables";
 import { createBreakScene } from "../../../src/street/breakScene";
 import { emptyStreetLife } from "../../../src/street/furniture";
+import { soloView } from "../../../src/views/view";
+import { gameOfOne } from "./players";
 import { asVehicle, fakeVehicle, flatGame, GROUND, heightAt } from "./flatGame";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -88,11 +90,14 @@ async function open({ roads = true, calm = false } = {}) {
     ...{ doors: () => [], strolls: () => state.strolls && play.mode.ground === "walk" },
   };
   const ride = vi.fn();
-  const game = {
+  const game = gameOfOne({
     ...{ play, guard: base.parts, groundAt: heightAt, canSee: () => state.seen, calm: () => calm },
     ...{ camera: new Object3D(), grid: () => breakables.grid, street: emptyStreetLife() },
     ...{ lanes: { walk }, audio: { ride }, compile: () => Promise.resolve() },
-    player: () => (play.mode.ground === "car" ? play.car : play.walker),
+    place: () => ({
+      ...(play.mode.ground === "car" ? play.car : play.walker),
+      state: state.indoors ? "inside" : "foot",
+    }),
     world: {
       trees: [],
       area: { contains: () => true },
@@ -109,12 +114,12 @@ async function open({ roads = true, calm = false } = {}) {
         return () => slots.delete(`${list} ${name}`);
       },
     },
-  } as unknown as Game;
+  });
   await openBikes(game, host);
   const run = (list: "step" | "picture", steps = 1) => {
     const work = slots.get(`${list} bikes`);
     work?.guard?.run(() => {
-      work.run({ steps, indoors: state.indoors } as Moment);
+      work.run({ steps } as Moment);
     }, undefined);
   };
   const shown = () => {
@@ -407,7 +412,7 @@ describe("REQ-101 the picture", () => {
     const { game, run, shown, bike, state } = await open();
     const look = (away: number) => {
       const { x, z } = bike(4);
-      game.camera.position.set(x, GROUND + 1, z + away);
+      soloView(game).camera.position.set(x, GROUND + 1, z + away);
       run("picture");
       return shown().drawn;
     };
@@ -453,7 +458,7 @@ describe("REQ-101 the picture", () => {
     const add = vi.fn<(name: string, load: () => unknown) => void>();
     bikesToBorrow({ scenes: true, late: { add } } as unknown as Game);
     expect(add).not.toHaveBeenCalled();
-    bikesToBorrow({ late: { add }, world: {}, lanes: undefined } as unknown as Game);
+    bikesToBorrow(gameOfOne({ late: { add }, world: {}, lanes: undefined }));
     expect(add.mock.calls[0]?.[0]).toBe("bicycles to borrow");
     await add.mock.calls[0]?.[1]();
   });

@@ -6,6 +6,7 @@
  */
 import { rowOf, type ButtonText } from "../game/actionTable";
 import type { Feature } from "../game/features";
+import { soloPlayer } from "../players/player";
 import { boostReading, canBoost, FULL_BOOST, stepBoost } from "./boost";
 
 /** What the button says instead of its name: a flat bar on a phone has no room for a word. */
@@ -17,7 +18,8 @@ const WORDS: Readonly<Record<ReturnType<typeof boostReading>["state"], ButtonTex
 
 export const boost: Feature = (game) => {
   if (game.scenes) return;
-  const { play, actions } = game;
+  const player = soloPlayer(game);
+  const { play, actions } = player;
   const { seats } = rowOf("boost");
   let state = FULL_BOOST;
   const whole = () => play.session.wreck === undefined;
@@ -71,6 +73,6 @@ export const boost: Feature = (game) => {
   let close = open();
 
   // The dial hides in the arrest scene, and nothing may stand in its place (REQ-061).
-  const shows = () => part.on && seats.includes(game.seat()) && whole() && !game.held();
-  game.gauges.add("boost", () => (shows() ? boostReading(state) : undefined));
+  const shows = () => part.on && seats.includes(player.seat()) && whole() && !player.held();
+  player.gauges.add("boost", () => (shows() ? boostReading(state) : undefined));
 };

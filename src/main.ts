@@ -62,7 +62,7 @@ import { jumpHeld, flyRise, isGameKey, isMoveKey, moveInput, routeKey } from "./
 import { createTestView, installTakeCar, installTeleport, type GameView } from "./game/debug";
 import { dangersOf } from "./game/dangers";
 import { installFeatures } from "./game/features";
-import { createFrame, type Moment } from "./game/frame";
+import { createFrame, type Moment, type PlayerMoment } from "./game/frame";
 import { createJoin, createLateQueue } from "./game/late";
 import { createDisplayOptions, createOptions } from "./game/options";
 import { createPostScene } from "./game/postScene";
@@ -121,6 +121,7 @@ import type { Meadow } from "./meadow/open";
 import { installMissions, type MissionGame } from "./missions/install";
 import { loadShops } from "./missions/load";
 import { CAR_COLOURS, colourOf, FIRST_COLOUR } from "./missions/paint";
+import { FREE_ROAM } from "./modes/rules";
 import type { LampSources } from "./night/lamps";
 import { createTimeOfDay, startTime } from "./night/timeOfDay";
 import { createNpcLayer, loadRoadGraph, type RoadGraph } from "./npc";
@@ -168,6 +169,7 @@ import { pressPogo, touchView } from "./pogo/rules";
 import { PICNIC_HALF_SIZE, picnicSeats, picnicSite } from "./picnic/placement";
 import { picnicPose } from "./picnic/pose";
 import { IDLE_PICNIC, beginPicnic, endPicnic, picnicMotion, stepPicnic } from "./picnic/state";
+import { createPlayerList, nearestPlayer } from "./players/player";
 import {
   createContacts,
   createProfileHooks,
@@ -204,6 +206,7 @@ import { messageOf } from "./guard/parts";
 import { createProgress } from "./guard/progress";
 import { inTurns, nextTurn } from "./guard/steps";
 import { MAX_PIXEL_RATIO, choosePixelRatio, viewportSize } from "./viewport";
+import { WHOLE, type View } from "./views/view";
 
 /** Height of the camera's look-at point above the player's feet. */
 const EYE_HEIGHT = 1.5;
@@ -1787,7 +1790,7 @@ async function start() {
   }
 
   /** The line of the page with the mode, the health of the car, and what the speedometer missed. */
-  function showLine({ steps, view }: Moment) {
+  function showLine({ steps, view }: PlayerMoment) {
     showMode(modeLabel, {
       ...modeWords(view, play.car.speed, play.pogo !== undefined, play.vehicle.spec.id),
       note: driving.repairing ? say().mode.repairing : undefined,
@@ -1800,7 +1803,7 @@ async function start() {
     );
   }
 
-  function stepCats({ seconds, view }: Moment) {
+  function stepCats({ seconds, view }: PlayerMoment) {
     const seats =
       play.picnic.phase === "sitting" || (play.picnic.phase === "settingUp" && tea.deploy > 0)
         ? picnicSeats(play.picnic.site)
@@ -2008,10 +2011,19 @@ async function start() {
     if (updateStatic && !sunShadows.pending()) staticShadowUpdates += 1;
   }
 
+  // REQ-104: one player, whose view is the whole canvas.
+  const players = createPlayerList();
+  players.join({
+    ...{ id: 0, actions, play, place: playerNow, seat, placeWalker, notes, gauges },
+    ...{ held: () => police.holds, called: () => call.coming },
+  });
+  const views = players.all.map((player): View => {
+    return { player, camera, rectangle: WHOLE, page: hudLayer };
+  });
   const frame = createFrame({
     scenes: manual,
-    profile,
-    view: () => currentMode(play.mode),
+    ...{ profile, players: players.all, views },
+    view: (player) => currentMode(player.play.mode),
     indoors: () => porch?.house !== undefined,
     step: {
       clock: {
@@ -2090,9 +2102,12 @@ async function start() {
       },
       cats: { run: stepCats },
       streets: { run: stepStreets },
+      focus: {
+        run: ({ view }) =>
+          (focus = view === "fly" && !play.flight ? camera.position : playerDrawn()),
+      },
       sun: {
         run({ view }) {
-          focus = view === "fly" && !play.flight ? camera.position : playerDrawn();
           const ground = world.heightAt(focus.x, focus.z);
           const { vehicle, figure } = play.toss ?? {};
           const thrownUp = view === "car" ? vehicle?.height : figure && figure.y - ground;
@@ -2289,11 +2304,23 @@ async function start() {
   installFeatures({
     ...{ letGo, wayHome },
     join: createJoin(scene, (group) => late.during(compile(group))),
-    ...{ gauges, notes, police, computer },
-    ...{ scenes: manual, play, frame, view, guard, late, scene, compile, effects, bodiesNow },
+    ...{ players: players.all, onPlayer: players.onPlayer, views, rules: FREE_ROAM },
+    ...{
+      police,
+      computer,
+      scenes: manual,
+      frame,
+      view,
+      guard,
+      late,
+      scene,
+      compile,
+      effects,
+      bodiesNow,
+    },
     ...{ collider: world.collider, solids, groundAt: world.heightAt, canSee: sight.canSee },
-    ...{ lanes, street: streetObjects, world, camera },
-    ...{ ramps, calm: () => matchMedia("(prefers-reduced-motion: reduce)").matches },
+    ...{ lanes, street: streetObjects, world, ramps },
+    ...{ calm: () => matchMedia("(prefers-reduced-motion: reduce)").matches },
     ...{ posts, breaks: breakables.breaks },
     tankGarage,
     borrowing: {
@@ -2307,10 +2334,8 @@ async function start() {
     get audio() {
       return audio;
     },
-    player: playerNow,
-    ...{ seat, actions, held: () => police.holds, called: () => call.coming, placeWalker },
     speakers: () => speakersOf(police, porch?.house),
-    ear: () => earPoint(playerNow(), world.heightAt),
+    ear: (from) => earPoint(nearestPlayer(players.all, from).place(), world.heightAt),
     grid: () => breakables.grid,
     people: () => npcs.now?.simulation,
     onPeople: npcs.onPeople,

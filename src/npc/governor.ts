@@ -10,6 +10,7 @@
  */
 import type { Game } from "../game/features";
 import type { Load } from "../game/frame";
+import { currentMode } from "../game/mode";
 import type { Mood } from "../game/mood";
 import { STEP } from "../game/walker";
 import { openPictureSize } from "../look/fitPicture";
@@ -23,6 +24,7 @@ import {
   type MadeUpReading,
   type Reading,
 } from "./levels";
+import { soloPlayer } from "../players/player";
 import type { People } from "./scene";
 import { PEDESTRIAN_RING } from "./spawn";
 
@@ -254,7 +256,7 @@ export interface Computer {
 
 export type GovernorGame = Pick<
   Game,
-  "camera" | "computer" | "frame" | "guard" | "onPeople" | "play" | "player" | "police" | "view"
+  "computer" | "frame" | "guard" | "onPeople" | "players" | "police" | "view" | "views"
 >;
 
 /** So long (s) the times do not count after the start, a menu, a house, a flight or a jump. */
@@ -301,11 +303,12 @@ export function openGovernor(
     /** When the window of now begins. */
     let from = last + SETTLE;
     let wasLong = false;
-    let { x, z } = game.player();
+    const one = soloPlayer(game);
+    let { x, z } = one.place();
 
     /** True when this picture says nothing about the streets. */
     function isBreak(now: number): boolean {
-      const player = game.player();
+      const player = one.place();
       const jumped = Math.hypot(player.x - x, player.z - z) > PEDESTRIAN_RING.min;
       ({ x, z } = player);
       const long = now - last > LONG;
@@ -313,7 +316,8 @@ export function openGovernor(
       const once = (long && !wasLong) || now < last;
       last = now;
       wasLong = long;
-      return jumped || once || frame.now.indoors || frame.now.view === "fly" || computer.rests();
+      const away = player.state === "inside" || currentMode(one.play.mode) === "fly";
+      return jumped || once || away || computer.rests();
     }
     function watch(now: number) {
       const pause = isBreak(now);

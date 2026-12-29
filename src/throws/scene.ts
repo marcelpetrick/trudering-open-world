@@ -12,6 +12,7 @@ import type { Moment } from "../game/frame";
 import { createLater } from "../guard/later";
 import { messageOf } from "../guard/parts";
 import { showsPlane } from "../plane/camera";
+import { soloPlayer } from "../players/player";
 import { say } from "../text/language";
 import type { Load } from "./flight";
 import { createReload, DROP_STEPS } from "./reload";
@@ -31,11 +32,12 @@ const NOTE_MS = 1500;
 export function installThrows(game: Game) {
   // The balloons would change the pictures of the scenes of the tests.
   if (game.scenes) return;
-  const { play } = game;
+  const player = soloPlayer(game);
+  const { play } = player;
   const dropping = createReload(DROP_STEPS);
   /** The gun of the tank. It goes on loading while the player is outside. */
   const shots = createReload();
-  const inTank = () => game.seat() === "tank" && play.session.wreck === undefined;
+  const inTank = () => player.seat() === "tank" && play.session.wreck === undefined;
   let load: Load = "water";
 
   const part = game.guard.part("balloons", {
@@ -59,7 +61,7 @@ export function installThrows(game: Game) {
       },
       failed(error, asked) {
         game.guard.missing(`The balloons do not load: ${messageOf(error)}`);
-        if (asked) game.notes.show("load", () => say().load.missing);
+        if (asked) player.notes.show("load", () => say().load.missing);
       },
     });
     let needed = false;
@@ -97,8 +99,8 @@ export function installThrows(game: Game) {
   }
   let life = open();
 
-  const flies = () => part.on && !game.held() && play.flight !== undefined;
-  const aims = () => part.on && !game.held() && inTank();
+  const flies = () => part.on && !player.held() && play.flight !== undefined;
+  const aims = () => part.on && !player.held() && inTank();
   const actions = {
     drop: {
       allowed: flies,
@@ -120,7 +122,7 @@ export function installThrows(game: Game) {
         if (!flies()) return;
         load = load === "water" ? "paint" : "water";
         const now = load === "water" ? "nowWater" : "nowPaint";
-        game.notes.show("load", () => say().load[now], NOTE_MS);
+        player.notes.show("load", () => say().load[now], NOTE_MS);
       },
       text: () => (load === "paint" ? { name: "load.paint", label: "load.nowPaint" } : undefined),
     },
@@ -144,9 +146,9 @@ export function installThrows(game: Game) {
       },
     },
   } satisfies Record<string, ThrowAction>;
-  for (const id of ["drop", "load", "fire"] as const) game.actions.give(id, actions[id]);
+  for (const id of ["drop", "load", "fire"] as const) player.actions.give(id, actions[id]);
 
-  game.gauges.add("reload", () => {
+  player.gauges.add("reload", () => {
     if (!aims()) return undefined;
     const { share } = shots;
     return { share, state: share < 1 ? "busy" : "ready" };

@@ -11,9 +11,9 @@ import {
   jumpLength,
   type TakeOff,
 } from "../../../src/car/rampCheers";
-import type { Game } from "../../../src/game/features";
 import { createParts } from "../../../src/guard/parts";
 import type { Ramp } from "../../../src/street/ramps";
+import { gameOfOne } from "../game/players";
 
 /** They rise to the south (+z): the edges are at z = 6 and at z = 106. */
 const RAMPS: readonly Ramp[] = [0, 100].map((z) => ({ x: 0, z, heading: 0, length: 6, height: 1 }));
@@ -126,7 +126,7 @@ describe("the feature in the game", () => {
         return sound;
       },
     };
-    installRampCheers(game as unknown as Game);
+    installRampCheers(gameOfOne(game));
     const before = listeners.size;
     for (const { load } of loads) await load();
     return { loads, before, sound, play, parts };

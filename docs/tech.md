@@ -165,6 +165,10 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 |---|---|
 | `main.ts`, `loadWorld.ts`, `world.ts`, `terrain.ts`, `shadows.ts`, `viewport.ts`, `version.ts`, `unpack.ts`, `worldPositions.ts`, `uploadSlots.ts`, `cullSquares.ts`, `deltas.ts`, `takeAway.ts`, `rng.ts` | start, loading and building the world, reading packed numbers, uploading only what changed, squares of the map for what is in view, freeing what goes, random numbers from a seed |
 | `game/` | the order of the parts in a step of 1/60 s and in a picture ([frame.ts](../src/game/frame.ts), [B11a](#b11a-architecture-c4)), keys, modes (on foot, driving, flying), walker, collision, everything solid that moves, camera, options, choice of the vehicle, calling the car ([B47](#b47-leaving-the-airplane-and-calling-the-car-req-071)). [actionTable.ts](../src/game/actionTable.ts) is the one table of all keys and touch buttons, and [actions.ts](../src/game/actions.ts) says what they do now. [play.ts](../src/game/play.ts) holds the state that all parts share, [debug.ts](../src/game/debug.ts) the test view `window.__game`, [late.ts](../src/game/late.ts) what loads after the first picture, and [features.ts](../src/game/features.ts) the list of the features ([B11a](#b11a-architecture-c4)). [dangers.ts](../src/game/dangers.ts) lists what animals run away from. What parts share that do not import from each other lies here, too: [eyeWay.ts](../src/game/eyeWay.ts) tells how far the eye of a camera gets before a wall, for the airplane and the vehicles, and [mood.ts](../src/game/mood.ts) how much time the pictures leave, for the crowd and the animals ([test](../tests/unit/moduleBorders.test.ts)) |
+| `players/` | one person at the keyboard with all that is theirs, the list of them, and whose vehicle it is ([the interfaces](#the-interfaces-req-104)) |
+| `views/` | one rectangle of the canvas with its camera and its display ([the interfaces](#the-interfaces-req-104)) |
+| `modes/` | what the mode of now allows ([the interfaces](#the-interfaces-req-104)) |
+| `input/` | the names of all keys ([keys.ts](../src/input/keys.ts)) |
 | `character/`, `character.ts`, `picnic/`, `pogo/` | the player figure, its walk, the picnic and the pogo stick |
 | `cats/` | the two cats that follow, and the grey one on the rack of the bicycle ([B10](#b10-the-cats-walking-companions)) |
 | `car/`, `fx/` | the red car, the buggy, the tank, the [school bus](#school-bus-req-090) and the [bicycle](#riding-the-bicycle-req-093): physics, damage, repair; the boost on Shift ([boost.ts](../src/car/boost.ts) has its rules, [boostFeature.ts](../src/car/boostFeature.ts) its key, its bar and its button, REQ-085); sparks, smoke and explosion ([B9](#b9-vehicles)) |
@@ -869,6 +873,7 @@ flowchart TB
     optional["<b>Optional parts</b><br/>[Components: npc/, police/, missions/, cats/, crows/, inside/, meadow/, night/, audio/, fx/, ui/]<br/>People, errands, grass, lamps at night, sound, maps"]
     menus["<b>Menus and maps</b><br/>[Component: ui/menus.ts]<br/>One dialog at a time"]
     play["<b>Shared state</b><br/>[Component: game/play.ts]<br/>Mode, vehicle, walker, flight"]
+    people["<b>Players, views, rules</b><br/>[Components: players/, views/, modes/]<br/>Who plays, what they see, what is allowed"]
     late["<b>Late parts</b><br/>[Component: game/late.ts]<br/>What loads after the first picture, one after the other"]
     features["<b>Features</b><br/>[Component: game/features.ts]<br/>Street life, speed checks, the question after a catch, animals, balloons, subtitles, crowd at the ramps, size of the crowd, boost, horn, guests of the school bus, races, bicycles to borrow, the edge of the map"]
     hooks["<b>Hooks of the tests</b><br/>[Component: perf/hooks.ts]<br/>Scenes and profile run"]
@@ -878,6 +883,10 @@ flowchart TB
   main -->|"passes the choices and the answers"| menus
   main -->|"passes what a scene may read and set"| hooks
   main -->|"makes, and reads and changes"| play
+  main -->|"makes the lists of"| people
+  people -->|"each player has"| play
+  frame -->|"runs parts for each of"| people
+  features -->|"ask"| people
   main -->|"adds the menus, the torn bark and the grass to"| late
   main -->|"gives the whole game as one object to"| features
   features -->|"add what loads late to"| late
@@ -888,13 +897,13 @@ flowchart TB
   hooks -->|"runs single steps and pictures of"| frame
   classDef component fill:#85bbf0,stroke:#5d82a8,color:#000
   classDef external fill:#686868,stroke:#4d4d4d,color:#fff
-  class main,frame,guard,core,optional,menus,hooks,play,late,features component
+  class main,frame,guard,core,optional,menus,hooks,play,people,late,features component
   class browser external
 ```
 
-- **The order stands in one place:** the lists `BEGIN`, `STEP_ORDER` and `PICTURE_ORDER` in [frame.ts](../src/game/frame.ts). A comment there gives the reason where the order matters. Each entry also says when its part runs: outside or in a house, in which view, and whether the scenes of the tests have it.
+- **The order stands in one place:** the lists `BEGIN`, `STEP_ORDER` and `PICTURE_ORDER` in [frame.ts](../src/game/frame.ts). A comment there gives the reason where the order matters. Each entry also says when its part runs: outside or in a house, in which view, for whom (the city, each player or each view), in each step or once for each picture, and whether the scenes of the tests have it. More: [the interfaces](#the-interfaces-req-104).
 - **To add a part:** put its name into a list, then give its work under this name to `createFrame` in [main.ts](../src/main.ts). The type check fails until both are there. Give it a guard if the game can go on without it ([B51](#b51-the-game-does-not-crash-req-080)).
-- **To add a feature:** write it in files of its own and add one line to `FEATURES` in [features.ts](../src/game/features.ts) ([D-045](decisions.md#decisions)). It gets the whole game as one object, `Game`. `frame.give` fills an open slot of the frame, also late, and returns a function that empties it. `view.add` adds a value to `window.__game`. `late.add` loads a part after the first picture, and `join` adds a mesh when its shaders are built.
+- **To add a feature:** write it in files of its own and add one line to `FEATURES` in [features.ts](../src/game/features.ts) ([D-045](decisions.md#decisions)). It gets the whole game as one object, `Game`, with the list of the players. `frame.give` fills an open slot of the frame, also late, and returns a function that empties it. `view.add` adds a value to `window.__game`. `late.add` loads a part after the first picture, and `join` adds a mesh when its shaders are built.
 - **Late parts** load one after the other, each in an idle turn of its own. A part that fails does not stop the next one, and one that hangs holds it for 10 s at most ([test](../tests/unit/game/late.test.ts)).
 - **Parts of the game with a file of their own:** the people and their listeners ([npc/scene.ts](../src/npc/scene.ts)), the chase and the arrest ([police/scene.ts](../src/police/scene.ts)), paint and change of the vehicle ([car/change.ts](../src/car/change.ts)), what each event of the car does ([car/events.ts](../src/car/events.ts)), the posts that are knocked over ([game/postScene.ts](../src/game/postScene.ts)), the drive of the vehicle ([game/driving.ts](../src/game/driving.ts)), the called car ([game/carCall.ts](../src/game/carCall.ts)) and the flight ([plane/scene.ts](../src/plane/scene.ts)). A late part attaches to the people with `onPeople`, which calls it for each new layer.
 - **Inside the driving** the order is not in the lists: `move` in [driving.ts](../src/game/driving.ts) plays the car, the things that break, the tracks, the police and the errands in each fixed step of 1/60 s. On foot, `walk` plays the errands.
@@ -1020,6 +1029,82 @@ The diagrams are Mermaid flowcharts with the C4 level in the text above and the 
 
 - **World files** come from a run by hand, not from CI: a developer downloads the LDBV tiles, gets the OpenStreetMap extract with `tools/fetch_osm.py`, runs the [world build](../README.md#world-data) and commits the result.
 - **The browser** keeps the options, the vehicle, its colour and decal, the best results, the quality and the sound setting in its local storage. No server stores anything about a player.
+
+#### The interfaces (REQ-104)
+
+**Purpose.** The game has a list of players. One player is a list with one entry. This section says what the parts of the game ask each other for ([design](split-screen-design.md#33-borders), [D-058](decisions.md#decisions)).
+
+| Type | File | What it is |
+|---|---|---|
+| `Player` | [player.ts](../src/players/player.ts) | One person: `actions` (their keys), `play` (their state), `place()`, `seat()`, `held()`, `called()`, `placeWalker()`, `notes`, `gauges`. `id` is a name for a map or a file. Never compare it with a number. |
+| `View` | [view.ts](../src/views/view.ts) | One rectangle of the canvas: `player` (whom it follows), `camera`, `rectangle` (shares of the canvas), `page` (the box of its display). |
+| `Rules` | [rules.ts](../src/modes/rules.ts) | What the mode of now allows: `repair`, `newCarAfterWreck`, `question`, `seats`, `actions`. `FREE_ROAM` allows everything. |
+| owner | [owner.ts](../src/players/owner.ts) | `ownerOf(players, vehicle)` gives the player whose vehicle it is, and `mayTake(players, vehicle, player)` says who may get in. A vehicle belongs to who sits in it. The one in `play.keeps` is theirs also when it stands empty. |
+
+**How a feature asks.** Each example stands in a function that gets `game: Game`.
+
+1. The nearest player. Ask in each step, because they move:
+
+   ```ts
+   const player = nearestPlayer(game.players, dog); // src/players/player.ts
+   if (player.seat() === "tank") runAway();
+   ```
+
+2. Something for each player. `onPlayer` calls you for everybody of now, and for each one who joins later. A slot with the word `player` runs once for each player:
+
+   ```ts
+   game.onPlayer((player) => player.actions.give("honk", { press: () => honk(player) }));
+   game.frame.give("step", "boost", { run: ({ steps }, player) => charge(player, steps) });
+   ```
+
+3. Something in a view. A slot with the word `view` runs once for each view, and `view.player` is whom it follows:
+
+   ```ts
+   game.frame.give("picture", "subtitles", { run: (now, view) => write(view.page, view.camera) });
+   ```
+
+4. A rule. Ask when you need it, and do not keep it, because the mode may change. Never ask which mode runs:
+
+   ```ts
+   if (!game.rules.repair) return;
+   ```
+
+**The words of a slot** in [frame.ts](../src/game/frame.ts). The lists write `...CITY`, `...PLAYER` or `...VIEW` for the scope, which keeps the start code small:
+
+| Word | The slot runs | Its work gets |
+|---|---|---|
+| `scope: "city"` | once | `(now: Moment)` |
+| `scope: "player"` | once for each player | `(now: PlayerMoment, player)` |
+| `scope: "view"` | once for each view | `(now: PlayerMoment, view)` |
+| `once: true` | once for each picture: in `BEGIN` before the first step, in `STEP_ORDER` after the last one | all steps and seconds of the picture |
+
+- **A step slot without `once` runs in each step.** `now.steps` is 1 then, and `now.seconds` is its share. A picture without a step has one pass all the same, with `now.steps` 0. So write `for (let i = 0; i < steps; i++)`, and it is right in both kinds of slot.
+- **`now.view` and `now.indoors`** are those of the player for whom the slot runs. A slot of the city does not have them: one player drives while another one is in a house. `where: "outside"` on such a slot means that one player at least is outside, and `where: "house"` that all are inside.
+- **To change the order or the scope,** edit the list. The type check then shows each work that does not fit.
+- **The traffic, the people and the cats** still get the seconds of a whole picture, after its last step. Task T8 of the design gives the people and the traffic steps.
+
+**Where the members of `Game` went:**
+
+| Before | Now |
+|---|---|
+| `game.play`, `actions`, `seat()`, `held()`, `called()`, `placeWalker()`, `notes`, `gauges` | the same name on a `Player` |
+| `game.player()` | `player.place()` |
+| `game.camera` | `view.camera` of a `View` |
+| `game.ear()` | `game.ear(from)`: where the player nearest to the place `from` hears |
+| `frame.now.view`, `frame.now.indoors` | `currentMode(player.play.mode)`, `player.place().state === "inside"` |
+
+`game.view` keeps its name and is something else: it adds values to `window.__game` for the browser tests. `game.views` are the pictures.
+
+**A part that knows one player still** calls `soloPlayer(game)` or `soloView(game)`. They give the first of the list. [The border test](../tests/unit/moduleBorders.test.ts) lists these files. When you make a part ready for two players, take the call away and its file out of the list. Do not add a file.
+
+**What keeps the borders:**
+
+- **Folders.** [borders.ts](../tests/unit/borders.ts) says which folder must not import which other one. ESLint shows it in the editor, and the border test checks it.
+- **Keys.** The names of the keys stand only in [keys.ts](../src/input/keys.ts), and only `src/input` reads `event.code` and `event.key`. The same file lists who still breaks this rule. The lists only get shorter.
+- **main.ts** gets no longer. Each task that takes something out lowers the number in the border test, down to 600.
+- **The start code** has [a limit of its own](perf.md#check-a-performance-budget). Load what belongs to the race with `import()`.
+
+**Tests with players.** `gameOfOne({ … })` in [players.ts](../tests/unit/game/players.ts) makes the game of one player from one object, and `fakePlayer(id, { … })` makes one more player.
 
 ### B12. Development loop (adapted from Kudowa)
 

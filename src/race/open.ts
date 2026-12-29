@@ -12,9 +12,11 @@ import { isBlocked } from "../car/collision";
 import type { Game } from "../game/features";
 import { swapProblem } from "../game/vehicleChoice";
 import { STEP } from "../game/walker";
+import { soloPlayer } from "../players/player";
 import { numbers, say } from "../text/language";
 import type { MapPoint } from "../ui/minimap";
 import { distance } from "../ui/missionText";
+import { soloView } from "../views/view";
 import { createBestTimes } from "./best";
 import type { MapRace, RaceDesk } from "./desk";
 import { buildGates, gateMaterial, inPicture, type Gates } from "./gates";
@@ -75,7 +77,9 @@ export async function openRace(
   page: Document,
   storage: () => Pick<Storage, "getItem" | "setItem">,
 ) {
-  const { play } = game;
+  const player = soloPlayer(game);
+  const { play } = player;
+  const { camera } = soloView(game);
   const groundAt = (x: number, z: number) => game.groundAt(x, z);
   const best = createBestTimes(storage);
   const material = gateMaterial();
@@ -104,7 +108,7 @@ export async function openRace(
     let left = 0;
 
     const call = (text: () => string, ms = CALL_MS) => {
-      game.notes.show("race", text, ms);
+      player.notes.show("race", text, ms);
     };
     const sound = (kind: RaceSound) => {
       game.audio.race(kind);
@@ -113,9 +117,9 @@ export async function openRace(
 
     /** The track that E starts here: the player sits in a vehicle that drives, and is free. */
     function trackHere(): Track | undefined {
-      if (game.seat() !== play.vehicle.spec.id || play.session.wreck !== undefined)
+      if (player.seat() !== play.vehicle.spec.id || play.session.wreck !== undefined)
         return undefined;
-      if (game.held() || game.police.patrol?.phase === "chasing") return undefined;
+      if (player.held() || game.police.patrol?.phase === "chasing") return undefined;
       const { x, z } = play.car;
       return TRACKS.find((track) => {
         const start = startOf(track);
@@ -196,7 +200,7 @@ export async function openRace(
       if (!round) return;
       // The player got out or took off, has another vehicle or a wreck, or the police have them.
       const { spec } = round;
-      const gone = game.seat() !== spec.id || play.vehicle.spec !== spec;
+      const gone = player.seat() !== spec.id || play.vehicle.spec !== spec;
       if (gone || play.session.wreck !== undefined || game.police.busy) {
         stop();
         return;
@@ -232,9 +236,9 @@ export async function openRace(
       const { x, z } = round.route[0] as MapPoint;
       const { position } = play.vehicle.root;
       const near = Math.hypot(x - position.x, z - position.z) < ARROW_FROM;
-      const seen = near && inPicture(game.camera, x, groundAt(x, z) + BANNER_ABOVE, z);
+      const seen = near && inPicture(camera, x, groundAt(x, z) + BANNER_ABOVE, z);
       const above = position.y + round.spec.height + ARROW_ABOVE;
-      const look = game.camera.getWorldDirection(eye);
+      const look = camera.getWorldDirection(eye);
       round.gates.point(
         seen ? undefined : { x: position.x, y: above, z: position.z },
         Math.atan2(x - position.x, z - position.z),

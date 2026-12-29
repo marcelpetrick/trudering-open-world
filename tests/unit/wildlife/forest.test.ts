@@ -3,13 +3,13 @@
 import { Matrix4, type InstancedMesh } from "three";
 import { describe, expect, it, vi } from "vitest";
 import type { Danger } from "../../../src/game/dangers";
-import type { Game } from "../../../src/game/features";
 import type { Moment, Work } from "../../../src/game/frame";
 import type { Computer } from "../../../src/npc/governor";
 import { createParts } from "../../../src/guard/parts";
 import { makeHomes } from "../../../src/wildlife/homes";
 import { openWildlife, type WildlifePage } from "../../../src/wildlife/forest";
 import { parsePlaces, type Spot } from "../../../src/wildlife/places";
+import { gameOfOne } from "../game/players";
 import { gridFile, trunksAt } from "./woods";
 
 /** A wood of 1200 m x 1200 m round (0, 0) without a tree. */
@@ -50,9 +50,9 @@ async function open({ search = "", driven = true, calm = false, bytes = WOOD }: 
   const fetchFile = vi.fn<(url: URL) => Promise<typeof file>>(() => Promise.resolve(file));
   const log = vi.fn();
   const parts = createParts(log);
-  const game = {
+  const game = gameOfOne({
     ...{ play: { car: state.car }, computer },
-    ...{ player: () => state.player, ear: () => ({ ...state.player, y: 0 }), dangers },
+    ...{ place: () => state.player, ear: () => ({ ...state.player, y: 0 }), dangers },
     ...{ groundAt: () => state.ground, canSee: () => false, collider: trunksAt() },
     audio: {
       // A new object after each change, as in src/audio/facade.ts.
@@ -79,8 +79,8 @@ async function open({ search = "", driven = true, calm = false, bytes = WOOD }: 
       state.mesh = mesh;
       return leave;
     },
-  };
-  await openWildlife(game as unknown as Game, page);
+  });
+  await openWildlife(game, page);
   /** One picture with these steps. */
   const picture = (steps = 1, rest = 0) => {
     const { slot } = state;

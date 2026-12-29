@@ -12,6 +12,7 @@ import { HORN_OF, installHonk } from "../../../src/game/honk";
 import type { Seat } from "../../../src/game/play";
 import { createParts } from "../../../src/guard/parts";
 import { say } from "../../../src/text/language";
+import { gameOfOne } from "./players";
 
 function playing(seat: Seat, more: { readonly empty?: boolean; readonly scenes?: boolean } = {}) {
   const now = {
@@ -26,9 +27,9 @@ function playing(seat: Seat, more: { readonly empty?: boolean; readonly scenes?:
   };
   const actions = createActions({ seat: () => now.seat, held: () => now.held });
   const guard = createParts(() => undefined);
-  const game = {
+  const game = gameOfOne({
     ...{ scenes: more.scenes ?? false, seat: () => now.seat, actions, guard },
-    ...{ audio: { ownHorn: calls.ownHorn }, player: () => ({ x: 3, z: -4, height: 5 }) },
+    ...{ audio: { ownHorn: calls.ownHorn }, place: () => ({ x: 3, z: -4, height: 5 }) },
     people: () => (more.empty ? undefined : { honk: calls.honk }),
     play: {
       get session() {
@@ -38,7 +39,7 @@ function playing(seat: Seat, more: { readonly empty?: boolean; readonly scenes?:
         return { spec: { id: now.seat }, ring: calls.ring, ...now.vehicle };
       },
     },
-  } as unknown as Game;
+  });
   installHonk(game);
   const heard = () => calls.ownHorn.mock.calls.map(([horn]) => horn);
   return { ...calls, now, actions, guard, heard };

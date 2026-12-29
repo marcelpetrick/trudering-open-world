@@ -19,6 +19,7 @@ import type { Frame } from "../game/frame";
 import type { ModeState } from "../game/mode";
 import type { Orbit } from "../game/orbitCamera";
 import { STEP, type WalkerState } from "../game/walker";
+import { WAYS } from "../input/keys";
 import { STATIC_SHADOW_LAYER } from "../shadows";
 import { update as updateTrees } from "../trees";
 import type { FrameProfile } from "./frameProfile";
@@ -312,7 +313,7 @@ export function createProfileHooks(game: ProfileOptions) {
     if (pose === "drive") {
       game.setMode({ ground: "car", flying: false });
       game.resetCar(game.carSpawn, 50 / 3.6);
-      keys.add("KeyW");
+      keys.add(WAYS.forward[0]);
     } else if (pose === "junction") {
       game.leavePogo();
       game.placeWalker({ x: 6, z: -360 }, -Math.PI * 0.75);

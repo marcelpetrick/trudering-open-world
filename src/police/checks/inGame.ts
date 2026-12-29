@@ -8,6 +8,7 @@
 import type { Game } from "../../game/features";
 import { STEP } from "../../game/walker";
 import type { RoadGraph } from "../../npc";
+import { soloPlayer } from "../../players/player";
 import { createRng } from "../../rng";
 import { markMovers } from "../../shadows";
 import { say } from "../../text/language";
@@ -17,7 +18,8 @@ import { createChecks, type Checks } from "./checks";
 
 /** `seed` chooses the places; `start` is where the player's car stood at first. */
 export function bringChecks(game: Game, graph: RoadGraph, seed: number, start: Spot): void {
-  const { police, street, notes } = game;
+  const { police, street } = game;
+  const { notes } = soloPlayer(game);
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   let checks: Checks | undefined;
   /** What takes the checks of now out of the game. */

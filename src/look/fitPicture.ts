@@ -7,9 +7,11 @@
 import type { Game } from "../game/features";
 import type { Computer } from "../npc/governor";
 import type { Reading } from "../npc/levels";
+import { soloPlayer } from "../players/player";
+import { soloView } from "../views/view";
 import { createPictureSize, type PictureSize, type Sight, type SizeState } from "./pictureSize";
 
-export type SizeGame = Pick<Game, "camera" | "frame" | "play" | "player"> & {
+export type SizeGame = Pick<Game, "players" | "views"> & {
   readonly computer: Pick<Computer, "quality" | "smooth">;
 };
 
@@ -23,13 +25,16 @@ const HITCH = 2;
 const AIR = 0.1;
 
 /** Tells the rule where the player and the camera are, and whether the moment is a calm one. */
-function watchPlayer({ camera, frame, play, player }: SizeGame) {
+function watchPlayer(game: SizeGame) {
+  const player = soloPlayer(game);
+  const { play } = player;
+  const { camera } = soloView(game);
   let before: { now: number; speed: number; wreck: boolean } | undefined;
   /** The usual time between two pictures (s). */
   let usual = 0;
   let shock = -Infinity;
   return (now: number): Sight => {
-    const { x, z, speed, height } = player();
+    const { x, z, speed, height, state } = player.place();
     const wreck = play.session.wreck !== undefined;
     const { position: eye, quaternion: turn } = camera;
     const gap = before ? now - before.now : 0;
@@ -43,7 +48,7 @@ function watchPlayer({ camera, frame, play, player }: SizeGame) {
     return {
       // Half a degree of a turn weighs as much as 5 cm.
       view: [x, z, eye.x, eye.y, eye.z, ...[turn.x, turn.y, turn.z, turn.w].map((of) => 12 * of)],
-      indoors: frame.now.indoors,
+      indoors: state === "inside",
       calm: !late && !inAir && now - shock >= SHOCK,
     };
   };

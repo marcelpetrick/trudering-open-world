@@ -2,7 +2,14 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { parseRoadGraph } from "../../src/npc/graph";
-import { budgetFailures, codeBytes, fileBytes, laterFailures, type Budget } from "./metrics.ts";
+import {
+  START_JS_LIMIT,
+  budgetFailures,
+  codeBytes,
+  fileBytes,
+  laterFailures,
+  type Budget,
+} from "./metrics.ts";
 import { installMeter, playScene } from "./pageDriver.ts";
 import { scenePoses } from "./route.ts";
 import { SCENES } from "./scenes.ts";
@@ -29,6 +36,10 @@ test("built game stays within the start-view and download budgets", async ({ pag
   expect(laterFailures(code.later), "A part that loads later is too big, see docs/perf.md").toEqual(
     [],
   );
+  expect(
+    code.start,
+    "The start code is too big: load the new part with import(), or see docs/perf.md.",
+  ).toBeLessThanOrEqual(START_JS_LIMIT);
   if (process.env.BENCH_UPDATE === "1") {
     writeFileSync(baselinePath, `${JSON.stringify(actual, null, 2)}\n`);
     return;
