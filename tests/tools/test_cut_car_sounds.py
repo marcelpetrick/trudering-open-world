@@ -307,7 +307,7 @@ def test_reads_mono_and_stereo_and_writes_mono(tmp_path):
     assert cut.read_wav(mono, 8000)[:, 0].tolist() == pytest.approx([0, 0.5, -0.5], abs=1e-4)
     pair = write(tmp_path / "pair.wav", np.array([0.25, -0.25]), 8000, channels=2)
     assert cut.read_wav(pair, 8000).tolist() == [pytest.approx([0.25, -0.25], abs=1e-4)]
-    cut.write_wav(tmp_path / "new" / "out.wav", np.array([0, 0.5, -0.5]), 8000)
+    cut.write_mono(tmp_path / "new" / "out.wav", np.array([0, 0.5, -0.5]), 8000)
     assert cut.read_wav(tmp_path / "new" / "out.wav", 8000)[:, 0].tolist() == pytest.approx(
         [0, 0.5, -0.5], abs=1e-4
     )

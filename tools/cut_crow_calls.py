@@ -16,14 +16,13 @@ src/audio/crowCalls.ts. The sources, the authors and the licences are in docs/as
 
 import argparse
 import sys
-import wave
 from pathlib import Path
 from typing import NamedTuple
 
 import numpy as np
 import numpy.typing as npt
 
-from tools.cut_siren_loop import FULL_SCALE, RATE, read_mono
+from tools.cut_siren_loop import RATE, read_mono, write_mono
 
 type Samples = npt.NDArray[np.float64]
 
@@ -132,17 +131,6 @@ def level_to(samples: Samples, peak: float) -> Samples:
     return result
 
 
-def write_wav(path: Path, samples: Samples, rate: int) -> None:
-    """Write samples from -1 to 1 as a mono 16-bit WAV."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    values = np.clip(np.round(samples * FULL_SCALE), -FULL_SCALE, FULL_SCALE - 1)
-    with wave.open(str(path), "wb") as file:
-        file.setnchannels(1)
-        file.setsampwidth(2)
-        file.setframerate(rate)
-        file.writeframes(values.astype("<i2").tobytes())
-
-
 def cut_piece(recording: Samples, cut: Cut) -> Samples:
     """One piece of a recording without its traffic and its noise."""
     if len(recording) < cut.end * RATE:
@@ -177,9 +165,9 @@ def main(argv: list[str] | None = None) -> None:
     except (OSError, ValueError) as error:
         sys.exit(str(error))
     row, places = join([level_to(resample(cut, CALL_RATE), CALL_PEAK) for cut in cuts])
-    write_wav(options.output / "crow-calls.wav", row, CALL_RATE)
+    write_mono(options.output / "crow-calls.wav", row, CALL_RATE)
     background = resample(loop(flock, int(SEAM * RATE)), FLOCK_RATE)
-    write_wav(options.output / "crow-flock.wav", level_to(background, FLOCK_PEAK), FLOCK_RATE)
+    write_mono(options.output / "crow-flock.wav", level_to(background, FLOCK_PEAK), FLOCK_RATE)
     for cut, (start, length) in zip(CALLS, places, strict=True):
         print(f"[{start:.3f}, {length:.3f}],  # {cut.recording} from {cut.start} s")
     size = sum(

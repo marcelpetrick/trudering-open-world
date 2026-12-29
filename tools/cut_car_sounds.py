@@ -8,7 +8,7 @@ seam. Decode the recordings and unpack the lever sounds into empty folders first
 
     ffmpeg -i 669622.mp3 -ac 1 -ar 32000 -c:a pcm_s16le recordings/669622.wav
     unzip all-in-one_0.zip -d ziph
-    python3 tools/cut_car_sounds.py recordings ziph
+    python3 -m tools.cut_car_sounds recordings ziph
 
 Do the first line for each number in RECORDINGS: it is the number of the sound on freesound.org. It
 is done when it prints one line for each file and the total size. The sources, the authors and the
@@ -24,6 +24,8 @@ from typing import NamedTuple
 
 import numpy as np
 import numpy.typing as npt
+
+from tools.cut_siren_loop import FULL_SCALE, write_mono
 
 type Samples = npt.NDArray[np.float64]
 type Ridge = Sequence[tuple[float, float]]
@@ -209,7 +211,6 @@ TURNS = 4096
 STEP, WINDOW = 0.1, 0.25
 #: Seconds between two points of the followed engine speed.
 FINE = 0.001
-FULL_SCALE = 32768
 
 
 def read_wav(path: Path, rate: int) -> Samples:
@@ -221,17 +222,6 @@ def read_wav(path: Path, rate: int) -> Samples:
         frames = file.readframes(file.getnframes())
     values = np.frombuffer(frames, "<i2").astype(np.float64) / FULL_SCALE
     return values.reshape(-1, channels)
-
-
-def write_wav(path: Path, samples: Samples, rate: int) -> None:
-    """Write samples from -1 to 1 as a mono 16-bit WAV."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    values = np.clip(np.round(samples * FULL_SCALE), -FULL_SCALE, FULL_SCALE - 1)
-    with wave.open(str(path), "wb") as file:
-        file.setnchannels(1)
-        file.setsampwidth(2)
-        file.setframerate(rate)
-        file.writeframes(values.astype("<i2").tobytes())
 
 
 def still(samples: Samples, rate: int, changes: tuple[float, float]) -> Samples:
@@ -557,7 +547,7 @@ def main(argv: list[str] | None = None) -> None:
                     loop = line_up(loop, cut.cycles, *below)
                 below = loop, cut.cycles
                 path = options.output / f"{engine}-{cut.rpm}.wav"
-                write_wav(path, wrap(loop, PAD), LOOP_RATE)
+                write_mono(path, wrap(loop, PAD), LOOP_RATE)
                 written.append(path)
                 steps = np.abs(np.diff(loop))
                 hz = cylinders * cut.cycles * LOOP_RATE / len(loop)
@@ -569,13 +559,13 @@ def main(argv: list[str] | None = None) -> None:
         name, source, start, seconds, low = RELEASE
         path = options.output / f"{name}.wav"
         shot = cut_release(recording(source), start, seconds, low)
-        write_wav(path, shot, SHOT_RATE)
+        write_mono(path, shot, SHOT_RATE)
         written.append(path)
         print(f"{path}: {len(shot) / SHOT_RATE:.3f} s from {source} at {start} s")
         for name, file, start, seconds in SHOTS:
             shot = cut_shot(read_wav(options.levers / file, LEVER_RATE), start, seconds)
             path = options.output / f"{name}.wav"
-            write_wav(path, shot, SHOT_RATE)
+            write_mono(path, shot, SHOT_RATE)
             written.append(path)
             print(f"{path}: {len(shot) / SHOT_RATE:.3f} s from {file} at {start} s")
     except ValueError as error:

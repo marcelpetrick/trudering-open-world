@@ -43,14 +43,14 @@ def read_mono(path: Path) -> Samples:
     return np.frombuffer(frames, "<i2").astype(np.float64) / FULL_SCALE
 
 
-def write_mono(path: Path, samples: Samples) -> None:
-    """Write samples from -1 to 1 as a mono 16-bit WAV with RATE."""
+def write_mono(path: Path, samples: Samples, rate: int = RATE) -> None:
+    """Write samples from -1 to 1 as a mono 16-bit WAV."""
     path.parent.mkdir(parents=True, exist_ok=True)
     values = np.clip(np.round(samples * FULL_SCALE), -FULL_SCALE, FULL_SCALE - 1)
     with wave.open(str(path), "wb") as file:
         file.setnchannels(1)
         file.setsampwidth(2)
-        file.setframerate(RATE)
+        file.setframerate(rate)
         file.writeframes(values.astype("<i2").tobytes())
 
 

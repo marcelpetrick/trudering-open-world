@@ -127,7 +127,7 @@ To cut the engine and lever sounds again:
 1. Download the seven engine recordings and the lever sounds from the pages above, each into its own new, empty folder outside the repository. The number of a recording is the last number in its address.
 2. Make a folder `recordings`. Decode each engine recording into it under its number, for example `ffmpeg -i 669622.mp3 -ac 1 -ar 32000 -c:a pcm_s16le recordings/669622.wav`.
 3. Unpack the lever sounds: `unzip all-in-one_0.zip -d ziph`.
-4. Run `python3 tools/cut_car_sounds.py recordings ziph` in the repository root.
+4. Run `python3 -m tools.cut_car_sounds recordings ziph` in the repository root.
 
 It is done when the script prints one line for each of the 28 files and their total size, and `python3 -m pytest tests/tools/test_cut_car_sounds.py` passes.
 
