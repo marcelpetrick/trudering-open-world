@@ -4,8 +4,14 @@ import { describe, expect, it } from "vitest";
 import { TRAFFIC_SHARE, trafficShares } from "../../../src/npc/graph";
 import { createNpcSimulation } from "../../../src/npc/simulation";
 import { CAR_RING, PEDESTRIAN_RING, chooseSlot, trafficSlots } from "../../../src/npc/spawn";
-import { carPose, createCar, stepTraffic, type TrafficInput } from "../../../src/npc/traffic";
-import { graphOf, lane, straight, town } from "./fixtures";
+import {
+  carPose,
+  createCar,
+  stepTraffic,
+  type TrafficCar,
+  type TrafficInput,
+} from "../../../src/npc/traffic";
+import { NEAR_CARS, graphOf, lane, straight, town } from "./fixtures";
 
 const { main, street, yard } = TRAFFIC_SHARE;
 
@@ -204,5 +210,64 @@ describe("REQ-091 a far car decides for several steps at once", () => {
     const graph = straight(50);
     const start = { id: 1, lane: 0, s: 49.9, speed: 9, variant: 0, paint: 0 };
     expect(stepTraffic(graph, [createCar(graph, start, () => 0)], 1 / 30, input(0))).toEqual([]);
+  });
+});
+
+describe("REQ-091 which car decides less often", () => {
+  const STEPS = 12;
+  /** A lane of 200 m, a long link of a junction, and one more lane. */
+  const long = () => {
+    const part = (from: number, next: number[], end: { to: number } | { j: number }) =>
+      lane(
+        [
+          [0, from],
+          [0, from - 200],
+        ],
+        50,
+        next,
+        end,
+      );
+    return graphOf([part(0, [1], { to: 0 }), part(-200, [2], { j: 0 }), part(-400, [], { to: 1 })]);
+  };
+  /** In which of 12 steps a car decides that the player is `away` m beside. */
+  function decides(away: number, change: Partial<TrafficCar> = {}) {
+    const graph = long();
+    const npc = createNpcSimulation(graph, {
+      ...{ seed: 1, carRing: { ...NEAR_CARS, target: 1 } },
+      pedestrianRing: { ...PEDESTRIAN_RING, target: 0 },
+    });
+    npc.step(1 / 30, { x: 100, z: -50 });
+    const [car] = npc.cars;
+    if (!car) throw new Error("no car");
+    Object.assign(car, { lane: 0, s: 50, route: [1, 2] }, change);
+    const { z } = carPose(graph, car);
+    return Array.from({ length: STEPS }, () => {
+      const before = car.speed;
+      npc.step(1 / 30, { x: away, z });
+      return car.speed !== before;
+    });
+  }
+  const count = (steps: readonly boolean[]) => steps.filter(Boolean).length;
+
+  it("one that is farther away than 100 m, in every third step", () => {
+    expect(count(decides(99))).toBe(STEPS);
+    const far = decides(101);
+    expect(count(far)).toBe(STEPS / 3);
+    expect(far.map((step, i) => step === far[i % 3])).not.toContain(false);
+  });
+
+  it("the cars take turns", () => {
+    const first = [3, 4, 5].map((id) => decides(101, { id }).indexOf(true));
+    expect(first.toSorted()).toEqual([0, 1, 2]);
+  });
+
+  it.each<[string, Partial<TrafficCar>]>([
+    ["is on a junction", { lane: 1, route: [2] }],
+    ["has claimed a junction", { reserved: 0 }],
+    ["passes something", { pass: { width: 1, until: Infinity } }],
+    ["is still beside the middle of its lane", { shift: 1 }],
+  ])("not one that %s", (_, change) => {
+    const cars = [3, 4, 5].map((id) => count(decides(101, { id, ...change })));
+    expect(cars).toEqual([STEPS, STEPS, STEPS]);
   });
 });

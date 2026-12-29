@@ -593,6 +593,8 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     const { main, side } = around.slots();
     const holds = (SLOT_METRES * main.length) / ROOM.main + (SLOT_METRES * side.length) / ROOM.side;
     const target = Math.min(most, Math.max(LEAST_ROOM, Math.round(holds)));
+    const room = target - cars.length;
+    if (room <= 0) return;
     let sideRoom = onMain ? Math.ceil(target * SIDE_CARS) - cars.filter(isAside).length : Infinity;
     const others = cars.map((car) => ({ pose: carPose(graph, car), stands: car.speed < STANDS }));
     const things = [
@@ -615,7 +617,6 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
         others.every(({ pose, stands }) => isFree(slot, pose, stands)) &&
         things.every((thing) => apart(slot, thing) >= CAR_SPACING),
     );
-    const room = target - cars.length;
     for (let i = 0; i < (fills ? room : Math.min(room, TOP_UP)); i++) {
       if (sideRoom <= 0) free = free.filter(isMain);
       // Along a main street the cars are everywhere alike, elsewhere more of them are near the player.

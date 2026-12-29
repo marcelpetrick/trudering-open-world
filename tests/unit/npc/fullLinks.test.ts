@@ -166,6 +166,189 @@ describe("a car waits before a junction until the link behind it has room (REQ-0
   });
 });
 
+describe("the next place on a full link goes to who has waited longer than 45 s (REQ-026)", () => {
+  /**
+   * A main street east through junction 0, and a side street from the south into the same link behind
+   * it. Lanes: 0 main approach, 1 across, 2 link of 30 m, 3 side approach, 4 its turn into the link,
+   * 5 the way of the side street straight on, 6 its exit.
+   */
+  const merge = () =>
+    graphOf([
+      lane(
+        [
+          [-100, 0],
+          [0, 0],
+        ],
+        30,
+        [1],
+        { to: 0 },
+      ),
+      lane(
+        [
+          [0, 0],
+          [10, 0],
+        ],
+        30,
+        [2],
+        { j: 0 },
+      ),
+      lane(
+        [
+          [10, 0],
+          [40, 0],
+        ],
+        30,
+        [],
+        { to: 1 },
+      ),
+      lane(
+        [
+          [5, 100],
+          [5, 5],
+        ],
+        30,
+        [4, 5],
+        { to: 0 },
+      ),
+      lane(
+        [
+          [5, 5],
+          [10, 0],
+        ],
+        30,
+        [2],
+        { j: 0 },
+      ),
+      lane(
+        [
+          [5, 5],
+          [5, -5],
+        ],
+        30,
+        [6],
+        { j: 0 },
+      ),
+      lane(
+        [
+          [5, -5],
+          [5, -200],
+        ],
+        30,
+        [],
+        { to: 2 },
+      ),
+    ]);
+  /** Green for the main street until the lights change, then for the side street. */
+  const eastGreen: TrafficLightState = (_, heading) => (Math.sin(heading) > 0.5 ? "green" : "red");
+  const northGreen: TrafficLightState = (_, heading) => (Math.sin(heading) > 0.5 ? "red" : "green");
+
+  /** One place is left on the link. A car of the main street and one of the side street want it. */
+  function scene(change: { main?: Partial<TrafficCar>; side?: Partial<TrafficCar> } = {}) {
+    const graph = merge();
+    const stands = { ...car(graph, 1, 2, LENGTH + 2.6 + half), stalled: Infinity };
+    const main = { ...car(graph, 2, 0, 100 - half - 2), ...change.main };
+    const side = { ...car(graph, 3, 3, 95 - half - 2), route: [4, 2], ...change.side };
+    return { graph, stands, main, side, cars: [stands, main, side] };
+  }
+
+  it("a car of the main street leaves it to them, and they take it at their next green", () => {
+    const { graph, main, side, cars } = scene({ side: { waited: 46 } });
+    run(graph, cars, 20, undefined, eastGreen);
+    expect([main.lane, main.speed < 0.05, main.waitsFor]).toEqual([0, true, side.id]);
+    expect(main.reserved).toBeUndefined();
+    run(graph, cars, 10, undefined, northGreen);
+    expect([main.lane, side.lane]).toEqual([0, 2]);
+  });
+
+  it("a car of the main street takes it while they have waited for a shorter time", () => {
+    const { graph, main, side, cars } = scene({ side: { waited: 35 } });
+    run(graph, cars, 8, undefined, eastGreen);
+    expect([main.lane, side.lane]).toEqual([2, 3]);
+  });
+
+  it("who has waited as long themselves does not leave it to anybody", () => {
+    const { graph, main, cars } = scene({ main: { waited: 46 }, side: { waited: 60 } });
+    run(graph, cars, 8, undefined, eastGreen);
+    expect(main.lane).toBe(2);
+  });
+
+  it("nobody leaves it to a car that goes another way", () => {
+    const { graph, main, cars } = scene({ side: { waited: 46, route: [5, 6] } });
+    run(graph, cars, 8, undefined, eastGreen);
+    expect(main.lane).toBe(2);
+  });
+
+  it("the first car of a queue does not leave it to one behind it", () => {
+    const { graph, stands, main } = scene();
+    const behind = { ...car(graph, 4, 0, main.s - LENGTH - 2), waited: 46 };
+    run(graph, [stands, main, behind], 8, undefined, eastGreen);
+    expect(main.lane).toBe(2);
+  });
+
+  it("a car that is on the junction already does not stop there for them", () => {
+    const row = (from: number, to: number, next: number[], end: { to: number } | { j: number }) =>
+      lane(
+        [
+          [from, 0],
+          [to, 0],
+        ],
+        30,
+        next,
+        end,
+      );
+    const column = (points: [number, number][], next: number[], end: object) =>
+      lane(points, 30, next, end as { to: number } | { j: number });
+    // Two junctions with a link of 3 m between them; the side street joins at the second one.
+    const graph = graphOf([
+      row(-100, 0, [1], { to: 0 }),
+      row(0, 10, [2], { j: 0 }),
+      row(10, 13, [3], { to: 1 }),
+      row(13, 23, [4], { j: 1 }),
+      row(23, 53, [], { to: 2 }),
+      column(
+        [
+          [18, 100],
+          [18, 5],
+        ],
+        [6],
+        { to: 1 },
+      ),
+      column(
+        [
+          [18, 5],
+          [23, 0],
+        ],
+        [4],
+        { j: 1 },
+      ),
+    ]);
+    const stands = { ...car(graph, 1, 4, LENGTH + 2.6 + half), stalled: Infinity };
+    const side = { ...car(graph, 3, 5, 95 - half - 2), waited: 46 };
+    const inside = { ...car(graph, 2, 1, 4), reserved: 0, byLight: true };
+    run(graph, [stands, inside, side], 10, undefined, eastGreen);
+    expect(inside.lane).toBe(4);
+    // Before the first junction it leaves the place to them.
+    const outside = car(graph, 2, 0, 100 - half - 2);
+    run(graph, [stands, outside, side], 10, undefined, eastGreen);
+    expect(outside.lane).toBe(0);
+  });
+
+  it("nobody leaves it to a car that cannot get past a thing in its way", () => {
+    const { graph, main, side, cars } = scene({ side: { s: 60, waited: 46, blocked: 4 } });
+    // Wider than the street, so that nobody goes round it.
+    const box = { heading: 0, halfLength: 1, halfWidth: 4 };
+    const parked = { x: 5, z: 40 - half - 3, radius: 1, player: true, speed: 0, box };
+    let live: readonly TrafficCar[] = cars;
+    for (let i = 0; i < 8 / DT; i++)
+      live = stepTraffic(graph, live, DT, {
+        obstacles: [parked],
+        trafficLightState: eastGreen,
+        pick: () => 0,
+      });
+    expect([main.lane, side.lane, side.blocked > 4]).toEqual([2, 3, true]);
+  });
+});
+
 describe("two junctions with a link between them that is too short to stand on (REQ-026)", () => {
   it("do not hold up a car behind one that drives ahead on the same way", () => {
     const graph = pair(3);

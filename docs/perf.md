@@ -1762,7 +1762,22 @@ The goal was at most 1.3. It holds with the cars that the streets have room for 
 | Wasserburger Landstraße at (144, −293) | 262 s → 97 s | 566 s → 89 s |
 | The same street at (600, −60) | 62 s → 505 s | 68 s → 341 s |
 
-At (499, −143) one to three cars wait for minutes in a gap between the two directions. While their light is green, the street behind the junction is full, because people cross it. They get through in the end, and with nobody on foot nobody waits there. This is an open point. More cars stand at any moment at the start of the game: 37 % instead of 24 % at the start point, 42 % instead of 26 % on Wasserburger Landstraße. Two cars were never in one place on the main street.
+At (499, −143) one to three cars waited for minutes in a gap between the two directions. While their light was green, the street behind the junction was full: the cars of the main street took every free place there in each cycle. People are not the reason: with nobody on foot a car waited there for up to 515 s in 10 minutes. Now [whoever has waited longer than 45 s gets the next place](tech.md#b23-npc-reactions-small-state-machines-req-028-2026-12-16). Measured again with the lights of the game, last level, 10 minutes, seeds 1 to 6:
+
+| Place | Longest stop before, s | Longest stop after, s |
+| --- | --- | --- |
+| (620, −76) | 152, 398, 304, 85, 279, 487 | 71, 72, 74, 68, 64, 79 |
+| (600, −60) | 71, 353, 89, 160, 72, 40 | 82, 73, 66, 66, 65, 87 |
+| (300, −212) | 111, 74, 130, 187, 163, 97 | 77, 77, 81, 68, 86, 90 |
+
+These runs also had a rule that new cars keep 4 m from people. It is not in the game: see the start point below. No car entered a junction at red. The step costs the same: 0.93 → 0.85 ms at (620, −76) and 0.85 → 0.83 ms at the start point (median of 6 runs).
+
+Two points stay open:
+
+- **Start point.** People cross one after another where there is no light. The place in the queue changes nothing there: with 38 seeds the median of the longest stop is 114 s, and it is above 200 s in one run. With the 4 m to people it was 129 s and four runs, so that rule was left out, although cars then touched people 14 times in place of 28. Cars still appear out of view on top of somebody now and then.
+- **The link at (156, −304).** It has one place, and two streets take turns for it, about one car in each cycle. With people on foot the longest stop near (144, −293) is 70 to 111 s, but with nobody on foot the second car of a queue stood for 182 s (255 s without the rule).
+
+More cars stand at any moment at the start of the game: 37 % instead of 24 % at the start point, 42 % instead of 26 % on Wasserburger Landstraße. Two cars were never in one place on the main street.
 
 ### Cars and people at crossings (REQ-091)
 

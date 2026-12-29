@@ -178,6 +178,8 @@ const STOP_BRAKING = 4;
 const STAND_GAP = 2;
 /** Spare road (m) that a car wants behind it, so that it stands clear of the last junction. */
 const STAND_SPARE = 0.5;
+/** Who has waited longer than this (s) gets the next place on the link behind the junction. */
+const LONG_WAIT = 45;
 /** Cars that wait for each other in a circle this long (s) need one that goes first (> PATIENCE). */
 const CIRCLE_SECONDS = 7;
 /** A car that goes first out of a circle of waiting cars keeps this far (m) from the others ... */
@@ -586,7 +588,32 @@ function noWayOut(
   return undefined;
 }
 
-/** The last car on the link `at` when it leaves no room for this one, also counting cars ahead. */
+/**
+ * REQ-026: a car from another street that has waited long for a place on the link `at`: it gets the
+ * next one, or a busy street would fill the link again and again. Two that have both waited long do
+ * not wait for each other, and nobody keeps a place for one who cannot come. Who has claimed a
+ * junction drives on: a car that stood in it would keep everybody there.
+ */
+function waitsLonger(
+  graph: RoadGraph,
+  cars: readonly TrafficCar[],
+  car: TrafficCar,
+  at: number,
+): TrafficCar | undefined {
+  if (car.waited > LONG_WAIT || car.reserved !== undefined) return undefined;
+  return cars.find(
+    (other) =>
+      other.waited > LONG_WAIT &&
+      other.lane !== car.lane &&
+      wayThrough(graph, other, other.lane).includes(at) &&
+      !cars.some((one) => one.lane === other.lane && isStuck(one)),
+  );
+}
+
+/**
+ * The last car on the link `at` when it leaves no room for this one, also counting cars ahead, or the
+ * one that gets the only place there.
+ */
 function fullLink(
   graph: RoadGraph,
   cars: readonly TrafficCar[],
@@ -605,7 +632,10 @@ function fullLink(
     if (onLink && other.speed < STANDING) rear = Math.min(rear, other.s - halfLength(other));
     if (!last || !onLink || other.s < last.s) last = other;
   }
-  return last && Math.min(packed, rear) < standLength(car) ? last : undefined;
+  const room = Math.min(packed, rear) - standLength(car);
+  if (last && room < 0) return last;
+  const longer = waitsLonger(graph, cars, car, at);
+  return longer && room < 2 * halfLength(longer) + STAND_GAP ? longer : undefined;
 }
 
 /**
