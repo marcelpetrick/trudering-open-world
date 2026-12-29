@@ -5,6 +5,7 @@
  */
 import type { Object3D } from "three";
 import { optional } from "../guard/files";
+import type { StreetLamps } from "../look/lampLight";
 import { DAY, light, type LightState } from "../look/light";
 
 export const TIMES = ["day", "night"] as const;
@@ -27,14 +28,15 @@ export function startTime(search: string, stored: TimeOfDay, complete = COMPLETE
 export interface NightParts {
   readonly sky: Object3D;
   readonly light: LightState;
+  readonly lamps: StreetLamps;
 }
 
 export interface TimeOfDayHost {
   readonly open: () => Promise<NightParts>;
   /** Has the shaders of the new sky built, so that the first picture does not wait for them. */
   readonly compile: (sky: Object3D) => Promise<unknown>;
-  /** Puts this sky in place of that of the day; without one the day comes back. */
-  readonly cover: (sky: Object3D | undefined) => void;
+  /** Puts this sky and its lamps in place of the day; without them the day comes back. */
+  readonly cover: (sky: Object3D | undefined, lamps: StreetLamps | undefined) => void;
   readonly missing: (text: string) => void;
   /** Stores what the player chose, for the next visit. */
   readonly keep: (time: TimeOfDay) => void;
@@ -57,14 +59,14 @@ export function createTimeOfDay({ open, compile, cover, missing, keep }: TimeOfD
     const parts =
       time === "night"
         ? await optional("The night", () => (night ??= load()), undefined, missing)
-        : { sky: undefined, light: DAY };
+        : { sky: undefined, light: DAY, lamps: undefined };
     if (!parts) {
       night = undefined;
       return wish !== time;
     }
     if (shown === time || wish !== time) return true;
     shown = time;
-    cover(parts.sky);
+    cover(parts.sky, parts.lamps);
     light.set(parts.light);
     return true;
   }

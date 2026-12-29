@@ -33,7 +33,6 @@ import { furnish } from "./furnish";
 import { createLights } from "./light";
 import { createPerson, whoIsHome } from "./people";
 import { light } from "../look/light";
-import { withoutLampMap } from "../night/lampMap";
 import { createPlan, type Rect, type Room, STOREY } from "./plan";
 import { drawShell } from "./shell";
 import { createStyle } from "./style";
@@ -275,9 +274,8 @@ export function createHouse({ facts, player: figure, createCanvas, onStep }: Hou
       renderer.toneMappingExposure = EXPOSURE;
       try {
         renderer.info.reset();
-        withoutLampMap(() => {
-          renderer.render(scene, camera);
-        });
+        // The lamps of the street are off here (src/night/lamps.ts, `rest`).
+        renderer.render(scene, camera);
       } finally {
         renderer.toneMappingExposure = outside;
       }

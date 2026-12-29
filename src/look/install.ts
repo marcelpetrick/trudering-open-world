@@ -16,6 +16,7 @@ import {
 } from "three";
 import { ATMOSPHERE_PRESETS, airAt } from "./atmosphere";
 import { lookQuality } from "./settings";
+import type { StreetLamps } from "./lampLight";
 import type { Probe } from "../perf/frameProfile";
 import { optional } from "../guard/files";
 import { createReflectionMap, repaintReflections } from "../car/reflections";
@@ -72,6 +73,7 @@ export function installLook(
   /** The sky that the player sees by day (REQ-075). */
   let daySky: Mesh<BoxGeometry, ShaderMaterial> | undefined;
   let nightSky: Object3D | undefined;
+  let nightLamps: StreetLamps | undefined;
   /** The haze of the day; high measures it in the sky. */
   const dayHaze = fog.color.clone();
   /** The light of the sky and of the reflections, made beside the download of the world (REQ-073). */
@@ -153,10 +155,13 @@ export function installLook(
       followLight();
       // The clouds drift.
       if (daySky) (daySky.material.uniforms.skyTime as { value: number }).value = seconds;
+      nightLamps?.light(renderer, camera);
       renderer.render(scene, camera);
+      nightLamps?.rest();
     },
-    /** REQ-075: this sky takes the place of that of the day; without one the day comes back. */
-    cover: (night: Object3D | undefined) => {
+    /** REQ-075: this sky and its lamps take the place of the day; without them the day comes back. */
+    cover: (night: Object3D | undefined, lamps: StreetLamps | undefined) => {
+      nightLamps = lamps;
       if (nightSky) scene.remove(nightSky);
       nightSky = night;
       if (night) scene.add(night);

@@ -13,7 +13,8 @@ const NIGHT_LIGHT = { ...DAY, sun: 0.2, lamps: 1, haze: 0x101828 };
 
 function setUp() {
   const steps: string[] = [];
-  const night = { sky: new Group(), light: NIGHT_LIGHT };
+  const lamps = { light: vi.fn(), rest: vi.fn(), off: vi.fn() };
+  const night = { sky: new Group(), light: NIGHT_LIGHT, lamps };
   const open = vi.fn(() => Promise.resolve(night));
   const missing = vi.fn();
   const keep = vi.fn();
@@ -23,7 +24,11 @@ function setUp() {
       steps.push(`compile, lamps ${light.now.lamps}`);
       return Promise.resolve();
     },
-    cover: (sky) => steps.push(sky ? "night sky" : "day sky"),
+    cover: (sky, shining) => {
+      // The lamps come and go with the sky of the night.
+      expect(shining).toBe(sky && lamps);
+      steps.push(sky ? "night sky" : "day sky");
+    },
   });
   return { time, open, missing, keep, steps, night };
 }

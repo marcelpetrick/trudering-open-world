@@ -143,6 +143,8 @@ const TABLE_TOP: Rgb = [0.1, 0.24, 0.3];
 const CONCRETE: Rgb = [0.5, 0.5, 0.48];
 
 const LAMP = { height: 6.5, radius: 0.07, reach: 1.35, lensDrop: 0.205, lensRadius: 0.22 };
+/** The glass of a lamp hangs so high (m) above the foot of its post (REQ-075). */
+export const LENS_HEIGHT = LAMP.height - LAMP.lensDrop;
 const SIGN_BOTTOM = 2.2;
 /** Height under the bar and depth of the net at the ground, by the width of the goal (m). */
 export const goalSize = (width: number) =>

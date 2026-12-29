@@ -112,12 +112,14 @@ import { loadWorld } from "./loadWorld";
 import { createFramesInFlight } from "./look/framesInFlight";
 import { installGrade } from "./look/grade";
 import { installLook } from "./look/install";
+import { installLampLight } from "./look/lampLight";
 import { caughtUp, shadersReady, unlessLost, uploadSteps } from "./look/rehearsal";
 import { parseView } from "./look/view";
 import type { Meadow } from "./meadow/open";
 import { installMissions, type MissionGame } from "./missions/install";
 import { loadShops } from "./missions/load";
 import { CAR_COLOURS } from "./missions/paint";
+import type { LampSources } from "./night/lamps";
 import { createTimeOfDay, startTime } from "./night/timeOfDay";
 import { createNpcLayer, loadRoadGraph, type RoadGraph } from "./npc";
 import { busyPlaces, crowdRing, trafficRing } from "./npc/crowd";
@@ -329,6 +331,7 @@ async function start() {
     : undefined;
   const manual = testBuild && new URLSearchParams(location.search).get("scene") === "1";
   installShadowPatch();
+  installLampLight();
   installGrade();
   progress.say(say().loading.world);
   // The stencil buffer keeps tracks from adding up where they cross (REQ-081, src/fx/tyreMarks.ts).
@@ -411,14 +414,21 @@ async function start() {
   const compile = (group: Object3D) =>
     unlessLost(gl, () => renderer.compileAsync(group, camera, scene));
   // REQ-075: the night loads when it is chosen; the first picture shows it already.
+  let lampSources: LampSources | undefined = undefined;
   const time = startTime(location.search, displayOptions.current.time);
   const timeOfDay = createTimeOfDay({
-    // The start waits for the stars, but not for ever.
-    open: async () =>
-      (await import("./night/open")).openNight(
-        (file) => fetchSound(file, AbortSignal.timeout(10_000)),
-        guard.missing,
-      ),
+    open: async () => {
+      const night = await (
+        await import("./night/open")
+      ).openNight({
+        // The start waits for the stars, but not for ever.
+        load: (file) => fetchSound(file, AbortSignal.timeout(10_000)),
+        ...{ missing: guard.missing, renderer },
+        lampSources: () => lampSources,
+      });
+      const lampPart = guard.part("lamps of the night", { off: night.lamps.off });
+      return { ...night, lamps: lampPart.wrap(night.lamps, {}) };
+    },
     ...{ compile, cover: look.cover, missing: guard.missing },
     keep: (chosen) => {
       displayOptions.set("time", chosen);
@@ -959,6 +969,22 @@ async function start() {
   const police = createPoliceScene(host, {
     ...{ squad, model: policeModel, stage: arrestStage, banner: policeBanner },
   });
+  // REQ-075: what has lamps at night. Before this the world has no picture.
+  lampSources = {
+    ...{ street: streetLife, heightAt: world.heightAt },
+    traffic: () => npcs.now?.simulation,
+    police: () => police.drawn,
+    drawn: () => [
+      ...(streetLife?.carHost?.meshes.map(({ mesh }) => mesh) ?? []),
+      ...(policeModel?.group.children ?? []),
+      ...(npcs.now?.object3d.children ?? []),
+    ],
+    player: () => ({
+      ...{ root: play.vehicle.root, id: play.vehicle.spec.id, damage: play.session.damage },
+      driven: currentMode(play.mode) === "car" && play.session.wreck === undefined,
+      braking: play.car.drive?.braking ?? false,
+    }),
+  };
   const home = { x: spawnX, z: spawnZ };
   const air = createPlaneScene(host, {
     ...{ model: planeModel, chute: chuteModel, canStand, canReach, home },

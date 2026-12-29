@@ -12,6 +12,7 @@ import {
 } from "three";
 import { light } from "../../../src/look/light";
 import { createStreetLife, loadStreetLife, parseStreetLife } from "../../../src/street";
+import { LENS_HEIGHT } from "../../../src/street/furniture";
 import type { CanvasLike } from "../../../src/street";
 import { collectThings } from "../../../src/street/things";
 import { fakeCanvas } from "./fakeCanvas";
@@ -49,6 +50,34 @@ const flat = { terrain: () => 0 };
 afterEach(() => vi.unstubAllGlobals());
 
 describe("street life", () => {
+  it("REQ-075 tells where each lamp shines, and leaves out one that is bent or broken", () => {
+    const life = createStreetLife(
+      parseStreetLife({
+        lamps: [
+          [2, 5, 0],
+          [40, 5, 0],
+        ],
+        signals: data.signals,
+      }),
+      flat,
+      fakeCanvas(),
+    );
+    const lit = () => {
+      const places: number[][] = [];
+      life.eachLamp((x, y, z) => places.push([x, y, z].map((value) => +value.toFixed(3))));
+      return places;
+    };
+    // The lens hangs at the end of the arm.
+    expect(lit()).toEqual([
+      [3.35, LENS_HEIGHT, 5],
+      [41.35, LENS_HEIGHT, 5],
+    ]);
+    life.setPostPose("lamp", 0, new Matrix4().makeTranslation(0, -1, 0), true);
+    expect(lit()).toEqual([[41.35, LENS_HEIGHT, 5]]);
+    life.setPostPose("lamp", 0, new Matrix4(), false);
+    expect(lit()).toHaveLength(2);
+  });
+
   it("fills missing lists and rejects what is not an object", () => {
     expect(parseStreetLife({}).lamps).toEqual([]);
     expect(() => parseStreetLife(null)).toThrow("streetlife.json must hold an object");

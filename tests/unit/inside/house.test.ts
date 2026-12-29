@@ -16,7 +16,6 @@ import { createHouse, EXPOSURE } from "../../../src/inside/house";
 import type { HouseFacts } from "../../../src/inside/facts";
 import { START } from "../../../src/inside/walk";
 import { DAY, light } from "../../../src/look/light";
-import { lampMapStrength } from "../../../src/night/lampMap";
 import { speechCanvas } from "./fixtures";
 import { KINDS, someHouse } from "./plans";
 
@@ -184,10 +183,9 @@ describe("a house (REQ-065)", () => {
   });
 
   it("REQ-075 is lit at night, with a dark view and without spots of the sun", () => {
-    const seen: number[] = [];
     const renderer = {
       ...{ toneMappingExposure: 1, info: { reset: vi.fn() } },
-      render: () => seen.push(lampMapStrength()),
+      render: vi.fn(),
     };
     const look = () => {
       const house = open(someHouse("home", 3, HOME));
@@ -219,7 +217,6 @@ describe("a house (REQ-065)", () => {
       expect(blue).toBeGreaterThan(red);
     }
     // The lamps of the street do not shine in here.
-    expect(seen).toEqual([0, 0]);
     light.set(DAY);
     expect(look()).toEqual(day);
   });

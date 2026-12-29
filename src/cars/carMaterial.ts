@@ -435,6 +435,9 @@ if (${is(FINISH.paint)}) {
   float edge = min(min(spot.x * size.x, (1.0 - spot.x) * size.x), min(spot.y * size.y, (1.0 - spot.y) * size.y));
   float rim = carCut(edge, 0.004, carPixel);
   carLight = 1.0;
+  ${"" /* REQ-075: 0 by day. At night the lamps of a parked car are dark. */}
+  bool carNight = lampLight[0].x > 0.0;
+  float carDriven = step(0.5, vCarLamps.w);
   if (${is(FINISH.headlamp)}) {
     float bulbs = 9.0;
     for (int i = 0; i < 2; i++) {
@@ -450,6 +453,7 @@ if (${is(FINISH.paint)}) {
     TINT(vec3(0.75, 0.8, 0.85), strip);
     carGlow += vec3(0.8, 0.88, 1.0) * strip * 0.55;
     carGlow += vec3(2.4, 2.3, 2.0) * lens * max(0.0, vCarLamps.w - 1.0);
+    if (carNight) carGlow += vec3(0.8, 0.88, 1.0) * strip * 0.55 * (2.2 * carDriven - 1.0) + vec3(2.4, 2.2, 1.8) * lens * 0.5 * carDriven;
     float amber = smoothstep(0.82, 0.84, spot.x);
     TINT(vec3(0.5, 0.2, 0.03), amber * 0.75);
     carGlow += vec3(2.0, 0.5, 0.01) * max(amber, 0.6 * strip) * carSide;
@@ -463,6 +467,7 @@ if (${is(FINISH.paint)}) {
     TINT(vec3(0.5, 0.16, 0.03), turn * 0.8);
     TINT(vec3(0.5, 0.48, 0.46) * ribs, back);
     carGlow += vec3(0.25, 0.004, 0.006) * band;
+    if (carNight) carGlow += vec3(0.25, 0.004, 0.006) * band * (3.2 * carDriven - 1.0);
     carGlow += vec3(1.0, 0.004, 0.006) * vCarLamps.x * (1.0 - turn) * (1.0 - back) * (0.55 + 0.45 * band);
     carGlow += vec3(2.0, 0.5, 0.01) * turn * carSide;
     carGlow *= 1.0 - rim;

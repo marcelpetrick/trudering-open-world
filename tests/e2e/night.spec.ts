@@ -10,6 +10,9 @@ test.use({ viewport: { width: 480, height: 270 } });
 
 test.beforeEach(({ page }) => drawsOnDemand(page));
 
+/** A fixed view in the schoolyard, more than 100 m from the next street lamp: only the moon shines. */
+const DARK = "view=-20,15.6,50,0,16.6,50&volume=0";
+
 const STORED = "trudering-open-world.time-of-day";
 const stored = (page: Page) => page.evaluate((key) => localStorage.getItem(key), STORED);
 const options = (page: Page) => page.getByRole("dialog", { name: "Options" });
@@ -77,7 +80,7 @@ async function choose(page: Page, name: "Day" | "Night") {
 test("REQ-075 the address starts the night, the options switch it, and the choice stays", async ({
   page,
 }) => {
-  await open(page, "?time=night&volume=0");
+  await open(page, `?time=night&${DARK}`);
   // The address counts for this visit only.
   expect(await stored(page)).toBeNull();
   const night = await brightness(page);
@@ -106,7 +109,7 @@ test("REQ-075 the address starts the night, the options switch it, and the choic
   expect(Math.abs(again.lower - night.lower)).toBeLessThan(8);
 
   // The next visit starts as this one ended.
-  await open(page, "?volume=0");
+  await open(page, `?${DARK}`);
   expect(Math.abs((await brightness(page)).upper - night.upper)).toBeLessThan(8);
   await page.keyboard.press("KeyO");
   await expect(times(page).getByRole("radio", { name: "Night" })).toBeChecked(SLOW);

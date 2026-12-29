@@ -180,6 +180,7 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
   }));
   type Lens = (typeof lenses)[number];
   const dark = new Set<string>();
+  const lamps = lenses.filter(({ lens }) => lens.kind === "lamp");
   const lights = new InstancedMesh(
     new CircleGeometry(1, LENS_SIDES),
     new MeshBasicMaterial({ toneMapped: false }),
@@ -284,6 +285,11 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
       props.triangles +
       (parked?.triangles ?? 0) +
       lenses.length * LENS_SIDES,
+    /** REQ-075: the place of the glass of each street lamp that shines; a bent or broken one is dark. */
+    eachLamp(visit: (x: number, y: number, z: number) => void) {
+      for (const { lens, center } of lamps)
+        if (!dark.has(lens.post as string)) visit(center.x, center.y, center.z);
+    },
     /** The car aspect of signal group 0 and group 1. */
     get aspect() {
       return state.car;

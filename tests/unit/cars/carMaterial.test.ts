@@ -213,6 +213,21 @@ describe("REQ-077 the material of the cars", () => {
       expect(fragmentShader.split(`#include <${chunk}>`)).toHaveLength(2);
   });
 
+  it("glows as ever by day, and at night only with a driver (REQ-075)", () => {
+    const { fragmentShader } = compile(createCarMaterial(0));
+    // By day the strength is 0. At night a car without a driver loses the light of the day.
+    for (const code of [
+      "bool carNight = lampLight[0].x > 0.0;",
+      "float carDriven = step(0.5, vCarLamps.w);",
+      "* strip * 0.55;",
+      "if (carNight) carGlow += vec3(0.8, 0.88, 1.0) * strip * 0.55 * (2.2 * carDriven - 1.0) + ",
+      "* lens * 0.5 * carDriven;",
+      "* band;",
+      "if (carNight) carGlow += vec3(0.25, 0.004, 0.006) * band * (3.2 * carDriven - 1.0);",
+    ])
+      expect(fragmentShader).toContain(code);
+  });
+
   it("says so when an update of three.js has moved a part of the shader", () => {
     const material = createCarMaterial(0);
     expect(() => compile(material, { vertexShader: "void main() {}" })).toThrow(
