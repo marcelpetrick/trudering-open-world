@@ -272,7 +272,8 @@ test("REQ-079 a new player sees the street, the errand and the maps, and the fir
     "street",
   ]);
   for (const key of ["KeyW", "ShiftLeft"]) await page.keyboard.press(key);
-  await expect(keys).toBeHidden();
+  // The line goes by itself after 10 s, so a longer wait would pass without the keys.
+  await expect(keys).toBeHidden({ timeout: 5_000 });
   await expect(page.locator(".help-hint")).toHaveText("H help");
   await expect(page.locator(".help-hint")).toBeVisible();
   await page.keyboard.press("KeyF");
@@ -280,7 +281,8 @@ test("REQ-079 a new player sees the street, the errand and the maps, and the fir
   await expect(keys).toBeVisible();
   await page.reload();
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 90_000 });
-  await expect(keys).toBeHidden();
+  // As above: a line that shows again must not have the time to go by itself.
+  await expect(keys).toBeHidden({ timeout: 5_000 });
 });
 
 test("REQ-009 the credit and the version are on the screen without a click", async ({ page }) => {
