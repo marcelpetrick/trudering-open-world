@@ -19,6 +19,7 @@ export interface Release {
 export const RELEASES: readonly Release[] = [
   {
     version: "0.38.0",
+    released: "2026-12-29T06:41:13Z",
     changes: [
       "Play at night: press O and choose Night. Stars, moon, street lamps and windows shine.",
       "Take a standing car with F. Each type drives differently, and the police car is best.",
