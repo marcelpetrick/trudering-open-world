@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import type { ColourId } from "../missions/paint";
 import type { RoadSurface } from "../roads/height";
+import type { EngineTimbre } from "../audio/engine";
+import type { HornId } from "../audio/ownHorn";
 import { bicycle } from "./bicycleSpec";
 import { bus } from "./busSpec";
+import type { TakenType } from "./taken";
 
 /** What a kind of ground leaves of the full drive force and of the full side grip. */
 export interface GroundGrip {
@@ -94,6 +97,15 @@ export interface Exit {
  */
 export interface VehicleSpec {
   readonly id: VehicleId;
+  /**
+   * REQ-098: a car of the street that the player has taken. It has the seat, the keys and the words
+   * of the red car, so its `id` is that one, but no place in the menu and in the stored choices.
+   */
+  readonly taken?: TakenType;
+  /** The horn of a taken car; the police car has the siren on that key. */
+  readonly horn?: HornId | "siren";
+  /** How its engine sounds; without it the number of cylinders decides. */
+  readonly sound?: EngineTimbre;
   /** Its paint until the player chooses one; the paint of the red car without it. */
   readonly colour?: ColourId;
   /** Without it the player gets out beside the front seats, on the left first. */

@@ -19,7 +19,7 @@ import { vehiclePicture } from "./vehiclePictures";
 
 export interface VehicleMenuModel {
   readonly vehicles: readonly VehicleSpec[];
-  /** The ID of the vehicle when the dialog is mounted; "" for a car that is not in the menu. */
+  /** The ID of the vehicle when the dialog is mounted. */
   readonly chosen: string;
   /** Changes the vehicle; the answer is why it cannot, or undefined when it did. */
   onVehicle(id: VehicleId): VehicleAnswer;
@@ -27,11 +27,8 @@ export interface VehicleMenuModel {
   readonly decal: DecalModel;
 }
 
-/** The dialog, and how it learns of a choice in the paint shop (REQ-050). */
-export type VehicleDialog = PaintDialog & {
-  /** REQ-098: marks the vehicle that the player got elsewhere; "" marks none. */
-  showVehicle(id: string): void;
-};
+/** The dialog, and how it learns of a choice in the paint shop (REQ-050) or of another vehicle. */
+export type VehicleDialog = PaintDialog & { showVehicle(id: string): void };
 
 /** The line about the vehicle that the player wants and does not have. */
 interface Wanted {
@@ -63,14 +60,14 @@ export function renderVehicles(container: HTMLElement, model: VehicleMenuModel):
     wanted = next;
     status.textContent = next ? lineOf(next) : "";
   }
+  function showVehicle(id: string) {
+    current = id;
+    inputs.forEach((one, at) => (one.checked = model.vehicles[at]?.id === current));
+  }
   /** The vehicle has come, or the line says why not. The radio buttons show the one of now. */
   function answered(id: VehicleId, problem: Wanted["problem"] | undefined) {
     tell(problem && { id, problem });
     showVehicle(problem ? current : id);
-  }
-  function showVehicle(id: string) {
-    current = id;
-    inputs.forEach((one, at) => (one.checked = model.vehicles[at]?.id === id));
   }
   function choose(id: VehicleId) {
     const choice = ++choices;
@@ -118,5 +115,5 @@ export function renderVehicles(container: HTMLElement, model: VehicleMenuModel):
     };
   });
   dialog.addEventListener("close", () => tell(undefined));
-  return Object.assign(dialog, showChoices(colours, decals), { showVehicle });
+  return Object.assign(dialog, { ...showChoices(colours, decals), showVehicle });
 }

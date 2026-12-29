@@ -453,7 +453,7 @@ export function createAudio(
       set(whine.frequency, frame.whine.hz, PITCH_SMOOTH);
       set(whineGain.gain, frame.whine.gain);
       if (frame.event) {
-        if (recorded) levers.shift(recorded, engineTimbre(spec.cylinders).lever);
+        if (recorded) levers.shift(recorded, (spec.timbre ?? engineTimbre(spec.cylinders)).lever);
         else clutch(now(), frame.event === "reverse");
       }
       if (frame.handbrake) {

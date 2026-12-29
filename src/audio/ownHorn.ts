@@ -3,8 +3,11 @@
  * REQ-086: the horn of each vehicle of the player, as numbers. Pure; ownHornSound.ts plays them, and
  * loads together with this file after the start. Which vehicle has which is in src/game/honk.ts.
  */
+import { HORNS, PLAIN } from "./hornTones";
 
-export type HornId = "hatchback" | "buggy" | "tank" | "bus" | "airplane" | "pogo" | "bicycle";
+type NamedHorn = "hatchback" | "buggy" | "tank" | "bus" | "airplane" | "pogo" | "bicycle";
+/** REQ-098: `street` and the place of its type in CAR_SHAPES is the horn of a taken car. */
+export type HornId = NamedHorn | `street${number}`;
 /** How often each has begun to sound. */
 export type HornStarts = Readonly<Partial<Record<HornId, number>>>;
 
@@ -61,7 +64,7 @@ const note = (at: number, seconds: number, hz: number): Note => ({
 });
 
 /** The low tones are 0.6 to 1.1 octaves apart, so that each is known at once. */
-export const OWN_HORNS: Readonly<Record<HornId, OwnHorn>> = {
+export const OWN_HORNS: Readonly<Record<NamedHorn, OwnHorn>> = {
   hatchback: {
     ...{ kind: "discs", tones: [415, 520], thin: 320, ring: STEEL, dull: 9000 },
     ...{ level: 0.155, attack: 0.014, release: 0.045, least: 0.18, most: 4 },
@@ -107,3 +110,12 @@ export const OWN_HORNS: Readonly<Record<HornId, OwnHorn>> = {
   },
   bicycle: { kind: "bell" },
 };
+
+const isNamed = (id: HornId): id is NamedHorn => Object.hasOwn(OWN_HORNS, id);
+
+/** The horn of a vehicle. A car of the street has the tones that it has in the traffic. */
+export function ownHornOf(id: HornId): OwnHorn {
+  if (isNamed(id)) return OWN_HORNS[id];
+  const { hz, thin } = HORNS[Number(id.slice("street".length))] ?? PLAIN;
+  return { ...(OWN_HORNS.hatchback as DiscHorn), tones: hz, thin };
+}

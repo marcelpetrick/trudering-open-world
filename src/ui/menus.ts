@@ -120,14 +120,14 @@ export function createMenus(options: MenusOptions) {
    * Opens a dialog in place of the help, now or when it has loaded, unless another one is open. The
    * player may be elsewhere by then, so `may` is asked at that moment.
    */
-  function openMenu(name: keyof Dialogs, may = () => true) {
+  function openMenu(name: Exclude<keyof Dialogs, "refresh">, may = () => true) {
     dialogs.use((loaded) => {
       if (!may()) return;
       loaded.help.close();
       if (openName() || sourcesOpen()) return;
       // showModal remembers this focus and restores it when the dialog closes.
       if (name === "sources") sourcesButton.focus();
-      if (name === "vehicles") loaded.vehicles.refresh();
+      loaded.refresh();
       show(loaded[name]);
     });
   }

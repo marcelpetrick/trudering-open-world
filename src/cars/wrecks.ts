@@ -441,6 +441,24 @@ export function createWrecks(
       item.stale = true;
       breakGlass(item, paneOf([dx, dy, dz], [x, y, z]), hit.speed * 3.6);
     },
+    /** REQ-098: the wheels, the lean and the lamps of the car that the player drives. */
+    pose(id: number, next: Partial<OwnCar["pose"]>) {
+      const item = shown.get(id);
+      if (item) show(item, next);
+    },
+    paint: (id: number, hex: number) => shown.get(id)?.repaint(hex),
+    /** REQ-098: takes a share of the dents out again, as the repair does. */
+    mend(id: number, share: number) {
+      const item = shown.get(id);
+      if (!item) return;
+      const { offsets, crunch } = item;
+      const left = 1 - share;
+      offsets.forEach((offset, i) => (offsets[i] = offset * left));
+      crunch.ends.forEach((depth, i) => (crunch.ends[i] = depth * left));
+      for (const side of crunch.sides) side.depth *= left;
+      crunch.roof *= left;
+      item.stale = true;
+    },
     /** REQ-082: a hard hit knocks off the lid at that end of the car, the bonnet or the boot. */
     unlid(id: number, { x, y, z, speed }: Omit<WreckHit, "dent">): Loose[] {
       const item = shown.get(id);

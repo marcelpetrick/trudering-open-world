@@ -36,7 +36,9 @@ import { browserAudio } from "./audio/webAudio";
 import { CHASE_BASE_FOV } from "./car/camera";
 import { newCarSession, type CarPose } from "./car/session";
 import { createGarage, createVehicleChange } from "./car/change";
+import { sirenSounds } from "./car/ownSiren";
 import { redHatchback, VEHICLES } from "./car/spec";
+import { createTakenModel, rehearseTaken } from "./car/taken";
 import { createStunts } from "./car/stunts";
 import { rehearseTank } from "./car/tank";
 import { buildVehicle } from "./car/vehicles";
@@ -55,7 +57,7 @@ import { STOP_ERRAND } from "./game/actionTable";
 import { createActions } from "./game/actions";
 import { createDriving } from "./game/driving";
 import { jumpHeld, flyRise, isGameKey, isMoveKey, moveInput, routeKey } from "./game/input";
-import { createTestView, installTeleport, type GameView } from "./game/debug";
+import { createTestView, installTakeCar, installTeleport, type GameView } from "./game/debug";
 import { dangersOf } from "./game/dangers";
 import { installFeatures } from "./game/features";
 import { createFrame, type Moment } from "./game/frame";
@@ -1394,8 +1396,12 @@ async function start() {
         ...(time.menu && { time: { now: timeOfDay.now, set: timeOfDay.choose } }),
       },
       vehicles: VEHICLES,
-      chosen: () => (VEHICLES.includes(play.vehicle.spec) ? play.vehicle.spec.id : ""),
-      colour: () => garage.carPaint.of(play.vehicle.spec)?.id ?? "",
+      // A taken car (REQ-098) is none of the menu, and its paint is its own.
+      chosen: () => (play.vehicle.spec.taken === undefined ? play.vehicle.spec.id : ""),
+      colour: () =>
+        play.vehicle.spec.taken === undefined
+          ? (garage.carPaint.of(play.vehicle.spec)?.id ?? "")
+          : "",
       colours: CAR_COLOURS,
       onVehicle: changeVehicle,
       onColour(id) {
@@ -1801,6 +1807,7 @@ async function start() {
     const cars = police.part.run(() => policeModel?.rehearse(), undefined);
     const undo = [
       rehearseTank(scene),
+      rehearseTaken(scene),
       streetLife?.rehearse(),
       npcs.now?.rehearse(),
       () => police.part.run(() => cars?.(), undefined),
@@ -1979,7 +1986,14 @@ async function start() {
           showMode(modeLabel, { name: say().mode.inside });
         },
       },
-      mix: { run: () => audio.flush() },
+      mix: {
+        run() {
+          const { vehicle, session } = play;
+          const driven = playerNow().state === "car" && !police.busy && !session.wreck;
+          audio.ownSiren(sirenSounds(vehicle, driven));
+          audio.flush();
+        },
+      },
     },
     picture: {
       effects: { run: drawEffects },
@@ -2101,6 +2115,10 @@ async function start() {
   installTeleport(window, window.location.search, {
     ...{ play, porch, custody: () => police.custody },
     ...{ resetCar: driving.reset, placeWalker, leavePogo },
+  });
+  installTakeCar(view, window.location.search, (car) => {
+    changeVehicle.take(createTakenModel(car), car.health);
+    if (play.mode.ground === "walk") setMode(pressUse(play.mode, true, false));
   });
   // REQ-080: what loads after the first picture. The menus come first: the player may ask for them.
   const late = createLateQueue(window, (name, error) => {

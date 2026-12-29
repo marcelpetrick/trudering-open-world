@@ -4,11 +4,29 @@
  * glue (webAudio.ts) maps the numbers onto oscillators, filters and gains.
  */
 
+/**
+ * How an engine differs from the recorded one (carSounds.ts). This is the one place for it: better
+ * recordings of a type get their files here, and engineTimbre hands them on.
+ */
+export interface EngineTimbre {
+  /** Multiples of the recorded pitch and brightness. */
+  readonly pitch: number;
+  readonly bright: number;
+  /** Depth of the flutter, 0 to 1. */
+  readonly rough: number;
+  /** The speed of the gear lever sound. */
+  readonly lever: number;
+  /** A multiple of the usual level; 1 without it. */
+  readonly level?: number;
+}
+
 /** What the sound needs to know about an engine. rpm values are crank turns per minute. */
 export interface EngineSpec {
   readonly idleRpm: number;
   readonly redlineRpm: number;
   readonly cylinders: number;
+  /** Without it the number of cylinders decides. */
+  readonly timbre?: EngineTimbre;
 }
 
 export const DEFAULT_ENGINE: EngineSpec = { idleRpm: 850, redlineRpm: 6500, cylinders: 4 };

@@ -3,7 +3,7 @@
  * REQ-086: the horns of the player's vehicles in an audio graph. One sounds at a time, straight into
  * the master volume: the player sits beside it. It holds nodes only while it sounds.
  */
-import { OWN_HORNS, type DiscHorn, type HornId, type TuneHorn } from "./ownHorn";
+import { ownHornOf, type DiscHorn, type HornId, type TuneHorn } from "./ownHorn";
 import { BELL, ringBell } from "./rideSound";
 
 /** Partials of a disc and how they fall, as in the traffic (hornSound.ts); each file loads alone. */
@@ -129,7 +129,7 @@ export function createOwnHorn(ctx: BaseAudioContext, output: AudioNode) {
   }
 
   function start(id: HornId, least: number, to: AudioNode): Sound {
-    const horn = OWN_HORNS[id];
+    const horn = ownHornOf(id);
     if (horn.kind === "discs") return discs(horn, Math.max(horn.least, least), to);
     if (horn.kind === "tune") return tune(horn, to);
     return { sources: ringBell(ctx, to, BELL.strokes, 1), release: () => undefined };

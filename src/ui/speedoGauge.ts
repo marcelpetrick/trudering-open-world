@@ -41,6 +41,18 @@ const SCALES: Readonly<Record<VehicleId, DialScale>> = {
 
 export const vehicleScale = (id: VehicleId): DialScale => SCALES[id];
 
+/** The long marks of a car of the street, and the room above its top speed (km/h). */
+const TAKEN_STEP = 20;
+const TAKEN_ROOM = 5;
+/** One scale for each type: the dial is drawn anew for another object. */
+const taken = new Map<VehicleSpec, DialScale>();
+function takenScale(spec: VehicleSpec): DialScale {
+  const top = Math.ceil((Math.round(spec.maxSpeed * 3.6) + TAKEN_ROOM) / TAKEN_STEP) * TAKEN_STEP;
+  const scale = taken.get(spec) ?? scaleOf(spec, top, TAKEN_STEP);
+  taken.set(spec, scale);
+  return scale;
+}
+
 /** The airplane reaches 210 km/h: 200 ahead and 18 m/s up. */
 export const PLANE_SCALE: DialScale = { max: 220, step: 20, air: true };
 
@@ -103,7 +115,7 @@ export function readGauge(
 ): Gauge | undefined {
   if (plane) return { scale: PLANE_SCALE, speed: Math.hypot(plane.vx, plane.vy, plane.vz) * 3.6 };
   if (state !== "car") return undefined;
-  const scale = SCALES[spec.id];
+  const scale = spec.taken === undefined ? SCALES[spec.id] : takenScale(spec);
   const kmh = Math.abs(car.speed) * 3.6;
   const speed = kmh < REST ? 0 : kmh;
   if (!scale.engine) return { scale, speed };

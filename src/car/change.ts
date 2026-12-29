@@ -89,7 +89,8 @@ export async function createGarage(options: GarageOptions) {
     if (colour) model.paint(colour.hex);
   }
   function decorate(model: VehicleModel) {
-    if (decals) model.wear.decals.show(decals.of(model.spec.id));
+    // A car of the street shows no decals (taken.ts).
+    if (decals && model.spec.taken === undefined) model.wear.decals.show(decals.of(model.spec.id));
   }
   /** Puts the model of a vehicle into the scene; the one before must be out. */
   function show({ id }: VehicleSpec) {
@@ -110,8 +111,13 @@ export async function createGarage(options: GarageOptions) {
   const waited = new Promise<boolean>((go) => setTimeout(go, STORED_WAIT, false));
   const first = show((await Promise.race([load(stored), waited])) ? stored : redHatchback);
 
+  function clear(model: VehicleModel) {
+    group.remove(model.root);
+    // Only a taken car: the others wait for the next time.
+    model.dispose?.();
+  }
   function replace(before: VehicleModel, next: VehicleSpec) {
-    group.remove(before.root);
+    clear(before);
     return show(next);
   }
   return {
@@ -120,6 +126,14 @@ export async function createGarage(options: GarageOptions) {
     ahead: () => late.ahead(),
     /** The vehicle of the last visit. */
     first,
+    /** REQ-098: a car of the street in place of the old one. It keeps its paint, and no choice changes. */
+    take(before: VehicleModel, next: VehicleModel) {
+      clear(before);
+      markMovers(next.root);
+      group.add(next.root);
+      options.audio.vehicle(carAudioOptions(next.spec));
+      return next;
+    },
     /** The chosen vehicle in place of the old one; the next visit begins with it. */
     swap(before: VehicleModel, next: VehicleSpec) {
       choice?.set(next.id);
@@ -136,8 +150,10 @@ export async function createGarage(options: GarageOptions) {
       decorate(model);
     },
     /** True when this vehicle would have white stripes in blue. */
-    finish: ({ spec }: VehicleModel) => decals?.finish(spec.id) ?? false,
+    finish: ({ spec }: VehicleModel) =>
+      spec.taken === undefined && (decals?.finish(spec.id) ?? false),
     decal(model: VehicleModel, id: string) {
+      if (model.spec.taken !== undefined) return;
       decals?.set(model.spec.id, id);
       decorate(model);
     },
@@ -230,11 +246,23 @@ export function createVehicleChange(
     return there ? change(next) : "notLoaded";
   }
 
-  return (id: string): VehicleAnswer => {
+  /**
+   * REQ-098: the player has a car of the street now, with the damage it had. Who may take it, and
+   * what becomes of the old vehicle, is not asked here.
+   */
+  function take(next: VehicleModel, health: number) {
+    wish = undefined;
+    car.cancelCall();
+    stand(garage.take(play.vehicle, next), "whole");
+    play.session = keepDamage(play.session, { ...play.session.damage, health });
+  }
+
+  function choose(id: string): VehicleAnswer {
     const next = (wish = vehicleSpec(id));
     if (next === play.vehicle.spec) return undefined;
     car.cancelCall();
     if (garage.ready(next)) return change(next);
     return look(next).problem ?? changeLate(next);
-  };
+  }
+  return Object.assign(choose, { take });
 }

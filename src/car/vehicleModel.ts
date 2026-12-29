@@ -63,6 +63,10 @@ export interface VehicleModel {
   paint(hex: number): void;
   /** Shows the driver. */
   seat(driver: boolean): void;
+  /** The siren and the blue lights of a police car (REQ-098): `place` shows what is set here. */
+  readonly siren?: { on: boolean };
+  /** Frees a model that the game makes anew each time (REQ-098). */
+  dispose?(): void;
 }
 
 /** The look of every material as built, the paint first (see Wear). */

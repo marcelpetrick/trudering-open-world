@@ -16,6 +16,7 @@ import { newCarSession, type CarPose, type stepCarSession } from "../../../src/c
 import { bicycle } from "../../../src/car/bicycleSpec";
 import { bus } from "../../../src/car/busSpec";
 import { buggy, redHatchback, tank, vehicleSpec, type VehicleId } from "../../../src/car/spec";
+import { takenSpec, type TakenType } from "../../../src/car/taken";
 import type { Play } from "../../../src/game/play";
 import { VEHICLE_STORAGE_KEY } from "../../../src/game/vehicleChoice";
 import { CAR_COLOURS, PAINT_STORAGE_KEY } from "../../../src/missions/paint";
@@ -287,6 +288,47 @@ describe("the vehicles that load late (REQ-073, REQ-090, REQ-093)", () => {
 });
 
 type Step = ReturnType<typeof stepCarSession>;
+
+describe("REQ-098 a car of the street in the garage", () => {
+  function street(type: TakenType) {
+    const dispose = vi.fn();
+    const model = Object.assign(asVehicle(fakeVehicle(takenSpec(type))), { dispose });
+    return { model, spies: { dispose, paint: vi.spyOn(model, "paint") } };
+  }
+
+  it("comes in with its own paint and sound, no choice changes, and it is freed at the end", async () => {
+    const { garage, change, play, storage, audio, order } = await changeOf();
+    const before = new Map(storage.kept);
+    const [van, police] = [street(3), street("police")];
+    change.take(van.model, 40);
+    expect(play.vehicle).toBe(van.model);
+    expect(play.session.damage.health).toBe(40);
+    expect(order).toEqual(["cancel", "reset", "apply", "place", "now hatchback"]);
+    expect(garage.group.children).toEqual([van.model.root]);
+    expect(van.model.root.layers.mask).toBe(1 << MOVER_LAYER);
+    expect(van.spies.paint).not.toHaveBeenCalled();
+    const engine: unknown = expect.objectContaining({ timbre: takenSpec(3).sound });
+    expect(audio.vehicle).toHaveBeenLastCalledWith(expect.objectContaining({ engine }));
+    change.take(police.model, 100);
+    expect(van.spies.dispose).toHaveBeenCalledOnce();
+    expect(change("hatchback")).toBeUndefined();
+    expect(police.spies.dispose).toHaveBeenCalledOnce();
+    expect(play.vehicle.spec).toBe(redHatchback);
+    before.set(VEHICLE_STORAGE_KEY, "hatchback");
+    expect(storage.kept).toEqual(before);
+  });
+
+  it("shows no decal, and does not change that of the red car", async () => {
+    const { garage, storage } = await garageOf();
+    const { model: van } = street(3);
+    garage.take(garage.first, van);
+    garage.decal(van, "hearts");
+    garage.colour(van, "blue");
+    expect(shown(van)).toEqual({ paint: colour("blue"), decal: "none" });
+    expect(garage.finish(van)).toBe(false);
+    expect([...storage.kept.keys()]).toEqual([PAINT_STORAGE_KEY]);
+  });
+});
 
 async function changeOf(
   start: Partial<Play> = {},

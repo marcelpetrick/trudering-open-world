@@ -54,6 +54,11 @@ export function createOwnCar(
     rest: form.positions,
     offsets,
     pose,
+    /** Gives it another paint (REQ-098). */
+    repaint(hex: number) {
+      instances.look(0, variant, hex, plateOf(id));
+      instances.buffer.needsUpdate = true;
+    },
     /** Shows a changed pose. */
     showPose() {
       instances.pose(0, pose);

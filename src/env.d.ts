@@ -108,6 +108,11 @@ interface Window {
   __ready?: boolean;
   /** Read-only view of the game state for the end-to-end tests; set once the world is loaded. */
   readonly __game?: {
+    /** REQ-098: puts the player into a car of the street; only with ?teleport. */
+    readonly takeCar?: (
+      type: import("./car/taken").TakenType,
+      car?: Partial<import("./car/taken").TakenCar>,
+    ) => void;
     /** "walk", "car" or "fly". */
     readonly mode: import("./game/mode").Mode;
     readonly player: { readonly x: number; readonly z: number };
@@ -313,7 +318,13 @@ interface Window {
       readonly speed: number;
       /** REQ-058: the vehicle that the player drives. */
       readonly vehicle: import("./car/spec").VehicleId;
-      /** REQ-057: whether its driver is drawn; undefined in the tank, where they sit inside. */
+      /** REQ-098: the type of a car of the street, and whether the siren of a police car is on. */
+      readonly taken: import("./car/taken").TakenType | undefined;
+      readonly siren: boolean | undefined;
+      /**
+       * REQ-057: whether its driver is drawn; undefined in the tank, where they sit inside, and in
+       * a car of the street, whose shader draws them.
+       */
       readonly driver: boolean | undefined;
       /** "R" or the forward gear, and the engine speed in rpm. */
       readonly gear: string;

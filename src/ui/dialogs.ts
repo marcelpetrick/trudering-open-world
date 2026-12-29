@@ -43,7 +43,7 @@ export interface DialogsModel {
 
 /** Mounts the dialogs, all closed. Open one with showModal(). */
 export function createDialogs(model: DialogsModel) {
-  const { containers, version, options, vehicles, attribution, onColour } = model;
+  const { containers, version, options, vehicles, chosen, attribution, onColour } = model;
   let last = containers.help;
   /** The dialogs stand in the page in the order in which they are made. */
   const container = (id: string) => {
@@ -81,10 +81,6 @@ export function createDialogs(model: DialogsModel) {
     paint.showDecal(id, finish);
     menu.showDecal(id, finish);
   }
-  function dress() {
-    showColour();
-    showDecal();
-  }
   const help = renderHelp(containers.help, model.open);
   const about = renderAbout(container("about"), {
     version: `v${version}`,
@@ -98,7 +94,7 @@ export function createDialogs(model: DialogsModel) {
   const paint = renderPaint(container("paint"), colour, decal);
   const menu = renderVehicles(container("vehicles"), {
     vehicles,
-    chosen: model.chosen(),
+    chosen: chosen(),
     onVehicle(id) {
       const answer = model.onVehicle(id);
       // A late vehicle has its paint and its decal when it is there.
@@ -109,21 +105,19 @@ export function createDialogs(model: DialogsModel) {
     colour,
     decal,
   });
-  showDecal();
-  /** REQ-098: the player may have another vehicle than at the last look into the menu. */
-  function refresh() {
-    menu.showVehicle(model.chosen());
-    dress();
+  function dress() {
+    showColour();
+    showDecal();
   }
+  showDecal();
   const sources = renderSources(containers.sources, collectSources({ attribution }));
   return {
-    help,
-    about,
-    options: optionsMenu,
-    changelog,
-    paint,
-    sources,
-    vehicles: Object.assign(menu, { refresh }),
+    ...{ help, about, options: optionsMenu, changelog, paint, vehicles: menu, sources },
+    /** Before one opens: the player may have taken a car of the street since (REQ-098). */
+    refresh: () => {
+      menu.showVehicle(chosen());
+      dress();
+    },
   };
 }
 export type Dialogs = ReturnType<typeof createDialogs>;

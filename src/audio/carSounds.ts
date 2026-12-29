@@ -5,7 +5,7 @@
  * the rate that gives the wanted speed, so their firing strokes stay in step and two of them can
  * cross-fade without beating. webAudio.ts plays the generated sound until every file is there.
  */
-import { rpmFraction, type EngineSpec } from "./engine";
+import { rpmFraction, type EngineSpec, type EngineTimbre } from "./engine";
 import { createRecording } from "./recording";
 
 /** Sample rate of the loop files. */
@@ -62,7 +62,7 @@ export function loopGains(rpm: number): number[] {
 }
 
 /** How a vehicle's engine differs: its pitch, brightness, roughness and gear lever. */
-export function engineTimbre(cylinders: number) {
+export function engineTimbre(cylinders: number): EngineTimbre {
   // The buggy's twin rattles; the tank's diesel is low and dull.
   if (cylinders <= 2) return { pitch: 1, bright: 1.3, rough: 0.6, lever: 1.15 };
   if (cylinders >= 8) return { pitch: 0.8, bright: 0.3, rough: 0.3, lever: 0.7 };
@@ -71,7 +71,7 @@ export function engineTimbre(cylinders: number) {
 
 /** What the loops play at an engine speed and load (0 to 1). */
 export function loopMix(rpm: number, load: number, spec: EngineSpec) {
-  const { pitch, bright, rough } = engineTimbre(spec.cylinders);
+  const { pitch, bright, rough, level = 1 } = spec.timbre ?? engineTimbre(spec.cylinders);
   const turning = rpm * pitch;
   const r = rpmFraction(rpm, spec);
   const l = clamp(load);
@@ -79,7 +79,7 @@ export function loopMix(rpm: number, load: number, spec: EngineSpec) {
     rates: ENGINE_LOOPS.map((each) => turning / each.rpm),
     gains: loopGains(turning),
     // Under load the engine is twice as loud and much brighter than when it only rolls.
-    level: LOOP_GAIN * (0.5 + 0.5 * l) * (0.6 + 0.4 * r),
+    level: level * LOOP_GAIN * (0.5 + 0.5 * l) * (0.6 + 0.4 * r),
     cutoffHz: bright * (900 + 5100 * l + 1500 * r),
     /** Depth and rate of the level flutter of a rough engine, at its crankshaft speed. */
     roughDepth: rough,

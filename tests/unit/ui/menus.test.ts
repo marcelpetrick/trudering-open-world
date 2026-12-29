@@ -51,9 +51,9 @@ function setup({ withMaps = true, refuses = false, workshop = true } = {}) {
   const dialogs = Object.fromEntries(
     NAMES.map((name) => [name, new FakeDialog("dialog")]),
   ) as Record<Name, FakeDialog>;
-  const refresh = vi.fn();
-  Object.assign(dialogs.vehicles, { refresh });
-  vi.mocked(createDialogs).mockReturnValue(dialogs as never);
+  /** What was open at each call: nothing, as the menus read the state of the game before. */
+  const refresh = vi.fn(() => NAMES.filter((name) => dialogs[name].open));
+  vi.mocked(createDialogs).mockReturnValue({ ...dialogs, refresh } as never);
   const map = new FakeDialog("dialog");
   const minimap = { state: { shown: true }, toggle: vi.fn() };
   const maps = { dialog: map, state: { text: "way" }, frame: vi.fn() };
@@ -92,8 +92,8 @@ function setup({ withMaps = true, refuses = false, workshop = true } = {}) {
     ...(map.open ? (["map"] as const) : []),
   ];
   return {
-    ...{ menus, dialogs, map, maps, minimap, page, parts, removed, state, key, open },
-    ...{ help, sources, button, header, anchor, letGo, hint, missing, refresh },
+    ...{ menus, dialogs, refresh, map, maps, minimap, page, parts, removed, state, key, open },
+    ...{ help, sources, button, header, anchor, letGo, hint, missing },
   };
 }
 
@@ -105,7 +105,7 @@ const LEFT = { handled: true, prevented: false };
 
 describe("the menus", () => {
   it("load after the start, with the choices of that moment, and open what was asked for", async () => {
-    const { menus, open, letGo, help, sources } = setup();
+    const { menus, open, letGo, help, sources, refresh } = setup();
     expect(createDialogs).not.toHaveBeenCalled();
     menus.openHelp();
     expect(open()).toEqual([]);
@@ -117,12 +117,13 @@ describe("the menus", () => {
       containers: { help, sources },
     });
     expect(open()).toEqual(["help"]);
+    expect(refresh.mock.results.map(({ value }) => value as unknown)).toEqual([[]]);
     expect(menus.open).toBe(true);
     expect(letGo).toHaveBeenCalledOnce();
   });
 
   it("open one at a time: the help closes for the others, and nothing opens over them", async () => {
-    const { menus, dialogs, open, state, refresh } = setup();
+    const { menus, dialogs, open, state } = setup();
     await menus.ahead();
     const ways = [
       ["about", menus.openAbout],
@@ -141,8 +142,6 @@ describe("the menus", () => {
       expect(open()).toEqual([name]);
       dialogs[name].close();
     }
-    // The vehicle menu looks at the vehicle of now each time (REQ-098).
-    expect(refresh).toHaveBeenCalledOnce();
     state.refuses = true;
     menus.openVehicles();
     expect(open()).toEqual([]);

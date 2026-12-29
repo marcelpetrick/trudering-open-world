@@ -2,15 +2,16 @@
 // REQ-086: the horn of each vehicle of the player: seven sounds that nobody mixes up, none too loud,
 // held as long as the key, and one at a time.
 import { describe, expect, it } from "vitest";
-import { OWN_HORNS, type DiscHorn, type HornId } from "../../../src/audio/ownHorn";
+import { HORNS, PLAIN } from "../../../src/audio/hornTones";
+import { OWN_HORNS, ownHornOf, type DiscHorn, type HornId } from "../../../src/audio/ownHorn";
 import { createOwnHorn } from "../../../src/audio/ownHornSound";
 import { MASTER_VOLUME } from "../../../src/audio/settings";
 import { fakeContext } from "./fakeContext";
 import { between, levelOf, peakOf, renderContext, toneOf } from "./renderContext";
 
 const IDS = Object.keys(OWN_HORNS) as HornId[];
-const discsOf = (id: HornId) => OWN_HORNS[id] as DiscHorn;
-const HELD = IDS.filter((id) => OWN_HORNS[id].kind === "discs");
+const discsOf = (id: HornId) => ownHornOf(id) as DiscHorn;
+const HELD = IDS.filter((id) => ownHornOf(id).kind === "discs");
 
 function honk(id: HornId, least?: number) {
   const made = renderContext();
@@ -36,7 +37,7 @@ describe("REQ-086 seven horns", () => {
       "pogo",
       "tank",
     ]);
-    expect(new Set(IDS.map((id) => JSON.stringify(OWN_HORNS[id]))).size).toBe(7);
+    expect(new Set(IDS.map((id) => JSON.stringify(ownHornOf(id)))).size).toBe(7);
   });
 
   it("are far apart in pitch: at least 0.6 octaves between the vehicles with an engine", () => {
@@ -244,5 +245,16 @@ describe("REQ-086 one horn at a time", () => {
     horn.release();
     horn.cut();
     expect(playing()).toBe(0);
+  });
+});
+
+describe("REQ-098 the horn of a car of the street", () => {
+  it("has the tones of its type in the traffic, and plain ones for a type that is not there", () => {
+    HORNS.forEach(({ hz, thin }, type) => {
+      expect(discsOf(`street${type}`)).toEqual({ ...discsOf("hatchback"), tones: hz, thin });
+    });
+    const { hz, thin } = PLAIN;
+    expect(discsOf("street99")).toMatchObject({ tones: hz, thin });
+    expect(new Set(HORNS.map((_, type) => discsOf(`street${type}`).tones)).size).toBeGreaterThan(1);
   });
 });

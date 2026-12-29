@@ -4,8 +4,10 @@ import { Object3D, PerspectiveCamera } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { newCarSession } from "../../../src/car/session";
 import { redHatchback } from "../../../src/car/spec";
+import { paintOf, POLICE_VARIANT } from "../../../src/cars/carShapes";
 import {
   createTestView,
+  installTakeCar,
   installTeleport,
   type Teleport,
   type GameView,
@@ -474,5 +476,29 @@ describe("REQ-016 the hook that puts the player somewhere", () => {
     const without = hook("?teleport", { custody: () => undefined });
     without.page.__teleport?.("walker", 1, 2, 0);
     expect(without.placeWalker).toHaveBeenCalledOnce();
+  });
+});
+
+describe("REQ-098 the hook that puts the player into a car of the street", () => {
+  function hook(search: string) {
+    const [add, take] = [vi.fn<TestView["add"]>(), vi.fn()];
+    installTakeCar({ add }, search, take);
+    const [parts] = add.mock.lastCall ?? [];
+    return { take, takeCar: (parts as GameView | undefined)?.takeCar };
+  }
+
+  it("is only there with ?teleport", () => {
+    expect(hook("?volume=0").takeCar).toBeUndefined();
+    expect(hook("?teleport").takeCar).toBeDefined();
+  });
+
+  it("gives a whole car in the paint of the traffic, or the one that the test asks for", () => {
+    const { take, takeCar } = hook("?teleport");
+    takeCar?.("police");
+    takeCar?.(3, { colour: 0x123456, plate: 9, health: 40 });
+    expect(take.mock.calls).toEqual([
+      [{ type: "police", colour: paintOf(POLICE_VARIANT, 0), plate: 0, health: 100 }],
+      [{ type: 3, colour: 0x123456, plate: 9, health: 40 }],
+    ]);
   });
 });

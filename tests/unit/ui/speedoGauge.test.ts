@@ -3,6 +3,8 @@
 import { describe, expect, it } from "vitest";
 import type { CarState } from "../../../src/car/physics";
 import { VEHICLES, buggy, redHatchback, tank, vehicleSpec } from "../../../src/car/spec";
+import { takenSpec } from "../../../src/car/taken";
+import { TAKEN_TYPES } from "../../../src/car/takenSpecs";
 import { FAST_SPEED } from "../../../src/plane/flight";
 import {
   PLANE_SCALE,
@@ -35,6 +37,18 @@ describe("the scales (REQ-064)", () => {
       expect(max).toBeGreaterThanOrEqual(boostSpeed * 3.6 * 1.05);
       if (engine) expect(engine.max).toBeGreaterThanOrEqual(redlineRpm);
     }
+  });
+
+  it("REQ-098 fit each car of the street, and stay the same object from picture to picture", () => {
+    const scaleOf = (spec: ReturnType<typeof takenSpec>) =>
+      readGauge("car", car(10), spec, undefined)?.scale;
+    const scales = TAKEN_TYPES.map((type) => scaleOf(takenSpec(type)));
+    expect(scales.map((scale) => scale?.max)).toEqual([
+      200, 240, 220, 180, 180, 200, 160, 200, 260,
+    ]);
+    expect(TAKEN_TYPES.map((type) => scaleOf(takenSpec(type)))).toEqual(scales);
+    expect(scaleOf(takenSpec("police"))).toBe(scales.at(-1));
+    expect(scaleOf(redHatchback)).toBe(vehicleScale("hatchback"));
   });
 
   it("has one of its own for the airplane, without a town limit and an engine", () => {

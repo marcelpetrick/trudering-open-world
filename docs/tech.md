@@ -487,6 +487,42 @@ The choices are in [A-93](requirements.md#assumptions-to-confirm), the tests of 
 - **Bump.** A loss of more than 1.5 m/s in one step is a bump: the bicycle hops 0.06 m and stands for 1 s with both feet down. `rideInput` takes the gas away and holds the brake for that time. Nobody falls.
 - **Pose.** `ridePose` writes the pose of the rider for the skeleton of [B28](#b28-the-player-figure-and-its-gait-req-043). `BICYCLE` holds the sizes that the rider, the model and the numbers of the vehicle share.
 
+#### Cars of the street (REQ-098)
+
+The player can drive each car of the traffic and the police car. A taken car is the drawn car of the traffic, with its body, paint and number plate. It is not in the vehicle menu, and the stored vehicle stays the last one from the menu.
+
+**Measured driving.** The values come from the 60 Hz simulation on a flat street, from rest with the pedal held down. [takenSpecs.test.ts](../tests/unit/car/takenSpecs.test.ts) drives each car and checks the order. The number is the place in `CAR_SHAPES` ([carShapes.ts](../src/cars/carShapes.ts)).
+
+| Type | 0–100 km/h | Top speed | Braking from 100 km/h | Mass | Good at |
+|---|---:|---:|---:|---:|---|
+| 0 Hatchback | 8.2 s | 185 km/h | 39.0 m | 1,200 kg | Bends: 0.98 g at 50 km/h |
+| 1 Saloon | 7.5 s | 225 km/h | 40.2 m | 1,500 kg | Top speed |
+| 2 Estate | 8.3 s | 205 km/h | 40.6 m | 1,550 kg | A bit of everything, with wide drifts |
+| 3 Van | 11.5 s | 160 km/h | 45.9 m | 1,950 kg | Pushing cars aside |
+| 4 Small car | 8.7 s | 165 km/h | 41.0 m | 1,050 kg | Light and nimble |
+| 5 SUV | 7.9 s | 190 km/h | 42.9 m | 1,650 kg | Grass: 0–50 km/h in 3.8 s |
+| 6 Delivery van | 13.2 s | 145 km/h | 48.8 m | 2,100 kg | Slow, but rams best |
+| 7 Taxi | 5.1 s | 195 km/h | 40.6 m | 1,700 kg | The start |
+| Police car | 4.5 s | 250 km/h | 36.4 m | 1,500 kg | Start, top speed and brakes |
+| Red car, to compare | 7.7 s | 200 km/h | 39.8 m | 1,250 kg | – |
+
+| File | Job |
+|---|---|
+| [takenSpecs.ts](../src/car/takenSpecs.ts) | How each type drives and sounds. Size, mass and wheels come from the tables of the traffic. |
+| [taken.ts](../src/car/taken.ts) | `takenSpec(type)` and `createTakenModel(car)`: the drawn car. |
+| [ownSiren.ts](../src/car/ownSiren.ts) | The siren of the player's police car. |
+| [hornTones.ts](../src/audio/hornTones.ts) | The horn of each type, for the traffic and for the player. |
+
+- **Take one.** Call `changeVehicle.take(createTakenModel(car), car.health)`. The car stands where the old vehicle stood. The old model of a taken car is freed.
+- **Id.** `spec.id` stays `hatchback`, so keys, seats and texts work as in the red car. `spec.taken` has the type. Ask for it where a taken car must differ.
+- **Drawing.** The car is one mesh of [wrecks.ts](../src/cars/wrecks.ts), so it is one draw call; the police car has two more for its lights. The shader turns the wheels, leans the body and shows the driver. Dents, broken glass and soot show, and **R** repairs them. No bumper or door comes off.
+- **Shadow.** All taken cars share one shadow material that is never freed. The first picture of the game draws it once out of sight. So taking a car compiles no shader ([REQ-073](requirements.md#requirements)); [car_taken.spec.ts](../tests/e2e/car_taken.spec.ts) checks it.
+- **Decals.** The shader of the traffic draws none, so a taken car has none.
+- **Horn and siren.** **B** sounds the horn of the type. In the police car it switches the siren and the blue lights on and off. The siren ends when the player gets out, is arrested or wrecks the car.
+- **Engine.** `sound` in the spec sets pitch, level and shift time for the recordings of the engine. Better recordings go into `EngineTimbre` in [engine.ts](../src/audio/engine.ts).
+
+**Check it.** Open the game with `?teleport` and run `__game.takeCar("police")` in the console of the browser, or a number from 0 to 7. The player sits in that car.
+
 #### Damage and repair (REQ-020, REQ-036 and REQ-038)
 
 - Hit a tree, building, fence, post or car. Damage uses the speed into the contact normal and the closing speed for traffic. Wait one second clear of contact before a new hit can cost health. Under 8 km/h, contact costs no health. From 5 to 8 km/h, a bump leaves a scratch. A-32 rounds the loss to the nearest point using `100 × (speed / 180)^1.5`, with speed in km/h and a cap of 100 points.

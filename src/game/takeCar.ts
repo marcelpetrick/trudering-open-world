@@ -24,7 +24,6 @@ import { markMovers } from "../shadows";
 import type { StreetLife } from "../street";
 import type { Breakables } from "../street/breakables";
 import { variantAt } from "../street/parkedCars";
-import { takeAway } from "../takeAway";
 import { say } from "../text/language";
 import type { ButtonText } from "./actionTable";
 import { canEnterCar, currentMode, distanceToCar, ENTER_DISTANCE } from "./mode";
@@ -283,7 +282,9 @@ export function createTakeCar(game: TakeGame, options: TakeOptions) {
     for (const model of made) {
       if (model === play.vehicle || left.some(({ vehicle }) => vehicle === model)) continue;
       made.delete(model);
-      takeAway(model.root);
+      model.root.removeFromParent();
+      // The menu has freed it already when it gave another vehicle for it; a second time does nothing.
+      model.dispose?.();
     }
   }
 

@@ -5,6 +5,7 @@
  * key goes up or the seat changes; here is only which horn it is, and who takes notice of it.
  */
 import type { HornId } from "../audio/ownHorn";
+import { pressSiren } from "../car/ownSiren";
 import type { ButtonText } from "./actionTable";
 import type { Game } from "./features";
 import type { Seat } from "./play";
@@ -38,7 +39,13 @@ export function installHonk(game: Game) {
     text: () => (rides() ? BELL : undefined),
     press() {
       // The table lets a press through only in these seats.
-      game.audio.ownHorn(HORN_OF[game.seat() as Honking]);
+      const seat = game.seat() as Honking;
+      const { spec } = play.vehicle;
+      // REQ-098: a car of the street has a horn of its own, and the police car its siren. In the
+      // airplane and on the pogo stick it only stands there.
+      const own = seat === spec.id ? spec.horn : undefined;
+      if (own === "siren") pressSiren(play.vehicle);
+      else game.audio.ownHorn(own ?? HORN_OF[seat]);
       // Also while the sound is off.
       notice.run(() => {
         if (rides()) play.vehicle.ring?.();

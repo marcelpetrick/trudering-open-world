@@ -108,6 +108,14 @@ describe("the mix of the engine loops", () => {
     expect(loopMix(3000, 7, car)).toEqual(pulling);
   });
 
+  it("REQ-098 plays an engine with a timbre of its own", () => {
+    const timbre = { pitch: 1.2, bright: 2, rough: 0.4, lever: 1, level: 0.5 };
+    const [own, plain] = [loopMix(3000, 1, { ...car, timbre }), loopMix(3000, 1, car)];
+    expect(own.rates[0]).toBeCloseTo(1.2 * (plain.rates[0] as number), 9);
+    expect(own.cutoffHz).toBeCloseTo(2 * plain.cutoffHz, 9);
+    expect([own.roughDepth, own.level / plain.level]).toEqual([0.4, 0.5]);
+  });
+
   it("roughens the buggy at its crankshaft speed, and deepens the tank", () => {
     const buggy = loopMix(3000, 1, { ...car, cylinders: 2 });
     expect([buggy.roughDepth, buggy.roughHz]).toEqual([0.6, 50]);

@@ -9,6 +9,8 @@ import type { GameAudio } from "../audio/facade";
 import { conditionOf } from "../car/damage";
 import { gearLabel } from "../car/physics";
 import type { CarPose } from "../car/session";
+import type { TakenCar, TakenType } from "../car/taken";
+import { paintOf, POLICE_VARIANT } from "../cars/carShapes";
 import { wreckHeight } from "../cars/pileup";
 import type { createCats } from "../cats";
 import type { Character } from "../character";
@@ -252,6 +254,8 @@ function viewOf(sources: ViewSources): GameView {
           bodyPitch: play.vehicle.motion.body.pitch,
         }),
         vehicle: play.vehicle.spec.id,
+        taken: play.vehicle.spec.taken,
+        siren: play.vehicle.siren?.on,
         driver: play.vehicle.root.getObjectByName("driver")?.visible,
         gear: gearLabel(play.car),
         rpm: play.car.drive?.rpm ?? 0,
@@ -424,6 +428,20 @@ export function createTestView(page: object, sources: ViewSources): TestView {
       }
     },
   };
+}
+
+/**
+ * Test hook (REQ-098), only with ?teleport in the URL: the player sits in a car of the street, with
+ * the paint and the plate of a car of this type in the traffic.
+ */
+export function installTakeCar(view: TestView, search: string, take: (car: TakenCar) => void) {
+  if (!new URLSearchParams(search).has("teleport")) return;
+  view.add({
+    takeCar(type: TakenType, car: Partial<TakenCar> = {}) {
+      const colour = paintOf(type === "police" ? POLICE_VARIANT : type, 0);
+      take({ colour, plate: 0, health: 100, ...car, type });
+    },
+  });
 }
 
 export interface TeleportSources {

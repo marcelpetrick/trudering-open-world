@@ -122,10 +122,14 @@ export interface VehicleSound {
 }
 
 export function carAudioOptions(
-  spec: Pick<VehicleSpec, "idleRpm" | "redlineRpm" | "brakeDecel" | "cylinders" | "shiftPause">,
+  spec: Pick<
+    VehicleSpec,
+    "idleRpm" | "redlineRpm" | "brakeDecel" | "cylinders" | "shiftPause" | "sound"
+  >,
 ): VehicleSound {
+  const { idleRpm, redlineRpm, cylinders, sound } = spec;
   return {
-    engine: { idleRpm: spec.idleRpm, redlineRpm: spec.redlineRpm, cylinders: spec.cylinders },
+    engine: { idleRpm, redlineRpm, cylinders, ...(sound && { timbre: sound }) },
     brakeDecel: spec.brakeDecel,
     shiftSeconds: spec.shiftPause,
   };

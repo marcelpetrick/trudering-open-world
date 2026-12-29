@@ -64,8 +64,8 @@ function mount() {
       display: { current: DEFAULT_DISPLAY, onChange: vi.fn(), watchNote: vi.fn() },
     },
     vehicles: VEHICLES,
-    chosen: () => vehicle,
-    colour: () => painted || (vehicle === "bus" ? "yellow" : "green"),
+    chosen: () => (vehicle === "taken" ? "" : vehicle),
+    colour: () => (vehicle === "taken" ? "" : painted || (vehicle === "bus" ? "yellow" : "green")),
     colours: CAR_COLOURS,
     ...{ onVehicle, onColour, onDecal },
     // The rule of the game (decalChoice.ts): blue has a decal of its own on one vehicle.
@@ -84,25 +84,9 @@ function mount() {
     inputs(name, group)
       .find(({ attributes }) => attributes.get("value") === value)
       ?.listeners.get("change")?.();
-  /** The player gets another vehicle, but not from the menu. */
-  const get = (id: string) => void (vehicle = id);
-  return { dialogs, at, sources, open, onColour, onVehicle, onDecal, inputs, marked, choose, get };
+  const have = (id: string) => void (vehicle = id);
+  return { dialogs, at, sources, open, onColour, onVehicle, onDecal, inputs, marked, choose, have };
 }
-
-it("shows the vehicle of now when it opens, and none for a car of the street (REQ-098)", () => {
-  const { dialogs, marked, get, choose, onVehicle } = mount();
-  get("");
-  dialogs.vehicles.refresh();
-  expect(marked("vehicles", "vehicle")).toEqual([]);
-  // The tank was the last choice, and can be chosen again.
-  choose("vehicles", "vehicle", "tank");
-  expect(onVehicle).toHaveBeenCalledExactlyOnceWith("tank");
-  expect(marked("vehicles", "vehicle")).toEqual(["tank"]);
-  get("buggy");
-  dialogs.vehicles.refresh();
-  expect(marked("vehicles", "vehicle")).toEqual(["buggy"]);
-  expect(marked("vehicles", "vehicle-decal")).toEqual(["none"]);
-});
 
 it("puts the dialogs behind the help and before the big map, each in its container", () => {
   const { dialogs, sources } = mount();
@@ -213,4 +197,21 @@ it("marks the first colour of a new vehicle, also of a late one, and then the ch
   choose("paint", "car-colour", "blue");
   choose("vehicles", "vehicle", "buggy");
   expect(both()).toEqual([["blue"], ["blue"]]);
+});
+
+it("marks nothing in a car of the street, so that a click brings the own car back (REQ-098)", () => {
+  const { dialogs, marked, choose, have, onVehicle } = mount();
+  const all = () => [
+    marked("vehicles", "vehicle"),
+    marked("vehicles", "vehicle-colour"),
+    marked("vehicles", "vehicle-decal"),
+    marked("paint", "car-colour"),
+  ];
+  expect(all()).toEqual([["tank"], ["green"], ["hearts"], ["green"]]);
+  have("taken");
+  dialogs.refresh();
+  expect(all()).toEqual([[], [], [], []]);
+  choose("vehicles", "vehicle", "tank");
+  expect(onVehicle).toHaveBeenCalledExactlyOnceWith("tank");
+  expect(all()).toEqual([["tank"], ["green"], ["hearts"], ["green"]]);
 });

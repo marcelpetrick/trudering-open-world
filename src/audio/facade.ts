@@ -187,6 +187,11 @@ export interface GameAudio extends AudioApi {
    * of the car it hit. Call once after each game step.
    */
   flush(): void;
+  /**
+   * REQ-098: the player's own siren, once per frame. It is the nearest one, so of a chase only the
+   * nearest car is heard beside it.
+   */
+  ownSiren(on: boolean): void;
   /** Call on every user gesture (key, pointer or touch); starts the sound, later wakes it. */
   unlock(): void;
   /** Call when the page is hidden or shown (a hidden tab draws no frames, so no updates come). */
@@ -258,9 +263,12 @@ export function createGameAudio(
   const silent = () => muted || hidden || off;
   /** The audio while the player can hear it. */
   const heard = () => (silent() ? undefined : api);
+  let ownSiren = false;
+  let chase: readonly (number | undefined)[] = [];
   /** A silent siren holds no sound nodes, so it gets no distance then. */
-  const siren = (...distances: readonly (number | undefined)[]) => {
-    const played = silent() ? [undefined] : distances;
+  const playSirens = () => {
+    const all = ownSiren ? [0, ...chase] : chase;
+    const played = silent() ? [undefined] : all;
     const levels = played.slice(0, 2).map(sirenGain);
     const [sirenLevel = 0] = levels;
     const sirens = levels.filter((level) => level > 0).length;
@@ -268,6 +276,10 @@ export function createGameAudio(
       stats = { ...stats, sirenLevel, sirens };
     }
     api?.siren(...played);
+  };
+  const siren = (...distances: readonly (number | undefined)[]) => {
+    chase = distances;
+    playSirens();
   };
   const propeller = (power: number | undefined) => {
     const played = silent() ? undefined : power;
@@ -303,7 +315,7 @@ export function createGameAudio(
     if (silent()) api?.suspend();
     else api?.wake();
     // A hidden tab draws no frames, so no later call would end these loops.
-    if (silent() && stats.sirenLevel > 0) siren(undefined);
+    if (silent() && stats.sirenLevel > 0) playSirens();
     if (silent() && stats.propellerLevel > 0) propeller(undefined);
     if (silent() && stats.trackLevel > 0) tracks(undefined);
     if (silent() && stats.squealLevel > 0) squeal(undefined);
@@ -381,6 +393,12 @@ export function createGameAudio(
       api?.scrape(voice);
     },
     siren,
+    ownSiren(on) {
+      // While it sounds, its tones move on in every frame, as in a chase.
+      if (!on && !ownSiren) return;
+      ownSiren = on;
+      playSirens();
+    },
     propeller,
     tracks,
     rolling(noise) {

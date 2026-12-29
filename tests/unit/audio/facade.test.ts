@@ -203,6 +203,38 @@ describe("createGameAudio", () => {
     audio.setOff(false);
     expect(fake.calls).toEqual([["mute", false], ["wake"]]);
   });
+  it("REQ-098 plays the own siren beside the nearest one of a chase, until it is off", () => {
+    const fake = fakeApi();
+    const audio = createGameAudio(fake.start, false);
+    audio.unlock();
+    fake.calls.length = 0;
+    audio.ownSiren(false);
+    expect(fake.calls).toEqual([]);
+    audio.ownSiren(true);
+    expect([audio.stats.sirenLevel, audio.stats.sirens]).toEqual([1, 1]);
+    // The police draw their cars in the same picture: the own siren goes on.
+    audio.siren(60, 90);
+    expect(audio.stats.sirens).toBe(2);
+    audio.ownSiren(false);
+    expect(fake.calls).toEqual([
+      ["siren", 0],
+      ["siren", 0, 60, 90],
+      ["siren", 60, 90],
+    ]);
+    audio.siren();
+    expect([audio.stats.sirenLevel, audio.stats.sirens]).toEqual([0, 0]);
+  });
+  it("REQ-098 keeps the own siren silent while muted, and brings it back", () => {
+    const fake = fakeApi();
+    const audio = createGameAudio(fake.start, false);
+    audio.unlock();
+    audio.ownSiren(true);
+    audio.toggleMute();
+    expect(fake.calls.at(-1)).toEqual(["siren", undefined]);
+    audio.toggleMute();
+    audio.ownSiren(true);
+    expect(fake.calls.at(-1)).toEqual(["siren", 0]);
+  });
   it("REQ-080 is silent also when the sound that failed does not end", () => {
     const fake = fakeApi();
     const api = fake.start();
