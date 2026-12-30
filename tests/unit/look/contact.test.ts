@@ -9,6 +9,7 @@ import {
   MeshDepthMaterial,
   type InstancedBufferGeometry,
   type InterleavedBufferAttribute,
+  type Mesh,
 } from "three";
 import { describe, expect, it, vi } from "vitest";
 import { createContactShade, MOVERS } from "../../../src/look/contact";
@@ -132,6 +133,19 @@ describe("REQ-079 the contact with the ground", () => {
     expect(contact.mesh.visible).toBe(false);
     contact.begin(EYE);
     expect(contact.mesh.visible).toBe(true);
+  });
+
+  it("chooses the fences for the shadows of the sun only when their map is drawn", () => {
+    const fence: BarrierPiece = {
+      ...{ kind: "fence", a: [0, 0], b: [10, 0], length: 10, height: 1.2, seed: 0.5, line: 0 },
+      ...{ halfWidth: 0.025, look: "pickets" },
+    };
+    const { contact } = shade({ barriers: [fence] });
+    const shadows = contact.casters.children[0] as Mesh<InstancedBufferGeometry>;
+    contact.begin(EYE, true, false);
+    expect(shadows.geometry.instanceCount).toBe(0);
+    contact.begin(EYE);
+    expect(shadows.geometry.instanceCount).toBe(1);
   });
 
   it("runs along each wall of a house", () => {

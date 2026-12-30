@@ -356,9 +356,7 @@ async function start() {
   let streetSeconds = 0;
   let streetNow = 0;
   const streets = await installStreetSigns({
-    scene,
-    camera,
-    heightAt: world.heightAt,
+    ...{ scene, camera, others: views.others, heightAt: world.heightAt },
     anchor: requireElement(".details"),
     url: signsUrl(world.files, world.manifestUrl),
     fetchFile: world.fetchFile,
@@ -1147,7 +1145,9 @@ async function start() {
         },
       },
       people: { run: (now, view) => crowdNow.show(now, view.camera) },
-      streetView: { run: (_, view) => streetLife?.updateView(view.camera, otherShapes()) },
+      streetView: {
+        run: (_, view) => streetLife?.updateView(view.camera, otherShapes(), views.cameras),
+      },
       roads: { run: () => void layStreets() },
       pose: { run: (now, player) => picture.poseFigure(now, player) },
       contact: { guard: contactPart, run: (_, view) => picture.shadeContacts(view) },

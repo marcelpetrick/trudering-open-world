@@ -21,6 +21,7 @@ import {
 import type { BufferAttribute, BufferGeometry, Material, Object3D } from "three";
 import type { FetchFile } from "../guard/worldFetch";
 import type { Wreck } from "../cars/pileup";
+import { placesOf } from "../look/eyes";
 import { cullRanges } from "../look/ranges";
 import { dimWithLight } from "../look/unlit";
 import type { LightState as NpcLightState } from "../npc/traffic";
@@ -33,7 +34,7 @@ import { buildFurniture, emptyStreetLife } from "./furniture";
 import type { BusStopRecord, StreetLifeData } from "./furniture";
 import { signalGroups } from "./approaches";
 import { instanceFurniture } from "./instances";
-import { createPacking, type StreetVisibility } from "./packing";
+import { createPacking, EVERYTHING, type Sight, type StreetVisibility } from "./packing";
 import { instanceParkedCars } from "./parkedCars";
 import { lensColor, lensMatrix, lightState, type LightState } from "./lights";
 import { groundHeight, markingGeometry, markingMesh } from "./markings";
@@ -120,6 +121,44 @@ function growFarSignals(shader: { vertexShader: string }) {
   );
 }
 
+/** What a view shows of the street, and from where it was chosen (REQ-104). */
+function createSight() {
+  const frustum = new Frustum();
+  const projection = new Matrix4();
+  const probe = new Sphere();
+  let hadCamera = false;
+  const sight = {
+    ...{ x: Infinity, z: Infinity, reach: EVERYTHING.reach },
+    sees: ((point, radius) =>
+      !hadCamera || frustum.intersectsSphere(probe.set(point, radius))) as StreetVisibility,
+    /** Goes to the cell round this place; true when it is another one. */
+    goTo(eye: Point2) {
+      const x = Math.round(eye.x / VIEW_CELL) * VIEW_CELL;
+      const z = Math.round(eye.z / VIEW_CELL) * VIEW_CELL;
+      if (x === sight.x && z === sight.z) return false;
+      const reach: StreetVisibility = (point) =>
+        Math.hypot(point.x - x, point.z - z) <= PROP_VIEW_DISTANCE;
+      Object.assign(sight, { x, z, reach });
+      return true;
+    },
+    /** Looks through this camera, or to all sides; true when that is not the same as before. */
+    lookThrough(camera: Camera | undefined) {
+      const same = Boolean(camera) === hadCamera;
+      hadCamera = Boolean(camera);
+      if (!camera) return !same;
+      camera.updateMatrixWorld();
+      VIEW.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      if (same && projection.equals(VIEW)) return false;
+      frustum.setFromProjectionMatrix(projection.copy(VIEW));
+      return true;
+    },
+  };
+  return sight;
+}
+const VIEW = new Matrix4();
+/** Who looks when nobody says it: the one view of the game or of a test. */
+const ALONE = {};
+
 function named(name: string, part: Mesh): Mesh {
   part.name = name;
   return part;
@@ -158,8 +197,8 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
   group.name = "Street life";
   const parked = instanceParkedCars(data.parkedCars, heightAt);
   const shoved = parked && createShovedCars(group, parked);
-  /** Where the last view was from. */
-  const viewer = { x: 0, z: 0 };
+  /** Where the views of the last picture were from. */
+  let viewers = placesOf(0, 0);
   // REQ-059: spare boxes for the rests of torn fences and hedges.
   const pieces = barrierPieces(data);
   const spares = spareBoxes(pieces);
@@ -230,14 +269,11 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
   let states = new Map([[0, lightState(0, flashes(0))]]);
   /** What the junctions that are `offset` seconds behind the clock show. */
   const stateAt = (offset = 0) => states.get(offset) as LightState;
-  let cellX = Infinity;
-  let cellZ = Infinity;
-  const frustum = new Frustum();
-  const viewProjection = new Matrix4();
-  const previousProjection = new Matrix4();
-  const probe = new Sphere();
-  let hadCamera = false;
-  let inView: StreetVisibility = () => true;
+  /** One for each view, as long as its camera is there. */
+  const sights = new WeakMap<object, ReturnType<typeof createSight>>();
+  /** What the buffers hold now, and the number of that view: none is after the first of a picture. */
+  let shown: Sight | undefined;
+  let shownAt = Infinity;
 
   const paintLens = ({ lens }: Lens, slot: number) => {
     const isDark = lens.post !== undefined && dark.has(lens.post);
@@ -252,7 +288,7 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
       paintLens(entry, slot);
     },
   );
-  lensPacking.update(inView);
+  lensPacking.update(EVERYTHING);
   function recolor() {
     lensPacking.slots.forEach(paintLens);
     uploadSlots(colors, 0, lensPacking.slots.length);
@@ -362,34 +398,34 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
     },
     /**
      * Pack the nearby instances that can be seen, including when the view turns in place. So many
-     * `ownShapes` of damaged cars are in use outside the street (REQ-082).
+     * `ownShapes` of damaged cars are in use outside the street (REQ-082). REQ-104: `cameras` are
+     * those of all views, in the order in which a picture draws them, and `view` is one of them.
+     * Without them there is one view, whatever its camera is.
      */
-    updateView(view: Point2 | Camera, ownShapes = 0) {
+    updateView(view: Point2 | Camera, ownShapes = 0, cameras: readonly Camera[] = []) {
       const camera = view instanceof Camera ? view : undefined;
       const eye = view instanceof Camera ? view.position : view;
-      Object.assign(viewer, { x: eye.x, z: eye.z });
-      shoved?.view(viewer, ownShapes);
-      const x = Math.round(eye.x / VIEW_CELL) * VIEW_CELL;
-      const z = Math.round(eye.z / VIEW_CELL) * VIEW_CELL;
-      if (camera) {
-        camera.updateMatrixWorld();
-        viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      const at = Math.max(0, cameras.indexOf(view as Camera));
+      // The damaged cars are the same for all views, so they come once for each picture.
+      if (at <= shownAt) {
+        const others = cameras.filter((one) => one !== view);
+        viewers = placesOf(eye.x, eye.z, others);
+        shoved?.view(viewers, ownShapes);
       }
-      const moved = x !== cellX || z !== cellZ;
-      const turned = Boolean(camera) !== hadCamera || !previousProjection.equals(viewProjection);
-      if (!moved && !turned) return;
-      cellX = x;
-      cellZ = z;
-      hadCamera = Boolean(camera);
-      previousProjection.copy(viewProjection);
-      if (camera) frustum.setFromProjectionMatrix(viewProjection);
-      inView = (point, radius) => !camera || frustum.intersectsSphere(probe.set(point, radius));
-      const reach: StreetVisibility | undefined = moved
-        ? (point) => Math.hypot(point.x - x, point.z - z) <= PROP_VIEW_DISTANCE
-        : undefined;
-      props.update(inView, reach);
-      parked?.update(inView, reach, eye);
-      lensPacking.update(inView, reach);
+      shownAt = at;
+      const owner = cameras.length > 0 ? view : ALONE;
+      const sight = sights.get(owner) ?? createSight();
+      sights.set(owner, sight);
+      const moved = sight.goTo(eye);
+      const turned = sight.lookThrough(camera);
+      if (!moved && !turned && sight === shown) {
+        parked?.follow();
+        return;
+      }
+      shown = sight;
+      props.update(sight);
+      parked?.update(sight, eye);
+      lensPacking.update(sight);
     },
     /**
      * Moves a bent or fallen post (REQ-041) by `pose` from where it stands: its instance, or
@@ -421,7 +457,7 @@ export function createStreetLife(data: StreetLifeData, ground: StreetGround, can
     },
     /** REQ-059: draws the parked cars that were shoved away or pressed where they are now. */
     showShoved(cars: readonly Wreck[], ownShapes = 0) {
-      shoved?.show(cars, viewer, ownShapes);
+      shoved?.show(cars, viewers, ownShapes);
     },
     /** REQ-059: dents a shoved car where it was hit. Returns what falls off it (REQ-082). */
     dentShoved: (knock: Knock) => shoved?.dent(knock),

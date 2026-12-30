@@ -2,6 +2,26 @@
 /**
  * REQ-104: one rectangle of the canvas with its camera and its display. It follows one player and only
  * reads them and the city. (`game.view` is something else: the values for the browser tests.)
+ *
+ * THE RULE for each part that chooses by the camera what is drawn, and that keeps its choice for the
+ * next picture. A picture draws one view after the other. So a part with one memory for "the camera"
+ * loses it with each view, and works and uploads everything anew, twice for each picture. Do one of
+ * these:
+ *
+ * 1. One memory for each view, when the choice depends on what this camera sees or did before. The
+ *    street does it (`Sight` in src/street/packing.ts). Keep the memory in a WeakMap by the camera of
+ *    the view: it goes with the view, and nobody has to clear it.
+ * 2. One choice for all views, when only the distance counts. Take the cameras of all views at once
+ *    (`cameras` in list.ts, nearest() in src/look/eyes.ts). The street signs, the tiles, the trees and
+ *    the houses do it.
+ *
+ * A buffer that all views share is no memory of a view. What it holds stands beside it, once:
+ * `slots` in packing.ts, `shown` in src/signs/index.ts, `centre` in src/look/sunCasters.ts. Fill it
+ * when it is drawn for this view and only where it differs. What only a cached map reads is chosen
+ * when the map is drawn. What is the same for all views, as a wheel that turns, runs once for each
+ * picture. After a lost graphics context three.js sends the whole buffer again, so what stands beside
+ * it stays true (REQ-080). What a view owns on the graphics card leaves it in `changed` of list.ts, as
+ * its shadow maps do.
  */
 import type { PerspectiveCamera, Vector3Like } from "three";
 import type { Player } from "../players/player";

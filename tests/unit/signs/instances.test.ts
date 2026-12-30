@@ -109,9 +109,19 @@ describe("street-sign visibility", () => {
   ];
 
   it("lists the signs within 150 m of the camera", () => {
-    expect(visibleSigns(signs, { x: 0, y: 0, z: 0 })).toEqual([0, 1]);
-    expect(visibleSigns(signs, { x: 0, y: 0, z: -1 })).toEqual([0, 2]);
-    expect(visibleSigns([], { x: 0, y: 0, z: 0 })).toEqual([]);
+    expect(visibleSigns(signs, [{ x: 0, y: 0, z: 0 }])).toEqual([0, 1]);
+    expect(visibleSigns(signs, [{ x: 0, y: 0, z: -1 }])).toEqual([0, 2]);
+    expect(visibleSigns([], [{ x: 0, y: 0, z: 0 }])).toEqual([]);
+  });
+
+  it("lists each sign once that is near any of several cameras, in one order", () => {
+    const [red, blue] = [
+      { x: 0, y: 0, z: 0 },
+      { x: 0, y: 0, z: -1 },
+    ];
+    expect(visibleSigns(signs, [red, blue])).toEqual([0, 1, 2]);
+    expect(visibleSigns(signs, [blue, red])).toEqual([0, 1, 2]);
+    expect(visibleSigns(signs, [{ x: 0, y: 900, z: 0 }, blue])).toEqual([0, 2]);
   });
 
   it("tells whether two index lists are the same", () => {

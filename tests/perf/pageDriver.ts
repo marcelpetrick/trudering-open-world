@@ -51,13 +51,36 @@ export function installMeter() {
     bufferData: (args) => sizeOf(args[1], args[4]),
     bufferSubData: (args) => sizeOf(args[2], args[4]),
   };
-  for (const name of ["texImage2D", "texSubImage2D", "texImage3D", "texSubImage3D"]) {
-    uploads[name] = (args) =>
-      sizeOf(
-        args.findLast((arg) => typeof arg === "object"),
-        0,
-      );
-  }
+  const card = WebGL2RenderingContext;
+  /** How many values a texel has; one when its channels share a value, as in 5_9_9_9 and 10F_11F_11F. */
+  const channels = new Map<unknown, number>([
+    ...[card.RG, card.RG_INTEGER].map((format) => [format, 2] as const),
+    ...[card.RGB, card.RGB_INTEGER].map((format) => [format, 3] as const),
+    ...[card.RGBA, card.RGBA_INTEGER].map((format) => [format, 4] as const),
+  ]);
+  const packed = [0x8033, 0x8034, 0x8363, 0x8368, 0x8c3b, 0x8c3e, 0x84fa];
+  /**
+   * Bytes of the part of a texture that is sent. Its size is in the numbers from `first` on, so many
+   * as the texture has axes. A call with fewer than `full` arguments has no size: it is that of the
+   * source. A part can be much smaller than its source.
+   */
+  const texelBytes = (args: unknown[], first: number, axes: number, full: number) => {
+    const at = args.findLastIndex((arg) => typeof arg === "object");
+    const source = args[at];
+    // Only room, or values from a buffer that the card has already.
+    if (!source) return 0;
+    if (args.length < full) return sizeOf(source, 0);
+    const texels = (args.slice(first, first + axes) as number[]).reduce((a, b) => a * b);
+    // The browser makes four bytes of each pixel of a picture.
+    if (!ArrayBuffer.isView(source)) return texels * 4;
+    const [format, type] = [args[at - 2], args[at - 1]];
+    const values = packed.includes(type as number) ? 1 : (channels.get(format) ?? 1);
+    return texels * values * (source as Uint8Array).BYTES_PER_ELEMENT;
+  };
+  uploads.texImage2D = (args) => texelBytes(args, 3, 2, 9);
+  uploads.texSubImage2D = (args) => texelBytes(args, 4, 2, 9);
+  uploads.texImage3D = (args) => texelBytes(args, 3, 3, 10);
+  uploads.texSubImage3D = (args) => texelBytes(args, 5, 3, 11);
   for (const [name, bytes] of Object.entries(uploads)) {
     wrap(name, (run, args) => {
       const start = performance.now();
@@ -95,10 +118,13 @@ export function installMeter() {
 
 export interface PlayOptions {
   readonly scene: BenchScene;
+  /** One for each measured frame; in a race the first racer is RACE_GAP of them ahead (scenes.ts). */
   readonly poses: readonly DrivePose[];
   readonly warmup: number;
   /** True: the real clock and real draw calls. False: one step of 1/60 s per frame, none drawn. */
   readonly gpu: boolean;
+  /** For a race: how far the first racer is ahead (frames). */
+  readonly gap?: number;
   /** True: also counts the work of each layer (layerCount.ts). The times are then too long. */
   readonly layers?: boolean;
 }
@@ -124,6 +150,7 @@ export async function playScene({
   poses,
   warmup,
   gpu,
+  gap = 0,
   layers = false,
 }: PlayOptions): Promise<Played> {
   const game = window.__game;
@@ -160,9 +187,11 @@ export async function playScene({
   }
 
   await profile.settle();
-  // The map is on for a player with a mouse, but off with ?profile.
-  if (!window.__minimap?.shown) key("down", "KeyN");
-  key("up", "KeyN");
+  // The map is on for a player with a mouse, but off with ?profile. A race has none.
+  if (!scene.race) {
+    if (!window.__minimap?.shown) key("down", "KeyN");
+    key("up", "KeyN");
+  }
   scene.setup.forEach(act);
   meter.drawing = gpu;
 
@@ -199,11 +228,24 @@ export async function playScene({
 
   const events = [...scene.events];
   const rows: FrameRow[] = [];
-  const first = game.ticks + warmup;
   // A little more than 1/60 s, so that rounding never leaves a frame without its step.
   const step = (1000 / 60) * (1 + 1e-9);
   let clock = gpu ? performance.now() : 0;
   const frame = profile.frames(clock);
+  if (scene.race) {
+    // Both cars come to the grid, and the countdown runs. Nothing of that is measured.
+    const latest = performance.now() + 300_000;
+    while (game.twoPlayers?.phase !== "running") {
+      if (performance.now() > latest) throw new Error("The race does not start.");
+      const now = await new Promise<number>((done) => requestAnimationFrame(done));
+      clock = gpu ? now : clock + step;
+      frame(clock);
+      if (game.twoPlayers?.phase === "grid") {
+        [...document.querySelectorAll<HTMLElement>(".race-buttons button")].at(-1)?.click();
+      }
+    }
+  }
+  const first = game.ticks + warmup;
   let started = Infinity;
   let mostPolice = 0;
   await new Promise<void>((done, fail) => {
@@ -218,7 +260,10 @@ export async function playScene({
         const { frames } = game.drawn;
         const start = performance.now();
         while (events[0] && events[0].at <= at) act(events.shift() as Action);
-        if (pose) profile.place(pose);
+        if (pose && scene.race) {
+          const ahead = poses[Math.max(0, at) + gap] ?? pose;
+          [ahead, pose].forEach((spot, racer) => game.twoPlayers?.put(racer, spot, spot.speed));
+        } else if (pose) profile.place(pose);
         clock = gpu ? now : clock + step;
         counter?.watch();
         const query = timer && at >= 0 ? card.createQuery() : null;

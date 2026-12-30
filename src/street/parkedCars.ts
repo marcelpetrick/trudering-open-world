@@ -22,7 +22,7 @@ import { FLAT_HEIGHT } from "../cars/press";
 import { MOST_CARS } from "../npc/spawn";
 import type { OrientedSite } from "./furniture";
 import type { HeightAt } from "./markings";
-import { createPacking, type StreetVisibility } from "./packing";
+import { createPacking, EVERYTHING, type Sight } from "./packing";
 
 /** The body of the parked car in this row, as an index into CAR_SHAPES. */
 export const variantAt = variantOf;
@@ -85,7 +85,6 @@ export function instanceParkedCars(sites: readonly OrientedSite[], heightAt: Hei
     return {
       ...{
         gone: false,
-        level: LEVEL_COUNT - 1,
         variant,
         paint: paintOf(variant, index),
         plate: plateOf(index),
@@ -95,13 +94,21 @@ export function instanceParkedCars(sites: readonly OrientedSite[], heightAt: Hei
     };
   });
 
+  /**
+   * The level of each car for the view of now. It depends on the level before (levelFor), so each view
+   * keeps its own (REQ-104).
+   */
+  const allFar = () => new Uint8Array(parked.length).fill(LEVEL_COUNT - 1);
+  let levelOf = allFar();
+  const kept = new WeakMap<Sight, Uint8Array<ArrayBuffer>>();
+
   const levels = createCarMeshes("Parked cars", sites.length + MOST_CARS).map((cars, level) => {
     mesh.add(cars.mesh);
     /** Each level packs all cars, but sees only its own ones. */
-    const items = parked.map((car) => ({
+    const items = parked.map((car, index) => ({
       ...{ car, center: car.center, radius: car.radius },
       get gone() {
-        return car.gone || car.level !== level;
+        return car.gone || levelOf[index] !== level;
       },
     }));
     const packing = createPacking(cars.mesh, items, cars.slots, ({ car }, slot) => {
@@ -109,7 +116,7 @@ export function instanceParkedCars(sites: readonly OrientedSite[], heightAt: Hei
       cars.look(slot, car.variant, car.paint, car.plate);
       cars.pose(slot, STILL);
     });
-    packing.update(() => true);
+    packing.update(EVERYTHING);
     return { cars, items, packing };
   });
   const refresh = (changed: readonly number[]) => {
@@ -127,18 +134,20 @@ export function instanceParkedCars(sites: readonly OrientedSite[], heightAt: Hei
     ...{ mesh, host },
     /** Draws each level once unseen, until the returned function runs. */
     rehearse: () => drawUnseen(host.meshes),
-    /** Packs the cars in view, each at the level for its distance from the eye. */
-    update(
-      view: StreetVisibility,
-      reach: StreetVisibility | undefined,
-      eye: { readonly x: number; readonly y?: number; readonly z: number },
-    ) {
-      for (const car of parked) {
-        const { x, y, z } = car.center;
+    /** Packs the cars that this view shows, each at the level for its distance from the eye. */
+    update(sight: Sight, eye: { readonly x: number; readonly y?: number; readonly z: number }) {
+      levelOf = kept.get(sight) ?? allFar();
+      kept.set(sight, levelOf);
+      parked.forEach(({ center: { x, y, z } }, index) => {
         const above = y - (eye.y ?? y);
-        car.level = levelFor(Math.hypot(x - eye.x, above, z - eye.z), car.level);
-      }
-      for (const { packing } of levels) packing.update(view, reach);
+        const distance = Math.hypot(x - eye.x, above, z - eye.z);
+        levelOf[index] = levelFor(distance, levelOf[index]);
+      });
+      for (const { packing } of levels) packing.update(sight);
+    },
+    /** For a view that shows the same as before: only the moving cars can have changed. */
+    follow() {
+      for (const { packing } of levels) packing.follow();
     },
     /** REQ-059: these cars have left their places for good. */
     take(indices: readonly number[]) {

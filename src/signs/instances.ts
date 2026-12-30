@@ -128,12 +128,16 @@ export function createSignInstances(
   });
 }
 
-/** Indices of the signs within the draw distance of the camera. */
+/** Indices of the signs within the draw distance of a camera: one choice for all of them (REQ-104). */
 export function visibleSigns(
   signs: readonly { position: SignPosition }[],
-  camera: SignPosition,
+  cameras: readonly SignPosition[],
 ): number[] {
-  return signs.flatMap(({ position }, i) => (isSignVisible(position, camera) ? [i] : []));
+  const near: number[] = [];
+  signs.forEach(({ position }, i) => {
+    if (cameras.some((camera) => isSignVisible(position, camera))) near.push(i);
+  });
+  return near;
 }
 
 export function sameIndices(a: readonly number[], b: readonly number[]): boolean {

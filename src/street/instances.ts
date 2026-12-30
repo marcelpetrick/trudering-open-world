@@ -17,7 +17,7 @@ import {
 } from "./furniture";
 import type { LensRecord } from "./lights";
 import type { HeightAt } from "./markings";
-import { createPacking, type Packed, type StreetVisibility } from "./packing";
+import { createPacking, type Packed, type Sight } from "./packing";
 import { PLAY, playGeometry, type PlayKind } from "./play";
 import type { Point2 } from "./speedTrap";
 
@@ -262,9 +262,9 @@ export function instanceFurniture(
     lenses,
     triangles,
     meshes: batches.map(({ mesh }) => mesh),
-    /** Draws what is in `view`; `reach` is given when the camera has come to another cell. */
-    update(view: StreetVisibility, reach?: StreetVisibility) {
-      for (const { packing } of batches) packing.update(view, reach);
+    /** Draws what this view shows. */
+    update(sight: Sight) {
+      for (const { packing } of batches) packing.update(sight);
     },
     /** Moves one post (REQ-041) by `pose` from where it stands; unknown posts are ignored. */
     setPose(post: string, pose: Matrix4) {

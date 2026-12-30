@@ -21,7 +21,7 @@ import { createWrecks } from "../../../src/cars/wrecks";
 import { EXTRAS } from "../../../src/look/extras";
 import { createSunCasters } from "../../../src/look/sunCasters";
 import { createPoliceModel } from "../../../src/police/model";
-import { MOVER_SHADOW_LAYER, NEAR_SHADOW_LAYER } from "../../../src/shadows";
+import { createSun, MOVER_SHADOW_LAYER, NEAR_SHADOW_LAYER } from "../../../src/shadows";
 import type { BarrierPiece } from "../../../src/street/barriers";
 import { instanceParkedCars } from "../../../src/street/parkedCars";
 import { createShovedCars } from "../../../src/street/shovedCars";
@@ -303,7 +303,7 @@ describe("REQ-079 a car that was hit keeps one shadow, where it is", () => {
     const all = () => [...parked.host.meshes.map(({ mesh }) => mesh), ...street.children];
     const before = castAll(casters, all()).map(([x]) => x);
     expect(before.toSorted()).toEqual([80, 90]);
-    shoved.show([wreckAt(0, 83, 2)], { x: 80, z: 0 }, 0);
+    shoved.show([wreckAt(0, 83, 2)], [{ x: 80, z: 0 }], 0);
     const after = castAll(casters, all()).map(([x]) => x);
     expect(after.toSorted()).toEqual([83, 90]);
   });
@@ -472,6 +472,54 @@ describe("REQ-079 fences and hedges cast a shadow", () => {
     // Within 8 m of the last choice nothing changes.
     casters.begin(5, 91);
     expect(slots(casters)).toHaveLength(2);
+  });
+
+  it("are chosen only for a picture that draws the near map (REQ-073)", () => {
+    const casters = make([FENCE, piece({ a: [0, 300], b: [10, 300] })]);
+    casters.begin(0, 0, false);
+    expect(slots(casters)).toEqual([]);
+    casters.begin(0, 0, true);
+    expect(slots(casters)).toHaveLength(1);
+    casters.begin(0, 300, false);
+    expect(slots(casters)[0]?.ends).toEqual([0, 0, 10, 0]);
+    // A car has broken one, and the map comes some pictures later.
+    casters.open(0, [[0, 2]]);
+    casters.begin(0, 0, false);
+    expect(slots(casters)[0]?.ends).toEqual([0, 0, 10, 0]);
+    casters.begin(0, 0, true);
+    expect(slots(casters)[0]?.ends).toEqual([0, 0, 2, 0]);
+  });
+
+  it("are those of the view whose map is drawn, also after a lost graphics context", () => {
+    const casters = make([FENCE, piece({ a: [0, 300], b: [10, 300] })]);
+    const sun = createSun();
+    sun.split();
+    const places = [0, 300];
+    /** One picture of both views: the fences in the buffer when each of them draws its near map. */
+    const picture = () =>
+      places.map((z, view) => {
+        sun.use(view);
+        const due = sun.pending();
+        casters.begin(0, z, due);
+        // three.js draws the maps that are due and takes the marks away.
+        for (const { shadow } of [sun.sun, sun.far]) shadow.needsUpdate = false;
+        return due ? slots(casters).map(({ ends }) => ends[1]) : undefined;
+      });
+    const follow = () => {
+      places.forEach((z, view) => {
+        sun.use(view);
+        sun.follow(0, 0, z);
+      });
+    };
+    follow();
+    expect(picture()).toEqual([[0], [300]]);
+    // The far maps come one picture later; then all of them wait for the next way.
+    follow();
+    picture();
+    follow();
+    expect(picture()).toEqual([undefined, undefined]);
+    sun.refresh();
+    expect(picture()).toEqual([[0], [300]]);
   });
 
   it("open where a car broke through", () => {

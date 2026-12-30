@@ -6,13 +6,17 @@ import {
   InterleavedBufferAttribute,
   Matrix4,
   PerspectiveCamera,
+  Vector3,
   type TypedArray,
 } from "three";
-import { describe, expect, it } from "vitest";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
+import { describe, expect, it, vi } from "vitest";
 import { CAR_SHAPES, type CarShape } from "../../../src/cars/carShapes";
 import { createBody } from "../../../src/cars/flight";
 import type { Wreck } from "../../../src/cars/pileup";
 import { createStreetLife, parseStreetLife } from "../../../src/street";
+import { createPacking, type Packed, type Sight } from "../../../src/street/packing";
 import { variantAt } from "../../../src/street/parkedCars";
 import type { SlotBuffer } from "../../../src/uploadSlots";
 import { flatPress } from "../npc/fixtures";
@@ -157,5 +161,124 @@ describe("the street in view (REQ-073)", () => {
     life.updateView(camera(-39, -Math.PI / 2 - 0.02));
     const all = meshesOf(life).reduce((sum, mesh) => sum + mesh.count * buffersOf(mesh).length, 0);
     expect(uploaded(life)).toBeLessThan(all / 4);
+  });
+});
+
+describe("REQ-104 two views of one street", () => {
+  it("shows each of them the same slots as a street of its own", () => {
+    const [both, ...alone] = [street(), street(), street()];
+    const eyes = [camera(0, 0), camera(0, 0)];
+    for (let step = 0; step < 60; step++) {
+      // They drive apart, look to other sides, and pass the line between near and far cars.
+      eyes[0]?.position.setX(step * 9 - 300);
+      eyes[1]?.position.setX(200 - step * 5);
+      eyes.forEach((eye, i) => (eye.rotation.y = step * (i ? -0.07 : 0.11)));
+      for (const life of [both, ...alone]) {
+        life.update(step / 4, step * 250);
+        if (step === 20)
+          life.setPostPose("lamp", 20, new Matrix4().makeTranslation(3, 0, -4), true);
+        // A post that comes from far away stands near both from then on.
+        if (step === 30)
+          life.setPostPose("lamp", 59, new Matrix4().makeTranslation(-560, 0, 0), false);
+        if (step === 25) life.showShoved([shovedCar()], 8);
+      }
+      eyes.forEach((eye, i) => {
+        const own = alone[i] as typeof both;
+        both.updateView(eye, 0, eyes);
+        own.updateView(eye);
+        for (const life of [both, own]) uploaded(life);
+        expect(meshesOf(both).map(slotsOf)).toEqual(meshesOf(own).map(slotsOf));
+      });
+    }
+  });
+
+  it("goes back to one view without a trace of the other", () => {
+    const [life, fresh] = [street(), street()];
+    const [first, second] = [camera(0, 0), camera(300, 2)];
+    life.updateView(first, 0, [first, second]);
+    life.updateView(second, 0, [first, second]);
+    life.updateView(first, 0, [first]);
+    fresh.updateView(first);
+    for (const one of [life, fresh]) uploaded(one);
+    expect(meshesOf(life).map(slotsOf)).toEqual(meshesOf(fresh).map(slotsOf));
+  });
+});
+
+describe("REQ-104 what a view keeps", () => {
+  const places = [0, 1, 2].map((x): Packed => ({ center: new Vector3(x, 0, 0), radius: 1 }));
+  const sightOf = (...seen: readonly number[]) => ({
+    reach: vi.fn<Sight["reach"]>(() => true),
+    sees: ({ x }: Vector3) => seen.includes(x),
+  });
+  function packed() {
+    const mesh = new InstancedMesh(undefined, undefined, 8);
+    const write = vi.fn<(item: Packed, slot: number) => void>();
+    return { mesh, write, packing: createPacking(mesh, places, [mesh.instanceMatrix], write) };
+  }
+
+  it("asks what is near once for each view, and again after a change", () => {
+    const { packing } = packed();
+    const [red, blue] = [sightOf(0), sightOf(1, 2)];
+    const asked = () => [red, blue].map(({ reach }) => reach.mock.calls.length);
+    const picture = () => {
+      for (const sight of [red, blue]) packing.update(sight);
+    };
+    for (let i = 0; i < 3; i++) picture();
+    expect(asked()).toEqual([3, 3]);
+    expect(packing.slots).toEqual([places[1], places[2]]);
+    // Something has moved: both look again, whoever was shown last.
+    packing.refresh([places[1] as Packed]);
+    expect(asked()).toEqual([3, 6]);
+    for (let i = 0; i < 3; i++) picture();
+    expect(asked()).toEqual([6, 6]);
+    // The camera of red has come to another cell.
+    const before = red.reach;
+    red.reach = vi.fn(({ x }: Vector3) => x > 0);
+    picture();
+    packing.update(red);
+    expect([before.mock.calls.length, ...asked()]).toEqual([6, 3, 6]);
+    expect(packing.slots).toEqual([]);
+  });
+
+  it("does not pack for the view before when the moving cars take their slots", () => {
+    const { mesh, packing, write } = packed();
+    const [red, blue] = [sightOf(0), sightOf(1, 2)];
+    packing.update(red);
+    packing.update(blue);
+    write.mockClear();
+    packing.lead(3);
+    packing.lead(3);
+    expect(write).not.toHaveBeenCalled();
+    // Only the moving cars, until the street comes.
+    expect(mesh.count).toBe(3);
+    packing.update(red);
+    expect(write.mock.calls).toEqual([[places[0], 3]]);
+    expect(mesh.count).toBe(4);
+    // The same view goes on: only a new number of moving cars packs again.
+    packing.follow();
+    expect(write).toHaveBeenCalledOnce();
+    packing.lead(1);
+    packing.follow();
+    expect(write.mock.lastCall).toEqual([places[0], 1]);
+    expect(mesh.count).toBe(2);
+  });
+
+  it("goes with the view", async () => {
+    setFlagsFromString("--expose-gc");
+    const collect = runInNewContext("gc") as () => void;
+    const life = street();
+    const { packing } = packed();
+    const first = camera(0, 0);
+    const gone = (() => {
+      const [second, sight] = [camera(90, 1), sightOf(0)];
+      life.updateView(second, 0, [first, second]);
+      packing.update(sight);
+      return [new WeakRef<object>(second), new WeakRef<object>(sight)];
+    })();
+    life.updateView(first, 0, [first]);
+    packing.update(sightOf(1));
+    await new Promise((done) => setTimeout(done));
+    collect();
+    expect(gone.map((ref) => ref.deref())).toEqual([undefined, undefined]);
   });
 });

@@ -31,6 +31,8 @@ declare global {
 export interface StreetSignsSetup {
   scene: Scene;
   camera: Camera;
+  /** The cameras of the other views, now and later (REQ-104): all views show one choice of posts. */
+  others: readonly Camera[];
   heightAt: HeightAt;
   /** The street name line goes after this HUD element. */
   anchor: Element;
@@ -53,6 +55,9 @@ export async function installStreetSigns(setup: StreetSignsSetup) {
   );
   const built = createStreetSigns(signs, heightAt, setup.anisotropy);
   scene.add(built.object3d);
+  const show = (eye: Position & { y: number }) => {
+    built.update([eye, ...setup.others.map(({ position }) => position)]);
+  };
 
   const label = document.createElement("p");
   // Its look, as the sign at the corner, is in index.html.
@@ -86,8 +91,8 @@ export async function installStreetSigns(setup: StreetSignsSetup) {
   });
 
   return {
-    /** Draws the posts near this place, for the picture of one of several views (REQ-104). */
-    show: built.update,
+    /** Draws the posts near this camera, which is that of the first view, and near the others. */
+    show,
     /** The streets with their names, for the big map (REQ-063). */
     lines: streets,
     /** The sign meshes, for the profiling run (tests/perf). */
@@ -105,7 +110,7 @@ export async function installStreetSigns(setup: StreetSignsSetup) {
       plane: Position | undefined,
       nowMs: number,
     ) {
-      built.update(cameraPos);
+      show(cameraPos);
       const focus = streetFocus(ground, walker, car, plane);
       showStreetName(label, nameAt(focus.x, focus.z, nowMs));
     },

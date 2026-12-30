@@ -33,8 +33,18 @@ export interface BenchScene {
   readonly events: readonly (Action & { readonly at: number })[];
   /** Follows the lanes from the start (route.ts). */
   readonly drive?: { readonly kmh: number };
+  /** The race for two, with a view for each: both drive, the first one RACE_GAP frames ahead. */
+  readonly race?: true;
+  /** What the scene adds to the address. */
+  readonly query?: string;
   readonly storage?: Readonly<Record<string, string>>;
 }
+
+/** So many frames the first racer is ahead: 11 m at 40 km/h. */
+export const RACE_GAP = 60;
+/** The scene with a pose for each frame of both racers. */
+export const posed = (scene: BenchScene): BenchScene =>
+  scene.race ? { ...scene, frames: scene.frames + RACE_GAP } : scene;
 
 const KMH = 1 / 3.6;
 const press = (code: string) => ({ do: "press", code }) as const;
@@ -51,6 +61,11 @@ const runAt = (at: number, x: number, z: number, heading: number, kmh: number) =
 const NO_POLICE = { [OPTION_STORAGE_KEYS.policeChases]: "0" };
 const NO_DAMAGE = { ...NO_POLICE, [OPTION_STORAGE_KEYS.carDamage]: "0" };
 const MINUTE = 3600;
+/** The race: one lane after the other, as in the drives, with two views. */
+const race = (time: "day" | "night"): Omit<BenchScene, "name" | "what"> => ({
+  ...{ frames: 1800, setup: [], events: [], drive: { kmh: 40 }, race: true },
+  ...{ query: `race2&time=${time}`, storage: NO_DAMAGE },
+});
 
 export const SCENES: readonly BenchScene[] = [
   { name: "start", what: "on foot at the start", frames: 900, setup: [], events: [] },
@@ -191,4 +206,6 @@ export const SCENES: readonly BenchScene[] = [
     })),
     storage: NO_DAMAGE,
   },
+  { name: "race", what: "the race for two by day, one car behind the other", ...race("day") },
+  { name: "raceNight", what: "the race for two at night", ...race("night") },
 ];

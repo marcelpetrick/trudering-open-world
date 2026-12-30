@@ -11,7 +11,7 @@ import { installLayers } from "./layerCount.ts";
 import { layerRows, layerTable, type LayerRow } from "./layerTable.ts";
 import { installMeter, playScene } from "./pageDriver.ts";
 import { scenePoses } from "./route.ts";
-import { SCENES, type BenchScene } from "./scenes.ts";
+import { posed, RACE_GAP, SCENES, type BenchScene } from "./scenes.ts";
 import { frameStats, quietest, sceneResult, type SceneResult } from "./sceneStats.ts";
 
 const gpu = process.env.BENCH_GPU === "1";
@@ -89,10 +89,11 @@ async function loadTimes(page: Page) {
 async function play(page: Page, scene: BenchScene) {
   await isolate(page);
   await page.addInitScript(installMeter);
-  await page.goto(`./?${QUERY}&teleport&profile`, READY);
+  const search = [QUERY, "teleport", "profile", scene.query].filter(Boolean).join("&");
+  await page.goto(`./?${search}`, READY);
   await page.waitForFunction(() => window.__game?.profile !== undefined, null, READY);
   if (layers) await page.evaluate(installLayers);
-  const poses = scenePoses(graph, scene);
+  const poses = scenePoses(graph, posed(scene));
   const cdp = sampling ? await page.context().newCDPSession(page) : undefined;
   await cdp?.send("Profiler.enable");
   await cdp?.send("Profiler.setSamplingInterval", { interval: 200 });
@@ -103,7 +104,7 @@ async function play(page: Page, scene: BenchScene) {
     includeObjectsCollectedByMinorGC: true,
   });
   const played = await page.evaluate(playScene, {
-    ...{ scene, poses, warmup: WARMUP, gpu, layers },
+    ...{ scene, poses, warmup: WARMUP, gpu, gap: RACE_GAP, layers },
   });
   const profile = (await cdp?.send("Profiler.stop"))?.profile;
   const heap = (await cdp?.send("HeapProfiler.stopSampling"))?.profile;

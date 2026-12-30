@@ -163,8 +163,11 @@ export function createBikeMesh(root: Object3D, without: Object3D, bikes: readonl
     look(eye: Vector3, canSee: (x: number, z: number) => boolean) {
       const away = (center: Vector3) => center.distanceTo(eye);
       const inView = (center: Vector3) => away(center) < SHADOW || canSee(center.x, center.z);
-      near.update(inView, (center) => away(center) < NEAR);
-      far.update(inView, (center) => away(center) >= NEAR && away(center) < FAR);
+      near.update({ sees: inView, reach: (center) => away(center) < NEAR });
+      far.update({
+        sees: inView,
+        reach: (center) => away(center) >= NEAR && away(center) < FAR,
+      });
       rest.count = paint.count;
       rest.visible = paint.visible;
     },

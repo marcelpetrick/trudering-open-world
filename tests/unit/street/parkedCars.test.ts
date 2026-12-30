@@ -87,6 +87,8 @@ it("draws the moving cars in the same meshes, before the parked ones (REQ-077)",
       fleet.put({ id, variant: 5, paint: 0 }, { x: id, y: 0, z: 0, heading: 0 }, STILL, distance);
     }
     fleet.end();
+    // The street comes after the traffic in each picture.
+    life.updateView({ x: 600, z: 0 });
   };
   const variants = (mesh: InstancedMesh) =>
     Array.from({ length: mesh.count }, (_, slot) =>
@@ -370,6 +372,56 @@ describe("at most eight cars have a shape of their own (REQ-082)", () => {
     life.updateView({ x: 40, z: 0 }, 9);
     expect(own(life)).toEqual([]);
     expect(instances(life).filter(([, z]) => z === 2)).toHaveLength(4);
+  });
+
+  it("REQ-104 with two views the cars near either of them keep their shape", () => {
+    const life = street();
+    const eyes = [0, 220].map((x) => {
+      const eye = new PerspectiveCamera();
+      eye.position.set(x, 2, 0);
+      return eye;
+    });
+    const cars = sites.map((_, id) => wreck(id));
+    const picture = (others: number) => {
+      for (const eye of eyes) life.updateView(eye, others, eyes);
+    };
+    picture(4);
+    life.showShoved(cars, 4);
+    expect(own(life)).toEqual([0, 20, 200, 220]);
+    picture(6);
+    expect(own(life)).toEqual([0, 220]);
+  });
+
+  it("REQ-104 a car keeps its form in a view, whatever the other view shows of it", () => {
+    const life = street();
+    const eyes = [0, 220].map((x) => new PerspectiveCamera().translateX(x));
+    const [red, blue] = eyes as [PerspectiveCamera, PerspectiveCamera];
+    // The first car: near from 18 m on when red comes, and far from 20 m on when red goes.
+    const at = (metres: number) => {
+      red.position.x = -metres;
+      red.rotation.y = -Math.PI / 2;
+      for (const eye of eyes) life.updateView(eye, 0, eyes);
+      life.updateView(red, 0, eyes);
+      const near = levelsOf(life)[0]?.count;
+      life.updateView(blue, 0, eyes);
+      return near;
+    };
+    expect([25, 19, 17, 19, 21, 19].map(at)).toEqual([0, 0, 1, 1, 0, 0]);
+  });
+
+  it("REQ-104 a wheel turns once for each picture, however many views it has", () => {
+    const turnOf = (count: number) => {
+      const life = street();
+      const eyes = Array.from({ length: count }, () => new PerspectiveCamera());
+      const rolling = wreck(0);
+      rolling.body.vx = 3;
+      life.showShoved([rolling]);
+      for (const eye of eyes) life.updateView(eye, 0, eyes);
+      const mesh = life.group.getObjectByName("NPC wreck") as Mesh;
+      return instanceValues(mesh, "instancePose")[0];
+    };
+    expect(turnOf(1)).toBeGreaterThan(0.1);
+    expect(turnOf(2)).toBe(turnOf(1));
   });
 
   it("a simple car that is hit or pressed again gets a shape again, and a towed one goes", () => {

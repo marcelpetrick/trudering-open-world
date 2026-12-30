@@ -119,7 +119,7 @@ export interface PictureParts {
     readonly info: Pick<WebGLRenderer["info"], "render">;
   };
   readonly views: Pick<Views, "all" | "others">;
-  /** The names of the streets turn to the camera of each view. */
+  /** The posts with the names of the streets, near this eye and near the other views. */
   readonly signs: { readonly show: (eye: Vector3Like) => void };
   readonly scene: Scene;
   readonly look: Pick<ReturnType<typeof installLook>, "render">;
@@ -245,9 +245,14 @@ export function createPicture(parts: PictureParts) {
         poseCharacter(character, parts.yard()?.pose(walkerFrame.pose) ?? walkerFrame.pose);
       }
     },
-    shadeContacts({ player: { play }, camera }: View) {
+    shadeContacts(view: View) {
       if (!contact) return;
-      contact.begin(camera.position, views.others.length === 0);
+      const {
+        camera,
+        player: { play },
+      } = view;
+      sunShadows.use(views.all.indexOf(view));
+      contact.begin(camera.position, views.others.length === 0, sunShadows.pending());
       contact.vehicle(play.vehicle.root.position, play.car.heading, play.vehicle.spec);
       for (const { vehicle, box } of taking.left)
         contact.vehicle(vehicle.root.position, box.heading, vehicle.spec);
@@ -271,7 +276,8 @@ export function createPicture(parts: PictureParts) {
       sunShadows.use(views.all.indexOf(view));
       const updateStatic = sunShadows.pending();
       world.layers.terrain.updateVisibility?.(view.camera);
-      if (views.others.length > 0) parts.signs.show(view.camera.position);
+      // One choice for all views: once, and after all cameras stand where the picture is taken.
+      if (views.others.length > 0 && view === views.all[0]) parts.signs.show(view.camera.position);
       withEveryCar(() => {
         port(view, parts.look.render);
       }, first);

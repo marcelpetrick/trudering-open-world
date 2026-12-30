@@ -19,6 +19,7 @@ import { patchPlateShader } from "./shader";
 import type { SignPosition } from "./layout";
 import { createSignInstances, sameIndices, visibleSigns } from "./instances";
 import type { HeightAt, PlateLabel, StreetSignRecord } from "./instances";
+import { uploadSlots } from "../uploadSlots";
 
 export type { StreetSignRecord } from "./instances";
 
@@ -89,7 +90,8 @@ export function createStreetSigns(
   anisotropy: number,
 ): {
   object3d: Group;
-  update: (cameraPos: SignPosition) => void;
+  /** Draws the posts near any of these cameras: give those of all views (REQ-104). */
+  update: (cameras: readonly SignPosition[]) => void;
   /** Posts and plates drawn since the last change of the visible set. */
   stats: () => { posts: number; plates: number };
   /** Moves every part of post `index` by `pose` from where it stands (REQ-041). */
@@ -143,8 +145,8 @@ export function createStreetSigns(
   const moved = new Matrix4();
   return {
     object3d,
-    update(cameraPos) {
-      const visible = visibleSigns(batches, cameraPos);
+    update(cameras) {
+      const visible = visibleSigns(batches, cameras);
       // Buffers are uploaded only when a post enters or leaves the draw distance.
       if (shown && sameIndices(visible, shown)) return;
       shown = visible;
@@ -164,10 +166,9 @@ export function createStreetSigns(
       }
       metal.count = part;
       plates.count = plate;
-      metal.instanceMatrix.needsUpdate = true;
-      plates.instanceMatrix.needsUpdate = true;
-      sizes.needsUpdate = true;
-      uvs.needsUpdate = true;
+      // Most posts are far away: only the slots in use go to the graphics card (REQ-073).
+      uploadSlots(metal.instanceMatrix, 0, part);
+      for (const attribute of [plates.instanceMatrix, sizes, uvs]) uploadSlots(attribute, 0, plate);
     },
     stats: () => ({ posts: shown?.length ?? 0, plates: plates.count }),
     setPostPose(index, pose) {

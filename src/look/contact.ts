@@ -468,12 +468,13 @@ export function createContactShade(all: ContactPlaces) {
     casters: casters.group,
     /**
      * Call it first for each picture: then come the bodies in it, and `update` at the end. Without
-     * `shade` only the shadows of the sun follow (REQ-104: two views).
+     * `shade` only the shadows of the sun follow (REQ-104: two views). `due` says that this picture
+     * draws a still map of the sun again (sunCasters.ts).
      */
-    begin({ x, y, z }: Place, shade = true) {
+    begin({ x, y, z }: Place, shade = true, due = true) {
       Object.assign(eye, { x, z });
       near = 0;
-      casters.begin(x, z);
+      casters.begin(x, z, due);
       mesh.visible = shade && y - heightAt(x, z) < REACH;
       if (mesh.visible && Math.hypot(x - centre.x, z - centre.z) > MOVED) choose(x, z);
     },

@@ -282,6 +282,7 @@ function createBarriers(pieces: readonly BarrierPiece[], heightAt: HeightAt) {
   const standing = pieces.map(({ length }): readonly Stretch[] =>
     length > 0 ? [[0, length]] : [],
   );
+  /** Round this place are those in the buffer: it belongs to the buffer and not to a view. */
   const centre = { x: Infinity, z: Infinity };
 
   /** How far the nearest point of a piece is. */
@@ -319,7 +320,7 @@ function createBarriers(pieces: readonly BarrierPiece[], heightAt: HeightAt) {
     },
     open(ref: number, rests: readonly Stretch[]) {
       standing[ref] = rests;
-      // The next picture chooses again.
+      // The next map chooses again.
       centre.x = Infinity;
     },
   };
@@ -408,14 +409,15 @@ export function createSunCasters(
   return {
     group,
     /**
-     * Call it first for each picture, with the place of the camera: what is not cast after it has no
-     * shadow. It chooses the fences and hedges that can be in the near map.
+     * Call it first for each view of a picture, with the place of its camera: what is not cast after it
+     * has no shadow. Only when a still map of this view is `due` in the picture it chooses the fences
+     * and hedges that can be in the near one. Nothing else reads them, so all views share one buffer.
      */
-    begin: (x: number, z: number) => {
+    begin: (x: number, z: number, due = true) => {
       Object.assign(eye, { x, z });
       for (const { mesh } of standIns.values()) mesh.visible = false;
       ownCars.clear();
-      barriers?.around(x, z);
+      if (due) barriers?.around(x, z);
     },
     /**
      * The cars and the people of a mesh, as they are in this picture. Give each mesh once. One that

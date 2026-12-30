@@ -689,6 +689,7 @@ describe("NPC layer", () => {
     const names = layer.object3d.children.map(({ name }) => name);
     meshes.forEach(watch);
     layer.dispose();
+    life.updateView({ x: 0, z: 0 });
     // The parked car is drawn as before, and its meshes stay.
     expect(drawn()).toBe(1);
     expect(names).toContain("Speech bubbles");

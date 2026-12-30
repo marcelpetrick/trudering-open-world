@@ -2,8 +2,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parseRoadGraph } from "../../../src/npc/graph";
-import { farRoute, pathLength, posesAlong, scenePoses } from "../../perf/route.ts";
-import { SCENES } from "../../perf/scenes.ts";
+import { farRoute, pathLength, posesAlong, scenePoses, type DrivePose } from "../../perf/route.ts";
+import { posed, RACE_GAP, SCENES, type BenchScene } from "../../perf/scenes.ts";
 import { TRIANGLE_LIMITS } from "../../perf/triangleLimits.ts";
 
 const graph = parseRoadGraph(
@@ -67,6 +67,8 @@ describe("the scenes", () => {
       "menus",
       "tank",
       "lawn",
+      "race",
+      "raceNight",
     ]);
     for (const { name, frames, events } of SCENES) {
       expect(frames, name).toBeGreaterThanOrEqual(600);
@@ -76,8 +78,24 @@ describe("the scenes", () => {
       expect(at.at(-1) ?? 0, name).toBeLessThan(frames);
     }
     expect(SCENES.filter(({ drive }) => drive).map(({ drive }) => drive?.kmh)).toEqual([
-      50, 120, 60, 40,
+      50, 120, 60, 40, 40, 40,
     ]);
+  });
+
+  it("play the race for two with two views by day and at night, one racer behind the other", () => {
+    const races = SCENES.filter(({ race }) => race);
+    expect(races.map(({ name, query }) => [name, query])).toEqual([
+      ["race", "race2&time=day"],
+      ["raceNight", "race2&time=night"],
+    ]);
+    for (const scene of races) {
+      const poses = scenePoses(graph, posed(scene));
+      expect(poses).toHaveLength(scene.frames + RACE_GAP);
+      const [behind, ahead] = [poses[0], poses[RACE_GAP]] as [DrivePose, DrivePose];
+      expect(Math.hypot(ahead.x - behind.x, ahead.z - behind.z)).toBeGreaterThan(8);
+    }
+    const [start] = SCENES as [BenchScene];
+    expect(posed(start)).toBe(start);
   });
 
   it("have a triangle limit for a look from the ground, a forest, a drive and a flight", () => {

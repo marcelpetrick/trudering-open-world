@@ -145,7 +145,7 @@ function setup(more: object = {}, play: object = {}) {
     },
     signs: { show: vi.fn() },
     look: { render: vi.fn() },
-    sunShadows: { pending: vi.fn(() => false), use: vi.fn() },
+    sunShadows: { pending: vi.fn(() => false), use: vi.fn<(view: number) => void>() },
     world: { heightAt: () => 5, layers: { terrain: {} } },
     streetLife: undefined,
     policeModel: undefined,
@@ -336,7 +336,7 @@ describe("the shade of what stands and moves", () => {
       taking: { left: [left] },
     });
     picture.shadeContacts(view);
-    expect(contact.begin).toHaveBeenCalledExactlyOnceWith(camera.position, true);
+    expect(contact.begin).toHaveBeenCalledExactlyOnceWith(camera.position, true, false);
     const { car, vehicle } = player.play;
     expect(contact.vehicle.mock.calls).toEqual([
       [vehicle.root.position, car.heading, redHatchback],
@@ -445,9 +445,23 @@ describe("the world", () => {
     for (const view of views.all) picture.draw(NOW, view);
     expect(sunShadows.use.mock.calls).toEqual([[0], [1]]);
     expect(look.render.mock.calls).toEqual(views.cameras.map((eye) => [eye]));
-    expect(signs.show.mock.calls).toEqual(views.cameras.map(({ position }) => [position]));
+    // The posts are chosen once for all views.
+    expect(signs.show.mock.calls).toEqual([[views.cameras[0]?.position]]);
     picture.shadeContacts(views.all[0] as View);
     expect(contact.begin.mock.lastCall?.[1]).toBe(false);
+  });
+
+  it("REQ-104 chooses the fences of a view when the maps of this view are drawn", () => {
+    const { picture, player, views, sunShadows, contact } = setup();
+    views.join({ player, page: {} as HTMLElement });
+    let now = 0;
+    sunShadows.use.mockImplementation((view: number) => (now = view));
+    // Only those of the second view are due.
+    sunShadows.pending.mockImplementation(() => now === 1);
+    for (const view of views.all) picture.shadeContacts(view);
+    expect(contact.begin.mock.calls).toEqual(
+      views.cameras.map(({ position }, view) => [position, false, view === 1]),
+    );
   });
 
   it("counts the cached shadows that a picture drew again", () => {

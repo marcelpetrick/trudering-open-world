@@ -10,6 +10,7 @@ import { createDamages } from "../cars/damages";
 import type { Scatter } from "../cars/looseParts";
 import type { Wreck } from "../cars/pileup";
 import { createWrecks } from "../cars/wrecks";
+import { nearest, type Place } from "../look/eyes";
 import type { ParkedCars } from "./parkedCars";
 import type { Knock } from "./shoved";
 
@@ -32,26 +33,27 @@ export function createShovedCars(group: Object3D, parked: ParkedCars) {
   const damages = createDamages(wrecks);
   let own: readonly Wreck[] = [];
 
-  /** Gives the shapes that are too many back, the farthest from the eye first. */
-  function trim(eye: { readonly x: number; readonly z: number }, others: number) {
+  /** Gives the shapes that are too many back, the farthest from all eyes first. */
+  function trim(eyes: readonly Place[], others: number) {
     const room = Math.max(0, OWN_SHAPES - others);
     if (own.length <= room) return;
-    const distance = ({ body }: Wreck) => Math.hypot(body.x - eye.x, body.z - eye.z);
-    const nearest = [...own].sort((a, b) => distance(a) - distance(b));
-    for (const car of nearest.slice(room)) {
+    const distance = ({ body }: Wreck) =>
+      nearest(eyes, ({ x, z }) => Math.hypot(body.x - x, body.z - z));
+    const sorted = [...own].sort((a, b) => distance(a) - distance(b));
+    for (const car of sorted.slice(room)) {
       simple.set(car.id, stateOf(car));
       damages.forget(car.id);
       parked.settle(car);
     }
-    own = nearest.slice(0, room);
+    own = sorted.slice(0, room);
     wrecks.sync(own);
   }
 
   return {
     rehearse: () => wrecks.rehearse(),
-    /** For each picture: gives the shapes that are too many back, and shows new damage. */
-    view(eye: { readonly x: number; readonly z: number }, others: number) {
-      trim(eye, others);
+    /** Once for each picture: gives the shapes that are too many back, and shows new damage. */
+    view(eyes: readonly Place[], others: number) {
+      trim(eyes, others);
       wrecks.refresh();
       // The wheels roll, and a car that has fallen over has no dark ground under it.
       wrecks.update(1 / 60);
@@ -62,7 +64,7 @@ export function createShovedCars(group: Object3D, parked: ParkedCars) {
       return car && damages.hit(car, knock);
     },
     /** Draws these cars where they are now; `others` own shapes are in use elsewhere. */
-    show(cars: readonly Wreck[], eye: { readonly x: number; readonly z: number }, others: number) {
+    show(cars: readonly Wreck[], eyes: readonly Place[], others: number) {
       const left: number[] = [];
       for (const id of simple.keys()) if (!cars.some((car) => car.id === id)) left.push(id);
       own = cars.filter((car) => {
@@ -77,7 +79,7 @@ export function createShovedCars(group: Object3D, parked: ParkedCars) {
       });
       for (const id of left) simple.delete(id);
       if (left.length > 0) parked.take(left);
-      trim(eye, others);
+      trim(eyes, others);
       wrecks.sync(own);
     },
   };
