@@ -1379,6 +1379,19 @@ On 2026-12-28 three builds ran in turn on the same idle laptop (load about 1), t
 
 All three hold 60 pictures per second in all five scenes: the median interval is 16.67 ms, and 95 % are below 17 ms. The gain of v0.34.0 is smaller here than in the two runs above: traffic and people need about 0.35 ms less in the streets, and other parts take most of that again. In a third round of the night before, the junction once took 7.36 ms with v0.34.0 while other programs ran; it did not come back in these three rounds.
 
+### v0.41.0 against v0.40.0
+
+**Open: the scenes are not measured yet.** The release measurement comes here before the tag, in a table like that of [v0.40.0](#v0400-against-v0390): the same laptop, both builds in turn, by day and at night. Measure the race for two as well; [scenes.ts](../tests/perf/scenes.ts) has no scene with two views yet.
+
+Measured so far, on 2026-12-30 with the build of 0.40.29:
+
+| What | Bytes | How |
+|---|---:|---|
+| Code of the start | 1,601,902 | `codeBytes` in [metrics.ts](../tests/perf/metrics.ts); the [limit](#check-a-performance-budget) is 1,620,772, so 18,870 are free |
+| Largest part that loads later | 77,244 | the same; the limit for each part is 200,000 |
+
+The menu vehicles in the traffic have [their own numbers](tech.md#how-they-are-drawn), and the start code has [a list of what loads later](#more-room-in-the-start-code-after-v04021-req-073).
+
 ### v0.40.0 against v0.39.0
 
 On 2026-12-29 both builds ran in turn on the same laptop with its graphics card, three runs each by day and two at night, with nothing else running (load about 1). v0.40.0 is the build of 0.39.31. The columns are as in the [section on v0.38.0](#v0380-against-v0370), in ms per picture:

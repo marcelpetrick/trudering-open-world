@@ -1,6 +1,15 @@
 # Split screen: the design
 
-Status: design, 2026-12-29. Nothing here is built. The line numbers are those of commit `ad921b3`; they move when REQ-103 is merged. The wish is in [split_screen_mode.md](split_screen_mode.md); each sentence there is a criterion.
+Status: design of 2026-12-29, built for v0.41.0. It stays as it was planned, so "today" means the game before the race. How the game works now is in [tech.md B70](tech.md#b70-the-race-for-two-req-104), [B71](tech.md#b71-own-keys-req-106), [B69](tech.md#b69-the-tank-garage-req-105) and [the interfaces](tech.md#the-interfaces-req-104). The line numbers are those of commit `ad921b3`. The wish is in [split_screen_mode.md](split_screen_mode.md); each sentence there is a criterion.
+
+**Built in another way than planned:**
+
+- The keys are in [keyTable.ts](../src/input/keyTable.ts) and [keyStore.ts](../src/input/keyStore.ts), and the dialog is in [keysDialog.ts](../src/ui/keysDialog.ts); there is no `src/input/actions.ts` and no `src/input/dialog.ts`.
+- The results are in [resultScreen.ts](../src/modes/cityRace/view/resultScreen.ts), and "Race again" is in [goTo.ts](../src/modes/goTo.ts); there is no `cityRace/results` and no `cityRace/again.ts`.
+- An arch is not neutral (section 11, point 11): it shines red or blue for the racer who has to go there next.
+- [main.ts](../src/main.ts) has 1,464 lines. The plan was less than 600.
+- Not built: the question before the page closes in a race (section 5.2), the red flash in the view of blue (section 11, point 10), and the empty tank that either racer may take at once (section 10, question 6). [tech.md B70](tech.md#b70-the-race-for-two-req-104) lists them.
+
 The new requirements are REQ-104 (split-screen race), REQ-105 (tank garage) and REQ-106 (own keys). They go into [requirements.md](requirements.md) with their first task. Assumptions start at A-410.
 
 A **player** is one person at the keyboard. An **avatar** is their figure. A **view** is one rectangle of the canvas with its camera and its display. A **step** is 1/60 s of game time.
@@ -142,7 +151,7 @@ A fourth way, a simulation in a worker that sends pictures of its state, is not 
 
 ### 3.2 Components
 
-**Purpose:** shows which part owns what, and who may call whom. **Level:** C4 component view. **Scope:** the game client in the browser, during a city race. Style as in [tech.md](tech.md).
+**Purpose:** shows which part owns what, and who may call whom, as planned. The diagram of the built game is in [tech.md B11a](tech.md#b11a-architecture-c4). **Level:** C4 component view. **Scope:** the game client in the browser, during a city race. Style as in [tech.md](tech.md).
 
 ```mermaid
 flowchart TB

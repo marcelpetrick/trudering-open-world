@@ -15,6 +15,7 @@ Press **G** while the vehicle stands to choose one of them, one of ten colours, 
 - **Repair.** Hold **R**, or **Fix**, in the car or within 4 m of it. From 0 to 100 % takes 3 s.
 - **Call the car.** Tap **S** on foot, or tap **Call car**. It drives up to you and stops within 4 m. Hold **S** to walk backwards.
 - **Take a car.** Walk up to a car that stands, at a light, in a queue or at the kerb, and press **F** or tap **Take car**. The driver gets out, complains, and the car is yours, with its colour and its damage. That works with a red car, a buggy, a large van and a school bus of the traffic, too, and people ride along in the bus. To stop one, stand on its lane. Your old vehicle waits where you left it: press **F** there to take it back. An empty police car works, too, but then the police come. It is the fastest car of all, and **B**, or **Siren**, turns its siren and blue lights on and off.
+- **The tank garage.** It stands beside Kästlenstraße, near Wasserburger Landstraße; the sign **T** on the big map shows it. Walk to the door and press **E**, or tap **Garage**. The door opens, and an olive tank rolls out. It waits while somebody is in its way. Then press **F** and drive it. There is one tank in the garage for each visit.
 - **Borrow a bicycle.** Bicycles stand at the station, schools, churches, playgrounds, shops and benches. Walk up to one, and you get on by yourself. Press **F** to get off: it stays there, and your own vehicle still waits where you left it. To get on the same one again, walk 3 m away from it first.
 - **Dial.** It shows the speed, the gear, the engine speed and the kilometres; the 50 km/h mark is red. The airplane has a scale of its own, up to 220 km/h.
 
@@ -30,6 +31,8 @@ Press **G** while the vehicle stands to choose one of them, one of ten colours, 
 - **Jump.** Ten steep wooden ramps stand on the open ground around the town. At 60 km/h you fly about 24 m, at 100 km/h about 55 m and 6 m high. A crowd cheers, and the game shows your longest jump. A landing from 100 km/h on costs the red car some health.
 
 - **The edge of the map.** A red line with red and white posts marks it. Cross it and you fly about 100 m back into Trudering, with your vehicle, on foot or on the pogo stick. Nothing breaks. The airplane only stops there.
+
+![The traffic on Wasserburger Landstraße: a yellow school bus with its driver, and a red buggy on the other side of the street](img/readme-traffic.png)
 
 ![A drift on Heimgartenstraße: the red hatchback slides off the street, with smoke at the rear wheels, black tyre marks on the asphalt and a brown track on the grass](img/readme-drift.png)
 
@@ -84,16 +87,62 @@ Three tracks have a start line: a **short round** through the streets near the s
 
 Press **E** again, or tap **Stop**, to stop the race. It also stops when you get out, take off, wreck the vehicle or get caught. An errand waits until the race is over.
 
+## Race for two
+
+Two people race through the city at one keyboard, each with a picture of their own: red above, blue below. Best is an outer keyboard, because many keys are down at the same time. The race needs a window of 900 × 600 pixels or more, and it does not work on a touch device.
+
+### Start the race
+
+1. Press **O** and choose **Race for two in the city**. Or put `?race2` at the end of the address of the game. The page loads anew, and the start screen appears.
+2. Read your keys on the start screen. Hold all of them together once. Each key that arrives lights up. If one stays dark, the keyboard cannot send that many keys at once: [choose another one](#own-keys).
+3. Hold **F** (red) or **Enter** (blue) for one second, or click **Start**. The count is 5, 4, 3, 2, 1, START.
+
+**Back to the city**, or **Esc**, leaves the start screen. To race at night, choose **Night** in the options first, or put `?race2&time=night` at the end of the address.
+
+![The start screen of the race: the keys of Red and Blue, the best times, the test of the keyboard, and the buttons Back to the city and Start](img/race-two-start.png)
+
+### Keys of red and blue
+
+| What | Red | Blue |
+|---|---|---|
+| Forward; brake and back | W; S | ↑; ↓ |
+| Left; right | A; D | ←; → |
+| Boost; on foot: run | Q | the key left of the right Shift: / on a US keyboard, - on a German one |
+| Handbrake | Space | right Shift |
+| Get in or out, take a car | F | Enter |
+| Open the tank garage | E | Backspace |
+| Give up (hold for 3 s) | X | . |
+
+**Esc** stops the race for both, and a second **Esc** goes on. **U** turns the sound off and on. All other keys do nothing. When the window loses the focus, the race stops until you press **Esc**.
+
+### The rules
+
+- **The round.** The start line is on Bahnstraße. Five arches follow: Kästlenstraße, Reiherweg, Turnerstraße, Fährtwegl and Stieglitzweg. Three rounds win. The first drive over the start line does not count as a round.
+- **The arches** count in order, from both sides, and only between the posts. An arch shines red while red has to go there, and blue while blue has to. The green arrow above you points straight to your next arch. The way between two arches is up to you.
+- **Any vehicle, or none.** You begin in a hatchback. Get out and take a car, a buggy, a bus or a van of the traffic, or a bicycle. The race goes on, also on foot. Nobody can take the car in which the other one has started.
+- **The boost** belongs to the vehicle. Another vehicle has a charge of its own.
+- **Hits.** Ram the other car: the lighter one takes more damage. There is no repair in the race. A wreck burns out, and nobody brings a new car. Walk on, or take another vehicle.
+- **The tank garage** is beside Kästlenstraße, near the round. The first press opens it, and whoever gets in first has the tank.
+- **The police** chase each of you on your own: with four hits, a speed check or a police car that you take. After a catch you lose the time of the arrest and then go on, without a question. To race without police, clear **Police chases** in the options.
+- **Not in the race:** the airplane, the pogo stick, errands, maps, houses and the menus.
+
+Whoever has finished or given up rolls to a stop, and the car goes off the road. The other one races on.
+
+### The results
+
+When nobody races any more, you see who has won, with both times. Type a name of up to 12 characters for each finisher and press **Save**. The browser keeps the ten best times. **Race again** and **Back to the city** load the page anew, so each race has a fresh city.
+
 ## Maps
 
 - **The small map** turns with you, so the way ahead is up. The arrow is you, the red mark is your car. Press **N** to show or hide it. On a phone it starts hidden: tap **Map** at the top.
-- **The big map** is on **M**, or a tap on the small one. Click a place on it, and both maps show the shortest way there. Each kind of place has a shape of its own, and the bus stops are on it.
+- **The big map** is on **M**, or a tap on the small one. Click a place on it, and both maps show the shortest way there. Each kind of place has a shape of its own. The bus stops and the tank garage are on it, too.
 
 ## Options
 
 Press **O**. On a phone, tap **⚙**, then **Game options**. The browser remembers your choice.
 
 - **Language.** English, Hrvatski, 中文（简体） or Deutsch.
+- **Two players.** **Race for two in the city** starts the [race for two](#race-for-two).
 - **Text size.** 80 to 200 %, or Automatic, which makes the text larger on 1440p and 4K screens.
 - **Time of day.** Day or Night. At night the street lamps, the windows and the headlights shine.
 - **Car damage.** Off: crashes no longer harm your car.
@@ -103,6 +152,24 @@ Press **O**. On a phone, tap **⚙**, then **Game options**. The browser remembe
 - **Speedometer.** Off: the text at the top shows the speed.
 - **Smooth picture.** On a slow graphics card the picture gets less sharp while you move. When you stand still, it is always sharp. Off: it is sharp all the time.
 - **Show technical details.** On: a box shows the frames per second and a graph of the last 10 seconds with the longest frames. It is off at first.
+- **Keys.** **Change the keys** opens [your own keys](#own-keys).
+
+### Own keys
+
+You can give each action another key: for one player, and for red and blue in the race.
+
+1. Press **O** and choose **Change the keys**.
+2. Choose **One player**, **Red** or **Blue**.
+3. Choose an action, with a click or with **Enter**. Then press its new key. The list shows it at once.
+
+- **Esc** keeps the old key. **Delete** gives back the standard one, and so does **↺** beside a changed action.
+- When another action has the key already, choose **Swap the keys** or **Leave them**.
+- The keys of the menus, of the sound and **Esc** stay as they are, and so do the keys that the browser needs.
+- **Standard keys here** resets one set, **All standard keys** resets everything.
+
+The browser remembers your keys. If it may not store anything, they hold until you close the page, and the window says so. All texts of the game name the key that you have chosen.
+
+![The window Own keys: a set of keys for one player, for Red and for Blue, and a list of actions with their keys](img/own-keys.png)
 
 ## On a phone
 

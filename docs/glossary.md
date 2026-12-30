@@ -23,4 +23,9 @@ Terms and data sources used in this project, in plain words. Each entry says wha
 | OSM | OpenStreetMap, the free world map made by volunteers (ODbL) | road centre lines, widths, lanes, tags for shops, lamps, benches and more |
 | CC0 | "No rights reserved": free to use without credit | wall and roof materials ([D-024](decisions.md#decisions)) |
 | LOD | Level of detail: simpler models for things far away | trees: LOD 0 below 30 m, 1 up to 80 m, 2 up to 250 m, impostor beyond; traffic and parked cars: 0 below 20 m, 1 beyond |
+| Split picture | One canvas in two parts: red above, blue below | the [race for two](playing.md#race-for-two) |
+| Racer | One of the two people of the race for two, red or blue | their car, keys and half have the same colour |
+| Arch | A frame over the whole street that a racer has to go through | the start line and the five checkpoints of the race for two |
+| Gate | Two posts of a race against the clock; in the code also an arch | [three tracks](playing.md#races) |
+| Set of keys | The keys for one player, for red or for blue | [own keys](playing.md#own-keys) |
 | Draw call | One request from the game to the graphics card to draw something | the start view has a limit ([D-025](decisions.md#decisions), [today's numbers](perf.md)) |

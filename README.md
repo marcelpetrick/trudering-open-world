@@ -18,14 +18,16 @@
 ![A police chase on Turnerstraße: the red hatchback in front, a police car with a blue light close behind it](docs/img/readme-chase.gif)
 
 > **Munich-Trudering as a free open-world game in your browser.** 17,493 real houses and 31,102 real trees from open geodata.
-> Walk with two cats, or take a car, a tank, a school bus, a bicycle or an airplane. Desktop and phone, no install, no account.
+> Walk with two cats, take a car, a tank, a school bus, a bicycle or an airplane, or race a friend at one keyboard. Desktop and phone, no install, no account.
 >
 > **[▶ Play now](https://marcelpetrick.github.io/trudering-open-world/)** · [How to play](docs/playing.md) · [What's new](https://github.com/marcelpetrick/trudering-open-world/releases)
 
 ## What you can do
 
+- 👥 **Race a friend on one computer.** Red drives above, blue below, for three laps through the city, by day or at night. Ram each other, change the car, take the tank, and watch out for the police. [How to start it](#a-race-for-two).
 - 🚗 **Drive five vehicles.** Press **G**: a car with six gears and 200 km/h (the blue one has white stripes), a buggy, a tank, a school bus, and a bicycle with a cat on its rack. Hold **Shift** for a boost of up to 5 s; it takes the bicycle from 22 to 35 km/h. Press **B** for the horn, or the bell.
-- 🚕 **Take another car.** Press **F** beside one that stands: the driver gets out, and it is yours. Each type drives differently; an empty police car is the fastest, with its siren on **B**.
+- 🚕 **Take another car.** Press **F** beside one that stands: the driver gets out, and it is yours. Red cars, buggies, school buses and large vans drive in the traffic, too. Each type drives differently; an empty police car is the fastest, with its siren on **B**.
+- 🛡️ **Open the tank garage** beside Kästlenstraße with **E**. A tank rolls out for you.
 - 🚲 **Borrow a bicycle.** 41 stand around the town. Walk up to one, and you ride.
 - 🏁 **Race against the clock.** Drive a full round through the gates of [three tracks](docs/playing.md#races), with any vehicle.
 - 🚌 **Drive the school bus from stop to stop.** Stop beside the people who wait: they get on, ride along and walk home.
@@ -41,7 +43,33 @@
 - 🦌 **Find the animals.** Fawns graze in the woods, now and then a wolf comes, and crows take peanuts from you.
 - 🏠 **Go inside.** Every house with a door has rooms: homes, shops, schools and churches.
 - 🥖 **Run errands** against the clock, with bread from a real bakery and [points for the best times](docs/playing.md#errands).
+- ⌨️ **Choose your own keys.** Press **O**, then **Change the keys**. The browser remembers them, and every text names your keys.
 - 🌍 **Play in your language:** English, Hrvatski, 中文 or Deutsch. Press **O** for this and all other options.
+
+## A race for two
+
+Two people race at one keyboard, on a computer with a window of 900 × 600 pixels or more.
+
+1. Press **O** and choose **Race for two in the city**, or open [the game with `?race2`](https://marcelpetrick.github.io/trudering-open-world/?race2) at the end of the address. The page loads anew.
+2. Hold all your keys together once. The start screen shows which of them arrive.
+3. Hold **F** or **Enter** for a second, or click **Start**. Both halves count 5, 4, 3, 2, 1, START.
+4. Follow the green arrow through the arches, for three laps. Your half shows laps, time, the next arch, speed, boost and health.
+
+| What | Red, above | Blue, below |
+|---|---|---|
+| Forward, brake and back, left, right | W, S, A, D | ↑, ↓, ←, → |
+| Boost; on foot: run | Q | the key left of the right Shift: / on a US keyboard, - on a German one |
+| Handbrake | Space | right Shift |
+| Get in or out, take a car | F | Enter |
+| Open the tank garage | E | Backspace |
+| Give up (hold for 3 s) | X | . |
+| Pause | Esc | Esc |
+
+These are the standard keys. You can [change them](docs/playing.md#own-keys). [The rules of the race](docs/playing.md#race-for-two) are in the player's guide.
+
+| By day | At night |
+|---|---|
+| ![The race for two by day: above, the red car drives through the first arch with a green arrow over it; below, the blue car follows, and its driver sees the red car ahead. Each half shows laps, time, the next checkpoint, speed, and a bar each for boost and health](docs/img/readme-race-two-day.png) | ![The same place in a race at night: street lamps and headlights shine, and the arch and the green arrow glow in both halves](docs/img/readme-race-two-night.png) |
 
 ## Gallery
 
@@ -55,14 +83,16 @@
 | 5 seconds of boost | Over the roofs | At home on Reiherweg |
 | ![Night on Am Hochstand: the player drives a police car at 65 km/h, its blue light shines on the road and the houses, a street lamp and some windows are lit](docs/img/readme-night-police.png) | ![The start of a race on Am Hochstand: the red hatchback before the chequered banner, the count at 2, the box “Gate 1 of 8”, an orange arrow to the first gate far ahead, and the round on the small map](docs/img/readme-race.png) | ![The start on Turnerstraße: the player with two cats behind the red hatchback, and the small map in the corner with two orange flags, the starts of races](docs/img/minimap.png) |
 | A police car at night | A race to the first gate | The start, with the small map |
-| ![The menu Vehicles: red car, buggy, tank, school bus and bicycle with their top speeds, and the colours, blue with white stripes](docs/img/readme-vehicles.png) | ![The options on O: a button for each language, English, Hrvatski, Chinese and Deutsch, the text size, day or night, a box each for car damage, police chases, the arrest scene, the turning map, the speedometer and the smooth picture, and the technical details](docs/img/options.png) | ![The big map on M: streets with their names, houses, marks with a shape for shops, the school, traffic lights and bus stops, orange flags at the starts of races, and the green route to a goal](docs/img/big-map.png) |
-| Five vehicles, ten colours | Four languages | The big map with the route |
+| ![The menu Vehicles: red car, buggy, tank, school bus and bicycle with their top speeds, and the colours, blue with white stripes](docs/img/readme-vehicles.png) | ![The options on O: a button for each language, English, Hrvatski, Chinese and Deutsch, the button for the race for two, the text size, day or night, and a box each for car damage, police chases, the arrest scene, the turning map and the speedometer](docs/img/options.png) | ![The big map on M: streets with their names, houses, marks with a shape for shops, the school, the tank garage, traffic lights and bus stops, orange flags at the starts of races, and the green route to a goal](docs/img/big-map.png) |
+| Five vehicles, ten colours | Four languages, and the way to the race for two | The big map with the route |
+| ![The traffic on Wasserburger Landstraße: a yellow school bus with its driver, and a red buggy on the other side of the street](docs/img/readme-traffic.png) | ![An olive tank has rolled out of a garage with an open door and black and yellow posts; the player and the two cats look at it](docs/img/tank-garage.png) | ![The window Own keys: a set of keys for one player, for Red and for Blue, and a list of actions with their keys](docs/img/own-keys.png) |
+| School buses and buggies in the traffic | The tank garage | Your own keys |
 
 More: [the police chase](docs/media/trudering-police-chase-v0.30.36-4x5.mp4), [trouble in the suburb](docs/media/trudering-trouble-v0.33.0-4x5.mp4) and [funny rides](docs/media/trudering-funny-rides-v0.33.0-4x5.mp4) as videos, [all clips](docs/media/README.md) and [a picture of every release](docs/timeline.md).
 
 ## Controls
 
-Press **H** in the game for this list. [How to play](docs/playing.md) explains the errands, the maps, the police and the options.
+Press **H** in the game for this list. The race for two has [keys of its own](#a-race-for-two). [How to play](docs/playing.md) explains the errands, the maps, the police and the options.
 
 <!-- markdownlint-disable MD033 -->
 <details>
@@ -140,7 +170,7 @@ Press O and clear Police chases to turn the chases off, or Arrest scene to be he
 
 ## Current state
 
-**v0.40 playable preview.** The world covers 1 km around each of three schools: Turnerschule, Markgrafenschule and Feldbergschule. Streets, houses and trees stand where they stand in Trudering today. The [plan](docs/plan.md) says what comes next.
+**v0.41 playable preview.** The world covers 1 km around each of three schools: Turnerschule, Markgrafenschule and Feldbergschule. Streets, houses and trees stand where they stand in Trudering today. The [plan](docs/plan.md) says what comes next.
 
 ## Build and test
 
@@ -181,11 +211,11 @@ It is done when it prints the size of each file and the numbers of buildings and
 
 | For players | For developers |
 |---|---|
-| [How to play](docs/playing.md) | [How it works](docs/tech.md), [decisions](docs/decisions.md), [requirements](docs/requirements.md) |
+| [How to play](docs/playing.md) | [List of all documents](docs/README.md), [how it works](docs/tech.md), [decisions](docs/decisions.md), [requirements](docs/requirements.md) |
 | [Pictures of every release](docs/timeline.md) | [Plan](docs/plan.md), [workflow](docs/workflow.md), [rules](AGENTS.md), [reviews](docs/reviews) |
 | [The three schools: photo, map and game](docs/schools.md) | [Tests](docs/testing.md), [speed](docs/perf.md), [open updates](docs/maintenance-deferrals.md) |
 | [Words explained](docs/glossary.md) | [Data sources](docs/research.md), [a new map area](docs/tasks_add_more_map.md), [ideas](docs/improvement_ideas.md) |
-| [Sources and licences](docs/assets.md) | [Vision](docs/visions.md) |
+| [Sources and licences](docs/assets.md) | [Vision](docs/visions.md), [design of the race for two](docs/split-screen-design.md) |
 
 ## Version and history
 

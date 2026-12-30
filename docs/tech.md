@@ -185,11 +185,11 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 | `riders/` | who waits at the bus stops, boards the school bus and gets off ([B60](#b60-guests-of-the-school-bus-req-090)) |
 | `sport/` | the sports ground of the Feldbergschule and the yards of the three schools; the road worker lays them on the terrain ([B34a](#b34a-the-sports-ground-and-the-school-req-069)) |
 | `crows/` | the crows there, and the peanuts ([B49](#b49-the-crows-of-the-sports-ground-req-070)) |
-| `input/` | the keys of a player alone and of the two racers, those that the player chose and where the browser keeps them, and their names; the dialog to change them is in `ui/` ([design](split-screen-design.md#53-own-keys-req-106), REQ-106) |
+| `input/` | the keys of a player alone and of the two racers, those that the player chose and where the browser keeps them, and their names; the dialog to change them is in `ui/` ([B71](#b71-own-keys-req-106)) |
 | `guard/` | keeps an error inside one part of the game ([B51](#b51-the-game-does-not-crash-req-080)) |
 | `map/` | the shortest way over the streets, and the pictures, marks and names of the big map ([B44](#b44-big-map-and-route-req-063)) |
 | `roads/`, `signs/`, `street/`, `trees/`, `look/` | roads, street-name signs, street furniture and what breaks, trees, houses, ground, sky and light |
-| `modes/` | the rules of a mode. `modes/cityRace/` has the split-screen race without a picture: course, gates, countdown, laps, clock, results and best times ([the design](split-screen-design.md#6-the-course-and-the-garage), [REQ-104](requirements.md#requirements)). Its [view/](../src/modes/cityRace/view/contract.ts) is the picture: the arches and the arrows, the display of each half, the start screen and the result, from plain values and callbacks |
+| `modes/` | the rules of a mode, and the way to the race for two and back ([twoPlayers.ts](../src/modes/twoPlayers.ts), [goTo.ts](../src/modes/goTo.ts)). `modes/cityRace/` has the split-screen race without a picture: course, gates, countdown, laps, clock, results and best times ([B70](#b70-the-race-for-two-req-104), [REQ-104](requirements.md#requirements)). Its [view/](../src/modes/cityRace/view/contract.ts) is the picture: the arches and the arrows, the display of each half, the start screen and the result, from plain values and callbacks |
 | `night/` | the switch between day and night, the sky of the night with the moon and the stars where they stand over Trudering, the light of the moon, and the light of the lamps ([REQ-075](#day-and-night-req-075)) |
 | `audio/` | sound ([B20](#b20-sound-procedural-web-audio-2026-12-15)); some of it loads after the start ([the later sounds](#the-later-sounds-req-086)) |
 | `text/` | all texts of the game by key, in four languages, and in `spoken/` the subtitle of each spoken line ([B61](#b61-languages-and-subtitles-req-084)) |
@@ -873,12 +873,12 @@ flowchart TB
     frame["<b>Frame</b><br/>[Component: game/frame.ts]<br/>The order of the parts in a step and in a picture"]
     guard["<b>Guards</b><br/>[Component: guard/parts.ts]<br/>One for each optional part"]
     core["<b>Core parts</b><br/>[Components: game/, car/, cars/, look/, roads/, street/, trees/]<br/>Walking, driving, crashes, ground, picture"]
-    optional["<b>Optional parts</b><br/>[Components: npc/, police/, missions/, cats/, crows/, inside/, meadow/, night/, audio/, fx/, ui/]<br/>People, errands, grass, lamps at night, sound, maps"]
+    optional["<b>Optional parts</b><br/>[Components: npc/, police/, missions/, cats/, crows/, inside/, meadow/, night/, audio/, fx/, ui/, city/garage/]<br/>People, errands, grass, lamps at night, sound, maps, tank garage"]
     menus["<b>Menus and maps</b><br/>[Component: ui/menus.ts]<br/>One dialog at a time"]
     play["<b>Shared state</b><br/>[Component: game/play.ts]<br/>Mode, vehicle, walker, flight"]
     people["<b>Players, views, rules</b><br/>[Components: players/, views/, modes/]<br/>Who plays, what they see, what is allowed"]
     late["<b>Late parts</b><br/>[Component: game/late.ts]<br/>What loads after the first picture, one after the other"]
-    features["<b>Features</b><br/>[Component: game/features.ts]<br/>Street life, speed checks, the question after a catch, animals, balloons, subtitles, crowd at the ramps, size of the crowd, boost, horn, guests of the school bus, races, bicycles to borrow, the edge of the map"]
+    features["<b>Features</b><br/>[Component: game/features.ts]<br/>Street life, speed checks, the question after a catch, animals, balloons, subtitles, crowd at the ramps, size of the crowd, boost, horn, guests of the school bus, races, bicycles to borrow, the edge of the map, tank garage, race for two"]
     hooks["<b>Hooks of the tests</b><br/>[Components: perf/hooks.ts, perf/profileHooks.ts]<br/>Scenes and profile run"]
   end
   browser -->|"calls the loop once per picture"| frame
@@ -890,7 +890,7 @@ flowchart TB
   people -->|"each player has"| play
   frame -->|"runs parts for each of"| people
   features -->|"ask"| people
-  main -->|"adds the menus, the torn bark and the grass to"| late
+  main -->|"adds the menus, the torn bark, the grass and the vehicles to"| late
   main -->|"gives the whole game as one object to"| features
   features -->|"add what loads late to"| late
   frame -->|"runs with no guard"| core
@@ -909,7 +909,7 @@ flowchart TB
 - **To add a feature:** write it in files of its own and add one line to `FEATURES` in [features.ts](../src/game/features.ts) ([D-045](decisions.md#decisions)). It gets the whole game as one object, `Game`, with the list of the players. `frame.give` fills an open slot of the frame, also late, and returns a function that empties it. `view.add` adds a value to `window.__game`. `late.add` loads a part after the first picture, and `join` adds a mesh when its shaders are built.
 - **Late parts** load one after the other, each in an idle turn of its own. A part that fails does not stop the next one, and one that hangs holds it for 10 s at most ([test](../tests/unit/game/late.test.ts)). Long work goes `beside` them: the crowd and the size of the picture adapt while it runs.
 - **Parts of the game with a file of their own:** the town ([city/open.ts](../src/city/open.ts), [city/step.ts](../src/city/step.ts)), the camera ([views/open.ts](../src/views/open.ts)) and what a picture draws ([views/picture.ts](../src/views/picture.ts)), the people and their listeners ([npc/scene.ts](../src/npc/scene.ts)), the chase and the arrest ([police/scene.ts](../src/police/scene.ts)), paint and change of the vehicle ([car/change.ts](../src/car/change.ts)), what each event of the car does ([car/events.ts](../src/car/events.ts)), the posts that are knocked over ([game/postScene.ts](../src/game/postScene.ts)), the drive of the vehicle ([game/driving.ts](../src/game/driving.ts)), the called car ([game/carCall.ts](../src/game/carCall.ts)) and the flight ([plane/scene.ts](../src/plane/scene.ts)). A late part attaches to the people with `onPeople`, which calls it for each new layer.
-- **Inside the driving** the order is not in the lists: `move` in [driving.ts](../src/game/driving.ts) plays the car, the things that break, the tracks, the police and the errands in each fixed step of 1/60 s. On foot, `walk` plays the errands.
+- **Inside the vehicles** the order is not in the lists. `move` in [driving.ts](../src/game/driving.ts) moves the vehicle of one player in each fixed step of 1/60 s. Then `step` in [vehicles.ts](../src/game/vehicles.ts) plays what they all share: the traffic and the police that they meet, the things that break, the tracks and the police cars ([the vehicles of the players](#the-interfaces-req-104)). On foot, `walk` in [onFoot.ts](../src/players/onFoot.ts) moves the player.
 - **Check it:** run `npx vitest run tests/unit/game/frame.test.ts`. All tests pass.
 
 **Components of a ground.** Level 3; scope: the part of the game client that brings the sports ground and the school yards into the picture. Purpose: show why the page does not stop when the player comes near one.
@@ -941,7 +941,9 @@ The rules and the check are in [B34a](#b34a-the-sports-ground-and-the-school-req
 ```mermaid
 flowchart TB
   subgraph vehicles["Game client [Container]"]
-    main["<b>Start</b><br/>[Component: main.ts]<br/>Keys, walking, mode"]
+    main["<b>Start</b><br/>[Component: main.ts]<br/>Hands the keys on and joins the parts"]
+    person["<b>Player</b><br/>[Components: players/open.ts, players/onFoot.ts]<br/>Walking, getting in and out"]
+    garage["<b>Tank garage</b><br/>[Component: city/garage/open.ts]<br/>Door, and the tank that rolls out once"]
     swap["<b>Vehicle menu</b><br/>[Component: car/change.ts]<br/>Another vehicle in place of this one"]
     called["<b>Called car</b><br/>[Component: game/carCall.ts]<br/>The car drives up by itself"]
     home["<b>Way home</b><br/>[Component: police/sendHome.ts]<br/>Back to the start, the vehicle to the pound"]
@@ -956,9 +958,13 @@ flowchart TB
     driving["<b>Driving</b><br/>[Components: game/driving.ts, game/vehicles.ts, car/events.ts]<br/>The steps of the vehicle, what it meets, and their events"]
     play["<b>Shared state</b><br/>[Component: game/play.ts]<br/>Mode, vehicle, own vehicle, walker, race, flight back"]
   end
-  main -->|"asks first when F is pressed, and has it give a borrowed bicycle back"| take
+  main -->|"passes the keys to"| person
+  main -->|"asks when E is pressed"| garage
+  garage -->|"hands its tank over to"| take
+  garage -->|"puts its walls, its door and the tank on its way into"| parked
+  person -->|"asks first when F is pressed, and has it give a borrowed bicycle back"| take
   main -->|"passes the choice in the menu to"| swap
-  main -->|"sets the mode, the walker and the pogo stick in"| play
+  person -->|"sets the mode and the walker in, and asks for the flight back"| play
   take -->|"takes a standing car from"| people
   take -->|"takes a parked car from"| parked
   take -->|"takes an empty car from, and reports a theft to"| police
@@ -968,31 +974,82 @@ flowchart TB
   swap -->|"sets the vehicle in"| play
   swap -->|"puts the new vehicle in place through"| driving
   swap -->|"cancels, or calls after the pound"| called
-  swap -->|"moves the walker aside through"| main
+  swap -->|"moves the walker aside through"| person
   called -->|"moves the car in"| play
   driving -->|"asks for the steps of"| called
-  driving -->|"puts the player beside a burnt car through"| main
+  driving -->|"puts the player beside a burnt car through"| person
   borrow -->|"gets on through, which parks the own vehicle"| take
-  borrow -->|"after an error, gets the player off through"| main
-  take -->|"gets the player in through"| main
+  borrow -->|"after an error, gets the player off through"| person
+  take -->|"gets the player in through"| person
   borrow -->|"puts its bicycles into the grid of"| parked
   police -->|"asks after a catch"| quiz
-  police -->|"sets the mode and the walker through, around an arrest"| main
+  police -->|"sets the mode and the walker through, around an arrest"| person
   police -->|"ends a picnic and turns the camera in"| play
   quiz -->|"after a wrong answer, calls"| home
   home -->|"puts the vehicle into the pound through"| driving
-  home -->|"sets the mode and puts the walker at the start through"| main
+  home -->|"sets the mode and puts the walker at the start through"| person
   home -->|"ends the picnic and the parachute, and turns the camera in"| play
   race -->|"puts its desk into, and the car onto the start line"| play
   border -->|"puts the flights into, and moves the vehicle and the pogo stick in"| play
-  border -->|"moves the flying figure through"| main
-  main -->|"asks for E and for the flight of the figure"| play
+  border -->|"moves the flying figure through"| person
+  main -->|"asks the race for E in"| play
   driving -->|"writes the car and its damage, asks for countdown and flight"| play
   classDef component fill:#85bbf0,stroke:#5d82a8,color:#000
-  class main,swap,called,home,take,borrow,race,border,quiz,police,people,parked,driving,play component
+  class main,person,garage,swap,called,home,take,borrow,race,border,quiz,police,people,parked,driving,play component
 ```
 
-How each part works: [the called car](#b47-leaving-the-airplane-and-calling-the-car-req-071), [taking cars](#b63-taking-a-car-of-the-street-req-098), [bicycles](#b64-bicycles-to-borrow-req-101), [races](#b65-races-req-099), [the edge](#b66-the-edge-of-the-map-req-102) and [the question](#the-question-after-a-catch-req-100). Races, bicycles, the edge and the question are [features](#b11a-architecture-c4): they load after the first picture, and without one of them the game goes on.
+How each part works: [the called car](#b47-leaving-the-airplane-and-calling-the-car-req-071), [taking cars](#b63-taking-a-car-of-the-street-req-098), [bicycles](#b64-bicycles-to-borrow-req-101), [races](#b65-races-req-099), [the edge](#b66-the-edge-of-the-map-req-102), [the tank garage](#b69-the-tank-garage-req-105) and [the question](#the-question-after-a-catch-req-100). Races, bicycles, the edge, the garage and the question are [features](#b11a-architecture-c4): they load after the first picture, and without one of them the game goes on.
+
+**Components of the race for two and of the keys.** Level 3; scope: the parts of the game client that make two players out of one, and those that turn a key into an action. Purpose: show what loads only with the race, and what the browser keeps.
+
+```mermaid
+flowchart TB
+  people(["<b>Red and Blue</b><br/>[Persons]<br/>Two players at one keyboard"])
+  local[("<b>Local storage</b><br/>[Browser]<br/>Own keys, ten best times")]
+  session[("<b>Session storage</b><br/>[Browser]<br/>The wish for a race")]
+  subgraph two["Game client [Container]"]
+    options["<b>Options</b><br/>[Component: ui/optionsOverlay.ts]<br/>The buttons for the race and for the keys"]
+    dialog["<b>Own keys</b><br/>[Component: ui/keysDialog.ts]<br/>Shows the keys and changes them"]
+    store["<b>Keys of now</b><br/>[Components: input/keyStore.ts, keyTable.ts]<br/>Three sets: alone, red and blue"]
+    goto["<b>Way to the race</b><br/>[Component: modes/goTo.ts]<br/>Loads the page anew"]
+    entry["<b>Entry</b><br/>[Component: modes/twoPlayers.ts]<br/>In the start code; loads the race when it is wanted"]
+    open["<b>City race</b><br/>[Component: modes/cityRace/open.ts]<br/>From the start screen to the results"]
+    keys["<b>Keys of the race</b><br/>[Component: input/raceKeys.ts]<br/>Reads the keyboard before all others"]
+    run["<b>Race in the game</b><br/>[Components: modes/cityRace/run.ts, race.ts]<br/>Countdown, gates, laps, clock, pause"]
+    pages["<b>Pages and halves</b><br/>[Components: modes/cityRace/view/]<br/>Start screen, displays, results"]
+    cast["<b>Cast</b><br/>[Component: modes/cityRace/view/cast.ts]<br/>Both cars, the second player, arches and arrows"]
+    second["<b>Second player</b><br/>[Component: game/secondPlayer.ts]<br/>Figure, driving, view and frame slots"]
+    law["<b>Second police case</b><br/>[Component: police/joinCase.ts]<br/>Police cars and officers of their own"]
+    frame["<b>Frame</b><br/>[Component: game/frame.ts]<br/>Runs the slots for each player and view"]
+  end
+  people -->|"press keys, read by"| keys
+  options -->|"opens"| dialog
+  dialog -->|"changes the keys through"| store
+  store -->|"reads and writes the keys in"| local
+  options -->|"starts the race through"| goto
+  goto -->|"leaves the wish in"| session
+  entry -->|"takes the wish out of"| session
+  entry -->|"loads"| open
+  keys -->|"asks which action a key has"| store
+  keys -->|"tells of each key"| open
+  open -->|"shows"| pages
+  open -->|"loads"| cast
+  open -->|"passes the keys and the pause to"| run
+  open -->|"keeps the best times in"| local
+  open -->|"goes back or races again through"| goto
+  open -->|"puts a step and a picture of the race into"| frame
+  cast -->|"makes"| second
+  cast -->|"joins"| law
+  second -->|"says which slots run for the second player in"| frame
+  classDef person fill:#08427b,stroke:#052e56,color:#fff
+  classDef component fill:#85bbf0,stroke:#5d82a8,color:#000
+  classDef store fill:#23699f,stroke:#174a72,color:#fff
+  class people person
+  class local,session store
+  class options,dialog,store,goto,entry,open,keys,run,pages,cast,second,law,frame component
+```
+
+How they work: [the race for two](#b70-the-race-for-two-req-104) and [own keys](#b71-own-keys-req-106).
 
 **Components of the night and the grass.** Level 3; scope: the parts of the game client that draw the night and the plants near the player. Purpose: show what loads late, and where the lamps get their places from.
 
@@ -1031,7 +1088,7 @@ How they work: [day and night](#day-and-night-req-075) and [grass](#b62-grass-fl
 The diagrams are Mermaid flowcharts with the C4 level in the text above and the kind of each element in brackets. The C4 syntax of Mermaid put labels over the boxes on GitHub. After each change, look at them on GitHub: every label must be readable. Update them whenever the architecture changes.
 
 - **World files** come from a run by hand, not from CI: a developer downloads the LDBV tiles, gets the OpenStreetMap extract with `tools/fetch_osm.py`, runs the [world build](../README.md#world-data) and commits the result.
-- **The browser** keeps the options, the vehicle, its colour and decal, the best results, the quality and the sound setting in its local storage. No server stores anything about a player.
+- **The browser** keeps the options, the own keys, the vehicle, its colour and decal, the best results, the best times of the race for two with their names, the quality and the sound setting in its local storage. The session storage holds one word while the page changes to the race for two. No server stores anything about a player.
 
 #### The interfaces (REQ-104)
 
@@ -1096,11 +1153,12 @@ The diagrams are Mermaid flowcharts with the C4 level in the text above and the 
 - **`seatFirst(game.crew, made)`** puts the first player into a vehicle of [ownModels.ts](../src/car/ownModels.ts).
 - **`game.frame.own(player, { step, picture })`** says what runs for this player in the slots of a player or a view. A function is work of their own, `true` is the work of the game, and a slot without a name does nothing for them. Call it before `players.join`.
 - **The others are solid.** `crew.bodies.others` gives each player the vehicles and figures of the others ([others.ts](../src/game/others.ts)).
-- **Sound.** Only what sounds once is heard, such as a crash or a step (`onceOnly`). The engine and the tyres of this player are silent so far.
+- **Sound.** They have an engine, tyres, crashes and steps of their own: their parts get `audio.of(person)` ([the sound of two players](#two-players-one-pair-of-speakers-req-104)).
+- **The police** know them by a case of their own, which `joinPolice` makes ([a case for each player](#a-case-for-each-player-req-104)).
 
-**The race for two** ([open.ts](../src/modes/cityRace/open.ts)). [twoPlayers.ts](../src/modes/twoPlayers.ts) is its only part in the start code. It loads the race for the address `?race2` and for the entry in the options.
+**The race for two** has [a section of its own](#b70-the-race-for-two-req-104). Its files that touch the players and the city are in `src/modes/cityRace/`:
 
-| File in `src/modes/cityRace/` | What it does |
+| File | What it does |
 |---|---|
 | [open.ts](../src/modes/cityRace/open.ts) | The way from the start screen to the results |
 | [run.ts](../src/modes/cityRace/run.ts) | The race in each step: keys, holds, pause, free start, and what each half shows. Without a picture |
@@ -1599,7 +1657,7 @@ Both players of a split-screen race hear the same speakers ([design](split-scree
 - **Two engines.** Each player has the engine of their own vehicle. Two engines together are at most 2 dB louder than the louder one alone ([together.ts](../src/audio/together.ts)). Two equal engines in step would add up to 6 dB, so each of them goes down to 63 % of its level then. An engine that idles beside one at full throttle changes little, and the motor of a taxi counts with the level that it has.
 - **All others are doubled as they are:** tyres, wind, squeal, scrape, tracks, propeller and horn. The limiter at the output holds the sum.
 - **The boost** has no sound of its own. It is heard in the engine and the wind.
-- **The siren of a chase** still has the distance to the first player.
+- **The siren of a chase** is as loud as for the nearer player: [scene.ts](../src/police/scene.ts) measures it from the ear of each one who has an open case.
 - **One player hears what they heard before.** [onePlayer.test.ts](../tests/unit/audio/onePlayer.test.ts) writes down each call to Web Audio and compares it with the calls from before the second player. Two players are in [twoPlayers.test.ts](../tests/unit/audio/twoPlayers.test.ts).
 
 #### The later sounds (REQ-086)
@@ -2695,7 +2753,7 @@ How it works:
 
 ### B38. Options menu (REQ-052)
 
-The options turn car damage, police chases, the arrest scene, the turn of the minimap, the [speedometer](#b45-speedometer-req-064) and the [smooth picture](#b67-the-size-of-the-picture-follows-the-load-req-073) on and off ([REQ-052](requirements.md#requirements), [REQ-061](requirements.md#requirements), [REQ-062](requirements.md#requirements), [REQ-064](requirements.md#requirements), [A-49](requirements.md#assumptions-to-confirm)). All are on by default. The language, day or night, the text size and the FPS box have rows of their own there. The menu is an HTML `<dialog>` like Help and About. It adds no library.
+The options turn car damage, police chases, the arrest scene, the turn of the minimap, the [speedometer](#b45-speedometer-req-064) and the [smooth picture](#b67-the-size-of-the-picture-follows-the-load-req-073) on and off ([REQ-052](requirements.md#requirements), [REQ-061](requirements.md#requirements), [REQ-062](requirements.md#requirements), [REQ-064](requirements.md#requirements), [A-49](requirements.md#assumptions-to-confirm)). All are on by default. The language, day or night, the text size and the FPS box have rows of their own there, and so have the button for the [race for two](#b70-the-race-for-two-req-104) and the one for the [own keys](#b71-own-keys-req-106). The menu is an HTML `<dialog>` like Help and About. It adds no library.
 
 | File | Job |
 |---|---|
@@ -4182,7 +4240,7 @@ The numbers include two triangles for the dark patch under the vehicle.
 - **What a point knows.** `KIND` says what it is made of: paint, glass, lamp, driver and so on. `piece` is the wheel or the bumper it belongs to. The shader turns the wheels, leans the body, lights the lamps and hides what has come off. Light and shadow come from the code of the other cars.
 - **Distance.** The far level starts 20 m from the middle of a car, as for the other cars, and 23 m from the middle of the bus, because its ends are 3 m farther out than those of a car.
 
-**After the first picture.** The start does none of this work. The [late queue](#b11a-architecture-c4) starts `openMenuTraffic` as its last part and does not wait for it. Only its shaders count as loading, so the crowd adapts during the rest ([governor.ts](../src/npc/governor.ts)). It works 5 ms in each idle turn, one type after the other: the bus after the red car and the buggy, and the larger vans last. These need no form, only their lanes (0.4 s of processor time). The next turn comes after 50 ms at the latest, also in Safari, which does not tell when it is idle. All forms together take about 1 s of processor time. The longest step of the baking takes 9 ms; to build the red car is one step of 60 to 170 ms, as in the menu. `dress` gives a form to the people layer, then the shaders are built, and then `admit` lets the type come. An error costs only its type. The code of the start is 16.7 kB larger, 1,609,929 bytes of [1,623,547](perf.md#the-limit-of-the-start-code-after-v0320-req-073), and that of the later parts 7.6 kB. The two larger vans add 2,848 bytes to the start and 274 to the later parts. No file is loaded. After a restart of the people the new layer gets all forms again ([B51](#b51-the-game-does-not-crash-req-080)).
+**After the first picture.** The start does none of this work. The [late queue](#b11a-architecture-c4) starts `openMenuTraffic` as its last part and does not wait for it. Only its shaders count as loading, so the crowd adapts during the rest ([governor.ts](../src/npc/governor.ts)). It works 5 ms in each idle turn, one type after the other: the bus after the red car and the buggy, and the larger vans last. These need no form, only their lanes (0.4 s of processor time). The next turn comes after 50 ms at the latest, also in Safari, which does not tell when it is idle. All forms together take about 1 s of processor time. The longest step of the baking takes 9 ms; to build the red car is one step of 60 to 170 ms, as in the menu. `dress` gives a form to the people layer, then the shaders are built, and then `admit` lets the type come. An error costs only its type. The code of the start is 16.7 kB larger, 1,609,929 bytes when it came ([the size of today](perf.md#v0410-against-v0400)), and that of the later parts 7.6 kB. The two larger vans add 2,848 bytes to the start and 274 to the later parts. No file is loaded. After a restart of the people the new layer gets all forms again ([B51](#b51-the-game-does-not-crash-req-080)).
 
 **What it costs.** Measured on 2026-12-30 with `npm run bench:scenes` on a busy machine without a graphics card, the build before against this one.
 
@@ -4244,3 +4302,75 @@ F works as for all cars ([B63](#b63-taking-a-car-of-the-street-req-098)). The dr
 1. Run `npx vitest run tests/unit/city`. All tests pass. One of them proves on the shipped map that the ground is level and free, and that the tank reaches the street.
 2. Run `npm run build`, then `npx playwright test tests/e2e/garage.spec.ts`. The test passes.
 3. In the game, press **M**. The sign **T** shows the garage. Read `window.__game.garage` for its state.
+
+### B70. The race for two (REQ-104)
+
+**Purpose.** Two people race through the city at one keyboard, red above and blue below ([REQ-104](requirements.md#requirements), [the wish](split_screen_mode.md), [the design](split-screen-design.md)). [The player's guide](playing.md#race-for-two) has the rules for the players, and [B11a](#b11a-architecture-c4) a diagram of the parts.
+
+**The way to it.** [twoPlayers.ts](../src/modes/twoPlayers.ts) is its only part in the start code. It loads the race when the address has `?race2`, or when the word `trudering-open-world.race2` stands in the session storage. The button in the options leaves that word there and loads the page anew ([goTo.ts](../src/modes/goTo.ts)). The word counts once. With blocked storage the address gets `?race2` instead. "Race again" and "Back to the city" go the same way, so each race has a new city.
+
+| File in `src/modes/cityRace/` | Job |
+|---|---|
+| [open.ts](../src/modes/cityRace/open.ts) | From the start screen to the results. It gives the race its slots `mode` in the frame, and adds `twoPlayers` to `window.__game` for the tests. |
+| [race.ts](../src/modes/cityRace/race.ts), [events.ts](../src/modes/cityRace/events.ts) | The rules, pure: grid, countdown, gates, laps, one clock, pause, giving up, finish. They know places and no vehicles. |
+| [crossing.ts](../src/modes/cityRace/crossing.ts) | Whether a way goes between the posts of an arch, from either side, and after which share of the step. |
+| [course.ts](../src/modes/cityRace/course.ts) | The course: six arches, three laps, and the places of both cars before the line. |
+| [run.ts](../src/modes/cityRace/run.ts) | The race in each step: it holds and frees the players, keeps the start free of traffic, asks the garage, and says what each half shows. |
+| [rules.ts](../src/modes/cityRace/rules.ts) | What the race allows ([the interfaces](#the-interfaces-req-104)). |
+| [bestTimes.ts](../src/modes/cityRace/bestTimes.ts), [name.ts](../src/modes/cityRace/name.ts), [time.ts](../src/modes/cityRace/time.ts) | The ten best times in the browser, names of up to 12 graphemes, and how a time is written. |
+| [roadside.ts](../src/modes/cityRace/roadside.ts) | A free place beside the road for the vehicle of who is done. |
+| [view/cast.ts](../src/modes/cityRace/view/cast.ts), [view/scene.ts](../src/modes/cityRace/view/scene.ts) | Both cars, the second player, their police and the contact of two vehicles; the arches and the arrows. |
+| [view/arches.ts](../src/modes/cityRace/view/arches.ts), [view/arrow.ts](../src/modes/cityRace/view/arrow.ts) | The arches from kerb to kerb with a red and a blue lamp, and the green arrow of each racer. |
+| [view/startScreen.ts](../src/modes/cityRace/view/startScreen.ts), [view/resultScreen.ts](../src/modes/cityRace/view/resultScreen.ts), [view/halves.ts](../src/modes/cityRace/view/halves.ts) | The pages: keys and test of the keyboard, results with names, and the display of each half. They get plain values ([contract.ts](../src/modes/cityRace/view/contract.ts)) and know nothing of the game. |
+
+**How it works.**
+
+- **The start.** Either racer holds the key to get in for 1 s, or somebody clicks Start. The countdown begins with the first picture that shows both cars. When a computer draws no picture for 30 steps, the countdown waits, so nobody misses a number.
+- **Held cars.** Until START, in a pause and after the finish, `holds` of the [desk](../src/race/desk.ts) keeps the vehicle still. A key that is down at START counts from then on.
+- **A free start.** Until START, cars of the traffic go away when they are up to 40 m before the line, 14 m behind it or 7 m beside its middle.
+- **A gate counts** for the way of one step. A way of more than 10 m in a step is a jump to another place and crosses nothing. The first gate begins the race and earns no lap. The time of a finish is a share of the step, so the picture rate decides nothing.
+- **The pause.** Esc, or a window that loses the focus, sets `game.mode.paused`. Then no step runs, and the pictures go on.
+- **Who is done** brakes for 90 steps, then their vehicle stands beside the road, and the police want nothing of them any more.
+- **The boost** belongs to the vehicle (`boostInVehicle`): a new one is full, and a left one charges on.
+- **The arrow** lies on a layer of its own for each racer ([layers from 5 on](../src/modes/cityRace/view/arrow.ts)), so only their camera sees it, and nothing in the world hides it.
+- **The best times** stand under `trudering-open-world.city-race-times` with a version. A list of a newer version stays as it is.
+- **Not possible** on a touch device and in a window below 900 × 600 pixels: the start screen says why, and Start is off.
+
+**What it does not do yet.**
+
+- Closing the page in the race asks nothing. [The design](split-screen-design.md#52-keys-that-the-browser-or-the-system-keeps) wants a question.
+- With blocked storage the result still says "Saved", although the time holds only until the page loads anew.
+- A vehicle that a racer has left is not on offer for the other one until this racer has taken another vehicle. So nobody else can drive an empty garage tank away in that time. The [requirement](requirements.md#requirements) wants it.
+- The red flash of a speed check shows only for red ([main.ts](../src/main.ts) draws it in the first view). The ticket comes to the right racer.
+
+**Check it.**
+
+1. Run `npx vitest run tests/unit/modes tests/unit/race/cityCourse.real.test.ts tests/unit/game/secondPlayer.test.ts`. All tests pass. The second file proves the course on the shipped map.
+2. Run `npm run build`, then `npx playwright test tests/e2e/race2.spec.ts`. All tests pass. They play with the real keys.
+3. Open the game with `?race2`, hold **F** for a second and drive. Read `window.__game.twoPlayers` for the state of the race.
+
+### B71. Own keys (REQ-106)
+
+**Purpose.** The player chooses the keys, and the browser keeps them ([REQ-106](requirements.md#requirements), [the cases](split-screen-design.md#53-own-keys-req-106)). There are three sets: `alone`, `red` and `blue`.
+
+| File | Job |
+|---|---|
+| [keys.ts](../src/input/keys.ts) | The names of all key codes that the game uses. |
+| [keyTable.ts](../src/input/keyTable.ts) | The actions with their standard keys, which keys may be chosen, which ones are fixed, and which two actions may not have the same key. |
+| [keyChange.ts](../src/input/keyChange.ts) | What a new key leads to: done, kept by the browser, fixed, taken (with a swap) or blocked. Pure. |
+| [keyStore.ts](../src/input/keyStore.ts) | The keys of now for the whole page, and their place in the storage. |
+| [keyNames.ts](../src/input/keyNames.ts) | What stands on a key: from the layout of the keyboard where the browser tells it, else from a table for German and US keyboards. |
+| [keysDialog.ts](../src/ui/keysDialog.ts) | The dialog. It loads when the player opens it. |
+| [fillKeys.ts](../src/text/fillKeys.ts) | Puts the names of the keys into the texts: `{use}` in a text is the key of this action. |
+| [raceKeys.ts](../src/input/raceKeys.ts) | Reads the keys of red and blue in the race, before every other reader of the page. |
+
+- **Places, not letters.** A key is its `KeyboardEvent.code`, so a choice is the same place on every keyboard.
+- **Ask, do not keep.** Call `ownKeys()` at the moment you need a key. `onKeys(listener)` tells of each change.
+- **The same key twice** is possible for two actions that never work in the same seat, such as the handbrake and flying up. In the race each key has one action of one racer.
+- **Storage.** `trudering-open-world.keys` holds `{ version, sets }` with only what differs from the standard. An entry that the game does not know is dropped, and the rest stays. A text of a newer version is left alone. With broken or blocked storage the game starts with the standard keys.
+- **To add an action** with a key, add its row to [actionTable.ts](../src/game/actionTable.ts) and its name to `keys.actions` in the four languages. The dialog lists it by itself.
+
+**Check it.**
+
+1. Run `npx vitest run tests/unit/input tests/unit/text/fillKeys.test.ts tests/unit/ui/keysDialog.test.ts`. All tests pass.
+2. Run `npm run build`, then `npx playwright test tests/e2e/own_keys.spec.ts`. All tests pass.
