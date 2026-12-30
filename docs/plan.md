@@ -451,7 +451,7 @@ The wishes of the owner of 2026-12-30, after the release of the race for two. Th
 | 80 | Profile the game and the race, and mend the worst bottlenecks, also in the architecture when that is the cause (REQ-073) | numbers before and after in [perf.md](perf.md); no scene is slower | done (0.41.20): red car, choices for each view, police, ground; two rows of the profile stay as they are, with the reason in [perf.md](perf.md) |
 | 81 | Two clips of the race for two for LinkedIn, and a GIF of it in the README | both clips with their credits are in [docs/media](media/README.md) | done (0.41.24) |
 | 82 | Facts about the race as bullet points for a post | [li_splitscreen_notes.md](li_splitscreen_notes.md) | done (0.41.23) |
-| 83 | README, all documents, pictures and GIFs match the game | the document checks pass, and each picture was looked at | in work |
+| 83 | README, all documents, pictures and GIFs match the game | the document checks pass, and each picture was looked at | done (0.42.1) |
 | 84 | The arches are chequered in black and white, the bars of each half have names, and one half shows the frame rate (REQ-104, REQ-029) | unit tests of the arches and the half; pictures by day and at night | done (0.41.5) |
 
 **Order:** 76 to 79 first. The clip with the tank waits for 76, and the exact measurements of step 80 wait until the machine is quiet.

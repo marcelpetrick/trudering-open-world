@@ -4,6 +4,12 @@ The game's progress as screenshots. Each entry gives the version, the UTC timest
 
 Live: <https://marcelpetrick.github.io/trudering-open-world/>
 
+## v0.42.0 – 2026-12-30 20:32 UTC
+
+The race for two looks and plays more like a race. The arches are chequered in black and white, the bars for speed, boost and health have names, and each race begins by day or at night, by chance. The tank from the garage fires paint, and the police hunt both racers, the worse one harder. The race needs about a tenth less of the processor by day and 37 % fewer draw calls than in v0.41.0. Next: what the owner says after a race of two people on a real keyboard.
+
+![v0.42.0, the race for two by day: the picture is split; above, the red car drives towards the first arch, chequered in black and white, with a green arrow; below, the blue car follows, and its driver sees the red car ahead](img/timeline/v0.42.0.png)
+
 ## v0.41.0 – 2026-12-30 08:43 UTC
 
 Two people race on one computer: red with the keys on the left, blue with the arrow keys, each with an own picture, three laps through the city, by day or at night. Everybody can choose their own keys in the options, and the browser keeps them. The red car, the buggy, the bus and two larger vans drive in the traffic, and F takes them. A tank stands in a garage and drives out when somebody presses E. Next: what the owner says after the first race.

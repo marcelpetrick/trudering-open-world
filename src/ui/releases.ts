@@ -19,6 +19,7 @@ export interface Release {
 export const RELEASES: readonly Release[] = [
   {
     version: "0.42.0",
+    released: "2026-12-30T20:32:50Z",
     changes: [
       "Race for two: the arches are chequered in black and white, and the bars have names.",
       "The garage tank fires paint in the race: red with T, blue with the comma key.",
