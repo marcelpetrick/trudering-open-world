@@ -2300,19 +2300,6 @@ async function start() {
   late.add("parachute poses", () => air.loadPoses());
   if (!manual) late.add("vehicles", () => garage.ahead());
   if (!manual) late.add("the voice of the driver", () => smokeLine.load());
-  // REQ-103: the red cars, the buggies and the school buses among the other cars.
-  if (!manual)
-    late.add("the menu's vehicles in the traffic", async () => {
-      const { openMenuTraffic } = await import("./game/menuTraffic");
-      await openMenuTraffic({
-        ...{ people: npcs, page: window, compile: (group) => late.during(compile(group)) },
-        models: takenMenu,
-        surfaceAt: (x, z) => world.roads?.surfaceAt(x, z) ?? "carriageway",
-        failed: (error) => {
-          guard.missing(`A vehicle of the traffic does not load: ${messageOf(error)}`);
-        },
-      });
-    });
   late.add("torn bark", () => world.loadTreeWounds().catch(barkMissing));
   late.add("meadow", meadowReady);
   // Beside the dial, so it goes with the dial when that one fails.
@@ -2378,6 +2365,23 @@ async function start() {
     dangers: () =>
       dangersOf(playerNow(), bodiesNow({ without: ["parked", "people", "walker", "picnic"] })),
   });
+  // REQ-103: the red cars, the buggies and the school buses among the other cars. It is the longest of
+  // the late works, so all others come before it.
+  if (!manual)
+    late.add("the menu's vehicles in the traffic", async () => {
+      const { openMenuTraffic } = await import("./game/menuTraffic");
+      // It counts as loading until its end, also on a slow machine (MOST_WAIT).
+      await late.during(
+        openMenuTraffic({
+          ...{ people: npcs, page: window, compile },
+          models: takenMenu,
+          surfaceAt: (x, z) => world.roads?.surfaceAt(x, z) ?? "carriageway",
+          failed: (error) => {
+            guard.missing(`A vehicle of the traffic does not load: ${messageOf(error)}`);
+          },
+        }),
+      );
+    });
 
   // The page is ready once the GPU has finished the first frame.
   let pictures = 0;

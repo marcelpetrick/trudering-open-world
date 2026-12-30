@@ -4037,7 +4037,7 @@ On a slow graphics card the picture on the way has fewer pixels, and the browser
 
 **One mesh from the very model.** The menu's model has up to 60 parts and as many draw calls. `bakeStreetModel` takes all its triangles, joins their corners, and draws edges together until few triangles are left. A point only moves onto a neighbour, so the outline stays. Lamps and number plates count more than other parts, so they go last. The method is the one of Garland and Heckbert; it is in [simplify.ts](../src/cars/simplify.ts), so no library is needed.
 
-| Type | Triangles near (up to 20 m) | Triangles far | Limit far |
+| Type | Triangles near | Triangles far | Limit far |
 |---|---:|---:|---:|
 | Red car | 14,001 | 1,452 | 1,500 |
 | Buggy | 14,001 | 1,452 | 1,500 |
@@ -4047,9 +4047,15 @@ The numbers include two triangles for the dark patch under the vehicle.
 
 - **Draw calls.** One for each type and level in view, so two at most for a type, and none without one. A hit one stays in the mesh of its type, so a hit costs no draw call.
 - **What a point knows.** `KIND` says what it is made of: paint, glass, lamp, driver and so on. `piece` is the wheel or the bumper it belongs to. The shader turns the wheels, leans the body, lights the lamps and hides what has come off. Light and shadow come from the code of the other cars.
-- **Distance.** The level goes by the distance to the end of a vehicle, because the end of a bus is 5 m nearer than its middle.
+- **Distance.** The far level starts 20 m from the middle of a car, as for the other cars, and 23 m from the middle of the bus, because its ends are 3 m farther out than those of a car.
 
-**After the first picture.** The start does none of this work. The [late queue](#b11a-architecture-c4) calls `openMenuTraffic`. It works 5 ms in each idle turn, one type after the other, the bus last. All forms together take about 1 s of processor time. The longest step of the baking takes 9 ms; to build the red car is one step of 60 to 170 ms, as in the menu. `dress` gives a form to the people layer, then the shaders are built, and then `admit` lets the type come. An error costs only its type. The code of the start is 16.3 kB larger, 1,609,511 bytes of [1,623,547](perf.md#the-limit-of-the-start-code-after-v0320-req-073), and that of the later parts 7.6 kB. No file is loaded. After a restart of the people the new layer gets all forms again ([B51](#b51-the-game-does-not-crash-req-080)).
+**After the first picture.** The start does none of this work. The [late queue](#b11a-architecture-c4) calls `openMenuTraffic` as its last part, so nothing else waits for it. It works 5 ms in each idle turn, one type after the other, the bus last. All forms together take about 1 s of processor time. The longest step of the baking takes 9 ms; to build the red car is one step of 60 to 170 ms, as in the menu. `dress` gives a form to the people layer, then the shaders are built, and then `admit` lets the type come. An error costs only its type. The code of the start is 16.7 kB larger, 1,609,929 bytes of [1,623,547](perf.md#the-limit-of-the-start-code-after-v0320-req-073), and that of the later parts 7.6 kB. No file is loaded. After a restart of the people the new layer gets all forms again ([B51](#b51-the-game-does-not-crash-req-080)).
+
+**What it costs.** Measured on 2026-12-30 with `npm run bench:scenes` on a busy machine without a graphics card, the build before against this one.
+
+- Draw calls are the same within 1 % in all scenes, and so are triangles. The three take the places of other cars.
+- The times of the two builds cannot be compared directly, because the load of the machine changed between the runs. The parts of the game that this change does not touch show how large that load was. Divided by it, the processor needs the same time for a picture (median of 21 pairs of scenes: 0.99). The traffic part alone needs 8 % more.
+- While the forms are made, in the first seconds, more memory is used and freed. The time on the graphics card is not measured here.
 
 #### Hits
 
