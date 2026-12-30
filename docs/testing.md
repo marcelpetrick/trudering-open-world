@@ -92,6 +92,8 @@ Each browser test runs in exactly one job ([D-026](decisions.md#decisions)). The
 
 On 2026-12-30 the shares of `e2e` were renewed for its 179 tests, because `1/3`, `2/3` and `3/3` took 27, 9 and 31 minutes in run 52677981900. The other parts have more tests than their shares add up to: `drive` 126 and 94, `touch` 84 and 76, `scenes` 65 and 51. Playwright uses the shares as proportions, so every test still runs; these jobs took 10 to 16 minutes.
 
+Later on 2026-12-30 the race got more tests, and `1/3`, `2/3` and `3/3` took 24, 31 and 16 minutes in run 52778561825. The new shares are 80, 60 and 51 of its 191 tests, for about 24 minutes each. That is over the goal of 12 minutes and well within the limit of 45. A fourth `e2e` job is the next step when one of them takes over 30 minutes.
+
 Runners differ: another run needed 1.4 times as long for the same tests. Renew the shares when a job takes over 14 minutes in two runs, or over 2 minutes more than the other jobs of its part:
 
 1. Open a green run and write down the minutes of each job.
