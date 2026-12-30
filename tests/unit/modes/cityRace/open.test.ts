@@ -72,7 +72,7 @@ function setup(touch = false) {
   const results = { open: vi.fn() };
   const halves = { boxes: [{}, {}], show: vi.fn() };
   const cast = {
-    ...{ people, scene: { light: vi.fn(), point: vi.fn() }, leaveRoad: vi.fn() },
+    ...{ people, scene: { point: vi.fn() }, leaveRoad: vi.fn() },
     endChase: vi.fn(),
     ...{ onStreet: vi.fn(() => true), nearOwn: vi.fn(() => false) },
   };
@@ -281,7 +281,6 @@ it("each view shows its racer: the half and the arrow; the arches are for both",
   cast.scene.point.mockClear();
   picture();
   expect(halves.show.mock.calls.map(([at]) => at as number)).toEqual([0, 1]);
-  expect(cast.scene.light).toHaveBeenLastCalledWith([0, 0]);
   expect(cast.scene.point.mock.calls).toEqual(
     people.map(({ person }, at) => [at, person, views[at], 0]),
   );

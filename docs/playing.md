@@ -115,10 +115,12 @@ Two people race through the city at one keyboard, each with a picture of their o
 
 **Esc** stops the race for both, and a second **Esc** goes on. **U** turns the sound off and on. All other keys do nothing. When the window loses the focus, the race stops until you press **Esc**.
 
+**On the screen.** Each half names its speed, its **Boost** and its **Health**. There is one frame rate for both, so only the upper half shows it, when **Show technical details** is on in the options.
+
 ### The rules
 
 - **The round.** The start line is on Bahnstraße. Five arches follow: Kästlenstraße, Reiherweg, Turnerstraße, Fährtwegl and Stieglitzweg. Three rounds win. The first drive over the start line does not count as a round.
-- **The arches** count in order, from both sides, and only between the posts. An arch shines red while red has to go there, and blue while blue has to. The green arrow above you points straight to your next arch. The way between two arches is up to you.
+- **The arches** count in order, from both sides, and only between the posts. They are black and white like a finish flag, and each checkpoint shows its number. The green arrow above you points straight to your next arch. The way between two arches is up to you.
 - **Any vehicle, or none.** You begin in a hatchback. Get out and take a car, a buggy, a bus or a van of the traffic, or a bicycle. The race goes on, also on foot. Nobody can take the car in which the other one has started.
 - **The boost** belongs to the vehicle. Another vehicle has a charge of its own.
 - **Hits.** Ram the other car: the lighter one takes more damage. There is no repair in the race. A wreck burns out, and nobody brings a new car. Walk on, or take another vehicle.

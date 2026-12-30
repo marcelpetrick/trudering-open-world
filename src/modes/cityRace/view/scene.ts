@@ -34,10 +34,6 @@ export function openScene({ gates, groundAt, join, night }: SceneHost) {
   arches.group.add(...arrows.map(({ group }) => group));
   join(arches.group);
   return {
-    /** The lamps of the arches: the next gate of each racer. */
-    light(next: readonly (number | undefined)[]) {
-      arches.show(next);
-    },
     /** Once for each picture of a view: the arrow of its racer to their next gate. */
     point(at: number, person: Person, { camera }: View, next: number | undefined) {
       camera.layers.enable(arrowLayer(at));

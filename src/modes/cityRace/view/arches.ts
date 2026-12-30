@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * REQ-104: the arches of the city race from kerb to kerb, and the chequered line on the road below the
- * first one. The whole course is two draw calls. Each arch is two lamps, one inside the other: the
- * outer one shines red while the red racer has to go there, and the inner one blue for the blue racer.
- * Both views see the same lamps, so nothing changes between them. Nothing collides with an arch.
+ * first one. Posts and banners are black and white all over, as at a race track. The whole course is
+ * two draw calls. An arch looks the same for both racers: the arrow of each one shows the way
+ * (arrow.ts). Nothing collides with an arch.
  */
 import {
   BoxGeometry,
@@ -16,24 +16,22 @@ import {
   MeshLambertMaterial,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { SIDES, type ArchPlace, type Point } from "./contract";
+import type { ArchPlace, Point } from "./contract";
 
 /** So high is the way below an arch (m): the tallest vehicle is lower. */
 export const CLEAR_HEIGHT = 5.2;
 /** The cells of the line lie so high above the road (m); the material has an offset besides. */
 export const LINE_LIFT = 0.025;
-export const LAMP_COLOURS = { red: 0xff1f1f, blue: 0x1f6bff, off: 0xaab4b8 } as const;
 const [WHITE, BLACK] = [0xf4f4ee, 0x14181a];
 
-/** The parts of an arch (m): a lamp is as thick as LAMP, and a post goes into a slope. */
-const LAMP = 0.16;
-const DEPTH = 0.3;
-const BELOW = 2;
-/** The strip of the blue lamp, the board, and above it the strip of the red one. */
-const STRIP = 0.2;
-const BOARD = { low: 0.2, high: 1.25, depth: 0.2 } as const;
+/** The posts (m): two cells wide. They go into a slope. */
+const POST = { wide: 0.5, depth: 0.3, rows: 21, below: 2 } as const;
+/** The banner lies on both posts (m): three cells high. */
+const BOARD = { high: 1.5, depth: 0.3, rows: 3 } as const;
 /** The number of a checkpoint. */
 const DIGIT = { high: 0.8, wide: 0.46, line: 0.13, depth: 0.04 } as const;
+/** The dark plate behind it, in front of the cells. */
+const PLATE = { wide: 0.86, high: 1.1, depth: 0.34 } as const;
 /** The cells of the banner and of the line on the road (m). */
 const CELL = 0.5;
 const LINE_ROWS = 4;
@@ -50,42 +48,42 @@ interface Box {
   readonly colour: number;
 }
 
-/** The three boxes of a lamp: two posts and the strip between them. */
-function lampBoxes(half: number, low: number): Box[] {
-  const colour = LAMP_COLOURS.off;
-  const height = CLEAR_HEIGHT + low + STRIP + BELOW;
-  const post = (side: number): Box => ({
-    ...{
-      size: [LAMP, height, DEPTH],
-      at: [side * (half + LAMP / 2), height / 2 - BELOW, 0],
-      colour,
-    },
-  });
-  const strip: Box = {
-    ...{ size: [2 * half, STRIP, DEPTH], at: [0, CLEAR_HEIGHT + low + STRIP / 2, 0], colour },
-  };
-  return [post(-1), post(1), strip];
-}
-
-/** The first arch has light and dark cells. */
-function cellBoxes(width: number): Box[] {
-  const rows = 2;
-  const columns = Math.round(width / CELL);
-  const [wide, high] = [width / columns, (BOARD.high - BOARD.low) / rows];
+/** Light and dark cells in turns, from the place at the foot in the middle of them. */
+function cells(
+  [middle, foot]: readonly [x: number, y: number],
+  [width, height, depth]: Box["size"],
+  [columns, rows]: readonly [columns: number, rows: number],
+): Box[] {
+  const [wide, high] = [width / columns, height / rows];
   return Array.from({ length: rows * columns }, (_, index) => {
     const [row, column] = [Math.floor(index / columns), index % columns];
     return {
-      size: [wide, high, BOARD.depth],
-      at: [(column + 0.5) * wide - width / 2, CLEAR_HEIGHT + BOARD.low + (row + 0.5) * high, 0],
+      size: [wide, high, depth],
+      at: [middle + (column + 0.5) * wide - width / 2, foot + (row + 0.5) * high, 0],
       colour: (row + column) % 2 === 0 ? WHITE : BLACK,
     };
   });
 }
 
-/** The others have their number, so that each side reads it from the left to the right. */
-function numberBoxes(width: number, number: number): Box[] {
+/** Two posts beside the way, and the banner over it from the one to the other. */
+function frameBoxes(width: number): Box[] {
+  const { wide, depth, rows, below } = POST;
+  const posts = [-1, 1].flatMap((side): Box[] => {
+    const x = (side * (width + wide)) / 2;
+    const root: Box = { size: [wide, below, depth], at: [x, -below / 2, 0], colour: BLACK };
+    return [root, ...cells([x, 0], [wide, CLEAR_HEIGHT, depth], [2, rows])];
+  });
+  const board = width + 2 * wide;
+  // An odd number of columns looks the same from both sides.
+  const columns = 2 * Math.round((board / CELL - 1) / 2) + 1;
+  const banner = cells([0, CLEAR_HEIGHT], [board, BOARD.high, BOARD.depth], [columns, BOARD.rows]);
+  return [...posts, ...banner];
+}
+
+/** A checkpoint has its number too, so that each side reads it from the left to the right. */
+function numberBoxes(number: number): Box[] {
   const { high, wide, line, depth } = DIGIT;
-  const middle = CLEAR_HEIGHT + (BOARD.low + BOARD.high) / 2;
+  const middle = CLEAR_HEIGHT + BOARD.high / 2;
   const [aside, up, long] = [(wide - line) / 2, (high - line) / 2, (high + line) / 2];
   const flat = (y: number) => ({ x: 0, y, size: [wide, line] as const });
   const tall = (x: number, y: number) => ({ x, y, size: [line, long] as const });
@@ -93,8 +91,8 @@ function numberBoxes(width: number, number: number): Box[] {
     ...[flat(up), tall(-aside, up / 2), tall(aside, up / 2), flat(0)],
     ...[tall(-aside, -up / 2), tall(aside, -up / 2), flat(-up)],
   ];
-  const board: Box = {
-    size: [width, BOARD.high - BOARD.low, BOARD.depth],
+  const plate: Box = {
+    size: [PLATE.wide, PLATE.high, PLATE.depth],
     ...{ at: [0, middle, 0], colour: BLACK },
   };
   const lit = DIGITS[number % DIGITS.length] as string;
@@ -102,10 +100,10 @@ function numberBoxes(width: number, number: number): Box[] {
   const sides = [1, -1].flatMap((side) =>
     digit.map(({ x, y, size }): Box => ({
       ...{ size: [...size, depth], colour: WHITE },
-      at: [side * x, middle + y, (side * (BOARD.depth + depth)) / 2],
+      at: [side * x, middle + y, (side * (PLATE.depth + depth)) / 2],
     })),
   );
-  return [board, ...sides];
+  return [plate, ...sides];
 }
 
 /** A box with its colour in each corner; what does not look along the way is a little darker. */
@@ -121,10 +119,6 @@ function painted({ size, at, colour }: Box): BufferGeometry {
   );
   return box.setAttribute("color", new Float32BufferAttribute(colours.flat(), 3));
 }
-/** The corners of one box. */
-const CORNERS = 24;
-const LAMP_BOXES = 3;
-
 /** The cells of the line, each with corners of its own on the ground. */
 function lineGeometry(
   { x, z, heading, width }: ArchPlace,
@@ -170,21 +164,9 @@ export function buildArches(
   groundAt: (x: number, z: number) => number,
   materials: ArchMaterials,
 ) {
-  /** The first corner of the lamps of each arch: the red one, and the blue one after it. */
-  const lamps: number[] = [];
-  let corners = 0;
   const frames = gates.map(({ x, z, heading, width }, number) => {
-    // The board fills the red lamp from post to post.
-    const board = width + 2 * LAMP;
-    const boxes = [
-      ...lampBoxes(board / 2, BOARD.high),
-      ...lampBoxes(width / 2, 0),
-      ...(number === 0 ? cellBoxes(board) : numberBoxes(board, number)),
-    ];
-    lamps.push(corners);
-    corners += boxes.length * CORNERS;
-    const arch = mergeGeometries(boxes.map(painted));
-    return arch.rotateY(heading).translate(x, groundAt(x, z), z);
+    const boxes = [...frameBoxes(width), ...(number === 0 ? [] : numberBoxes(number))];
+    return mergeGeometries(boxes.map(painted)).rotateY(heading).translate(x, groundAt(x, z), z);
   });
   const frame = new Mesh(mergeGeometries(frames), materials.frame);
   frame.name = "arches";
@@ -199,33 +181,12 @@ export function buildArches(
   // The arches stand all over the course, so it is always near one of them.
   frame.frustumCulled = line.frustumCulled = false;
 
-  const colours = frame.geometry.getAttribute("color");
-  /** The gate of each racer whose lamp shines. */
-  const shines: (number | undefined)[] = [];
-  function lamp(gate: number, racer: number, colour: number) {
-    const first = (lamps[gate] as number) + racer * LAMP_BOXES * CORNERS;
-    const paint = new Color(colour);
-    for (let corner = first; corner < first + LAMP_BOXES * CORNERS; corner++)
-      colours.setXYZ(corner, paint.r, paint.g, paint.b);
-    colours.needsUpdate = true;
-  }
-
   return {
     group,
-    /** The gate that each racer has to go to, red first; undefined for one who races no more. */
-    show(next: readonly (number | undefined)[]) {
-      SIDES.forEach((side, racer) => {
-        const [old, gate] = [shines[racer], next[racer]];
-        if (gate === old) return;
-        shines[racer] = gate;
-        if (old !== undefined) lamp(old, racer, LAMP_COLOURS.off);
-        if (gate !== undefined) lamp(gate, racer, LAMP_COLOURS[side]);
-      });
-    },
     /** Where the arrow of a racer points to: the middle of the board above the way through. */
     aimOf(gate: number): Point {
       const { x, z } = gates[gate] as ArchPlace;
-      return { x, y: groundAt(x, z) + CLEAR_HEIGHT + (BOARD.low + BOARD.high) / 2, z };
+      return { x, y: groundAt(x, z) + CLEAR_HEIGHT + BOARD.high / 2, z };
     },
     /** Out of the scene and off the graphics card; the materials stay for the next course. */
     free() {

@@ -125,12 +125,13 @@
   accent-color: var(--side);
 }
 
-/* The speed, the charge of the boost (green) and the health of the vehicle (in the colour of the half). */
+/* The speed, the charge of the boost (green) and the health of the vehicle (in the colour of the half),
+   each with its name. */
 .race-dash {
   position: absolute;
   right: 0.6rem;
   bottom: 0.7rem;
-  width: 8.5em;
+  width: 9.5em;
   padding: 0.3em 0.75em 0.55em;
   background: var(--glass);
   border: 1px solid var(--edge);
@@ -140,8 +141,11 @@
 .race-speed {
   display: flex;
   align-items: baseline;
-  justify-content: flex-end;
   gap: 0.35em;
+}
+.race-speed span {
+  margin-right: auto;
+  font-weight: 650;
 }
 .race-speed b {
   font-size: 2em;
@@ -149,7 +153,8 @@
   line-height: 1.1;
 }
 .race-meter {
-  height: 0.5em;
+  position: relative;
+  height: 1.3em;
   margin-top: 0.3em;
   overflow: hidden;
   background: rgb(255 255 255 / 22%);
@@ -159,6 +164,19 @@
   display: block;
   height: 100%;
   background: var(--side);
+}
+/* It stands on the bar, full or empty, so it has a dark rim. */
+.race-meter small {
+  position: absolute;
+  top: 0;
+  left: 0.45em;
+  font-size: 0.8em;
+  font-weight: 750;
+  line-height: 1.6;
+  text-shadow:
+    0 0 0.15em #000000,
+    0 0 0.15em #000000,
+    0 0 0.35em #000000;
 }
 .race-meter.boost span {
   background: #39ff14;

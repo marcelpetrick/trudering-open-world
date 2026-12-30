@@ -44,9 +44,28 @@ body.two-players .hud footer {
   font-size: 0.6rem;
 }
 
+/* REQ-029: there is one frame rate for both halves, so one half shows it: the number alone, in the
+   corner of the upper one. The banner of a chase goes beside it. */
+body.two-players #fps {
+  --fps-width: auto;
+  --fps-number: 1.6rem;
+  --fps-text: 0.7rem;
+  top: 0.9rem;
+  right: 0.9rem;
+  grid-template-areas: "value";
+  grid-template-columns: auto;
+  padding: 0.3rem 0.45rem;
+}
+body.two-players #fps :is(.fps-ms, .fps-word, .fps-graph) {
+  display: none;
+}
+body.two-players:has(#fps:not([hidden])) .race-view.red > [id^="police-banner"] {
+  right: 6.5rem;
+}
+
 /* What loads, what failed and the owners of the map stay. */
 body.two-players > :is(#gauges, #speedometer, #minimap, #key-hint),
-body.two-players .hud > :not(#status, footer),
+body.two-players .hud > :not(#status, #fps, footer),
 body.two-players .hud .quiet {
   display: none;
 }

@@ -160,7 +160,6 @@ export function openCityRace(game: Game, page: Window) {
         const at = people.findIndex(({ person }) => person === view.player);
         const state = now.hud(at);
         halves.show(at, state);
-        scene.light(now.racers.map(({ next }) => next));
         // Nothing covers the numbers of the countdown: the arrow comes with START.
         const next = state.seconds > 0 ? state.racer.next : undefined;
         scene.point(at, (people[at] as (typeof people)[number]).person, view, next);

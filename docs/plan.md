@@ -452,6 +452,7 @@ The wishes of the owner of 2026-12-30, after the release of the race for two. Th
 | 81 | Two clips of the race for two for LinkedIn, and a GIF of it in the README | both clips with their credits are in [docs/media](media/README.md) | in work |
 | 82 | Facts about the race as bullet points for a post | [li_splitscreen_notes.md](li_splitscreen_notes.md) | in work |
 | 83 | README, all documents, pictures and GIFs match the game | the document checks pass, and each picture was looked at | in work |
+| 84 | The arches are chequered in black and white, the bars of each half have names, and one half shows the frame rate (REQ-104, REQ-029) | unit tests of the arches and the half; pictures by day and at night | done (0.41.5) |
 
 **Order:** 76 to 79 first. The clip with the tank waits for 76, and the exact measurements of step 80 wait until the machine is quiet.
 
@@ -693,6 +694,9 @@ The wishes of the owner of 2026-12-30, after the release of the race for two. Th
 | 2026-12-30 | "Render two videos of the split-screen race for LinkedIn", and facts for the post as bullet points | steps 81 and 82 |
 | 2026-12-30 | "Make sure the README, all documents and the GIFs and videos are updated." "Update the plan and AGENTS.md." | step 83, rules 12 and 15 in [AGENTS.md](../AGENTS.md#working-style-owner-2026-12-24) |
 | 2026-12-30 | "Turn on all Dependabot alerts and helps for this project." | alerts, security updates, secret scanning and weekly updates were on already; since 0.41.4 the fixes for alerts come [in one pull request for each kind of package](../.github/dependabot.yml). The one open alert (Pillow) has no fixed version yet: [MD-009](maintenance-deferrals.md) |
+| 2026-12-30 | "The gates for the race shall have the white and black checkerboard, not a red and blue ribbon. Typical racing styling." | step 84, REQ-104 |
+| 2026-12-30 | "The bars for boost and speed shall have a name on them. Only one split screen shows the frame rate." | step 84, REQ-104, REQ-029 |
+| 2026-12-30 | "Clean up locally and remove what we do not need." | after the release: worktrees, branches and scratch files of the finished tasks |
 | 2026-12-26 | "Hold to repair in three seconds" (CR-01) | REQ-030, REQ-036; tasks T1 in the [plan of the change requests](#change-requests-of-2026-12-26) |
 | 2026-12-26 | "Random roadside speed checks" (CR-02) | REQ-094, REQ-022; tasks PO2, PO4 in the [plan of the change requests](#change-requests-of-2026-12-26) |
 | 2026-12-26 | "Escalating police reinforcements" (CR-03) | REQ-061, REQ-051, REQ-082; tasks AU2, PO1, P3, PO5 in the [plan of the change requests](#change-requests-of-2026-12-26) |

@@ -57,10 +57,3 @@ it("each racer has an arrow that only their view shows, to their next gate", () 
     scene.point(5, person, view, 0);
   }).not.toThrow();
 });
-
-it("the lamps of the arches follow the racers", () => {
-  const { scene } = setup();
-  expect(() => {
-    scene.light([1, undefined]);
-  }).not.toThrow();
-});

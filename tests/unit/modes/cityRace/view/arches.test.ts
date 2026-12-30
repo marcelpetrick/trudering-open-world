@@ -7,7 +7,6 @@ import {
   PerspectiveCamera,
   Raycaster,
   Vector3,
-  type BufferAttribute,
   type BufferGeometry,
 } from "three";
 import { describe, expect, it, vi } from "vitest";
@@ -16,7 +15,6 @@ import {
   archMaterials,
   buildArches,
   CLEAR_HEIGHT,
-  LAMP_COLOURS,
   LINE_LIFT,
 } from "../../../../../src/modes/cityRace/view/arches";
 import type { ArchPlace } from "../../../../../src/modes/cityRace/view/contract";
@@ -51,21 +49,6 @@ function seen(frame: Mesh, from: Vector3, to: Vector3): string | undefined {
   const colours = frame.geometry.getAttribute("color");
   return new Color().fromBufferAttribute(colours, hit.face.a).getHexString();
 }
-const hex = (colour: number) => new Color(colour).getHexString();
-
-/** What the lamps of an arch show, from the front and from the back: the upper and the lower strip. */
-function lampsOf(frame: Mesh, gate: number) {
-  const { x, z, heading } = GATES[gate] as ArchPlace;
-  const way = new Vector3(Math.sin(heading), 0, Math.cos(heading));
-  const heights = [CLEAR_HEIGHT + 1.35, CLEAR_HEIGHT + 0.1];
-  return [-1, 1].map((side) =>
-    heights.map((height) => {
-      const at = new Vector3(x, groundAt(x) + height, z);
-      return seen(frame, at.clone().addScaledVector(way, side * 5), at);
-    }),
-  );
-}
-
 describe("the arches", () => {
   it("are two draw calls for the whole course, and need no more for more gates", () => {
     const { arches, frame, line, materials } = built();
@@ -83,20 +66,20 @@ describe("the arches", () => {
     // The first gate crosses the way +z, so its posts stand at x = -3 and 3.
     const first = points(frame.geometry).filter(({ x }) => x < 50);
     const between = first.filter(({ x }) => Math.abs(x) < 2.9);
-    expect(Math.min(...between.map(({ y }) => y))).toBeGreaterThan(CLEAR_HEIGHT - 0.4);
-    expect(Math.min(...first.map(({ x }) => x))).toBeCloseTo(-3.32, 5);
-    expect(Math.max(...first.map(({ x }) => x))).toBeCloseTo(3.32, 5);
+    expect(Math.min(...between.map(({ y }) => y))).toBeGreaterThan(CLEAR_HEIGHT - 0.01);
+    expect(Math.min(...first.map(({ x }) => x))).toBeCloseTo(-3.5, 5);
+    expect(Math.max(...first.map(({ x }) => x))).toBeCloseTo(3.5, 5);
     // A post goes into the slope, so none hangs in the air.
     expect(Math.min(...first.map(({ y }) => y))).toBeLessThan(-1);
   });
 
-  it("have a chequered banner at the start, and their number at the others, from both sides", () => {
+  it("have a chequered banner, and the checkpoints their number in the middle of it, from both sides", () => {
     const { frame } = built();
     /** Rows of the board as somebody reads it who stands on that side; `span` is its middle part. */
     const colours = (gate: number, side: number, span: number) => {
       const { x, z, heading } = GATES[gate] as ArchPlace;
       const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
-      return [0.32, 0.52, 0.72, 0.92, 1.12].map((up) =>
+      return [0.3, 0.52, 0.75, 0.98, 1.2].map((up) =>
         Array.from({ length: 21 }, (_, column) => {
           const across = side * (column / 20 - 0.5) * span;
           const y = groundAt(x) + CLEAR_HEIGHT + up;
@@ -109,8 +92,18 @@ describe("the arches", () => {
     const start = colours(0, 1, 5.9);
     expect(new Set(start.flat()).size).toBe(2);
     // One cell is as dark as its neighbour is light.
-    expect(start[0]?.[1]).not.toBe(start.at(-1)?.[1]);
+    expect(start[0]?.[1]).not.toBe(start[2]?.[1]);
     for (const gate of [1, 2]) {
+      // Beside the number the banner is that of the start.
+      const banner = colours(gate, 1, 4.6);
+      for (const end of [0, 20]) {
+        expect(new Set(banner.map((row) => row[end])).size).toBe(2);
+        expect(banner[0]?.[end]).not.toBe(banner[2]?.[end]);
+      }
+      expect(new Set(banner[0]?.slice(0, 6)).size).toBe(2);
+      // The plate behind the number is dark up to its rim.
+      const plate = colours(gate, 1, 0.7);
+      expect(new Set(plate.flatMap((row) => [row[0], row[20]])).size).toBe(1);
       const front = colours(gate, 1, 1);
       expect(new Set(front.flat()).size).toBe(2);
       // Read from the left to the right, both sides are the same.
@@ -119,40 +112,29 @@ describe("the arches", () => {
     expect(colours(1, 1, 1)).not.toEqual(colours(2, 1, 1));
   });
 
-  it("light the strip of each racer at their next arch, on both sides", () => {
-    const { arches, frame } = built();
-    const { red, blue, off } = LAMP_COLOURS;
-    const at = (gate: number) => lampsOf(frame, gate);
-    const both = (upper: number, lower: number) => [
-      [hex(upper), hex(lower)],
-      [hex(upper), hex(lower)],
-    ];
-    arches.show([1, 2]);
-    expect([0, 1, 2].map(at)).toEqual([both(off, off), both(red, off), both(off, blue)]);
-    // Both racers want the same arch.
-    arches.show([1, 1]);
-    expect([0, 1, 2].map(at)).toEqual([both(off, off), both(red, blue), both(off, off)]);
-    // One has finished, and the other goes on.
-    arches.show([undefined, 0]);
-    expect([0, 1, 2].map(at)).toEqual([both(off, blue), both(off, off), both(off, off)]);
-  });
-
-  it("send new colours to the graphics card only when an arch changes", () => {
-    const { arches, frame } = built();
-    const version = () => (frame.geometry.getAttribute("color") as BufferAttribute).version;
-    arches.show([1, 1]);
-    const before = version();
-    arches.show([1, 1]);
-    expect(version()).toBe(before);
-    arches.show([1, 2]);
-    expect(version()).toBeGreaterThan(before);
+  it("are black and white all over, also the posts, and show no other colour", () => {
+    const { frame } = built();
+    const { array } = frame.geometry.getAttribute("color");
+    for (let i = 0; i < array.length; i += 3) {
+      const [r, g, b] = [array[i], array[i + 1], array[i + 2]] as [number, number, number];
+      expect(Math.max(r, g, b) - Math.min(r, g, b)).toBeLessThan(0.1);
+    }
+    // Up a post of the first gate, and across it.
+    const post = (x: number, y: number) =>
+      seen(frame, new Vector3(x, groundAt(0) + y, 5), new Vector3(x, groundAt(0) + y, 0));
+    for (const side of [-1, 1]) {
+      const [inner, outer] = [side * 3.12, side * 3.38];
+      expect(post(inner, 0.1)).not.toBe(post(inner, 0.4));
+      expect(post(inner, 0.1)).not.toBe(post(outer, 0.1));
+      expect(post(inner, 0.1)).toBe(post(outer, 0.4));
+    }
   });
 
   it("say where a racer has to go: the board above the middle of the way", () => {
     const { arches } = built();
     const { x, y, z } = arches.aimOf(1);
     expect([x, z]).toEqual([100, 0]);
-    expect(y).toBeCloseTo(10 + CLEAR_HEIGHT + 0.725, 6);
+    expect(y).toBeCloseTo(10 + CLEAR_HEIGHT + 0.75, 6);
   });
 
   it("free what they made, but not the materials", () => {

@@ -128,16 +128,16 @@ describe("the display of the vehicle", () => {
     expect(part("race-dash").hidden).toBe(true);
     half.show({ ...RACING, vehicle: VEHICLE });
     expect(part("race-dash").hidden).toBe(false);
-    expect(said("race-speed")).toBe("48km/h");
+    expect(said("race-speed")).toBe("Speed48km/h");
     const meter = (name: string) => {
       const { attributes, children } = part(`race-meter ${name}`);
-      const [fill] = children as [TestElement];
-      const label = ["role", "aria-label", "aria-valuenow"].map((key) => attributes.get(key));
-      return [...label, fill.style.width];
+      const [fill, label] = children as [TestElement, TestElement];
+      const about = ["role", "aria-label", "aria-valuenow"].map((key) => attributes.get(key));
+      return [...about, fill.style.width, textOf(label)];
     };
     // The charge moves in steps of two percent.
-    expect(meter("boost")).toEqual(["meter", say().boost.charge, "50", "50%"]);
-    expect(meter("health")).toEqual(["meter", say().health.name, "63", "63%"]);
+    expect(meter("boost")).toEqual(["meter", say().boost.charge, "50", "50%", "Boost"]);
+    expect(meter("health")).toEqual(["meter", say().health.name, "63", "63%", "Health"]);
     expect(part("race-dash").attributes.get("data-boost")).toBe("active");
     half.show({ ...RACING, vehicle: { ...VEHICLE, boost: undefined } });
     expect([meter("boost")[2], part("race-dash").attributes.get("data-boost")]).toEqual([

@@ -26,6 +26,8 @@ const en = {
     finished: "Finished!",
     gaveUp: "You gave up",
     waits: "The other racer is still on the way.",
+    /** On the speed and on the two bars. */
+    ...{ speed: "Speed", boost: "Boost", health: "Health" },
     prompts: { enter: "Get in", leave: "Get out", garage: "Open the garage" },
   },
   start: {
@@ -94,6 +96,7 @@ const de: CityTexts = {
     finished: "Im Ziel!",
     gaveUp: "Aufgegeben",
     waits: "Der andere Fahrer ist noch unterwegs.",
+    ...{ speed: "Tempo", boost: "Turbo", health: "Zustand" },
     prompts: { enter: "Einsteigen", leave: "Aussteigen", garage: "Garage öffnen" },
   },
   start: {
@@ -162,6 +165,7 @@ const hr: CityTexts = {
     finished: "U cilju!",
     gaveUp: "Odustajanje",
     waits: "Drugi vozač još je na putu.",
+    ...{ speed: "Brzina", boost: "Turbo", health: "Stanje" },
     prompts: { enter: "Uđi", leave: "Izađi", garage: "Otvori garažu" },
   },
   start: {
@@ -229,6 +233,7 @@ const zh: CityTexts = {
     finished: "到达终点！",
     gaveUp: "已放弃",
     waits: "另一位选手还在路上。",
+    ...{ speed: "速度", boost: "加速", health: "车况" },
     prompts: { enter: "上车", leave: "下车", garage: "打开车库" },
   },
   start: {

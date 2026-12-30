@@ -66,15 +66,17 @@ export function createHalf(parent: HTMLElement, { side, keyName, clock }: HalfMo
   const dash = make("div", "race-dash");
   const speed = make("p", "race-speed");
   const number = make("b");
-  speed.append(number, make("small", "", "km/h"));
-  /** A flat bar with the share of something in percent. */
+  const speedName = make("span");
+  speed.append(speedName, number, make("small", "", "km/h"));
+  /** A bar with its name on it and the share of something in percent. */
   const meter = (look: string) => {
     const box = make("div", `race-meter ${look}`);
-    const fill = make("span");
+    const [fill, label] = [make("span"), make("small")];
     box.setAttribute("role", "meter");
-    box.append(fill);
+    box.append(fill, label);
     dash.append(box);
-    return (name: string, percent: number) => {
+    return (word: string, name: string, percent: number) => {
+      write(label, word);
       if (box.getAttribute("aria-label") !== name) box.setAttribute("aria-label", name);
       const now = String(percent);
       if (box.getAttribute("aria-valuenow") === now) return;
@@ -135,11 +137,12 @@ export function createHalf(parent: HTMLElement, { side, keyName, clock }: HalfMo
       const { vehicle } = state;
       reveal(dash, vehicle !== undefined);
       if (vehicle) {
+        write(speedName, hud.speed);
         write(number, String(Math.round(vehicle.speed)));
         const { boost, health } = say();
         // Steps of two percent: the page changes less often.
-        showBoost(boost.charge, 2 * Math.round(50 * (vehicle.boost?.share ?? 0)));
-        showHealth(health.name, Math.round(vehicle.health));
+        showBoost(hud.boost, boost.charge, 2 * Math.round(50 * (vehicle.boost?.share ?? 0)));
+        showHealth(hud.health, health.name, Math.round(vehicle.health));
         dash.setAttribute("data-boost", vehicle.boost?.state ?? "empty");
       }
       showPrompts(state.prompts);
