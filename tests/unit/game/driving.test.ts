@@ -14,6 +14,7 @@ import { updateChaseCamera } from "../../../src/car/camera";
 import { turnLook } from "../../../src/car/look";
 import type { CarInput } from "../../../src/car/physics";
 import { redHatchback, tank, type VehicleSpec } from "../../../src/car/spec";
+import { GARAGE, placeAt, seenFromHouse, TANK_OUT } from "../../../src/city/garage/site";
 import { createDriving, type DrivingGame, type DrivingOptions } from "../../../src/game/driving";
 import type { Mode } from "../../../src/game/mode";
 import {
@@ -976,6 +977,25 @@ describe("the chase view", () => {
     const [a, b] = [plain, other].map(({ play }) => play.chase?.position);
     expect(b?.y).toBeCloseTo((a?.y ?? 0) + 1, 9);
     expect(b?.z).toBeCloseTo(2 * (a?.z ?? 0), 9);
+  });
+
+  it("stands before the garage behind a tank there, and nowhere else (REQ-105)", () => {
+    const seen = (spec: VehicleSpec, place: { x: number; z: number }) => {
+      const session = newCarSession({ ...place, heading: GARAGE.heading });
+      const { driving, play, placeCamera, vehicle } = setup({ spec, session });
+      driving.chase({ seconds: 0 });
+      const usual = updateChaseCamera(play.car, vehicle.root.position.y, 0, undefined, spec);
+      // The usual view goes on behind it: the next picture starts from there.
+      expect(play.chase).toMatchObject(usual);
+      const [view] = placeCamera.mock.lastCall as [{ eye: object; target: object }];
+      return { view, usual: { eye: usual.position, target: usual.lookAt } };
+    };
+    const door = placeAt(TANK_OUT, 0);
+    const { view, usual } = seen(tank, door);
+    expect(seenFromHouse(usual.eye).along).toBeLessThan(0);
+    expect(seenFromHouse(view.eye as typeof usual.eye).along).toBeCloseTo(6.3, 9);
+    for (const other of [seen(redHatchback, door), seen(tank, placeAt(60, 0))])
+      expect(other.view).toEqual(other.usual);
   });
 
   it("looks round the vehicle after a drag, and goes on behind it from the same place (REQ-061)", () => {

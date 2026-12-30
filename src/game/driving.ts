@@ -20,6 +20,7 @@ import { scrapeSources, scrapeVoice, type ScrapeSource } from "../car/scrape";
 import { limitCar, newCarSession, stepCarSession, type CarPose } from "../car/session";
 import { newWheels, type createStunts } from "../car/stunts";
 import { wheelRotation } from "../car/wheelDamage";
+import { beforeGarage } from "../city/garage/view";
 import type { Part } from "../guard/parts";
 import type { Rules } from "../modes/rules";
 import type { PeopleScene } from "../npc/scene";
@@ -365,12 +366,14 @@ export function createDriving(game: DrivingGame, options: DrivingOptions) {
 
     /**
      * The chase view widens with speed; the walk and fly views use the base view. The player can
-     * look around from it, and it finds a free side of a tank that waits for an officer.
+     * look around from it, and it finds a free side of a tank that waits for an officer. Behind a
+     * tank before the garage it stands out of the house (REQ-105).
      */
     chase: ({ seconds }: Pick<PlayerMoment, "seconds">) => {
       const { car, chase, vehicle } = play;
       const spec = game.rules.chase(vehicle.spec);
-      const rear = updateChaseCamera(car, vehicle.root.position.y, seconds, chase, spec);
+      const usual = updateChaseCamera(car, vehicle.root.position.y, seconds, chase, spec);
+      const rear = vehicle.spec.id === "tank" ? beforeGarage(usual, car) : usual;
       const { atTank } = own;
       if (atTank === undefined || atTank === "back") aside = undefined;
       else if (aside === undefined) {
@@ -383,7 +386,7 @@ export function createDriving(game: DrivingGame, options: DrivingOptions) {
       });
       if (look.yaw + look.swing !== 0 || look.pitch !== 0) game.solids.prepare(car.x, car.z);
       const { eye, target, reach } = lookView(rear, car, look, seconds, walls);
-      play.chase = { ...rear, look: { ...look, reach } };
+      play.chase = { ...usual, look: { ...look, reach } };
       options.setFov(rear.fov);
       options.placeCamera({ eye, target });
     },

@@ -4284,6 +4284,7 @@ F works as for all cars ([B63](#b63-taking-a-car-of-the-street-req-098)). The dr
 | [model.ts](../src/city/garage/model.ts) | The picture: the house and its door, two draw calls with one material. |
 | [open.ts](../src/city/garage/open.ts) | The garage in the game. It loads after the first picture through [feature.ts](../src/city/garage/feature.ts). |
 | [desk.ts](../src/city/garage/desk.ts) | What the start code knows of it: what E does at the door, what the page says, and the place of the lamp. |
+| [view.ts](../src/city/garage/view.ts) | The camera behind a tank that stands before the door. Pure. |
 
 **One tank.** `press` is true for one press only, the first of all. It does not matter who presses, or how often in one step. So the garage asks for a place and not for a player: `desk.press(spot)` works for anybody who stands there.
 
@@ -4294,6 +4295,8 @@ F works as for all cars ([B63](#b63-taking-a-car-of-the-street-req-098)). The dr
 **No jerk.** The tank is built when the player is within 150 m, one small step for each picture, and its shaders are built beside the game. When somebody presses E before that is done, the door opens and the tank comes a little later.
 
 **A vehicle from outside.** At the end `arrive` in [takeCar.ts](../src/game/takeCar.ts) takes the tank over. It stands there like a left vehicle, but it does not count as one of the two left ones until somebody has driven it.
+
+**The camera before the door.** The camera of a tank stands 12 m behind it, and 16 m in the race. Behind the tank on the forecourt that is on the roof or behind the house. So `beforeGarage` moves the finished view to 0.8 m before the front wall, under the lamp. While the tank drives or turns away, the view goes over to the usual one without a jump. [driving.ts](../src/game/driving.ts) asks only for a tank, also for that of the menu, and the usual camera goes on unseen. So no other vehicle and no other place has another view. A tank that rolls back through the door has the usual view again.
 
 **After an error** the guard ([B51](#b51-the-game-does-not-crash-req-080)) takes the house away and builds it again: closed, or open and empty when the tank is already outside. After the third error the garage is gone, and nothing solid stays.
 
