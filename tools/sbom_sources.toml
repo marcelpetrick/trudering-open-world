@@ -32,6 +32,10 @@ note = "3D graphics"
 supplier = "Organization: VoidZero Inc. and Vite contributors"
 note = "the build adds its small helpers that load the parts of the game"
 
+[package.rolldown]
+supplier = "Organization: VoidZero Inc. and contributors"
+note = "the bundler inside Vite adds a small helper that names what a part of the game gives"
+
 # Code of others inside a file of a package. The tool finds it by the folder of the file (libs,
 # vendor), or by a comment such as "copy of mapbox/earcut", "port of quickhull3d" or "based on
 # https://...": then the name or the address in the comment stands behind the file. "version" finds the version in that file; without it the code

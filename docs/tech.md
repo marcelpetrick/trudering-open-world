@@ -3554,7 +3554,7 @@ flowchart LR
 **What is in it:**
 
 - the game, with the SHA-256 of the zip. The SBOM is not in the zip, so there is no circle;
-- three.js, the meshoptimizer decoder that three.js brings along (its version is in the head of that file, and it is not the version in `package.json`), and the small helpers of Vite;
+- three.js, the meshoptimizer decoder that three.js brings along (its version is in the head of that file, and it is not the version in `package.json`), and the small helpers of Vite and of its bundler Rolldown;
 - the code that three.js copied from others. The tables `embedded` in [sbom_sources.toml](../tools/sbom_sources.toml) name each copy, its authors and its licence. A copy without a version in its source has none in the SBOM;
 - each credit of the Sources dialog with its files. The name in the SBOM is the name in the dialog, or a short one.
 

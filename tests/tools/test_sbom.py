@@ -90,10 +90,10 @@ def write(path: Path, document: dict[str, Any]) -> Path:
 
 
 def count_of(bundle: dict[str, Any]) -> int:
-    """The game, three.js, Vite, the copied code, and each credit that is not for code."""
+    """The game, three.js, Vite, Rolldown, the copied code, and each credit that is not for code."""
     code = {"Trudering Open World", "three.js", "meshoptimizer"}
     copied = len(INSIDE_THREE) + len(OUR_COPIES)
-    return 3 + copied + sum(credit["what"] not in code for credit in bundle["credits"])
+    return 4 + copied + sum(credit["what"] not in code for credit in bundle["credits"])
 
 
 def spdx_rows(document: dict[str, Any]) -> dict[str, tuple[str, ...]]:
@@ -148,12 +148,15 @@ def test_both_files_list_the_same_components_with_the_same_licences(
     assert spdx == cyclonedx
     assert len(spdx) == len(documents[0]["packages"]) == count_of(bundle)
     lock = json.loads((sbom.ROOT / "package-lock.json").read_text(encoding="utf-8"))["packages"]
-    three, vite = (lock[f"node_modules/{name}"]["version"] for name in ("three", "vite"))
+    three, vite, rolldown = (
+        lock[f"node_modules/{name}"]["version"] for name in ("three", "vite", "rolldown")
+    )
     licences = {row[:3] for row in spdx.values()}
     assert {
         (NAME, VERSION, "GPL-3.0-or-later"),
         ("three", three, "MIT"),
         ("vite", vite, "MIT"),
+        ("rolldown", rolldown, "MIT"),
         ("LoD2 buildings", "2026-12-14", "CC-BY-4.0"),
         ("DOP40 ground and roof colours", "2024-08-24", "CC-BY-4.0"),
         ("OpenStreetMap", "2026-12-14", "ODbL-1.0"),
@@ -420,7 +423,7 @@ def test_a_licence_without_a_known_identifier_stops_the_tool(
     [
         ("node_modules/left-pad/index.js", "left-pad: in the bundle, but it has no entry"),
         ("node_modules/@a/b/index.js", "@a/b: in the bundle, but it has no entry"),
-        ("\0rolldown/runtime.js", "rolldown: in the bundle, but it has no entry"),
+        ("\0other/runtime.js", "other: in the bundle, but it has no entry"),
         (
             "node_modules/three/examples/jsm/libs/fflate.module.js",
             "node_modules/three/examples/jsm/libs/fflate.module.js:"
@@ -577,6 +580,7 @@ def test_an_entry_for_code_that_is_gone_stops_the_tool(
         f"{DECODER}: has an entry, but is not in the bundle",
         "node_modules/three/examples/jsm/math/ConvexHull.js: quickhull3d:"
         " has an entry, but is not in the bundle",
+        "rolldown: has an entry, but is not in the bundle",
         f"{SKY}: has an entry, but is not in the bundle",
         f"{SKY}: {DAYLIGHT}: has an entry, but is not in the bundle",
         "vite: has an entry, but is not in the bundle",
@@ -675,7 +679,7 @@ def test_the_spdx_check_finds_a_wrong_reference_and_a_wrong_time(
     assert any("22:26:01.371Z" in problem for problem in sbom.spdx_problems(write(path, document)))
 
 
-TEXTS = ", ".join(["three.js", "Vite", *INSIDE_THREE, *OUR_COPIES])
+TEXTS = ", ".join(["three.js", "Vite", "Rolldown", *INSIDE_THREE, *OUR_COPIES])
 
 
 def zipped(folder: Path, names: list[str], notices: str = TEXTS) -> Path:

@@ -94,6 +94,12 @@ const licenceTexts = {
       url: "https://github.com/vitejs/vite",
       licence: readText("./node_modules/vite/LICENSE.md").split("\n# Licenses of bundled")[0] ?? "",
     },
+    {
+      // The bundler inside Vite: its helper names what a part of the game gives to the others.
+      name: "Rolldown",
+      url: "https://github.com/rolldown/rolldown",
+      licence: readText("./node_modules/rolldown/LICENSE"),
+    },
   ]),
 };
 
