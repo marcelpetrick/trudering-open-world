@@ -364,7 +364,7 @@ export async function openCrowd(host: CrowdHost) {
   }
   return {
     ...{ breaking, lanes, junctions, postScene, npcs, sight, otherShapes },
-    ...{ squad, policeModel, policeBanner, arrestStage },
+    ...{ squad, policeModel, policeBanner, arrestStage, policeRandom },
   };
 }
 

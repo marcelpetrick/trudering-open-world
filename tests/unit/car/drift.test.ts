@@ -14,6 +14,7 @@ import { newCarSession, stepCarSession } from "../../../src/car/session";
 import { buggy, redHatchback, tank, type VehicleSpec } from "../../../src/car/spec";
 import { carInput } from "../../../src/game/input";
 import type { RoadSurface } from "../../../src/roads/height";
+import { holding } from "../game/players";
 
 const DEG = Math.PI / 180;
 const idle: CarInput = { throttle: 0, steer: 0, brake: false, handbrake: false };
@@ -113,7 +114,7 @@ describe("gas and opposite steering hold the slide", () => {
     const angles: number[] = [];
     const press = (ticks: number, ...keys: string[]) => {
       for (let tick = 0; tick < ticks; tick++) {
-        car = stepCar(car, carInput(new Set(keys), car.speed));
+        car = stepCar(car, carInput(holding(...keys), car.speed));
         angles.push(slip(car));
       }
     };

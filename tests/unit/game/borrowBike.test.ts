@@ -18,7 +18,7 @@ import { createBreakables } from "../../../src/street/breakables";
 import { createBreakScene } from "../../../src/street/breakScene";
 import { emptyStreetLife } from "../../../src/street/furniture";
 import { soloView } from "../../../src/views/view";
-import { gameOfOne } from "./players";
+import { gameOfOne, lawOf } from "./players";
 import { asVehicle, fakeVehicle, flatGame, GROUND, heightAt } from "./flatGame";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -61,14 +61,15 @@ async function open({ roads = true, calm = false } = {}) {
       placeCar: () => {
         play.vehicle.place(play.car, heightAt, 0);
       },
-      police: {
+      who: base,
+      police: lawOf({
         holds: false,
         tookVehicle: false,
         empty: () => [],
         takeAway: vi.fn(),
         officers: () => [],
         alarm: vi.fn(),
-      },
+      }),
       getIn: () => {
         setMode(RIDE);
       },

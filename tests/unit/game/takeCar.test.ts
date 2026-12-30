@@ -17,6 +17,7 @@ import { createPorch, FADE, type PorchPhase } from "../../../src/inside/porch";
 import type { NpcSimulation, TakeableCar } from "../../../src/npc/simulation";
 import { POUND } from "../../../src/police/quiz";
 import { asVehicle, fakeVehicle, flatGame } from "./flatGame";
+import { lawOf } from "./players";
 
 const boxAt = (x: number, z = 0): Box => ({ x, z, heading: 0, halfLength: 2, halfWidth: 1 });
 /** Somebody or something in the air at the edge of the map (REQ-102). */
@@ -58,7 +59,7 @@ function setup(more: Partial<TakeOptions> = {}) {
     aftermath: { isOut: () => street.out },
   };
   const npcs = { now: { simulation: simulation as unknown as NpcSimulation } };
-  const police = {
+  const police = lawOf({
     ...{ holds: false, tookVehicle: false },
     empty: () => street.police,
     takeAway: vi.fn((slot: number) => {
@@ -66,7 +67,7 @@ function setup(more: Partial<TakeOptions> = {}) {
     }),
     officers: () => street.officers,
     alarm: vi.fn(),
-  };
+  });
   const calls = {
     cancelCall: vi.fn(),
     placeCar: vi.fn(),
@@ -84,7 +85,7 @@ function setup(more: Partial<TakeOptions> = {}) {
   group.add(own.root);
   const take = createTakeCar(game, {
     ...{ on: true, group, carSpawn: SPAWN, otherShapes: () => 0, porch: () => door },
-    ...{ police, cancelCall: calls.cancelCall, placeCar: calls.placeCar },
+    ...{ who: base, police, cancelCall: calls.cancelCall, placeCar: calls.placeCar },
     makeOfMenu: () => undefined,
     breakables: {
       standVehicle(box) {
@@ -116,6 +117,11 @@ function setup(more: Partial<TakeOptions> = {}) {
 }
 
 describe("REQ-098 a car of the traffic", () => {
+  it("REQ-104 is a matter between its taker and the police, and of nobody else", () => {
+    const { police, play } = setup();
+    expect(police.of).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ play }));
+  });
+
   it("is the player's once the driver is out, with its place, paint and damage", () => {
     const all = setup();
     const { take, run, play, street, simulation, own, queue, police } = all;

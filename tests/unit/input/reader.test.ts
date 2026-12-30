@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createActions } from "../../../src/game/actions";
 import {
+  NO_TOUCH,
   carInput,
   flyRise,
   isGameKey,
@@ -21,7 +22,10 @@ import { keyPage } from "./keyPage";
 beforeEach(() => openKeys(keyPage()));
 afterEach(() => openKeys(keyPage()));
 
-const down = (...codes: string[]) => new Set(codes);
+/** A player who holds these keys down. */
+const down = (...codes: string[]) => ({
+  actions: { pressed: new Set(codes), touched: NO_TOUCH },
+});
 
 describe("the pressed keys (REQ-106)", () => {
   it("walk and drive with the new ways", () => {

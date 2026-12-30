@@ -1,20 +1,37 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { describe, expect, it } from "vitest";
+import * as input from "../../src/game/input";
 import {
   GAME_KEY_CODES,
   NO_TOUCH,
-  carInput,
-  flyRise,
   isGameKey,
   isHelpToggle,
   isMoveKey,
-  jumpHeld,
-  moveInput,
-  repairPressed,
+  looksBack,
   routeKey,
   type TouchInput,
 } from "../../src/game/input";
 import { HELP_KEY } from "../../src/input/keys";
+
+type Keys = ReadonlySet<string>;
+/** REQ-104: a player who holds these keys and touches this. */
+const by = (pressed: Keys, touched: TouchInput = NO_TOUCH) => ({ actions: { pressed, touched } });
+const moveInput = (keys: Keys, touch?: TouchInput) => input.moveInput(by(keys, touch));
+const repairPressed = (keys: Keys, touch?: TouchInput) => input.repairPressed(by(keys, touch));
+const jumpHeld = (keys: Keys, touch?: TouchInput) => input.jumpHeld(by(keys, touch));
+const flyRise = (keys: Keys, touch?: TouchInput) => input.flyRise(by(keys, touch));
+const carInput = (keys: Keys, speed: number, touch?: TouchInput) =>
+  input.carInput(by(keys, touch), speed);
+
+it("REQ-104 reads the keys of the player it is asked for, and of nobody else", () => {
+  const [red, blue] = [by(new Set(["KeyW", "KeyQ"])), by(new Set(["ArrowLeft"]))];
+  expect([input.moveInput(red).forward, input.moveInput(blue).forward]).toEqual([1, 0]);
+  expect([input.carInput(red, 0).steer, input.carInput(blue, 0).steer]).toEqual([0, 1]);
+  expect([looksBack(red), looksBack(blue)]).toEqual([true, false]);
+  // The driving adds the pedal of the boost to what the player touches (REQ-085).
+  const gas = { ...NO_TOUCH, held: new Set(["accelerate"]) };
+  expect(input.carInput(blue, 0, gas)).toMatchObject({ throttle: 1, steer: 1 });
+});
 
 describe("moveInput", () => {
   it("is idle without keys", () => {

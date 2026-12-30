@@ -16,6 +16,7 @@ import { newCarSession, stepCarSession } from "../../../src/car/session";
 import { redHatchback, type VehicleSpec } from "../../../src/car/spec";
 import { driftAngle } from "../../../src/car/wheelDamage";
 import { carInput } from "../../../src/game/input";
+import { holding } from "../game/players";
 
 const DEG = Math.PI / 180;
 const G = 9.81;
@@ -71,7 +72,7 @@ const turnRates = (states: readonly CarState[]) =>
 const keys =
   (...pressed: string[]) =>
   (car: CarState) =>
-    carInput(new Set(pressed), car.speed);
+    carInput(holding(...pressed), car.speed);
 const grass = { traction: surfaceTraction("other"), grip: surfaceGrip("other") };
 
 describe("cornering", () => {

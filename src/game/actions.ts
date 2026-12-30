@@ -48,6 +48,8 @@ export interface Actions {
   held(id: ActionId): boolean;
   /** The codes of the keys that are down, for the rules of input.ts. */
   readonly pressed: ReadonlySet<string>;
+  /** The stick, and the buttons under a finger that input.ts reads. */
+  readonly touched: TouchInput;
 }
 
 export interface ActionsOptions {

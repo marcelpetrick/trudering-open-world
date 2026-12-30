@@ -108,6 +108,51 @@ export interface StreetChecks extends Parked {
   clear(): void;
 }
 
+/** What the police have to do with one player (REQ-104): how they hold them, and what they hear. */
+export interface PoliceCase {
+  /** The arrest scene runs or the police ask: the player can do nothing. */
+  readonly busy: boolean;
+  /** The police cars have stopped the vehicle of the player. */
+  readonly stopped: boolean;
+  /** The police hold the vehicle, the arrest scene runs, or they ask. */
+  readonly holds: boolean;
+  /** The player's figure is out of the vehicle in the running scene. */
+  readonly out: boolean;
+  /** What the officer at a tank does, while one is out of their car. */
+  readonly atTank: Exclude<TankOfficer["state"], "watch"> | undefined;
+  /** The vehicle of the player is off the map since a wrong answer (REQ-100). */
+  readonly tookVehicle: boolean;
+  readonly custody: Pick<Custody, "breakOff"> | undefined;
+  /** The player's figure in the running scene, as drawn. */
+  readonly arrested: Player3D | undefined;
+  /** REQ-051: a hit of the player's car; the fourth one within 30 s starts a police chase. */
+  hit(kind: HitKind, id: number): void;
+  /** REQ-067: the player's vehicle comes down on the police car with this place in `patrol.boxes`. */
+  land(id: number, speed: number): void;
+  /** REQ-098: the police cars that stand without an officer, which the player can take. */
+  empty(): readonly { readonly slot: number; readonly box: ReturnType<typeof bodyOf> }[];
+  /** REQ-098: the player drives off with one of them. */
+  takeAway(slot: number): void;
+  /** REQ-098: where the officers are: in their cars, at a speed check and at a tank. */
+  officers(): readonly Spot[];
+  /** REQ-098: an officer has seen the player take a car. */
+  alarm(): void;
+}
+
+/** The police have nothing to do with this player. */
+const NO_CASE: PoliceCase = {
+  ...{ busy: false, stopped: false, holds: false, out: false, atTank: undefined },
+  ...{
+    tookVehicle: false,
+    custody: undefined,
+    arrested: undefined,
+    empty: () => [],
+    officers: () => [],
+  },
+  ...{ hit: () => undefined, land: () => undefined },
+  ...{ takeAway: () => undefined, alarm: () => undefined },
+};
+
 export type OfficerView = Omit<GrabView, "still">;
 
 /** The officer who gets the player out of a tank (REQ-095); they load late (tankOfficer.ts). */
@@ -516,6 +561,10 @@ export function createPoliceScene(game: PoliceGame, { squad, model, stage, banne
     get busy(): boolean {
       return custody?.busy === true || quiz?.open === true;
     },
+    /** The police cars have stopped the vehicle of the player. */
+    get stopped(): boolean {
+      return patrol?.held === true;
+    },
     /** The police hold the vehicle, the arrest scene runs, or they ask. */
     get holds(): boolean {
       return custody?.busy === true || patrol?.held === true || quiz?.open === true;
@@ -549,6 +598,10 @@ export function createPoliceScene(game: PoliceGame, { squad, model, stage, banne
     /** REQ-067: the player's vehicle comes down on the police car with this place in `patrol.boxes`. */
     land(id: number, speed: number) {
       patrol?.land(id, speed);
+    },
+    /** REQ-104: what the police have to do with this player. They chase only the first one. */
+    of(who: { readonly play: Play }): PoliceCase {
+      return who.play === play ? this : NO_CASE;
     },
     /** One fixed step of the chase (REQ-051), after the step of the player's car. */
     step: () => {

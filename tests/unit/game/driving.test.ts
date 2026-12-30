@@ -22,6 +22,7 @@ import type { RoadSurface } from "../../../src/roads/height";
 import { say } from "../../../src/text/language";
 import type { RaceDesk } from "../../../src/race/desk";
 import { asVehicle, fakeVehicle, flatGame, GROUND, heightAt } from "./flatGame";
+import { lawOf } from "./players";
 import { wordsOf } from "../text/lines";
 
 type Touch = Solids["touch"];
@@ -87,21 +88,24 @@ function setup(from: Setup = {}) {
     simulation: { roofs: () => [], wrecks: [], ...people },
   };
   const patrol = {
-    ...{ held: false, places: [] as unknown[], boxes: [] as unknown[] },
+    ...{ places: [] as unknown[], boxes: [] as unknown[] },
     ...{ rollOver: vi.fn(), stopCar: vi.fn((): unknown => undefined) },
     takeKnocks: vi.fn((): unknown[] => []),
   };
-  const police = {
+  const law = {
     ...{ hit: vi.fn(), busy: false, holds: false, out: false, custody: undefined },
+    ...{ stopped: false, atTank: undefined as string | undefined },
     ...{ patrol: patrol as typeof patrol | undefined, step: note("police") },
     ...{ part: base.guard.part("police", { off: vi.fn() }), land: vi.fn() },
   };
+  const police = lawOf(law);
   const call = { cancel: vi.fn(), drives: vi.fn(() => false), step: note("called") };
   const keys = new Set(from.keys);
   const touch = { stick: { x: 0, y: 0 }, held: new Set<string>() };
+  const who = { play: base.play, actions: { pressed: keys, touched: touch } };
   const surface = from.surface ?? "carriageway";
   const parts = {
-    ...{ keys, touch, call, police, policeModel: { dent: vi.fn((): unknown => undefined) } },
+    ...{ who, call, police, policeModel: { dent: vi.fn((): unknown => undefined) } },
     posts: { at: vi.fn(), knockByCar: vi.fn() },
     breakables: {
       ...{ grid: createCarCollisionGrid([]), roofs: () => [], shoved: (): unknown[] => [] },
@@ -145,7 +149,7 @@ function setup(from: Setup = {}) {
   const move = (steps: number, view: Mode = "car") => {
     driving.move({ steps, view });
   };
-  return { ...game, ...parts, now, patrol, vehicle, driving, move, order, audio };
+  return { ...game, ...parts, keys, touch, now, patrol, vehicle, driving, move, order, audio };
 }
 
 const wearOf = (wear: Partial<WearState>) => ({ ...CLEAN_WEAR, ...wear });
@@ -202,6 +206,11 @@ describe("a step of the vehicle", () => {
     expect(bare.play.car.speed).toBeGreaterThan(0);
   });
 
+  it("REQ-104 asks the police for the case of its own player, and of nobody else", () => {
+    const { police, who } = setup();
+    expect(new Set(police.of.mock.calls.flat())).toEqual(new Set([who]));
+  });
+
   it("obeys nobody while the police hold the vehicle, or once the player is out (REQ-061)", () => {
     // REQ-099: the countdown of a race.
     const waits = setup({ keys: ["KeyW"] });
@@ -213,7 +222,7 @@ describe("a step of the vehicle", () => {
     waits.move(5);
     expect(waits.play.car.speed).toBeGreaterThan(0);
     const held = setup({ keys: ["KeyW"] });
-    held.patrol.held = true;
+    held.police.stopped = true;
     held.move(5);
     expect(held.play.car.speed).toBe(0);
     const out = setup({ keys: ["KeyW"], start: { mode: { ground: "walk", flying: false } } });
@@ -651,10 +660,10 @@ describe("the sounds of the vehicle", () => {
   });
 
   it("have the brakes on while the police hold it, or while another view shows", () => {
-    const { driving, audio, patrol } = setup({ keys: ["KeyW"], speed: 5, surface: "none" });
+    const { driving, audio, police } = setup({ keys: ["KeyW"], speed: 5, surface: "none" });
     driving.sound({ steps: 1, view: "walk" });
     expect(audio.update.mock.calls[0]?.[0]).toMatchObject({ throttle: 0, handbrake: true });
-    patrol.held = true;
+    police.stopped = true;
     driving.sound({ steps: 1, view: "car" });
     expect(audio.update.mock.calls[1]?.[0]).toMatchObject({ throttle: 0, handbrake: true });
   });

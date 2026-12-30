@@ -423,7 +423,7 @@ test("REQ-080 the game runs without roads, trees, rooms and crows, with blocked 
     await expect
       .poll(() => page.evaluate(() => window.__game?.inside?.phase), SLOW)
       .toBe("outside");
-    expect(modules.size).toBe(3);
+    expect(modules.size).toBe(4);
   });
 
   await test.step("the sports ground has no crows", async () => {
@@ -433,7 +433,7 @@ test("REQ-080 the game runs without roads, trees, rooms and crows, with blocked 
     // They load when the player comes near. A player near the door may ask for the rooms again, so
     // the module files count, not the problems.
     await place(page, -2160, -378, 0);
-    await expect.poll(() => modules.size, SLOW).toBe(4);
+    await expect.poll(() => modules.size, SLOW).toBe(5);
     await expect.poll(() => sports.length, SLOW).toBe(1);
     await expect.poll(() => caught(page, "files"), SLOW).toBeGreaterThan(before);
     await moves(page, 1);

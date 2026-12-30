@@ -16,6 +16,7 @@ import type { PostScene } from "../game/postScene";
 import { RADIUS } from "../game/walker";
 import type { Broken } from "../npc";
 import type { PeopleScene } from "../npc/scene";
+import type { Player } from "../players/player";
 import { parkedCarAt } from "../police/chase";
 import type { PoliceScene } from "../police/scene";
 import type { StreetLife } from "../street";
@@ -46,7 +47,9 @@ export interface EventGame {
 
 export interface EventOptions {
   readonly page: Pick<Window, "dispatchEvent">;
-  readonly police: Pick<PoliceScene, "hit" | "land" | "busy" | "custody">;
+  /** REQ-104: whose vehicle it is. */
+  readonly who: Pick<Player, "play">;
+  readonly police: Pick<PoliceScene, "of">;
   readonly posts: Pick<PostScene, "at" | "knockByCar">;
   readonly breakables: Pick<Breakables, "drop" | "parkedCars" | "shoved">;
   readonly breaking: Pick<ReturnType<typeof createBreakScene>, "press" | "breaks">;
@@ -73,7 +76,8 @@ export type EventHandlers = {
 
 export function createCarEvents(game: EventGame, options: EventOptions) {
   const { play, world, effects } = game;
-  const { police, posts, breakables, placeCar } = options;
+  const { posts, breakables, placeCar } = options;
+  const police = options.police.of(options.who);
   let explosions = 0;
   let respawns = 0;
   let blast = false;

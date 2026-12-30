@@ -13,6 +13,7 @@ import { RADIUS } from "../../../src/game/walker";
 import { crashStrength } from "../../../src/fx/shake";
 import type { Post } from "../../../src/street/posts";
 import { asVehicle, fakeVehicle, flatGame, GROUND, heightAt } from "./../game/flatGame";
+import { lawOf } from "../game/players";
 
 const HOME = { x: 50, z: 60 };
 const DRIVING: Play["mode"] = { ground: "car", flying: false };
@@ -37,7 +38,8 @@ function setup({ start, options, carDamage = true }: Setup = {}) {
     knockByCar: vi.fn((): unknown => ({ kind: "lamp", id: 3 })),
   };
   const parts = {
-    police: { hit: vi.fn(), land: vi.fn(), busy: false, custody },
+    police: lawOf({ hit: vi.fn(), land: vi.fn(), busy: false, custody }),
+    who: game,
     breakables: {
       drop: vi.fn((): number | undefined => 5),
       parkedCars: () => [PARKED],
@@ -347,7 +349,10 @@ describe("what the player breaks, for those who see it (REQ-088)", () => {
   it("is told to nobody when there are no people", () => {
     const events = createCarEvents(
       { ...setup(), npcs: { now: undefined } } as never,
-      { breaking: { breaks: () => ({ kind: "hedge", point: [3, 4] }) } } as never,
+      {
+        police: lawOf({}),
+        breaking: { breaks: () => ({ kind: "hedge", point: [3, 4] }) },
+      } as never,
     );
     expect(() =>
       events.breaks({}, {} as never, {} as never, 0, { mass: 1, width: 2 }),
@@ -381,7 +386,7 @@ describe("an explosion (REQ-020)", () => {
   it("ends an arrest scene (REQ-061)", () => {
     const custody = { breakOff: vi.fn() };
     const { send } = setup({
-      options: { police: { hit: vi.fn(), land: vi.fn(), busy: true, custody } },
+      options: { police: lawOf({ hit: vi.fn(), land: vi.fn(), busy: true, custody }) },
     });
     send(EXPLODE);
     expect(custody.breakOff).toHaveBeenCalledOnce();

@@ -95,6 +95,40 @@ function setup({
   };
 }
 
+describe("REQ-104 the case of each player", () => {
+  it("is for the first player what the police of the city do, at every moment", () => {
+    const { police, play, alert, until } = setup();
+    const own = police.of({ play });
+    expect(own).toBe(police);
+    expect(own.stopped).toBe(false);
+    alert();
+    until(() => police.patrol?.held === true);
+    expect([own.stopped, own.holds]).toEqual([true, true]);
+  });
+
+  it("is none for anybody else: nothing holds them, and what they do starts no chase", () => {
+    const { police, play, until, alert } = setup();
+    const other = police.of({ play: { ...play } });
+    for (const id of [1, 2, 3, 4]) other.hit("traffic", id);
+    other.alarm();
+    other.land(0, 9);
+    other.takeAway(0);
+    expect(police.patrol?.phase).toBe("idle");
+    alert();
+    until(() => police.holds);
+    expect([other.holds, other.busy, other.stopped, other.out, other.tookVehicle]).toEqual(
+      new Array(5).fill(false),
+    );
+    expect([other.atTank, other.custody]).toEqual([undefined, undefined]);
+    expect([other.empty(), other.officers()]).toEqual([[], []]);
+  });
+
+  it("holds nobody without the lanes of the streets", () => {
+    const { police } = setup({ squad: false });
+    expect(police.stopped).toBe(false);
+  });
+});
+
 describe("REQ-051 the chase in the game", () => {
   it("begins with the fourth hit in the vehicle, and not on foot", () => {
     const { police, alert, play } = setup();

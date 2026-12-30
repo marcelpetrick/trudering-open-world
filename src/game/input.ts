@@ -3,6 +3,7 @@ import type { CarInput } from "../car/physics";
 import { ACTIVATE, HELP_KEY, TAB } from "../input/keys";
 import { ownKeys } from "../input/keyStore";
 import { STANDARD_KEYS, placesOf, type Keys, type OwnId } from "../input/keyTable";
+import type { Actions } from "./actions";
 import type { MoveInput } from "./walker";
 
 /** Below this speed (m/s) the brake key drives the other way instead of braking. */
@@ -25,6 +26,11 @@ export const NO_TOUCH: TouchInput = Object.freeze({
   stick: Object.freeze({ x: 0, y: 0 }),
   held: new Set<string>(),
 });
+
+/** REQ-104: whose keys and touch controls are read: a player (src/players/player.ts). */
+export interface KeyHolder {
+  readonly actions: Pick<Actions, "pressed" | "touched">;
+}
 
 const clampUnit = (value: number) => Math.min(1, Math.max(-1, value));
 
@@ -57,10 +63,10 @@ export function isHelpToggle(key: {
 }
 
 /**
- * Turns the pressed key codes (KeyboardEvent.code) and the touch stick into a movement
+ * Turns the pressed key codes (KeyboardEvent.code) and the touch stick of a player into a movement
  * request. The stick is analog; the walker caps a sum longer than 1 at full speed.
  */
-export function moveInput(pressed: ReadonlySet<string>, touch: TouchInput = NO_TOUCH): MoveInput {
+export function moveInput({ actions: { pressed, touched: touch } }: KeyHolder): MoveInput {
   return {
     forward: Number(any(pressed, "forward")) - Number(any(pressed, "back")) - touch.stick.y,
     strafe: Number(any(pressed, "right")) - Number(any(pressed, "left")) + touch.stick.x,
@@ -69,22 +75,22 @@ export function moveInput(pressed: ReadonlySet<string>, touch: TouchInput = NO_T
 }
 
 /** True while R or the touch repair button is held (REQ-030). */
-export function repairPressed(pressed: ReadonlySet<string>, touch: TouchInput = NO_TOUCH): boolean {
+export function repairPressed({ actions: { pressed, touched: touch } }: KeyHolder): boolean {
   return any(pressed, "repair") || touch.held.has("repair");
 }
 
 /** True while Q is held: from a vehicle the player looks straight back (REQ-061). */
-export function looksBack(pressed: ReadonlySet<string>): boolean {
+export function looksBack({ actions: { pressed } }: KeyHolder): boolean {
   return any(pressed, "lookBack");
 }
 
 /** True while Space or the touch Jump button is held: charges the pogo jump (REQ-047). */
-export function jumpHeld(pressed: ReadonlySet<string>, touch: TouchInput = NO_TOUCH): boolean {
+export function jumpHeld({ actions: { pressed, touched: touch } }: KeyHolder): boolean {
   return any(pressed, "jump") || touch.held.has("jump");
 }
 
 /** The airplane (REQ-057): 1 rises, -1 sinks (Space and C, or the touch up and down buttons). */
-export function flyRise(pressed: ReadonlySet<string>, touch: TouchInput = NO_TOUCH): number {
+export function flyRise({ actions: { pressed, touched: touch } }: KeyHolder): number {
   return (
     Number(any(pressed, "climb") || touch.held.has("ascend")) -
     Number(any(pressed, "sink") || touch.held.has("descend"))
@@ -113,9 +119,9 @@ export function routeKey(
  * pedal as S.
  */
 export function carInput(
-  pressed: ReadonlySet<string>,
+  { actions: { pressed, touched } }: KeyHolder,
   speed: number,
-  touch: TouchInput = NO_TOUCH,
+  touch: TouchInput = touched,
 ): CarInput {
   const pedal =
     Number(any(pressed, "forward") || touch.held.has("accelerate")) -

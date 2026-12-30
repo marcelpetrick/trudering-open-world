@@ -19,7 +19,8 @@ import type { createGuard } from "../guard";
 import type { OpenHouse, Porch } from "../inside/porch";
 import type { PeopleScene } from "../npc/scene";
 import type { NpcSimulation } from "../npc/simulation";
-import type { PoliceScene } from "../police/scene";
+import type { Player } from "../players/player";
+import type { PoliceCase } from "../police/scene";
 import { markMovers } from "../shadows";
 import type { StreetLife } from "../street";
 import type { Breakables } from "../street/breakables";
@@ -99,10 +100,13 @@ export interface TakeOptions {
   readonly on: boolean;
   /** The vehicles of the player are in it. */
   readonly group: Group;
-  readonly police: Pick<
-    PoliceScene,
-    "holds" | "tookVehicle" | "empty" | "takeAway" | "officers" | "alarm"
-  >;
+  /** REQ-104: who takes the cars. */
+  readonly who: Pick<Player, "play">;
+  readonly police: {
+    of(
+      who: Pick<Player, "play">,
+    ): Pick<PoliceCase, "holds" | "tookVehicle" | "empty" | "takeAway" | "officers" | "alarm">;
+  };
   readonly breakables: Pick<
     Breakables,
     "standVehicle" | "parkedCars" | "parkedWhole" | "parkedHealth" | "takeParked" | "shoved"
@@ -127,7 +131,8 @@ const isLeft = (car: TakenCar | Left): car is Left => "vehicle" in car;
 
 export function createTakeCar(game: TakeGame, options: TakeOptions) {
   const { play, npcs } = game;
-  const { breakables, police, streetLife, group } = options;
+  const { breakables, streetLife, group } = options;
+  const police = options.police.of(options.who);
   const { insideFootprint } = game.world.collider;
   let left: readonly Left[] = [];
   let loan: Loan | undefined;

@@ -27,6 +27,7 @@ import { tankGround } from "../npc/tankGround";
 import type { FrameProfile } from "../perf/frameProfile";
 import type { Solids } from "../plane/solids";
 import type { createPoliceModel } from "../police/model";
+import type { Player } from "../players/player";
 import type { PoliceScene } from "../police/scene";
 import type { StreetLife } from "../street";
 import type { Breakables } from "../street/breakables";
@@ -73,11 +74,10 @@ export interface CalledCar {
 }
 
 export interface DrivingOptions extends Omit<EventOptions, "phases" | "placeCar"> {
-  readonly keys: ReadonlySet<string>;
-  readonly touch: TouchInput;
+  /** REQ-104: who drives: their keys, and their case at the police. */
+  readonly who: Pick<Player, "play" | "actions">;
   readonly call: CalledCar;
-  readonly police: EventOptions["police"] &
-    Pick<PoliceScene, "part" | "patrol" | "holds" | "out" | "step" | "atTank">;
+  readonly police: EventOptions["police"] & Pick<PoliceScene, "part" | "patrol" | "step">;
   readonly policeModel: Pick<ReturnType<typeof createPoliceModel>, "dent"> | undefined;
   readonly breakables: EventOptions["breakables"] & Pick<Breakables, "grid" | "roofs">;
   readonly breaking: EventOptions["breaking"] &
@@ -113,7 +113,10 @@ export interface DrivingOptions extends Omit<EventOptions, "phases" | "placeCar"
 
 export function createDriving(game: DrivingGame, options: DrivingOptions) {
   const { play, world, npcs, player } = game;
-  const { keys, touch, call, police, breakables, breaking, panelDebris, stunts, profile } = options;
+  const { who, call, police, breakables, breaking, panelDebris, stunts, profile } = options;
+  const touch = who.actions.touched;
+  /** What the police have to do with this player; the patrol drives for the whole city. */
+  const own = police.of(who);
   const { contains } = world.area;
   /** The turn of each wheel. */
   const phases = WHEEL_NAMES.map(() => 0);
@@ -221,8 +224,8 @@ export function createDriving(game: DrivingGame, options: DrivingOptions) {
     play.boost?.gas ? { ...touch, held: new Set([...touch.held, "accelerate"]) } : touch;
   /** The keys while the player sits at the wheel, and neither the police nor a countdown holds them. */
   const input = (atWheel: boolean) =>
-    atWheel && !police.patrol?.held && !play.race?.holds
-      ? carInput(keys, play.car.speed, pedals())
+    atWheel && !own.stopped && !play.race?.holds
+      ? carInput(who, play.car.speed, pedals())
       : DRIVERLESS;
   /** Nothing hurts the bicycle (REQ-093), so it has no health to show or to repair. */
   const canBreak = () => play.vehicle.spec.damageShare > 0;
@@ -326,7 +329,7 @@ export function createDriving(game: DrivingGame, options: DrivingOptions) {
   function move({ steps, view }: Pick<PlayerMoment, "steps" | "view">) {
     profile?.begin("car");
     // Anything else that happens to the player ends the drive of the called car.
-    const waits = view === "walk" && !play.chute && !play.toss?.figure && !police.holds;
+    const waits = view === "walk" && !play.chute && !play.toss?.figure && !own.holds;
     if (!waits || play.session.wreck !== undefined) call.cancel();
     const thrown = play.toss?.vehicle;
     if (thrown) {
@@ -361,7 +364,7 @@ export function createDriving(game: DrivingGame, options: DrivingOptions) {
     }
     if (steps > 0) place(steps * STEP);
     play.vehicle.showDamage(play.session.damage, steps * STEP, events.separation);
-    play.vehicle.seat(player().state === "car" && play.session.wreck === undefined && !police.out);
+    play.vehicle.seat(player().state === "car" && play.session.wreck === undefined && !own.out);
     profile?.end("car");
   }
 
@@ -387,7 +390,7 @@ export function createDriving(game: DrivingGame, options: DrivingOptions) {
     chase: ({ seconds }: Pick<PlayerMoment, "seconds">) => {
       const { car, chase, vehicle } = play;
       const rear = updateChaseCamera(car, vehicle.root.position.y, seconds, chase, vehicle.spec);
-      const { atTank } = police;
+      const { atTank } = own;
       if (atTank === undefined || atTank === "back") aside = undefined;
       else if (aside === undefined) {
         game.solids.prepare(car.x, car.z);
@@ -395,7 +398,7 @@ export function createDriving(game: DrivingGame, options: DrivingOptions) {
       }
       const look = stepLook(chase?.look ?? AHEAD, {
         ...{ seconds, speed: car.speed, aside: aside ?? 0 },
-        ...{ back: looksBack(keys), calm: options.calm() },
+        ...{ back: looksBack(who), calm: options.calm() },
       });
       if (look.yaw + look.swing !== 0 || look.pitch !== 0) game.solids.prepare(car.x, car.z);
       const { eye, target, reach } = lookView(rear, car, look, seconds, walls);
@@ -431,9 +434,9 @@ export function createDriving(game: DrivingGame, options: DrivingOptions) {
     /** REQ-030: hold R in the car or within 4 m of it: from 0 to 100 % in 3 s. */
     repair: ({ seconds, view }: Pick<PlayerMoment, "seconds" | "view">) => {
       repairing =
-        repairPressed(keys, touch) &&
+        repairPressed(who) &&
         canBreak() &&
-        !police.busy &&
+        !own.busy &&
         !play.chute &&
         canRepair(
           view,

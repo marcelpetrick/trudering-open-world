@@ -1068,6 +1068,24 @@ The diagrams are Mermaid flowcharts with the C4 level in the text above and the 
    if (!game.rules.repair) return;
    ```
 
+5. The police and the keys. Both take the player as an argument. `of` gives the police as this player meets them. They chase only the first player so far, and nothing holds the others:
+
+   ```ts
+   if (game.police.of(player).busy) return; // src/police/scene.ts, PoliceCase
+   const wish = moveInput(player); // src/game/input.ts
+   ```
+
+**The parts of one player.** [main.ts](../src/main.ts) makes each of them with a call, and a second player is a second call. The parts that a race does not need ask the rules, and their place takes [`NO_PASTIMES`](../src/players/noPastimes.ts):
+
+| Call | File | What it makes |
+|---|---|---|
+| `createPerson` | [open.ts](../src/players/open.ts) | The `Player` with their walker: `walkerWorld`, `walkerFrame`, `pogoFrame` and `drawn()` |
+| `openFigure` | [open.ts](../src/players/open.ts) | Their figure in the scene |
+| `createSeats` | [open.ts](../src/players/open.ts) | The way into a vehicle and out of it, and the key F |
+| `createOnFoot` | [onFoot.ts](../src/players/onFoot.ts) | Their steps on foot and in a house, and the view around them |
+| `openPastimes` | [pastimes.ts](../src/players/pastimes.ts) | The cats, the picnic, the pogo stick and the airplane; `addToys` puts the models into the scene |
+| `openDisplay`, `openControls`, `openMenus` | [page.ts](../src/ui/page.ts) | The mode, the health and the dial; the touch controls and the key help; the menus and the maps |
+
 **The words of a slot** in [frame.ts](../src/game/frame.ts). The lists write `...CITY`, `...PLAYER` or `...VIEW` for the scope, which keeps the start code small:
 
 | Word | The slot runs | Its work gets |

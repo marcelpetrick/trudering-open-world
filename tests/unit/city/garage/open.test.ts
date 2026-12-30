@@ -15,7 +15,7 @@ import { createTakeCar } from "../../../../src/game/takeCar";
 import { createBreakables } from "../../../../src/street/breakables";
 import { emptyStreetLife, LENS_HEIGHT } from "../../../../src/street/furniture";
 import { asVehicle, fakeVehicle, flatGame, GROUND, heightAt } from "../../game/flatGame";
-import { gameOfOne } from "../../game/players";
+import { gameOfOne, lawOf } from "../../game/players";
 
 type Shown = NonNullable<Window["__game"]>;
 const FRONT = HOUSE.length / 2;
@@ -50,10 +50,11 @@ function setup({ compiled = Promise.resolve() } = {}) {
       ...{ carSpawn: { x: 0, z: 0, heading: 0 }, porch: () => undefined, cancelCall: vi.fn() },
       placeCar: vi.fn(),
       makeOfMenu: () => undefined,
-      police: {
+      who: base,
+      police: lawOf({
         ...{ holds: false, tookVehicle: false, empty: () => [], takeAway: vi.fn() },
         ...{ officers: () => [], alarm: vi.fn() },
-      },
+      }),
       getIn: () => {
         play.mode = { ground: "car", flying: false };
         state.seat = "tank";

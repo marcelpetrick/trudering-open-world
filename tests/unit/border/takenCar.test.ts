@@ -7,6 +7,7 @@ import { FLIGHT_STEPS } from "../../../src/border/arc";
 import { createTakeCar, type TakeGame, type TakeOptions } from "../../../src/game/takeCar";
 import type { TakeableCar } from "../../../src/npc/simulation";
 import { asVehicle, fakeVehicle } from "../game/flatGame";
+import { lawOf } from "../game/players";
 import { DRIVING, edgeGame, LINE_Z } from "./edgeGame";
 
 /** The driver is out so many steps after F, and the player sits down 0.7 s later: at step 72. */
@@ -37,7 +38,7 @@ async function crossing(crossAt: number) {
     {
       ...{ on: true, group: new Group(), carSpawn: { x: 0, z: 0, heading: 0 } },
       ...{ otherShapes: () => 0, porch: () => undefined, cancelCall: vi.fn(), placeCar: vi.fn() },
-      police: { holds: false, tookVehicle: false, empty: () => [], officers: () => [] },
+      police: lawOf({ holds: false, tookVehicle: false, empty: () => [], officers: () => [] }),
       breakables: { standVehicle: () => () => undefined, parkedCars: () => [] },
       ...{ streetLife: undefined, makeOfMenu: () => undefined },
       getIn: () => (play.mode = DRIVING),
