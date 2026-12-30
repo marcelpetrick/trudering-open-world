@@ -429,10 +429,10 @@ The wish of the owner of 2026-12-29, for v0.41.0. Bicycles to borrow (REQ-101) a
 | 69 | Two larger transporters in the traffic (REQ-103) | as step 68 | done (0.40.24): a high van and a box van of 6.5 m, on the lanes where they fit. Their sizes, colours and number are an assumption (A-400) |
 | 70 | The game for several players: tasks T1 to T12 of [the design](split-screen-design.md#8-the-tasks) (REQ-104, [D-058](decisions.md#decisions)) | the recorded run, the reference pictures and the speed for one player are as before | done (0.40.17 to 0.40.29): players, city, views and modes are layers of their own, and the crowd lives in fixed steps. The recorded runs of the crowd get new texts |
 | 71 | Own keys in the options: T5 and T17 (REQ-106) | they are the same after the page is opened again | done: the keys of one player, of red and of blue, each with its own set |
-| 72 | The split-screen race that can be played: T13 to T15 | two people drive three laps on one computer, by day and at night | done (0.40.25 to 0.40.28): the race runs by day and at night, with an engine and a police case for each player. The findings of the review are being mended |
+| 72 | The split-screen race that can be played: T13 to T15 | two people drive three laps on one computer, by day and at night | done (0.40.25 to 0.40.28): the race runs by day and at night, with an engine and a police case for each player. The findings of the [reviews](reviews/2026-12-30.md) are mended |
 | 73 | The tank garage: T16 (REQ-105) | E opens it, also in free roam | done (0.40.25): red and blue open it, and E opens it in free roam |
 | 74 | Names, best times and Race Again: T18, T19 | the best times stay, and the city is fresh | done (0.40.25): names, ten best times in the browser, and Race Again loads the page again, so the city is fresh |
-| 75 | Speed and acceptance of the race: T20, T21 | each sentence of [the wish](split_screen_mode.md) has a check | in work |
+| 75 | Speed and acceptance of the race: T20, T21 | each sentence of [the wish](split_screen_mode.md) has a check | done (0.40.33 to 0.40.42): measured, documented and reviewed ([reviews](reviews/2026-12-30.md)). Open: the race of the owner on a real keyboard |
 
 **Order:** the owner wants to race on the morning of 2026-12-30. So steps 70 to 72 come first; steps 73 to 75 may follow in the next release. A part that is not adapted yet stays off in the race.
 

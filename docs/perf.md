@@ -1381,7 +1381,31 @@ All three hold 60 pictures per second in all five scenes: the median interval is
 
 ### v0.41.0 against v0.40.0
 
-**Open: the scenes are not measured yet.** The release measurement comes here before the tag, in a table like that of [v0.40.0](#v0400-against-v0390): the same laptop, both builds in turn, by day and at night. Measure the race for two as well; [scenes.ts](../tests/perf/scenes.ts) has no scene with two views yet.
+On 2026-12-30 both builds ran in turn on the same laptop with its graphics card, three runs each by day and one at night (load 1 to 10, because tests of another task ran in some of them). v0.41.0 is the build of 0.40.39. The columns are as in the [section on v0.38.0](#v0380-against-v0370), in ms per picture:
+
+| Scene | Graphics card: v0.40.0 → v0.41.0 | Processor, lowest run |
+|---|---|---|
+| start | 10.6 → 10.3 | 4.1 → 4.6 |
+| drive50 | 10.0 → 10.2 | 4.7 → 5.2 |
+| junction | 10.9 → 10.6 | 4.4 → 5.1 |
+| tenCars | 10.3 → 10.4 | 6.2 → 6.3 |
+| planeLow | 9.7 → 9.9 | 4.4 → 3.9 |
+| forest | 10.5 → 10.7 | 2.9 → 2.5 |
+| crash | 9.7 → 10.0 | 5.2 → 5.1 |
+| start, at night | 10.2 → 11.1 | 6.1 → 5.1 |
+| drive50, at night | 10.7 → 10.5 | 4.7 → 5.3 |
+| junction, at night | 11.1 → 10.9 | 4.3 → 4.8 |
+
+Both builds hold 60 pictures per second in all scenes. The graphics card needs the same time: the differences go both ways. The processor needs up to 0.8 ms more where many people and cars are near, because the crowd takes [fixed steps](split-screen-design.md) now and the code asks for each player. The memory that the code uses and drops grew by 13 %, from 225 to 255 KB for each picture at the start.
+
+**The race for two** on the same laptop (Intel Iris Xe) in a window of 1920 × 1080, 15 s with both cars on the way:
+
+| Light | Pictures per second | Middle | Slowest 5 % over | Longest |
+|---|---:|---:|---:|---:|
+| day | 59.8 | 16.7 ms | 21.4 ms | 52.5 ms |
+| night | 59.9 | 16.7 ms | 23.5 ms | 41.4 ms |
+
+This was measured by hand with a script outside the repository; [scenes.ts](../tests/perf/scenes.ts) has no scene with two views yet.
 
 Measured so far, on 2026-12-30 with the build of 0.40.29:
 
