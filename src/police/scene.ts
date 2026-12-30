@@ -79,6 +79,12 @@ export function createPoliceScene(game: PoliceGame, { model, ...parts }: PoliceP
    * picture shows its place empty. So no other car gets the place before, however many steps that takes.
    */
   const drawn = new Set<number>();
+  const markPlaces = (now: readonly Running[]) => {
+    for (const [, { own }] of now)
+      own.forEach((pose, slot) => {
+        if (pose) drawn.add(slot);
+      });
+  };
   const part = game.guard.part("police", {
     off() {
       // The cars of whoever has left are gone too.
@@ -197,10 +203,7 @@ export function createPoliceScene(game: PoliceGame, { model, ...parts }: PoliceP
    */
   function lookBeside(now: readonly Running[]) {
     const isActive = ([, patrol]: Running) => patrol.phase !== "idle" || patrol.poses.length > 0;
-    for (const [, { own }] of now)
-      own.forEach((pose, slot) => {
-        if (pose) drawn.add(slot);
-      });
+    markPlaces(now);
     const given = shares.step(
       now.filter(isActive).map(([{ who }, patrol]) => {
         return { id: who.id, points: patrol.points, wanted: patrol.flashing };
@@ -337,6 +340,7 @@ export function createPoliceScene(game: PoliceGame, { model, ...parts }: PoliceP
         ticks * STEP,
       );
       drawn.clear();
+      markPlaces(now);
       // Nobody listens where a player was who has left.
       const ears = cases.filter(({ closed }) => !closed).map((one) => one.ear());
       const sirens = now.flatMap(([, patrol]) => patrol.sirens(...ears));

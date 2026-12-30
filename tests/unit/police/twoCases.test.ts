@@ -54,8 +54,22 @@ function person(id: number, z: number, shared: object) {
 }
 type Person = ReturnType<typeof person>;
 
+interface CityOptions {
+  readonly turned?: boolean;
+  readonly rules?: typeof CITY_RACE_RULES;
+  readonly red?: number;
+  readonly blue?: number;
+  readonly canSee?: (x: number, z: number) => boolean;
+}
+
 /** Red in the north and blue in the south of one long street; `turned` has blue first in the list. */
-function city({ turned = false, rules = CITY_RACE_RULES, red = -300, blue = 250 } = {}) {
+function city({
+  turned = false,
+  rules = CITY_RACE_RULES,
+  red = -300,
+  blue = 250,
+  canSee = (): boolean => false,
+}: CityOptions = {}) {
   const { guard, parts } = flatGame();
   const options = { policeChases: true, arrestScene: true };
   const audio = { siren: vi.fn(), setMode: vi.fn(), crash: vi.fn(), shout: vi.fn() };
@@ -68,7 +82,7 @@ function city({ turned = false, rules = CITY_RACE_RULES, red = -300, blue = 250 
   const shared = {
     ...{ guard, audio, rules, gameOptions: { current: options } },
     npcs: { ...npcs, cars: () => [], everybody: () => [] },
-    ...{ sight: { canSee: () => false }, solids: { prepare: vi.fn(), touch: () => 0 } },
+    ...{ sight: { canSee }, solids: { prepare: vi.fn(), touch: () => 0 } },
   };
   const all = (): PolicePose[] => police.places.filter((pose) => pose !== undefined);
   // The vehicles of both are solid for everybody, as in the race.
@@ -200,6 +214,50 @@ describe("REQ-104 a case at the police for each of two players", () => {
       expect(handed).toEqual([]);
       expect(posesOf(all, RED).length).toBeLessThan(POLICE.most);
     }
+  });
+
+  it("does so too when a car ends before the police move, and the other case waits for a place", () => {
+    let sees: (z: number) => boolean = () => false;
+    const all = city({ red: -600, blue: -100, canSee: (_x, z) => sees(z) });
+    const { RED, BLUE, police, caseOf } = all;
+    all.alert(RED);
+    const land = (speed: number) => {
+      const boxes = caseOf(RED).patrol?.boxes ?? [];
+      const mine = posesOf(all, RED).at(-1);
+      caseOf(RED).land(
+        boxes.findIndex(({ x, z }) => x === mine?.x && z === mine.z),
+        speed,
+      );
+    };
+    const owners = () =>
+      Array.from({ length: POLICE.most }, (_, slot) =>
+        [RED, BLUE].findIndex((whom) => caseOf(whom).patrol?.own[slot]),
+      );
+    const handed: string[] = [];
+    let shown: number[] = [];
+    let since = 0;
+    for (let step = 1; since < 1500; step++) {
+      RED.drive(30);
+      BLUE.drive(30);
+      if (since > 0) since += 1;
+      if (since === 0 && posesOf(all, RED).length === POLICE.most) {
+        // Red sees all their cars, so none of them goes for the share of blue.
+        all.alert(BLUE);
+        since = 1;
+        sees = (z) => Math.abs(z - RED.play.car.z) < 250;
+      } else if (since === 0 && step % 150 === 149) land(5);
+      else if (since % 137 === 136) land(20);
+      const before = shown;
+      police.step();
+      shown = owners();
+      police.draw({ ticks: step });
+      shown.forEach((owner, slot) => {
+        const last = before[slot] ?? -1;
+        if (owner >= 0 && last >= 0 && owner !== last) handed.push(`${slot}: ${last} to ${owner}`);
+      });
+    }
+    expect(handed).toEqual([]);
+    expect(posesOf(all, BLUE).length).toBeGreaterThan(0);
   });
 
   it("goes the same way when the list is turned round, to the last bit", () => {
