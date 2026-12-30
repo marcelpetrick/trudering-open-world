@@ -18,6 +18,39 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.42.0",
+    changes: [
+      "Race for two: the arches are chequered in black and white, and the bars have names.",
+      "The garage tank fires paint in the race: red with T, blue with the comma key.",
+      "The police hunt both of you, and the worse one harder. They film blue's arrest too.",
+      "Each race begins by day or at night, by chance.",
+      "The race asks less of your computer, which helps a slower one to keep up.",
+    ],
+    texts: {
+      hr: [
+        "Utrka udvoje: vrata su u crno-bijelim kvadratima, a trake imaju nazive.",
+        "Tenk iz garaže u utrci puca bojom: crveni tipkom T, plavi tipkom za zarez.",
+        "Policija lovi oboje, a goreg jače. Sada snima i uhićenje plavog vozača.",
+        "Svaka utrka slučajno počinje danju ili noću.",
+        "Utrka manje opterećuje računalo, što pomaže sporijim računalima.",
+      ],
+      zh: [
+        "双人比赛：拱门改成黑白方格，速度、加速和车况都标出了名称。",
+        "比赛中车库里的坦克可以发射颜料：红方按 T，蓝方按逗号键。",
+        "警察会追你们两个，谁更坏就派更多警车追谁。蓝方被抓也有镜头了。",
+        "每场比赛随机在白天或夜晚开始。",
+        "比赛对电脑的要求更低，慢一点的电脑也更跟得上。",
+      ],
+      de: [
+        "Rennen zu zweit: Die Tore sind schwarz-weiß kariert, und die Balken haben Namen.",
+        "Der Panzer aus der Garage schießt im Rennen mit Farbe: Rot mit T, Blau mit Komma.",
+        "Die Polizei jagt euch beide, den Schlimmeren stärker. Auch Blau wird jetzt gefilmt.",
+        "Jedes Rennen beginnt zufällig bei Tag oder bei Nacht.",
+        "Das Rennen fordert den Computer weniger. Das hilft langsameren Geräten.",
+      ],
+    },
+  },
+  {
     version: "0.41.0",
     released: "2026-12-30T08:43:38Z",
     changes: [
