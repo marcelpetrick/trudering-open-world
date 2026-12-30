@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// REQ-103, REQ-026 on the shipped map with the lights of the game: the school bus finds its way, touches
-// nobody, stays on the street, and no queue behind it lasts.
+// REQ-103, REQ-026 on the shipped map with the lights of the game: the school bus and the larger vans
+// find their way, touch nobody, stay on the street, and no queue behind them lasts.
 import { expect, it } from "vitest";
-import { BUGGY, BUS, RED_CAR } from "../../../src/cars/carShapes";
+import { BOX_VAN, BUGGY, BUS, HIGH_VAN, RED_CAR } from "../../../src/cars/carShapes";
 import { boxGap, type Box } from "../../../src/cars/collision";
+import { BUS_BODY, VAN_BODY } from "../../../src/game/menuTraffic";
 import { joinCutEnds } from "../../../src/npc/cutEnds";
 import {
   TRAFFIC_SHARE,
@@ -26,26 +27,42 @@ const world = loadRealWorld();
 const { surfaceAt } = loadRealStops().world;
 const graph = joinCutEnds(world.graph);
 const shares = trafficShares(graph);
-const body = { halfLength: 5, halfWidth: 1.25, front: 2.7, rear: -2.5 };
-const ways = longWays(graph, body, surfaceAt);
+const [busWays, vanWays] = [BUS_BODY, VAN_BODY].map((body) => longWays(graph, body, surfaceAt)) as [
+  ReadonlySet<number>,
+  ReadonlySet<number>,
+];
 const [START, , MOST] = LEVELS.high;
 /** Beside Wasserburger Landstraße, and as long (s) as anybody stands there without buses, too. */
 const PLACE = { x: 144, z: -293 };
 const MOST_WAIT = 210;
+/** Between the school and Wasserburger Landstraße, with many side streets. */
+const SIDE_STREETS = { x: 230, z: -330 };
 
-it("there are kilometres of main streets for the bus, and from each lane a way goes on", () => {
-  const metres = [...ways]
-    .filter((at) => !(graph.lanes[at] as Lane).junction && shares[at] === TRAFFIC_SHARE.main)
-    .reduce((sum, at) => sum + (graph.lanes[at] as Lane).length, 0);
-  expect(metres).toBeGreaterThan(3000);
-  for (const at of ways)
-    expect((graph.lanes[at] as Lane).next.some((on) => ways.has(on))).toBe(true);
-});
+it.each([
+  ["the bus", busWays, 3000, 60_000],
+  ["the larger vans", vanWays, 9000, 130_000],
+])(
+  "there are kilometres of streets for %s, and from each lane a way goes on",
+  (_, ways, ...most) => {
+    const metres = [true, false].map((main) =>
+      [...ways]
+        .filter((at) => !(graph.lanes[at] as Lane).junction)
+        .filter((at) => (shares[at] === TRAFFIC_SHARE.main) === main)
+        .reduce((sum, at) => sum + (graph.lanes[at] as Lane).length, 0),
+    );
+    expect(metres[0]).toBeGreaterThan(most[0]);
+    expect(metres[1]).toBeGreaterThan(most[1]);
+    for (const at of ways)
+      expect((graph.lanes[at] as Lane).next.some((on) => ways.has(on))).toBe(true);
+  },
+);
 
-/** How far (m) the corners of a bus are off the asphalt at most, where its lane has some. */
-function overhang({ x, z, heading }: Box, lanes: readonly Lane[]) {
+/** How far (m) the corners of a long vehicle are off the asphalt at most, where its lane has some. */
+function overhang({ x, z, heading, halfLength, halfWidth }: Box, lanes: readonly Lane[]) {
   const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
-  const corners = [1, -1].flatMap((side) => [5, -5].map((along) => [side * 1.25, along] as const));
+  const corners = [1, -1].flatMap((side) =>
+    [1, -1].map((along) => [side * halfWidth, along * halfLength] as const),
+  );
   return Math.max(
     ...corners.map(([side, along]) => {
       const [cx, cz] = [x + along * sin + side * cos, z + along * cos - side * sin];
@@ -66,7 +83,13 @@ function overhang({ x, z, heading }: Box, lanes: readonly Lane[]) {
   );
 }
 
-it("two buses drive among 45 cars for six minutes: they touch nobody, and nobody stands for good", () => {
+/** Six minutes with 45 cars, among them these types. */
+function drive(
+  kinds: readonly number[],
+  watched: readonly number[],
+  ways: ReadonlySet<number>,
+  place = PLACE,
+) {
   let now = 0;
   const { lights, walkLight } = lightsOf(world, () => now);
   const npc = createNpcSimulation(graph, {
@@ -78,14 +101,14 @@ it("two buses drive among 45 cars for six minutes: they touch nobody, and nobody
     pedestrianRing: { ...PEDESTRIAN_RING, target: 0 },
   });
   npc.want({ cars: MOST?.cars ?? 0, people: 0 }, true);
-  for (const kind of [RED_CAR, BUGGY, BUS]) npc.admit(kind, ways);
+  for (const kind of kinds) npc.admit(kind, kind === BUS ? busWays : vanWays);
   const seen = new Set<number>();
   let stood = new Map<number, number>();
-  const most = { stood: 0, busStood: 0, buses: 0, off: 0 };
+  const most = { stood: 0, longStood: 0, long: 0, off: 0 };
   let [touching, metres] = [0, 0];
   for (let i = 0; i < 360 / DT; i++) {
     now = i * DT;
-    npc.step(DT, alone(PLACE));
+    npc.step(DT, alone(place));
     if (i % 30 !== 0) continue;
     const { cars } = npc;
     const boxes = npc.carBoxes();
@@ -93,13 +116,13 @@ it("two buses drive among 45 cars for six minutes: they touch nobody, and nobody
       cars.map(({ id, speed }) => [id, speed < 0.1 ? (stood.get(id) ?? 0) + 1 : 0] as const),
     );
     most.stood = Math.max(most.stood, ...stood.values());
-    const buses = cars.flatMap((car, k) => (car.variant === BUS ? [{ car, k }] : []));
-    most.buses = Math.max(most.buses, buses.length);
-    for (const { car, k } of buses) {
+    const long = cars.flatMap((car, k) => (watched.includes(car.variant) ? [{ car, k }] : []));
+    most.long = Math.max(most.long, long.length);
+    for (const { car, k } of long) {
       const box = boxes[k] as Box;
       seen.add(car.id);
       metres += car.speed;
-      most.busStood = Math.max(most.busStood, stood.get(car.id) as number);
+      most.longStood = Math.max(most.longStood, stood.get(car.id) as number);
       expect(ways).toContain(car.lane);
       const lanes = [...(car.trail ?? []), car.lane, ...car.route].map(
         (at) => graph.lanes[at] as Lane,
@@ -108,11 +131,28 @@ it("two buses drive among 45 cars for six minutes: they touch nobody, and nobody
       touching += boxes.filter((other, at) => at !== k && boxGap(box, other) <= 0).length;
     }
   }
-  expect(most.buses).toBe(2);
-  expect(seen.size).toBeGreaterThan(2);
-  expect(metres).toBeGreaterThan(1000);
-  expect(touching).toBe(0);
-  expect(most.off).toBeLessThanOrEqual(1.5);
-  expect(most.stood).toBeLessThan(MOST_WAIT);
-  expect(most.busStood).toBeLessThan(90);
+  return { ...most, seen: seen.size, touching, metres };
+}
+
+it("two buses drive among 45 cars for six minutes: they touch nobody, and nobody stands for good", () => {
+  const all = drive([RED_CAR, BUGGY, BUS], [BUS], busWays);
+  expect(all.long).toBe(2);
+  expect(all.seen).toBeGreaterThan(2);
+  expect(all.metres).toBeGreaterThan(1000);
+  expect(all.touching).toBe(0);
+  expect(all.off).toBeLessThanOrEqual(1.5);
+  expect(all.stood).toBeLessThan(MOST_WAIT);
+  expect(all.longStood).toBeLessThan(90);
+}, 120_000);
+
+it("the larger vans drive among them just as well", () => {
+  const vans = [HIGH_VAN, BOX_VAN];
+  const all = drive([RED_CAR, BUGGY, BUS, ...vans], vans, vanWays, SIDE_STREETS);
+  expect(all.long).toBeGreaterThan(3);
+  expect(all.seen).toBeGreaterThan(15);
+  expect(all.metres).toBeGreaterThan(3000);
+  expect(all.touching).toBe(0);
+  expect(all.off).toBeLessThanOrEqual(0.5);
+  expect(all.stood).toBeLessThan(MOST_WAIT);
+  expect(all.longStood).toBeLessThan(90);
 }, 120_000);

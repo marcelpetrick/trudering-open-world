@@ -18,6 +18,7 @@ import { bicycle } from "../../../src/car/bicycleSpec";
 import { bus } from "../../../src/car/busSpec";
 import { buggy, redHatchback, tank, vehicleSpec, type VehicleId } from "../../../src/car/spec";
 import { takenSpec, type TakenType } from "../../../src/car/taken";
+import { BUGGY, BUS, RED_CAR } from "../../../src/cars/carShapes";
 import type { Play } from "../../../src/game/play";
 import { VEHICLE_STORAGE_KEY } from "../../../src/game/vehicleChoice";
 import { CAR_COLOURS, PAINT_STORAGE_KEY } from "../../../src/missions/paint";
@@ -377,9 +378,9 @@ describe("the vehicle that the menu marks and that gets its decal", () => {
 
 describe("REQ-103 two vehicles of one kind", () => {
   it.each([
-    [9, redHatchback],
-    [10, buggy],
-    [11, bus],
+    [RED_CAR, redHatchback],
+    [BUGGY, buggy],
+    [BUS, bus],
   ])(
     "the menu marks only the own one, and gives it when the player has %s from the traffic",
     async (type, own) => {
@@ -671,7 +672,7 @@ describe("a change to a vehicle that has not loaded yet (REQ-073)", () => {
   it("leaves a bus of the traffic when an error is in that of the menu (REQ-103)", async () => {
     const { change, parts, play, garage } = await changeOf();
     await change("bus");
-    const taken = asVehicle(fakeVehicle(takenSpec(11)));
+    const taken = asVehicle(fakeVehicle(takenSpec(BUS)));
     change.take(taken, 100);
     parts.breakNext("school bus");
     garage.models.take("bus").repair();

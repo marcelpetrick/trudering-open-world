@@ -5,7 +5,7 @@
  * feel different from another. The table of the results is in docs/tech.md.
  */
 import { CAR_DESIGNS, type CarDesign } from "../cars/carDesigns";
-import { CAR_SHAPES, POLICE_VARIANT, RED_CAR, type CarShape } from "../cars/carShapes";
+import { CAR_SHAPES, HIGH_VAN, POLICE_VARIANT, RED_CAR, type CarShape } from "../cars/carShapes";
 import { MENU_SPECS } from "../cars/streetVehicles";
 import { redHatchback, type VehicleSpec } from "./spec";
 import type { TakenType } from "./taken";
@@ -52,7 +52,14 @@ const BOX: Partial<VehicleSpec> = {
   drift: { grip: 0.85, deep: 0.42, shallow: 0.24, softer: 0.3, calm: 4 },
 };
 
-/** In the order of CAR_SHAPES. */
+/** REQ-103: the larger vans lean and nod even more, and their long wheelbase turns slowly. */
+const LARGE: Partial<VehicleSpec> = {
+  ...BOX,
+  ...{ steerSpeed: 1.7, maxSteerAngle: 0.62, shiftPause: 0.45, reverseMaxSpeed: 3.5 },
+  suspension: { ...TALL, pitchPerAccel: 0.011, rollPerAccel: 0.017, frequency: 1.1 },
+};
+
+/** The types of the parked cars, in the order of CAR_SHAPES: up to the police car. */
 const FEELS: readonly Feel[] = [
   // Hatchback: it corners best.
   {
@@ -134,6 +141,29 @@ const FEELS: readonly Feel[] = [
   },
 ];
 
+/** REQ-103: the larger vans, from HIGH_VAN on. */
+const LARGE_FEELS: readonly Feel[] = [
+  // High-roof van: slower than the delivery van, and it leans more.
+  {
+    ...{ top: 140, torque: 1 },
+    more: {
+      ...{ ...LARGE, dragArea: 1.75, brakeDecel: 7.5, gripLimit: 6.9, steerAccel: 6.7 },
+      damageShare: 0.48,
+      sound: { kind: "diesel", pitch: 0.8, bright: 0.85, rough: 0.15, lever: 0.72, level: 1.1 },
+    },
+  },
+  // Box van: the heaviest car of the street, which leans most and rams best.
+  {
+    ...{ top: 125, torque: 1.08 },
+    more: {
+      ...{ ...LARGE, dragArea: 2.3, brakeDecel: 7, gripLimit: 6.4, steerAccel: 6.2 },
+      ...{ damageShare: 0.4, shiftPause: 0.5 },
+      suspension: { ...TALL, pitchPerAccel: 0.012, rollPerAccel: 0.021, frequency: 1 },
+      sound: { kind: "diesel", pitch: 0.74, bright: 0.75, rough: 0.2, lever: 0.7, level: 1.15 },
+    },
+  },
+];
+
 /** The best prize: faster than every other car of the game, and still easy to hold. */
 const POLICE_FEEL: Feel = {
   ...{ top: 250, torque: 2.1 },
@@ -178,8 +208,12 @@ function specOf(type: TakenType, { top, torque, more }: Feel): VehicleSpec {
   };
 }
 
-/** One for each body type, in the order of CAR_SHAPES. */
-const STREET_SPECS = FEELS.map((feel, variant) => specOf(variant, feel));
+/** One for each body type by its place in CAR_SHAPES, without the police car. */
+const STREET_SPECS = new Map(
+  [...FEELS.entries(), ...LARGE_FEELS.map((feel, i) => [HIGH_VAN + i, feel] as const)].map(
+    ([variant, feel]) => [variant, specOf(variant, feel)],
+  ),
+);
 const POLICE_SPEC = specOf("police", POLICE_FEEL);
 
 /**
@@ -199,4 +233,6 @@ export const TAKEN_TYPES: readonly TakenType[] = [...STREET_SPECS.keys(), "polic
 export const specOfType = (type: TakenType): VehicleSpec =>
   type === "police" || type === POLICE_VARIANT
     ? POLICE_SPEC
-    : (STREET_SPECS[type] ?? MENU_TAKEN[type - RED_CAR] ?? (STREET_SPECS[0] as VehicleSpec));
+    : (STREET_SPECS.get(type) ??
+      MENU_TAKEN[type - RED_CAR] ??
+      (STREET_SPECS.get(0) as VehicleSpec));

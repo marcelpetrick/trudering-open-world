@@ -20,6 +20,8 @@ export const HORNS: readonly HornTone[] = [
   { hz: [300, 375], thin: 150 }, // delivery van
   { hz: [410, 510], thin: 320 }, // taxi
   PLAIN, // a police car has its siren
+  { hz: [280, 352], thin: 140 }, // high-roof van
+  { hz: [255, 322], thin: 120 }, // box van
   // REQ-103: as those of the menu (ownHorn.ts).
   { hz: [415, 520], thin: 320 }, // red car
   { hz: [640, 652], thin: 600 }, // buggy

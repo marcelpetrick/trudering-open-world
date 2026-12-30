@@ -3,6 +3,7 @@
 // what has come off, but still the same vehicle.
 import { Matrix4, Quaternion, Vector3 } from "three";
 import { describe, expect, it, vi } from "vitest";
+import { BUGGY, BUS, RED_CAR as RED } from "../../../src/cars/carShapes";
 import { newDamage, type CarDamage } from "../../../src/cars/crashDamage";
 import { fromBodyFrame, stepBody } from "../../../src/cars/flight";
 import { createMenuWrecks, type MenuWreck } from "../../../src/cars/menuWrecks";
@@ -11,7 +12,6 @@ import { newPress, pressUnder } from "../../../src/cars/press";
 import { HAZARD_PERIOD } from "../../../src/cars/wreck";
 import { hitAt } from "../npc/fixtures";
 
-const [RED, BUGGY, BUS] = [9, 10, 11];
 const flat = { groundAt: () => 0 };
 
 /** A vehicle that stands at 0, 0 and faces +z, hit in its left side. */

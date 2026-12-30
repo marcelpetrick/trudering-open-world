@@ -198,6 +198,12 @@ const EXITS: readonly Exit[] = ["left", "right", "rear", "front"];
 const BUS_EXITS: readonly Exit[] = ["right", "left", "rear", "front"];
 const isBus = ({ halfLength }: Pick<Box, "halfLength">) => halfLength > 4;
 const BUS_DOOR = bus.length / 2 - bus.exit.along;
+/** The door of the larger vans is so far (m) behind their front; that of a car is at its middle. */
+const VAN_DOOR = 1.75;
+const doorOf = (box: Box) => {
+  if (isBus(box)) return box.halfLength - BUS_DOOR;
+  return box.halfLength > 2.5 ? box.halfLength - VAN_DOOR : 0.1;
+};
 const TURNS: Readonly<Record<Exit, number>> = {
   ...{ left: Math.PI / 2, right: -Math.PI / 2, rear: Math.PI, front: 0 },
 };
@@ -206,8 +212,7 @@ function exitPlace(box: Box, exit: Exit): Local {
   const [wide, long] = [halfWidth + ROOM, halfLength + ROOM];
   if (exit === "rear" || exit === "front")
     return { side: 0, along: exit === "rear" ? -long : long };
-  const along = isBus(box) ? halfLength - BUS_DOOR : 0.1;
-  return { side: exit === "left" ? wide : -wide, along };
+  return { side: exit === "left" ? wide : -wide, along: doorOf(box) };
 }
 
 function toLocal(box: Box, { x, z }: XZ): Local {

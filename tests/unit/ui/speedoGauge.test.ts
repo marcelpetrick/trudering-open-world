@@ -5,6 +5,7 @@ import type { CarState } from "../../../src/car/physics";
 import { VEHICLES, buggy, redHatchback, tank, vehicleSpec } from "../../../src/car/spec";
 import { takenSpec } from "../../../src/car/taken";
 import { TAKEN_TYPES } from "../../../src/car/takenSpecs";
+import { RED_CAR } from "../../../src/cars/carShapes";
 import { FAST_SPEED } from "../../../src/plane/flight";
 import {
   PLANE_SCALE,
@@ -44,7 +45,7 @@ describe("the scales (REQ-064)", () => {
       readGauge("car", car(10), spec, undefined)?.scale;
     const scales = TAKEN_TYPES.map((type) => scaleOf(takenSpec(type)));
     expect(scales.map((scale) => scale?.max)).toEqual([
-      200, 240, 220, 180, 180, 200, 160, 200, 260,
+      200, 240, 220, 180, 180, 200, 160, 200, 160, 140, 260,
     ]);
     expect(TAKEN_TYPES.map((type) => scaleOf(takenSpec(type)))).toEqual(scales);
     expect(scaleOf(takenSpec("police"))).toBe(scales.at(-1));
@@ -53,7 +54,9 @@ describe("the scales (REQ-064)", () => {
 
   it("REQ-103 are those of the menu in a red car, a buggy and a bus of the traffic", () => {
     const ids = ["hatchback", "buggy", "bus"] as const;
-    const scales = ids.map((_, i) => readGauge("car", car(10), takenSpec(9 + i), undefined)?.scale);
+    const scales = ids.map(
+      (_, i) => readGauge("car", car(10), takenSpec(RED_CAR + i), undefined)?.scale,
+    );
     ids.forEach((id, i) => {
       expect(scales[i]).toBe(vehicleScale(id));
     });

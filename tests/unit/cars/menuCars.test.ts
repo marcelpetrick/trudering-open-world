@@ -3,11 +3,11 @@
 import { Group, InstancedMesh, Matrix4 } from "three";
 import { describe, expect, it, vi } from "vitest";
 import { paintColour, STILL } from "../../../src/cars/carFleet";
+import { BUGGY, BUS, RED_CAR as RED } from "../../../src/cars/carShapes";
 import { createMenuCars } from "../../../src/cars/menuCars";
 import { instanceValues } from "../npc/fixtures";
 import { smallForms } from "./menuForms";
 
-const [RED, BUGGY, BUS] = [9, 10, 11];
 const at = { x: 10, y: 1, z: 20, heading: Math.PI / 2 };
 
 function cars(...types: number[]) {

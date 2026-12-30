@@ -62,6 +62,13 @@ export interface CarDesign {
   readonly rails: boolean;
   /** The sign on the roof of a taxi. */
   readonly sign?: boolean;
+  /** A high roof (REQ-103): the windows are only this share as high as they would be without it. */
+  readonly brow?: number;
+  /**
+   * The box of a box van (REQ-103): it begins at this z, half its width, and how high the roof of
+   * the cab before it is. The shape has the height of the box.
+   */
+  readonly box?: { readonly front: number; readonly half: number; readonly cab: number };
 }
 
 const HATCH_TAIL: Curve = [
@@ -397,8 +404,72 @@ const POLICE: CarDesign = {
   doors: [0.84 * SHORT, -0.16 * SHORT, -1.06 * SHORT],
 };
 
+/** REQ-103: long and high, with one row of seats and a roof that rises over the windscreen. */
+const HIGH: CarDesign = {
+  ...DELIVERY,
+  ...{ wheel: 0.36, front: 1.95, rear: -1.7, arch: 0.41, sill: 0.27 },
+  shoulder: [
+    [-2.95, 1.17],
+    [-2.5, 1.19],
+    [0.9, 1.18],
+    [1.8, 1.16],
+    [2.2, 1.12],
+    [2.6, 1.02],
+    [2.95, 0.92],
+  ],
+  noseEnd: [0.68, 0.09, 0.32],
+  tailEnd: [0.78, 0.02, 0.13],
+  ...{ cowl: 2.08, cowlBow: 0.26, base: -2.8, baseBow: -0.015 },
+  ...{ roofFront: 1.05, roofRear: -2.83, roofWidth: 0.86, brow: 0.72 },
+  posts: [
+    [1.74, 0.86],
+    [0.84, 0.68],
+    [0.74, 0.58],
+    [-0.52, -0.52],
+    [-0.6, -0.6],
+    [-2.62, -2.62],
+  ],
+  doors: [1.55, 0.79, -0.44],
+  headlamp: { from: 0.82, to: 1.86, low: [0.8, 0.85], high: [0.94, 1.05] },
+  taillamp: { from: 2.98, to: 3.6, low: [0.74, 0.74], high: [1.12, 1.12] },
+  grille: [0.76, 0.74, 0.9],
+  intake: [0.88, 0.36, 0.52],
+  plates: [0.63, 0.8],
+};
+
+/** REQ-103: the cab of a van, and behind it a box with flat walls that stands out over the body. */
+const BOX: CarDesign = {
+  ...HIGH,
+  ...{ wheel: 0.37, front: 2.2, rear: -1.75, arch: 0.425, sill: 0.3 },
+  shoulder: [
+    [-3.25, 0.95],
+    [1, 0.95],
+    [1.35, 1.15],
+    [2.1, 1.14],
+    [2.5, 1.1],
+    [2.9, 1],
+    [3.25, 0.9],
+  ],
+  tailEnd: [0.84, 0.02, 0.13],
+  ...{ cowl: 2.38, base: -3.12, roofFront: 1.72, roofRear: -3.21, brow: 1 },
+  box: { front: 1.15, half: 1.04, cab: 2.2 },
+  posts: [
+    [2.04, 1.58],
+    [1.32, 1.3],
+    [1.15, 1.15],
+    [1.12, 1.12],
+    [1.06, 1.06],
+    [-3.02, -3.12],
+  ],
+  doors: [1.88, 1.25, 1.25],
+  headlamp: { from: 0.82, to: 1.86, low: [0.78, 0.83], high: [0.92, 1.03] },
+  taillamp: { from: 3, to: 3.6, low: [0.62, 0.62], high: [0.82, 0.82] },
+  grille: [0.76, 0.72, 0.88],
+  plates: [0.62, 0.66],
+};
+
 /** One design for each entry of CAR_SHAPES. */
 export const CAR_DESIGNS: readonly CarDesign[] = [
   ...[HATCHBACK, SALOON, ESTATE, VAN],
-  ...[SMALL, SUV, DELIVERY, TAXI, POLICE],
+  ...[SMALL, SUV, DELIVERY, TAXI, POLICE, HIGH, BOX],
 ];

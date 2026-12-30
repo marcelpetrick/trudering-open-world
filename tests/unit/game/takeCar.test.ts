@@ -10,6 +10,7 @@ import type { TakenCar } from "../../../src/car/taken";
 import { takenSpec } from "../../../src/car/taken";
 import type { VehicleModel } from "../../../src/car/vehicleModel";
 import { plateOf } from "../../../src/cars/carFleet";
+import { BUGGY, BUS, RED_CAR } from "../../../src/cars/carShapes";
 import type { Box } from "../../../src/cars/collision";
 import { createTakeCar, type TakeGame, type TakeOptions } from "../../../src/game/takeCar";
 import { createDoorIndex } from "../../../src/inside/doors";
@@ -247,25 +248,30 @@ describe("REQ-103 a red car, a buggy or a bus of the traffic", () => {
     return { ...all, made };
   }
 
-  it.each([9, 10, 11])("is the one that the menu's maker gives for the type %s", (type) => {
-    const { take, run, play, made, own, group, street } = same(type);
-    run(0.1);
-    expect(take.hint(false)).toBe("Press F to take this car");
-    take.press();
-    run(1);
-    expect(made.map(({ car }) => car)).toEqual([{ type, colour: 0xf2c014, plate: 7, health: 60 }]);
-    expect(play.vehicle).toBe(made[0]?.model);
-    expect(play.vehicle.spec).toBe(takenSpec(type));
-    expect(play.car).toMatchObject({ x: NEXT, z: 0, heading: 0, speed: 0 });
-    expect(play.session.damage.health).toBe(60);
-    // Both are in the street, and the own one is solid.
-    expect(group.children).toEqual([own.root, play.vehicle.root]);
-    expect(take.left.map(({ vehicle }) => vehicle)).toEqual([own]);
-    expect(street.solid.size).toBe(1);
-  });
+  it.each([RED_CAR, BUGGY, BUS])(
+    "is the one that the menu's maker gives for the type %s",
+    (type) => {
+      const { take, run, play, made, own, group, street } = same(type);
+      run(0.1);
+      expect(take.hint(false)).toBe("Press F to take this car");
+      take.press();
+      run(1);
+      expect(made.map(({ car }) => car)).toEqual([
+        { type, colour: 0xf2c014, plate: 7, health: 60 },
+      ]);
+      expect(play.vehicle).toBe(made[0]?.model);
+      expect(play.vehicle.spec).toBe(takenSpec(type));
+      expect(play.car).toMatchObject({ x: NEXT, z: 0, heading: 0, speed: 0 });
+      expect(play.session.damage.health).toBe(60);
+      // Both are in the street, and the own one is solid.
+      expect(group.children).toEqual([own.root, play.vehicle.root]);
+      expect(take.left.map(({ vehicle }) => vehicle)).toEqual([own]);
+      expect(street.solid.size).toBe(1);
+    },
+  );
 
   it("can be changed for the own one of the same kind and back, with the damage of each", () => {
-    const { take, run, play, made, own, stand } = same(9);
+    const { take, run, play, made, own, stand } = same(RED_CAR);
     play.session = keepDamage(play.session, { ...play.session.damage, health: 90 });
     take.press();
     run(1);
@@ -282,12 +288,12 @@ describe("REQ-103 a red car, a buggy or a bus of the traffic", () => {
   });
 
   it("is freed once when it is one too many, and the others of its kind are not", () => {
-    const { take, run, play, made, own, stand, group, street } = same(11);
+    const { take, run, play, made, own, stand, group, street } = same(BUS);
     /** The next one from the traffic stands so far away. */
     const next = (x: number) => {
       take.press();
       run(1);
-      street.traffic.push({ id: x, variant: 11, paint: 0, box: boxAt(x), health: 100 });
+      street.traffic.push({ id: x, variant: BUS, paint: 0, box: boxAt(x), health: 100 });
       stand(x - 2);
       run(0.1);
     };

@@ -7,12 +7,21 @@ import { buggy, redHatchback, VEHICLES } from "../../../src/car/spec";
 import { takenSpec, type TakenType } from "../../../src/car/taken";
 import { isMenuSpec, TAKEN_TYPES } from "../../../src/car/takenSpecs";
 import { CAR_DESIGNS } from "../../../src/cars/carDesigns";
-import { BUGGY, BUS, CAR_SHAPES, POLICE_VARIANT, RED_CAR } from "../../../src/cars/carShapes";
+import {
+  BOX_VAN,
+  BUGGY,
+  BUS,
+  CAR_SHAPES,
+  HIGH_VAN,
+  POLICE_VARIANT,
+  RED_CAR,
+} from "../../../src/cars/carShapes";
 import { seatOf } from "../../../src/game/play";
 import { STANDARD_KEYS } from "../../../src/input/keyTable";
 import { braking, cornering, laneChange, leftAlone, sprint, topSpeed } from "./takenDrive";
 
 const [HATCHBACK, SALOON, ESTATE, VAN, SMALL, SUV, DELIVERY, TAXI] = [0, 1, 2, 3, 4, 5, 6, 7];
+const VANS = [VAN, DELIVERY, HIGH_VAN, BOX_VAN];
 const STREET = TAKEN_TYPES.filter((type) => type !== "police");
 const round = (value: number, digits = 1) => Number(value.toFixed(digits));
 
@@ -43,6 +52,8 @@ describe("REQ-098 how the cars of the street drive", () => {
     [5, 7.9, 190, 42.9, 1650],
     [6, 13.2, 145, 48.8, 2100],
     [7, 5.1, 195, 40.6, 1700],
+    [HIGH_VAN, 14.6, 140, 51.4, 2600],
+    [BOX_VAN, 16.8, 125, 55.1, 3200],
     ["police", 4.5, 250, 36.4, 1500],
   ])("type %s: 0-100 in %s s, %s km/h, 100-0 in %s m, %s kg", (type, seconds, top, way, mass) => {
     const { sprint, top: reached, brake, mass: weighs } = of(type);
@@ -58,10 +69,21 @@ describe("REQ-098 how the cars of the street drive", () => {
     expect(order("grass")[0]).toBe(SUV);
     expect(order("mass")[0]).toBe(SMALL);
     // The vans are the slowest and the heaviest, and a crash hurts them least.
-    expect(order("sprint").slice(-2)).toEqual([VAN, DELIVERY]);
-    expect(order("mass").slice(-2)).toEqual([VAN, DELIVERY]);
-    const hurts = STREET.map((type) => takenSpec(type).damageShare);
-    expect(Math.min(...hurts)).toBe(takenSpec(DELIVERY).damageShare);
+    expect(order("sprint").slice(-4)).toEqual(VANS);
+    expect(order("mass").slice(-4)).toEqual(VANS);
+    expect(order("top").slice(0, 4)).toEqual(VANS.toReversed());
+    expect(order("brake").slice(-4)).toEqual(VANS);
+    const hurts = STREET.toSorted((a, b) => takenSpec(b).damageShare - takenSpec(a).damageShare);
+    expect(hurts.slice(-4)).toEqual(VANS);
+  });
+
+  it("the larger a van is, the more it leans in a bend (REQ-103)", () => {
+    const leans = [HATCHBACK, DELIVERY, HIGH_VAN, BOX_VAN].map((type) => {
+      const { suspension, gripLimit } = takenSpec(type);
+      return suspension.rollPerAccel * gripLimit;
+    });
+    expect(leans).toEqual(leans.toSorted((a, b) => a - b));
+    expect(leans[3]).toBeGreaterThan(1.3 * (leans[1] as number));
   });
 
   it("the police car beats all of them, and each vehicle of the menu", () => {
@@ -85,7 +107,7 @@ describe("REQ-098 how the cars of the street drive", () => {
   /** From town speed to the top speed of each type. */
   const SPEEDS = [60, 100, 140, Infinity];
 
-  it.each([SALOON, ESTATE, VAN, DELIVERY])(
+  it.each([SALOON, ESTATE, ...VANS])(
     "type %s drives straight on, on every ground, once the player lets go of the wheel",
     (type) => {
       for (const surface of ["carriageway", "other"] as const)
@@ -97,7 +119,7 @@ describe("REQ-098 how the cars of the street drive", () => {
     },
   );
 
-  it.each([VAN, DELIVERY])("type %s catches itself after the handbrake", (type) => {
+  it.each(VANS)("type %s catches itself after the handbrake", (type) => {
     for (const throttle of [0, 1])
       for (const kmh of SPEEDS) {
         const { most } = leftAlone(takenSpec(type), kmh, { handbrake: true, throttle });

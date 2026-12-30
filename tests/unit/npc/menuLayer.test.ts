@@ -3,6 +3,7 @@
 // hit, with their drivers, and in no more draw calls than two for each type.
 import { InstancedMesh, PerspectiveCamera } from "three";
 import { describe, expect, it, vi } from "vitest";
+import { BOX_VAN, BUGGY, BUS, RED_CAR as RED } from "../../../src/cars/carShapes";
 import { LAMPS_OF, STREET_LAMPS } from "../../../src/night/vehicles";
 import { createNpcLayer, type NpcLayerOptions, type WreckFx } from "../../../src/npc";
 import { carPose, halfLength } from "../../../src/npc/traffic";
@@ -11,7 +12,6 @@ import { ONE, alone, picture } from "./alone";
 import { hitAt, straight } from "./fixtures";
 
 const DT = 1 / 60;
-const [RED, BUGGY, BUS] = [9, 10, 11];
 const graph = straight(1500);
 
 /** One vehicle of this type alone on a lane to the north, seen from 16 m beside it. */
@@ -95,6 +95,21 @@ describe("REQ-103 the menu's vehicles in the picture of the traffic", () => {
     camera.updateMatrixWorld();
     picture(layer, 0, { x: 0, z: 30 }, camera);
     expect(drawn()).toEqual([]);
+  });
+
+  it("a box van is drawn as long as a corner of it may be in the picture", () => {
+    const { layer, car } = street(BOX_VAN);
+    const { x, z } = carPose(graph, car);
+    const camera = new PerspectiveCamera(60, 1, 0.1, 100);
+    // The upper corners of its box are 3.9 m from the point 1 m over the street in its middle.
+    const drawn = [3.8, 4.4].map((ahead) => {
+      camera.position.set(x, 1, z - ahead);
+      camera.lookAt(x, 1, z - 100);
+      camera.updateMatrixWorld();
+      picture(layer, 0, { x: 0, z: 30 }, camera);
+      return layer.stats.drawnCars;
+    });
+    expect(drawn).toEqual([1, 0]);
   });
 
   it.each([

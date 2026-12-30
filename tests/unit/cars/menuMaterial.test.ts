@@ -12,6 +12,7 @@ import {
 import { describe, expect, it } from "vitest";
 import { bus } from "../../../src/car/busSpec";
 import { buggy, redHatchback } from "../../../src/car/spec";
+import { RED_CAR } from "../../../src/cars/carShapes";
 import { BROKEN, createMenuMaterial } from "../../../src/cars/menuMaterial";
 import { GEARS } from "../../../src/cars/streetVehicles";
 
@@ -52,7 +53,7 @@ describe("REQ-103 the material of the menu's vehicles", () => {
     const own = [redHatchback, buggy, bus];
     expect((menuHubs?.value as Vector4[]).map((hub) => hub.toArray())).toEqual(
       own.map(({ track }, i) => {
-        const gear = GEARS[9 + i];
+        const gear = GEARS[RED_CAR + i];
         return [gear?.front, gear?.rear, gear?.wheel, track / 2];
       }),
     );

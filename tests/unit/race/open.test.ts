@@ -8,6 +8,7 @@ import { bus } from "../../../src/car/busSpec";
 import { newCarSession } from "../../../src/car/session";
 import { redHatchback, type VehicleSpec } from "../../../src/car/spec";
 import { takenSpec } from "../../../src/car/taken";
+import { BUGGY, RED_CAR } from "../../../src/cars/carShapes";
 import type { BodySources } from "../../../src/game/bodies";
 import { createCarCollisionGrid } from "../../../src/car/collision";
 import type { Game } from "../../../src/game/features";
@@ -294,8 +295,8 @@ describe("a round", () => {
   );
 
   it.each([
-    [9, "hatchback"],
-    [10, "buggy"],
+    [RED_CAR, "hatchback"],
+    [BUGGY, "buggy"],
   ])(
     "drives for the times of its kind in a vehicle of the menu from the traffic (REQ-103)",
     async (type, id) => {

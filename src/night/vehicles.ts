@@ -55,7 +55,7 @@ const DRAWN_LAMPS: readonly Lamps[] = CAR_SHAPES.map(({ width, length }, variant
     ...{ power, wide },
   };
 });
-/** By the place in ALL_SHAPES: the last three are the vehicles of the menu (REQ-103). */
+/** By the place in ALL_SHAPES: from RED_CAR on they are the vehicles of the menu (REQ-103). */
 export const STREET_LAMPS: readonly Lamps[] = [
   ...DRAWN_LAMPS,
   ...[LAMPS_OF.hatchback, LAMPS_OF.buggy, LAMPS_OF.bus],

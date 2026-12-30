@@ -196,7 +196,12 @@ describe("REQ-103 the way of the bus", () => {
       new Set([0, 2, 4]),
     );
     bus.route = [];
-    const [moved] = stepTraffic(fork, [bus], DT, input({ longWays: new Set([0, 2, 4]) }));
+    const [moved] = stepTraffic(
+      fork,
+      [bus],
+      DT,
+      input({ longWays: new Map([[BUS, new Set([0, 2, 4])]]) }),
+    );
     expect(moved?.route).toEqual([2, 4]);
     bus.route = [];
     extendRoute(fork, bus, () => 0);

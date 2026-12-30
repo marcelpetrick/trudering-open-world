@@ -3,7 +3,7 @@
 // that part. The picture, the physics and the climbing tank read the same heights.
 import { describe, expect, it } from "vitest";
 import { tank } from "../../../src/car/spec";
-import { CAR_SHAPES } from "../../../src/cars/carShapes";
+import { BUS, CAR_SHAPES } from "../../../src/cars/carShapes";
 import {
   FLAT_HEIGHT,
   TRACK_FLAT,
@@ -57,7 +57,6 @@ describe("the room under a tank (REQ-082)", () => {
 });
 
 describe("the share of its height that a vehicle has left (REQ-103)", () => {
-  const BUS = 11;
   /** The tank stands across the whole width, its middle so far (m) ahead of that of the vehicle. */
   const under = (ahead: number) => {
     const press = newPress(BUS);

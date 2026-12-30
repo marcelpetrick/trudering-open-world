@@ -409,7 +409,7 @@ Drive over one of the ten wooden ramps at 60 km/h or more. The HUD shows the len
 - A kerb, a bump of the 2 m terrain grid and a slow crest stay within the travel of the springs (`air.droop` in [spec.ts](../src/car/spec.ts)). On the shipped map [no car takes off on any of the 6,136 lanes](../tests/unit/car/flight.real.test.ts) at the speed limit. At 20 km/h more, the red car lifts off on or 3 m beside 25 of them, the buggy on 10 and the tank on 9. What stays beside the lanes is listed in [B34b](#b34b-bridges-and-pits-below-the-streets-req-067-req-069).
 - The landing presses the springs by its speed. Above `air.hard` it is a crash from below, with the damage of [A-32](requirements.md#assumptions-to-confirm).
 - An obstacle in the car grid can have a height (`top`). A car higher than that passes over it. Houses, trees and posts have none, so they always stop it.
-- [roof.ts](../src/car/roof.ts) holds a car that comes down on a parked car, a traffic car, a wreck or a police car at the height of that body ([carShapes.ts](../src/cars/carShapes.ts)): 1.42 m for a saloon, 2.25 m for a delivery van. It slides on by its own speed until the other car is no longer under it, and then falls to the ground. So no step is longer than its speed allows. The first touch is one hit from above: the crash of the player's car and the `roof` event, which dents the other car (`landOn` in [npc/index.ts](../src/npc/index.ts), `press` in [shoved.ts](../src/street/shoved.ts)). A car that the tank has pressed flat is no roof. The vehicle comes down over it to the ground and drives on (`wrecksInWay` in [simulation.ts](../src/npc/simulation.ts)).
+- [roof.ts](../src/car/roof.ts) holds a car that comes down on a parked car, a traffic car, a wreck or a police car at the height of that body ([carShapes.ts](../src/cars/carShapes.ts)): 1.42 m for a saloon, 2.25 m for a delivery van, 2.95 m for a box van. It slides on by its own speed until the other car is no longer under it, and then falls to the ground. So no step is longer than its speed allows. The first touch is one hit from above: the crash of the player's car and the `roof` event, which dents the other car (`landOn` in [npc/index.ts](../src/npc/index.ts), `press` in [shoved.ts](../src/street/shoved.ts)). A car that the tank has pressed flat is no roof. The vehicle comes down over it to the ground and drives on (`wrecksInWay` in [simulation.ts](../src/npc/simulation.ts)).
 - In the air the tyres roll on nothing, so their rolling noise is silent.
 - [ramps.ts](../src/street/ramps.ts) finds the places when the game loads. It searches from the start of the car outwards, in squares of 32 m and at 12 headings, for:
   - open ground with 40 m to run up, 225 m to land and 9 m of width, no slope over 3 % and no path within 9 m of the ramp. The last look is at every metre, because a lane of 3 m fits between two coarser steps;
@@ -509,8 +509,10 @@ The player can drive each car of the traffic and the police car. A taken car is 
 | 3 Van | 11.5 s | 160 km/h | 45.9 m | 1,950 kg | Pushing cars aside |
 | 4 Small car | 8.7 s | 165 km/h | 41.0 m | 1,050 kg | Light and nimble |
 | 5 SUV | 7.9 s | 190 km/h | 42.9 m | 1,650 kg | Grass: 0–50 km/h in 3.8 s |
-| 6 Delivery van | 13.2 s | 145 km/h | 48.8 m | 2,100 kg | Slow, but rams best |
+| 6 Delivery van | 13.2 s | 145 km/h | 48.8 m | 2,100 kg | Slow, but rams well |
 | 7 Taxi | 5.1 s | 195 km/h | 40.6 m | 1,700 kg | The start |
+| 9 High-roof van | 14.6 s | 140 km/h | 51.4 m | 2,600 kg | Slow, leans in bends, hardly minds a crash |
+| 10 Box van | 16.8 s | 125 km/h | 55.1 m | 3,200 kg | The slowest and heaviest: leans most and rams best |
 | Police car | 4.5 s | 250 km/h | 36.4 m | 1,500 kg | Start, top speed and brakes |
 | Red car, to compare | 7.7 s | 200 km/h | 39.8 m | 1,250 kg | – |
 
@@ -522,8 +524,10 @@ The player can drive each car of the traffic and the police car. A taken car is 
 | 2 Estate | 86° | 9° |
 | 3 Van | 69° | 5° |
 | 6 Delivery van | 65° | 10° |
+| 9 High-roof van | – | 3° |
+| 10 Box van | – | 2° |
 
-The engine brakes the driven wheels, and at the rear alone that takes their side grip. So these four brake with 30 % of the engine of the red car, and roll out farther. After 1 s of **Space** with full steering on the street, the two vans turn by at most 31° more without gas; before it was 121°. They now have `drift` numbers for a short, shallow slide.
+The engine brakes the driven wheels, and at the rear alone that takes their side grip. So these cars brake with 30 % of the engine of the red car, and roll out farther. After 1 s of **Space** with full steering on the street, the vans turn by at most 31° more without gas; before it was 121°. They now have `drift` numbers for a short, shallow slide.
 
 | File | Job |
 |---|---|
@@ -540,7 +544,7 @@ The engine brakes the driven wheels, and at the rear alone that takes their side
 - **Horn and siren.** **B** sounds the horn of the type. In the police car it switches the siren and the blue lights on and off. The siren ends when the player gets out, is arrested or wrecks the car.
 - **Engine.** `sound` in the spec names the kind of engine and sets its pitch, brightness and level ([table](#b20-sound-procedural-web-audio-2026-12-15)). The taxi is the electric car of the street. Its driving is as before, so the dial still shows gears.
 
-**Check it.** Open the game with `?teleport` and run `__game.takeCar("police")` in the console of the browser, or a number from 0 to 7. The player sits in that car.
+**Check it.** Open the game with `?teleport` and run `__game.takeCar("police")` in the console of the browser, or a number from 0 to 7, 9 or 10. The player sits in that car.
 
 #### Damage and repair (REQ-020, REQ-036 and REQ-038)
 
@@ -1536,7 +1540,7 @@ The owner asked for engine sounds when you speed up, brake and shift gears, and 
     | `compact` | 933, 1,793, 2,697, 4,045, 5,275, 6,273 | red car, estate; the buggy with a rough flutter |
     | `small` | 783, 1,446, 2,455, 4,000, 5,727 | hatchback, small car |
     | `sports` | 1,143, 2,791, 4,000, 6,897, and the air of the turbo at a change up under load | saloon, police car |
-    | `diesel` | 847, 1,446, 2,207, 4,186 | van, delivery van, SUV |
+    | `diesel` | 847, 1,446, 2,207, 4,186 | van, delivery van, high-roof van, box van, SUV |
     | `bus` | 690, 1,077, 1,793 | bus; the tank lower and duller |
     | `electric` | none: [electricMotor.ts](../src/audio/electricMotor.ts) makes the motor in code | taxi |
 
@@ -3587,7 +3591,7 @@ The map has one bit for each square metre, 1.9 MB in all. The share of soft cell
 
 [REQ-077](requirements.md#requirements) · [A-77](requirements.md#assumptions-to-confirm) · [cost](perf.md#bodies-of-the-traffic-cars-req-077)
 
-All bodies are made in code, without a model file, a brand or a new library. The eight types of the traffic and the police car share one mesh layout, so one draw call can show all of them. The red car, the buggy and the school bus of the menu drive among them with meshes of their own ([B68](#b68-vehicles-of-the-menu-in-the-traffic-req-103)).
+All bodies are made in code, without a model file, a brand or a new library. The eight usual types of the traffic, the two larger vans ([REQ-103](requirements.md#requirements)) and the police car share one mesh layout, so one draw call can show all of them. The red car, the buggy and the school bus of the menu drive among them with meshes of their own ([B68](#b68-vehicles-of-the-menu-in-the-traffic-req-103)).
 
 | File | Job |
 |---|---|
@@ -3640,7 +3644,9 @@ They lie one after the other in one buffer. So the cars of a level are two uploa
 - **Glass:** [glass.ts](../src/car/glass.ts) covers more of what is behind a pane, the flatter one looks at it, up to 92 %. The mirror is as bright on clear glass as on dark glass. The red car and the bus use it. The glass of the other cars did so already.
 - All chunks of three.js for the light stay in their place, so a change of the light reaches paint and glass too.
 
-**To add a type:** add a row to `CAR_SHAPES`, a design to `CAR_DESIGNS` in the same place, and its number to `CAR_MIX`. Then run the check.
+**The two larger vans.** The high-roof van is a longer delivery van. Its `brow` ends the windows at 72 % of the height, and the paint goes on above them. The `box` of the box van gives the cabin a step: ahead of it the roof is 2.2 m high, behind it 2.95 m, and there the walls stand upright and out over the body. The step lies between two lines that every type has, so no triangle is added. The shader paints the box white, whatever the colour of the cab.
+
+**To add a type:** add a row to `CAR_SHAPES`, a design to `CAR_DESIGNS` in the same place, a horn to `HORNS` and a feel to [takenSpecs.ts](../src/car/takenSpecs.ts). A type that also parks goes into `CAR_MIX`; that changes the cars of all fixed scenes. A type that only drives goes into `LATE_MIX` ([B68](#b68-vehicles-of-the-menu-in-the-traffic-req-103)). Then run the check.
 
 **Check it.**
 
@@ -3982,7 +3988,7 @@ Check: `npx vitest run tests/unit/riders`.
 |---|---|
 | [tracks.ts](../src/race/tracks.ts) | The table of the tracks: each gate with its place and the way through it. |
 | [run.ts](../src/race/run.ts) | The rules of a round: countdown, clock, gates in order, missed gates. No page and no 3D. |
-| [best.ts](../src/race/best.ts) | The best time of each track with each vehicle, in the storage of the browser. A taken car has the `id` of the red car, so its key is `spec.taken`: `police`, or 0 to 7. |
+| [best.ts](../src/race/best.ts) | The best time of each track with each vehicle, in the storage of the browser. A taken car has the `id` of the red car, so its key is `spec.taken`: `police`, or 0 to 7, 9 or 10. |
 | [gates.ts](../src/race/gates.ts) | The gates, the start line and the arrow. |
 | [hud.ts](../src/race/hud.ts), [race.css](../src/race/race.css) | The box with the gate and the clock, and the result. |
 | [desk.ts](../src/race/desk.ts) | What the rest of the game may ask a race. |
@@ -4090,26 +4096,27 @@ On a slow graphics card the picture on the way has fewer pixels, and the browser
 
 ### B68. Vehicles of the menu in the traffic (REQ-103)
 
-**Purpose.** Red cars, buggies and school buses drive among the other cars, and F takes them ([REQ-103](requirements.md#requirements), [A-400](requirements.md#assumptions-to-confirm)).
+**Purpose.** Red cars, buggies, school buses and two larger vans drive among the other cars, and F takes them ([REQ-103](requirements.md#requirements), [A-400](requirements.md#assumptions-to-confirm)).
 
 | File | Job |
 |---|---|
-| [carShapes.ts](../src/cars/carShapes.ts), [streetVehicles.ts](../src/cars/streetVehicles.ts) | The three types after the police car: 9 red car, 10 buggy, 11 school bus. Size, mass and axles come from the numbers of the menu. |
-| [longWays.ts](../src/npc/longWays.ts) | On which lanes the bus fits round the bends, and its place on two axles. Pure. |
+| [carShapes.ts](../src/cars/carShapes.ts), [streetVehicles.ts](../src/cars/streetVehicles.ts) | The types after the police car: 9 high-roof van, 10 box van, 11 red car, 12 buggy, 13 school bus. Size, mass and axles of the last three come from the numbers of the menu. |
+| [longWays.ts](../src/npc/longWays.ts) | On which lanes a long vehicle fits round the bends, and its place on two axles. Pure. |
 | [streetModels.ts](../src/car/streetModels.ts), [simplify.ts](../src/cars/simplify.ts) | Make one mesh with few triangles out of the model of the menu. |
 | [menuForm.ts](../src/cars/menuForm.ts), [menuMaterial.ts](../src/cars/menuMaterial.ts), [menuCars.ts](../src/cars/menuCars.ts) | The points of such a mesh, its shader code, and the instanced meshes. |
 | [menuWrecks.ts](../src/cars/menuWrecks.ts) | How a hit one looks. |
 | [menuTraffic.ts](../src/game/menuTraffic.ts) | Brings one type after the other into the traffic after the start. |
 | [takenMenu.ts](../src/car/takenMenu.ts) | The second model of a kind, for the player who has taken one. |
 
-**Two lists of types.** `CAR_SHAPES` has the nine types of the mould ([B54](#b54-bodies-of-the-traffic-cars-req-077)). `ALL_SHAPES` has the three of the menu too. The physics of the traffic, the pile-up, the press grid, the roofs, the shadows and the lamps read `ALL_SHAPES`. The parked cars and the police read `CAR_SHAPES`, so none of the three can stand at a kerb.
+**Two lists of types.** `CAR_SHAPES` has the eleven types of the mould ([B54](#b54-bodies-of-the-traffic-cars-req-077)). `ALL_SHAPES` has the three of the menu too. The physics of the traffic, the pile-up, the press grid, the roofs, the shadows and the lamps read `ALL_SHAPES`. The parked cars and the police read `CAR_SHAPES`, so none of the three can stand at a kerb. The larger vans are types of the mould, but they are not in `CAR_MIX`. So they park nowhere either: a parking place has room for 4.94 m by 1.94 m.
 
-**How often.** Of 24 new cars two are red cars, two are buggies and one is a bus. They draw from random numbers of their own. So the other cars are the same, at the same places, as without them. At most two buses are there. A bus that has no place waits for the next one.
+**How often.** Of 24 new cars two are red cars, two are buggies, one is a bus, one a high-roof van and one a box van (`LATE_MIX` in [simulation.ts](../src/npc/simulation.ts)). They draw from random numbers of their own. So the other cars are the same, at the same places, as without them. At most two buses are there. A bus or a larger van that has no place waits for the next one.
 
 #### The bus on the lanes
 
 - **Real length.** A vehicle longer than 4.9 m has a `trail`: the lanes on which its rear still is. Both axles follow the lane. Cars behind it keep their distance to its rear, also after it has turned off. It keeps its claim on a junction until its rear is out.
 - **Where it fits.** `longWays` looks at each turn in steps of 1 m. The bus takes a turn only when it stays 0.95 m or more from the middle of the lanes of others, and when its ends swing at most 1.25 m over the edge of the carriageway. A lane from which no such way goes on is out, too. So it never stands where it cannot turn. On the shipped map 841 lanes are left; 103 of them are on main streets, 3.2 km of 13.9 km.
+- **The larger vans** use the same way. Their numbers stand in `LONG_TYPES` in [simulation.ts](../src/npc/simulation.ts). They drive on side streets too. Both take the lanes on which the box van fits: 4,419 of 6,141 lanes and links, with 9.1 km of the 13.9 km of main streets and 131 km of the 156 km of side streets. In six minutes among 45 cars at (230, −330) they touched no car, and none stood for more than 31 s. In a few streets the middles of the two lanes are less than 2.05 m apart. There a van can graze a car that comes towards it by a few centimetres, as two usual cars do.
 - **No queue that lasts.** Measured on 2026-12-29 at two places with 44 or 45 cars for 480 s each. The table has the longest time (s) that any car stood. The numbers of one row differ by chance as much as those of two rows. A bus itself stood for 63 s at most, and no car touched another one.
 
 | Place, seed | Without the three | With red cars and buggies | With buses, too |
@@ -4139,7 +4146,7 @@ The numbers include two triangles for the dark patch under the vehicle.
 - **What a point knows.** `KIND` says what it is made of: paint, glass, lamp, driver and so on. `piece` is the wheel or the bumper it belongs to. The shader turns the wheels, leans the body, lights the lamps and hides what has come off. Light and shadow come from the code of the other cars.
 - **Distance.** The far level starts 20 m from the middle of a car, as for the other cars, and 23 m from the middle of the bus, because its ends are 3 m farther out than those of a car.
 
-**After the first picture.** The start does none of this work. The [late queue](#b11a-architecture-c4) starts `openMenuTraffic` as its last part and does not wait for it. Only its shaders count as loading, so the crowd adapts during the rest ([governor.ts](../src/npc/governor.ts)). It works 5 ms in each idle turn, one type after the other, the bus last. The next turn comes after 50 ms at the latest, also in Safari, which does not tell when it is idle. All forms together take about 1 s of processor time. The longest step of the baking takes 9 ms; to build the red car is one step of 60 to 170 ms, as in the menu. `dress` gives a form to the people layer, then the shaders are built, and then `admit` lets the type come. An error costs only its type. The code of the start is 16.7 kB larger, 1,609,929 bytes of [1,623,547](perf.md#the-limit-of-the-start-code-after-v0320-req-073), and that of the later parts 7.6 kB. No file is loaded. After a restart of the people the new layer gets all forms again ([B51](#b51-the-game-does-not-crash-req-080)).
+**After the first picture.** The start does none of this work. The [late queue](#b11a-architecture-c4) starts `openMenuTraffic` as its last part and does not wait for it. Only its shaders count as loading, so the crowd adapts during the rest ([governor.ts](../src/npc/governor.ts)). It works 5 ms in each idle turn, one type after the other: the bus after the red car and the buggy, and the larger vans last. These need no form, only their lanes (0.4 s of processor time). The next turn comes after 50 ms at the latest, also in Safari, which does not tell when it is idle. All forms together take about 1 s of processor time. The longest step of the baking takes 9 ms; to build the red car is one step of 60 to 170 ms, as in the menu. `dress` gives a form to the people layer, then the shaders are built, and then `admit` lets the type come. An error costs only its type. The code of the start is 16.7 kB larger, 1,609,929 bytes of [1,623,547](perf.md#the-limit-of-the-start-code-after-v0320-req-073), and that of the later parts 7.6 kB. The two larger vans add 2,848 bytes to the start and 274 to the later parts. No file is loaded. After a restart of the people the new layer gets all forms again ([B51](#b51-the-game-does-not-crash-req-080)).
 
 **What it costs.** Measured on 2026-12-30 with `npm run bench:scenes` on a busy machine without a graphics card, the build before against this one.
 
@@ -4149,7 +4156,7 @@ The numbers include two triangles for the dark patch under the vehicle.
 
 #### Hits
 
-The push, the spin, the flight and the mass are those of all cars ([B31](#b31-thrown-traffic-cars-req-039)): 760 kg for the buggy, 1,200 kg for the red car and 9,000 kg for the bus. The look is simpler than that of the other cars ([B55](#b55-cars-that-crumple-and-get-pressed-flat-req-082)):
+The push, the spin, the flight and the mass are those of all cars ([B31](#b31-thrown-traffic-cars-req-039)): 760 kg for the buggy, 1,200 kg for the red car, 2,600 and 3,200 kg for the larger vans and 9,000 kg for the bus. The larger vans get dents and lose parts as all cars of the mould do. The look of the other three is simpler than that of the other cars ([B55](#b55-cars-that-crumple-and-get-pressed-flat-req-082)):
 
 - The sheet folds and gets dark with the speed of all hits, up to 90 km/h together. There is no dent at the very place of the hit.
 - Lamps go dark, from 30 km/h on the glass breaks, wheels come off, and the red car loses its bumpers. Those of the buggy and the bus are a part of the body and stay.
@@ -4157,7 +4164,7 @@ The push, the spin, the flight and the mass are those of all cars ([B31](#b31-th
 
 #### In the hands of the player
 
-F works as for all cars ([B63](#b63-taking-a-car-of-the-street-req-098)). The driver of a bus gets out at the front door on the right, or on the left beside a wall.
+F works as for all cars ([B63](#b63-taking-a-car-of-the-street-req-098)). The driver of a bus gets out at the front door on the right, or on the left beside a wall. That of a larger van gets out at the front door on the left, 1.75 m behind the front. The rest of this part is about the three of the menu; a taken van is a car of the street ([REQ-098](#cars-of-the-street-req-098)).
 
 - **A second model.** The player gets a model of the menu's kind, not that of the menu. Its numbers are those of the menu, plus `taken` with the type. `isMenuSpec` tells it from the other cars of the street. So the dial, the horn, the guests of the bus and the best times of a race are those of the kind.
 - **One waits ready.** The model that the form was made from is the first one that F gives. The next one is built in idle turns.
@@ -4168,7 +4175,7 @@ F works as for all cars ([B63](#b63-taking-a-car-of-the-street-req-098)). The dr
 
 1. Run `npx vitest run tests/unit/car/takenMenu.test.ts tests/unit/car/streetModels.test.ts tests/unit/cars tests/unit/npc tests/unit/game`. All tests pass.
 2. Run `npm run build`, then `npx playwright test tests/e2e/traffic_vehicles.spec.ts`. The test passes. Its report has pictures of each vehicle before and after F.
-3. Open the game with `?teleport`. Run `__game.sendCar(11, __game.player.x, __game.player.z)` in the console of the browser. A school bus drives on the nearest main street.
+3. Open the game with `?teleport`. Run `__game.sendCar(13, __game.player.x, __game.player.z)` in the console of the browser. A school bus drives on the nearest main street. With 9 or 10 it is a larger van.
 
 ### B69. The tank garage (REQ-105)
 

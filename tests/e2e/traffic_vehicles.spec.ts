@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// REQ-103: a red car, a buggy and a school bus drive in the traffic. The player takes each of them
-// with F and drives it, and people ride in the taken bus.
+// REQ-103: a red car, a buggy, the larger vans and a school bus drive in the traffic. The player takes
+// each of them with F and drives it, and people ride in the taken bus.
 import { expect as baseExpect, test, type Page } from "./helpers/test";
 import { bus } from "../../src/car/busSpec";
+import { BOX_VAN, BUGGY, BUS, HIGH_VAN, RED_CAR } from "../../src/cars/carShapes";
 import { allLoaded, drawnNow, holdFor, ticks, ticksPassed } from "./helpers/simTime";
 import { beside, putInGap } from "./helpers/street";
 
@@ -14,11 +15,13 @@ type Traffic = Npc["states"]["cars"][number];
 
 /** A main street, on which the bus drives too. */
 const MAIN_STREET = [144, -293, 0] as const;
-/** The type in the traffic, the ID in the menu and the words of the page (km/h). */
+/** The type in the traffic, the ID in the menu and the words of the page (km/h). A van is a car. */
 const VEHICLES = [
-  [9, "hatchback", /^Car · \d+ km\/h$/],
-  [10, "buggy", /^Buggy · \d+ km\/h$/],
-  [11, "bus", /^Bus · \d+ km\/h$/],
+  [RED_CAR, "hatchback", /^Car · \d+ km\/h$/],
+  [BUGGY, "buggy", /^Buggy · \d+ km\/h$/],
+  [HIGH_VAN, "hatchback", /^Car · \d+ km\/h$/],
+  [BOX_VAN, "hatchback", /^Car · \d+ km\/h$/],
+  [BUS, "bus", /^Bus · \d+ km\/h$/],
 ] as const;
 
 const now = (page: Page) =>
@@ -75,7 +78,42 @@ async function stopOne(page: Page, type: number): Promise<Traffic> {
   throw new Error(`no vehicle of type ${type} stopped`);
 }
 
-test("REQ-103 the player takes a red car, a buggy and a school bus from the traffic", async ({
+/** Presses F when it takes a car of the traffic, and tells how all was at this very moment. */
+const pressF = (page: Page) =>
+  page.evaluate(() => {
+    const { car, take, npc } = window.__game ?? {};
+    if (!car || !npc) throw new Error("window.__game is not set");
+    if (take?.offers !== "traffic") return undefined;
+    const before = structuredClone({ car: { ...car }, cars: npc.states.cars });
+    for (const type of ["keydown", "keyup"])
+      window.dispatchEvent(new KeyboardEvent(type, { code: "KeyF", key: "f", bubbles: true }));
+    return before;
+  });
+
+/**
+ * F beside one that stands. A car waits only about 3 s behind a vehicle that was left on its lane, and
+ * then drives round it. So the picture is taken once, and when the car has gone, the next one comes.
+ */
+async function takeOne(page: Page, type: number, picture: () => Promise<unknown>) {
+  const side = bus.width / 2 + 0.9;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const stood = await stopOne(page, type);
+    await put(page, "walker", [...from(stood, 0, side), stood.heading - Math.PI / 2]);
+    await ticksPassed(page, await ticks(page), 10);
+    if (attempt === 0) await picture();
+    const before = await pressF(page);
+    const target = before?.cars.find((car) => car.id === stood.id);
+    if (!before || !target) continue;
+    for (let look = 0; look < 15; look++) {
+      await ticksPassed(page, await ticks(page), 30);
+      const after = await now(page);
+      if (after.mode === "car") return { target, own: before.car, after };
+    }
+  }
+  throw new Error(`F took no vehicle of type ${type}`);
+}
+
+test("REQ-103 the player takes a red car, a buggy, two large vans and a school bus from the traffic", async ({
   page,
 }, info) => {
   test.setTimeout(600_000);
@@ -87,18 +125,12 @@ test("REQ-103 the player takes a red car, a buggy and a school bus from the traf
   const { shaderPrograms, car: home } = await now(page);
 
   for (const [type, id, words] of VEHICLES) {
-    const target = await stopOne(page, type);
-    const own = (await now(page)).car;
-    const side = bus.width / 2 + 0.9;
-    await put(page, "walker", [...from(target, 0, side), target.heading - Math.PI / 2]);
-    await expect.poll(async () => (await now(page)).take.offers).toBe("traffic");
-    await drawnNow(page);
-    await page.screenshot({ path: info.outputPath(`${id}-before.png`), timeout: 60_000 });
-    await page.keyboard.press("KeyF");
-    await expect.poll(async () => (await now(page)).mode).toBe("car");
+    const { target, own, after } = await takeOne(page, type, async () => {
+      await drawnNow(page);
+      await page.screenshot({ path: info.outputPath(`${type}-before.png`), timeout: 60_000 });
+    });
 
     // This very vehicle, once, and its driver stands in the street.
-    const after = await now(page);
     expect(after.car).toMatchObject({ vehicle: id, taken: type });
     expect(Math.hypot(after.car.x - target.x, after.car.z - target.z)).toBeLessThan(1);
     expect(after.cars.map((car) => car.id)).not.toContain(target.id);
@@ -109,7 +141,7 @@ test("REQ-103 the player takes a red car, a buggy and a school bus from the traf
     });
     await drawnNow(page);
     await expect(page.locator("#mode")).toHaveText(words);
-    await page.screenshot({ path: info.outputPath(`${id}-taken.png`), timeout: 60_000 });
+    await page.screenshot({ path: info.outputPath(`${type}-taken.png`), timeout: 60_000 });
 
     await page.keyboard.down("KeyS");
     await expect
@@ -141,7 +173,7 @@ test("REQ-103 the player takes a red car, a buggy and a school bus from the traf
     .poll(async () => (await now(page)).riders?.aboard?.length ?? 0, { timeout: 120_000 })
     .toBe(stop.ids.length);
   await page.keyboard.up("Space");
-  expect((await now(page)).car).toMatchObject({ vehicle: "bus", taken: 11 });
+  expect((await now(page)).car).toMatchObject({ vehicle: "bus", taken: BUS });
   await drawnNow(page);
   await page.screenshot({ path: info.outputPath("guests.png"), timeout: 60_000 });
   await holdFor(page, "KeyW", 1);

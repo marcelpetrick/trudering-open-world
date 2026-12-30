@@ -7,10 +7,11 @@ import type { Roof } from "../car/roof";
 import { redHatchback, type VehicleSpec } from "../car/spec";
 import {
   ALL_SHAPES,
+  BOX_VAN,
   BUGGY,
   BUS,
   CAR_MIX,
-  CAR_SHAPES,
+  HIGH_VAN,
   PAINTS,
   POLICE_VARIANT,
   RED_CAR,
@@ -383,21 +384,38 @@ const QUEUE_SPACING = 80;
 const PERSON_SPACING = 3;
 /** Where somebody is in its place, a new car comes so far (m) along the lane from there. */
 const ASIDE_OF_PEOPLE = [3, -3, 6, -6];
-/** So much room (m) is between their body and the outline of the longest and widest car. */
+/** So much room (m) is between their body and the outline of a car. */
 const PEOPLE_ROOM = 0.2;
-const outlineOf = (shapes: readonly CarShape[]) => ({
-  halfLength: Math.max(...shapes.map(({ length }) => length)) / 2,
-  halfWidth: Math.max(...shapes.map(({ width }) => width)) / 2,
-});
-const OUTLINE = outlineOf(CAR_SHAPES);
-/** REQ-103, A-400: the types of the menu among as many new cars as CAR_MIX has. */
-const MENU_MIX: readonly number[] = [RED_CAR, RED_CAR, BUGGY, BUGGY, BUS];
-/** The school bus: so many at most, so much room (m) at both ends of its lane, and its outline. */
-const MOST_BUSES = 2;
-const BUS_OUTLINE = outlineOf([ALL_SHAPES[BUS] as CarShape]);
+const outlineOf = (variants: readonly number[]) => {
+  const shapes = variants.map((variant) => ALL_SHAPES[variant] as CarShape);
+  return {
+    halfLength: Math.max(...shapes.map(({ length }) => length)) / 2,
+    halfWidth: Math.max(...shapes.map(({ width }) => width)) / 2,
+  };
+};
+/** The longest and widest car of the usual mix. */
+const OUTLINE = outlineOf(CAR_MIX);
+/** REQ-103, A-400: the types that come late among as many new cars as CAR_MIX has. */
+const LATE_MIX: readonly number[] = [
+  ...[RED_CAR, RED_CAR, BUGGY, BUGGY, BUS],
+  ...[HIGH_VAN, BOX_VAN],
+];
+/** REQ-103: a type that takes only the lanes on which it fits. */
+interface LongType {
+  readonly outline: ReturnType<typeof outlineOf>;
+  /** So many at most, on main streets only or on all. */
+  readonly most: number;
+  readonly mainOnly: boolean;
+}
+const LONG_TYPES: ReadonlyMap<number, LongType> = new Map([
+  [BUS, { outline: outlineOf([BUS]), most: 2, mainOnly: true }],
+  [HIGH_VAN, { outline: outlineOf([HIGH_VAN]), most: Infinity, mainOnly: false }],
+  [BOX_VAN, { outline: outlineOf([BOX_VAN]), most: Infinity, mainOnly: false }],
+]);
+/** So much room (m) is between a new one of them and both ends of its lane. */
+const LONG_ROOM = { behind: 1, ahead: 15 };
 /** A car that the tests send is this far (m) from the others. */
 const SEND_ROOM = 16;
-const BUS_ROOM = { behind: BUS_OUTLINE.halfLength + 1, ahead: BUS_OUTLINE.halfLength + 15 };
 /** A new person, and their dog, keeps so much room (m) between their body and what stands there. */
 const START_ROOM = 0.1;
 /** REQ-091: above the numbers of the start so many come at most in a spawn check ... */
@@ -488,13 +506,13 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
   // People draw their own numbers, so their count (low or high quality) never changes the cars.
   const crowdRng = createRng(mixSeed(seed, 26));
   const pick = (count: number) => rng.int(count);
-  // REQ-103: the vehicles of the menu draw their own numbers, too: without them the cars are the same.
-  const menuRng = createRng(mixSeed(seed, 103));
-  /** Those whose body is there, and the lanes that the bus takes. */
+  // REQ-103: the late types draw their own numbers, too: without them the cars are the same.
+  const lateRng = createRng(mixSeed(seed, 103));
+  /** Those that may come, and the lanes that each long one takes. */
   const admitted = new Set<number>();
-  let busWays: ReadonlySet<number> = new Set();
-  /** True from the draw of a bus until there is a place for it. */
-  let busDue = false;
+  const longWays = new Map<number, ReadonlySet<number>>();
+  /** The long ones that were drawn and wait for a place with room for them. */
+  const due = new Set<number>();
   const { fenceBetween } = options;
   const closed = fenceBetween && createClosedPaths(graph.walk, fenceBetween);
   const inside = options.insideFootprint ?? (() => false);
@@ -774,31 +792,38 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     return people.some(isOn) || guests.some((guest) => isIn(guest));
   }
 
-  /** REQ-103: a bus has room at this place, finds its way from there, and is one of two at most. */
-  function fitsBus(slot: CarSlot) {
+  /**
+   * REQ-103: this type has room at this place; a long one also finds its way from there, and is not
+   * one too many.
+   */
+  function fits(type: number, slot: CarSlot) {
+    const long = LONG_TYPES.get(type);
+    if (!long) return !isOnSomebody(slot);
+    const { outline, most, mainOnly } = long;
     const { length } = graph.lanes[slot.ref] as Lane;
-    const room = slot.at >= BUS_ROOM.behind && length - slot.at >= BUS_ROOM.ahead;
-    if (!room || !isMain(slot) || !busWays.has(slot.ref)) return false;
-    const buses = [...cars, ...pileup.wrecks].filter(({ variant }) => variant === BUS);
-    return buses.length < MOST_BUSES && !isOnSomebody(slot, BUS_OUTLINE);
+    const behind = slot.at - outline.halfLength >= LONG_ROOM.behind;
+    const ahead = length - slot.at - outline.halfLength >= LONG_ROOM.ahead;
+    if (!behind || !ahead || (mainOnly && !isMain(slot))) return false;
+    if (!longWays.get(type)?.has(slot.ref)) return false;
+    const same = [...cars, ...pileup.wrecks].filter(({ variant }) => variant === type);
+    return same.length < most && !isOnSomebody(slot, outline);
   }
 
-  /** REQ-103: the type of the menu that comes in place of the next car; undefined for most. */
-  function menuTypeAt(slot: CarSlot): number | undefined {
+  /** REQ-103: the late type that comes in place of the next car; undefined for most. */
+  function lateTypeAt(slot: CarSlot): number | undefined {
     if (admitted.size === 0) return undefined;
-    const drawn = MENU_MIX[menuRng.int(CAR_MIX.length)];
-    if (drawn === BUS) busDue = admitted.has(BUS);
-    if (busDue && fitsBus(slot)) {
-      busDue = false;
-      return BUS;
-    }
-    return drawn !== undefined && drawn !== BUS && admitted.has(drawn) ? drawn : undefined;
+    const drawn = LATE_MIX[lateRng.int(CAR_MIX.length)];
+    const comes = drawn !== undefined && admitted.has(drawn);
+    if (comes && LONG_TYPES.has(drawn)) due.add(drawn);
+    const long = [...LONG_TYPES.keys()].find((type) => due.has(type) && fits(type, slot));
+    if (long !== undefined) due.delete(long);
+    return long ?? (comes && !LONG_TYPES.has(drawn) ? drawn : undefined);
   }
 
   function startCar(slot: CarSlot) {
     const usual = variantOf(rng.int(CAR_MIX.length));
     const paint = rng.int(PAINTS.length);
-    addCar(slot, menuTypeAt(slot) ?? usual, paint);
+    addCar(slot, lateTypeAt(slot) ?? usual, paint);
   }
 
   function addCar(slot: CarSlot, variant: number, paint: number) {
@@ -811,7 +836,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
       variant,
       paint: paintOf(variant, paint),
     };
-    cars.push(createCar(graph, start, pick, busWays));
+    cars.push(createCar(graph, start, pick, longWays.get(variant)));
   }
 
   /**
@@ -1218,7 +1243,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
       // Its own numbers, so that a crash does not change the other cars.
       const choose = createRng(id);
       const own = { id, variant, paint, ...start };
-      const car = createCar(graph, own, (count) => choose.int(count), busWays);
+      const car = createCar(graph, own, (count) => choose.int(count), longWays.get(variant));
       car.shift = start.shift;
       pileup.remove(id);
       cars.push(car);
@@ -1392,7 +1417,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
         obstacles,
         trafficLightState: lights,
         pick,
-        longWays: busWays,
+        longWays,
         beat: (car, pose) => beatOf(car, pose, players),
         ...(options.wall && { wall: options.wall }),
       });
@@ -1548,12 +1573,12 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
       wanted = { people, cars, grows, stays };
     },
     /**
-     * REQ-103: this type of the menu comes among the new cars from now on: its body is there. The bus
-     * takes only the lanes `ways` (longWays.ts).
+     * REQ-103: this type comes among the new cars from now on: its body is there. A long one takes
+     * only the lanes `ways` (longWays.ts).
      */
-    admit(variant: number, ways: ReadonlySet<number> = busWays) {
+    admit(variant: number, ways: ReadonlySet<number> = new Set()) {
       admitted.add(variant);
-      busWays = ways;
+      longWays.set(variant, ways);
     },
     /**
      * For the tests: puts a car of this type on the place of a main street that is nearest to a point
@@ -1565,7 +1590,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
         Math.hypot(one.x - slot.x, one.z - slot.z);
       const [slot] = carSlots.main
         .filter((one) => roomToStop(one) && boxes.every((box) => away(box, one) > SEND_ROOM))
-        .filter((one) => (variant === BUS ? fitsBus(one) : !isOnSomebody(one)))
+        .filter((one) => fits(variant, one))
         .sort((a, b) => away(near, a) - away(near, b));
       if (!slot) return undefined;
       addCar(slot, variant, 0);

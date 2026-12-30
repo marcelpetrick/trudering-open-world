@@ -8,6 +8,7 @@ import { buggy, redHatchback } from "../../../src/car/spec";
 import { createTakenMenu } from "../../../src/car/takenMenu";
 import type { VehicleModel } from "../../../src/car/vehicleModel";
 import { createVehicleModel } from "../../../src/car/vehicles";
+import { BUGGY, BUS, RED_CAR } from "../../../src/cars/carShapes";
 import { allAtOnce } from "../../../src/guard/steps";
 
 /** The idle turns come when the test says so. */
@@ -56,9 +57,9 @@ const car = (type: number, colour = 0x2f7d46) => ({ type, colour, plate: 7, heal
 
 describe("REQ-103 a vehicle of the menu from the traffic", () => {
   it.each([
-    [9, redHatchback, "wheel-front-left"],
-    [10, buggy, "wheel-front-left"],
-    [11, bus, "wheel-front-left"],
+    [RED_CAR, redHatchback, "wheel-front-left"],
+    [BUGGY, buggy, "wheel-front-left"],
+    [BUS, bus, "wheel-front-left"],
   ])(
     "drives, sounds and looks as that of the menu, in its colour (type %s)",
     async (type, own, part) => {
@@ -78,7 +79,7 @@ describe("REQ-103 a vehicle of the menu from the traffic", () => {
   it("carries the guests and opens the doors of the bus with their sounds (REQ-090)", async () => {
     const { taken, sound } = menu();
     await taken.loadBus();
-    const model = taken.make(car(11)) as VehicleModel;
+    const model = taken.make(car(BUS)) as VehicleModel;
     expect([typeof model.riders, typeof model.doors]).toEqual(["function", "function"]);
     model.doors?.(1);
     model.place({ x: 0, z: 0, heading: 0, speed: 0, steerAngle: 0 }, () => 0, 1 / 60);
@@ -90,31 +91,31 @@ describe("REQ-103 a vehicle of the menu from the traffic", () => {
     expect(taken.make({ ...car(0) })).toBeUndefined();
     expect(taken.make({ ...car(0), type: "police" })).toBeUndefined();
     // The bus is none before its code is there.
-    expect(taken.make(car(11))).toBeUndefined();
+    expect(taken.make(car(BUS))).toBeUndefined();
   });
 
   it("is the one that waits ready, and the next one is built in idle turns", async () => {
     const { taken, idle, waiting } = menu();
-    const ready = allAtOnce(taken.prepare(10));
-    expect(allAtOnce(taken.prepare(10))).toBe(ready);
-    const first = taken.make(car(10)) as VehicleModel;
+    const ready = allAtOnce(taken.prepare(BUGGY));
+    expect(allAtOnce(taken.prepare(BUGGY))).toBe(ready);
+    const first = taken.make(car(BUGGY)) as VehicleModel;
     expect(first.root).toBe(ready.root);
     expect(waiting).toHaveLength(1);
     // The player is faster than the idle turns: it is built at once.
-    const second = taken.make(car(10)) as VehicleModel;
+    const second = taken.make(car(BUGGY)) as VehicleModel;
     expect(second.root).not.toBe(first.root);
     await idle();
-    const spare = allAtOnce(taken.prepare(10));
+    const spare = allAtOnce(taken.prepare(BUGGY));
     expect([first.root, second.root]).not.toContain(spare.root);
-    expect((taken.make(car(10)) as VehicleModel).root).toBe(spare.root);
+    expect((taken.make(car(BUGGY)) as VehicleModel).root).toBe(spare.root);
   });
 });
 
 describe("REQ-103 the end of a taken vehicle", () => {
   it.each([
-    [9, 2],
-    [10, 0],
-    [11, 0],
+    [RED_CAR, 2],
+    [BUGGY, 0],
+    [BUS, 0],
   ])("frees all that type %s has, and nothing of the others", async (type, pictures) => {
     const { taken } = menu();
     await taken.loadBus();

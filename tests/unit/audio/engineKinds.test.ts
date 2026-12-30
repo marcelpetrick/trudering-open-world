@@ -66,7 +66,7 @@ describe("the engine of a vehicle", () => {
     expect([redHatchback, buggy, tank, bus].map(kindOf)).toEqual([
       ...["compact", "compact", "bus", "bus"],
     ]);
-    // Hatchback, saloon, estate, van, small car, SUV, delivery van, taxi, police car.
+    // Hatchback, saloon, estate, van, small car, SUV, delivery van, taxi, the two larger vans, police.
     expect(TAKEN_TYPES.map((type) => kindOf(specOfType(type)))).toEqual([
       ...[
         "small",
@@ -77,6 +77,8 @@ describe("the engine of a vehicle", () => {
         "diesel",
         "diesel",
         "electric",
+        "diesel",
+        "diesel",
         "sports",
       ],
     ]);

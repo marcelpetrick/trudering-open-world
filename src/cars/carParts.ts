@@ -358,7 +358,7 @@ export function addTop(mold: Mold, design: CarDesign, house: Glasshouse, detail:
       );
     }
   const middle = (design.roofFront + design.roofRear) / 2 + 0.2;
-  const roof = house.roof.y + 0.05;
+  const roof = house.roof(middle) + 0.05;
   const [half, high, deep] = design.sign ? [0.23, 0.12, 0.06] : [0, 0, 0];
   const base = design.sign ? roof : 1;
   for (const s of [1, -1]) {

@@ -14,9 +14,12 @@ interface Look {
   readonly name: string;
   readonly type: TakenType;
   readonly colour: number;
+  /** The camera stands so many times as far away: the larger vans need more room (REQ-103). */
+  readonly away: number;
 }
-const TYPES = CAR_SHAPES.map(({ name }, variant): Look => ({
+const TYPES = CAR_SHAPES.map(({ name, length }, variant): Look => ({
   name,
+  away: length > 5 ? 1.6 : 1,
   type: variant === POLICE_VARIANT ? "police" : variant,
   // Neighbours in the list have other paints, so a car that keeps the old one fails too.
   colour: paintOf(variant, variant),
@@ -39,12 +42,12 @@ test("REQ-098 each type of car to take has its own body and paint", async ({ pag
     "&teleport",
   );
   const ground = contactAt(CAR);
-  const camera = {
-    eye: { x: CAR.x - 0.4, y: ground + 2.3, z: CAR.z + 7.2 },
-    target: { x: CAR.x, y: ground + 0.75, z: CAR.z },
-  };
+  const cameraAt = (away: number) => ({
+    eye: { x: CAR.x - 0.4 * away, y: ground + 2.3 * away, z: CAR.z + 7.2 * away },
+    target: { x: CAR.x, y: ground + 0.75 * away, z: CAR.z },
+  });
   await page.addStyleTag({ content: ".hud, #sources { visibility: hidden !important; }" });
-  for (const { name, type, colour } of TYPES) {
+  for (const { name, type, colour, away } of TYPES) {
     const state = await page.evaluate(
       async ({ type, colour, camera }) => {
         const game = window.__game;
@@ -53,7 +56,7 @@ test("REQ-098 each type of car to take has its own body and paint", async ({ pag
         await game.capture.frame({ camera });
         return { taken: game.car.taken, errors: game.graphics?.errors };
       },
-      { type, colour, camera },
+      { type, colour, camera: cameraAt(away) },
     );
     expect(state).toEqual({ taken: type, errors: [] });
     // Soft, so that one run shows every type that looks different.

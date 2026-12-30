@@ -4,7 +4,7 @@ import { Object3D, PerspectiveCamera } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { newCarSession } from "../../../src/car/session";
 import { redHatchback } from "../../../src/car/spec";
-import { paintOf, POLICE_VARIANT } from "../../../src/cars/carShapes";
+import { BUS, paintOf, POLICE_VARIANT } from "../../../src/cars/carShapes";
 import {
   createTestView,
   installSendCar,
@@ -510,6 +510,6 @@ it("sends a car into the traffic only with ?teleport (REQ-103)", () => {
   expect(add).not.toHaveBeenCalled();
   installSendCar({ add }, "?teleport", send);
   const { sendCar } = add.mock.lastCall?.[0] as GameView;
-  expect(sendCar?.(11, 3, 4)).toBe(12);
-  expect(send).toHaveBeenCalledExactlyOnceWith(11, 3, 4);
+  expect(sendCar?.(BUS, 3, 4)).toBe(12);
+  expect(send).toHaveBeenCalledExactlyOnceWith(BUS, 3, 4);
 });

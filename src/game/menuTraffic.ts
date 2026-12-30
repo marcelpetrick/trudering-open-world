@@ -1,29 +1,47 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
- * REQ-103: brings the red cars, the buggies and the school buses into the traffic. Their forms are made
- * after the first picture, a few milliseconds in each idle turn, so the start is not slower and no
- * picture waits. A type drives only when its form and its shaders are there; until then other cars
- * have its place. An error costs only this type.
+ * REQ-103: brings the red cars, the buggies, the school buses and the larger vans into the traffic.
+ * Their forms and their lanes are worked out after the first picture, a few milliseconds in each idle
+ * turn, so the start is not slower and no picture waits. A type drives only when its form and its
+ * shaders are there; until then other cars have its place. An error costs only this type.
  */
 import type { Object3D } from "three";
 import { bakeStreetModel } from "../car/streetModels";
-import { bus } from "../car/busSpec";
 import type { TakenMenu } from "../car/takenMenu";
-import { BUGGY, BUS, RED_CAR } from "../cars/carShapes";
+import {
+  ALL_SHAPES,
+  BOX_VAN,
+  BUGGY,
+  BUS,
+  HIGH_VAN,
+  RED_CAR,
+  isMenuType,
+  type CarShape,
+} from "../cars/carShapes";
 import type { MenuForms } from "../cars/menuForm";
 import { GEARS, type Gear } from "../cars/streetVehicles";
 import { idly } from "../guard/later";
 import { longWaySteps, type LongBody, type SurfaceAt } from "../npc/longWays";
 import type { PeopleScene, People } from "../npc/scene";
 
-/** The bus on its two axles. */
-export const BUS_BODY: LongBody = {
-  ...{ halfLength: bus.length / 2, halfWidth: bus.width / 2 },
-  ...{ front: (GEARS[BUS] as Gear).front, rear: (GEARS[BUS] as Gear).rear },
-};
+/** A type on its two axles. */
+function bodyOf(type: number): LongBody {
+  const { length, width } = ALL_SHAPES[type] as CarShape;
+  const { front, rear } = GEARS[type] as Gear;
+  return { halfLength: length / 2, halfWidth: width / 2, front, rear };
+}
+export const BUS_BODY = bodyOf(BUS);
+/** Both larger vans take the lanes on which the longer one fits. */
+export const VAN_BODY = bodyOf(BOX_VAN);
 
-/** The bus comes last: its code is not in that of the start. */
-const TYPES = [RED_CAR, BUGGY, BUS] as const;
+/** The bus comes after the others of the menu: its code is not in that of the start. */
+const TYPES = [RED_CAR, BUGGY, BUS, HIGH_VAN, BOX_VAN] as const;
+/** What a type needs to drive: those of the usual mould have their form from the start. */
+interface Ready {
+  readonly type: number;
+  readonly forms: MenuForms | undefined;
+  readonly ways: ReadonlySet<number> | undefined;
+}
 
 export interface MenuTrafficOptions {
   readonly people: Pick<PeopleScene, "now" | "onPeople">;
@@ -41,17 +59,29 @@ export async function openMenuTraffic(options: MenuTrafficOptions): Promise<void
   const { people, page, surfaceAt, compile, failed, models } = options;
   /** It may be another one after each wait. */
   const layerNow = () => people.now;
-  const ready: (readonly [
-    type: number,
-    forms: MenuForms,
-    ways: ReadonlySet<number> | undefined,
-  ])[] = [];
+  const ready: Ready[] = [];
 
-  async function admit(layer: People, [type, forms, ways]: (typeof ready)[number]) {
-    layer.dress(type, forms);
-    // Without the shaders the first picture with such a vehicle would stop the game (REQ-073).
-    await compile(layer.object3d);
+  async function admit(layer: People, { type, forms, ways }: Ready) {
+    if (forms) {
+      layer.dress(type, forms);
+      // Without the shaders the first picture with such a vehicle would stop the game (REQ-073).
+      await compile(layer.object3d);
+    }
     layer.simulation.admit(type, ways);
+  }
+
+  async function formsOf(type: number) {
+    if (type === BUS) await models.loadBus();
+    const model = await idly(page, models.prepare(type));
+    return idly(page, bakeStreetModel(type, model));
+  }
+  const known = new Map<LongBody, ReadonlySet<number>>();
+  async function waysOf(type: number, { graph }: People) {
+    if (type === RED_CAR || type === BUGGY) return undefined;
+    const body = type === BUS ? BUS_BODY : VAN_BODY;
+    const ways = known.get(body) ?? (await idly(page, longWaySteps(graph, body, surfaceAt)));
+    known.set(body, ways);
+    return ways;
   }
 
   // After an error in the people there is a new layer (REQ-080): it gets all that is ready.
@@ -62,12 +92,8 @@ export async function openMenuTraffic(options: MenuTrafficOptions): Promise<void
     try {
       const layer = layerNow();
       if (!layer) return;
-      if (type === BUS) await models.loadBus();
-      const model = await idly(page, models.prepare(type));
-      const forms = await idly(page, bakeStreetModel(type, model));
-      const ways =
-        type === BUS ? await idly(page, longWaySteps(layer.graph, BUS_BODY, surfaceAt)) : undefined;
-      const made = [type, forms, ways] as const;
+      const forms = isMenuType(type) ? await formsOf(type) : undefined;
+      const made = { type, forms, ways: await waysOf(type, layer) };
       ready.push(made);
       const now = layerNow();
       if (now) await admit(now, made);

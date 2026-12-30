@@ -4,7 +4,8 @@
 import { BoxGeometry, Group, Mesh, MeshStandardMaterial } from "three";
 import { describe, expect, it, vi } from "vitest";
 import type { VehicleModel } from "../../../src/car/vehicleModel";
-import { BUS_BODY, openMenuTraffic } from "../../../src/game/menuTraffic";
+import { BOX_VAN, BUGGY, BUS, HIGH_VAN, RED_CAR } from "../../../src/cars/carShapes";
+import { BUS_BODY, VAN_BODY, openMenuTraffic } from "../../../src/game/menuTraffic";
 import type { People } from "../../../src/npc/scene";
 import { longWays } from "../../../src/npc/longWays";
 import { straight } from "../npc/fixtures";
@@ -68,21 +69,28 @@ function setup({ broken = [] as number[], empty = false } = {}) {
 const BUILT = (type: number) => [`build ${type}`, `dress ${type}`, "compile", `admit ${type}`];
 
 describe("REQ-103 the menu's vehicles come into the traffic", () => {
-  it("each once its form and its shaders are there, the bus last and with its lanes", async () => {
+  it("each once its form and its shaders are there, the long ones with their lanes", async () => {
     const { log, first, failed, done } = setup();
     // Nothing happens in the turn of the start.
     expect(log).toEqual([]);
     await done;
-    expect(log).toEqual([...BUILT(9), ...BUILT(10), "load the bus", ...BUILT(11)]);
-    expect(first.ways).toEqual([undefined, undefined, longWays(graph, BUS_BODY, surfaceAt)]);
+    expect(log).toEqual([
+      ...[...BUILT(RED_CAR), ...BUILT(BUGGY), "load the bus", ...BUILT(BUS)],
+      ...[`admit ${HIGH_VAN}`, `admit ${BOX_VAN}`],
+    ]);
+    const [bus, van] = [BUS_BODY, VAN_BODY].map((body) => longWays(graph, body, surfaceAt));
+    expect(first.ways).toEqual([undefined, undefined, bus, van, van]);
+    expect(VAN_BODY).toEqual({ halfLength: 3.25, halfWidth: 1.05, front: 2.2, rear: -1.75 });
     expect(failed).not.toHaveBeenCalled();
   });
 
   it("the others come when one of them fails (REQ-080)", async () => {
-    const { log, failed, done } = setup({ broken: [10] });
+    const { log, failed, done } = setup({ broken: [BUGGY] });
     await done;
-    expect(log.filter((line) => line.startsWith("admit"))).toEqual(["admit 9", "admit 11"]);
-    expect(failed.mock.calls).toEqual([[new Error("no model 10")]]);
+    expect(log.filter((line) => line.startsWith("admit"))).toEqual(
+      [RED_CAR, BUS, HIGH_VAN, BOX_VAN].map((type) => `admit ${type}`),
+    );
+    expect(failed.mock.calls).toEqual([[new Error(`no model ${BUGGY}`)]]);
   });
 
   it("a new layer of the people after an error gets all that is ready (REQ-080)", async () => {
@@ -94,10 +102,11 @@ describe("REQ-103 the menu's vehicles come into the traffic", () => {
     for (const listener of listeners) listener(next.layer);
     await new Promise((go) => setTimeout(go, 0));
     expect(log.filter((line) => line !== "compile")).toEqual([
-      ...["new dress 9", "new dress 10", "new dress 11"],
-      ...["new admit 9", "new admit 10", "new admit 11"],
+      ...[RED_CAR, BUGGY, BUS].map((type) => `new dress ${type}`),
+      // The larger vans have no form of their own to wait for.
+      ...[HIGH_VAN, BOX_VAN, RED_CAR, BUGGY, BUS].map((type) => `new admit ${type}`),
     ]);
-    expect(next.ways[2]).toBeInstanceOf(Set);
+    for (const ways of [next.ways[0], next.ways[1], next.ways[4]]) expect(ways).toBeInstanceOf(Set);
     compile.mockRejectedValue(new Error("no shader"));
     for (const listener of listeners) listener(next.layer);
     await new Promise((go) => setTimeout(go, 0));
@@ -112,10 +121,10 @@ describe("REQ-103 the menu's vehicles come into the traffic", () => {
       get: () => (gone.log.length === 0 ? layer : undefined),
     });
     await gone.done;
-    expect(gone.log).toEqual(["build 9"]);
+    expect(gone.log).toEqual([`build ${RED_CAR}`]);
     for (const listener of gone.listeners) listener(layer);
     await new Promise((go) => setTimeout(go, 0));
-    expect(gone.log).toEqual(["build 9", "dress 9", "compile", "admit 9"]);
+    expect(gone.log).toEqual(BUILT(RED_CAR));
 
     const none = setup({ empty: true });
     await none.done;

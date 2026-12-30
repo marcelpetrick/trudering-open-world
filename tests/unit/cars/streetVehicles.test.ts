@@ -33,7 +33,7 @@ describe("REQ-103 the vehicles of the menu in the traffic", () => {
     expect(KINDS.map((kind) => size(ALL_SHAPES[kind] as never))).toEqual(OWN.map(size));
     expect(size(ALL_SHAPES[BUS] as never)).toEqual([10, 2.5, 3, 9000]);
     expect(MENU_SPECS).toEqual(OWN);
-    expect([8, 9, 10, 11].map(isMenuType)).toEqual([false, true, true, true]);
+    expect([RED_CAR - 1, ...KINDS].map(isMenuType)).toEqual([false, true, true, true]);
   });
 
   it("have a cabin inside the body", () => {

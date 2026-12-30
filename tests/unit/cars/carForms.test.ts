@@ -101,7 +101,8 @@ describe("REQ-077 meshes of the traffic cars", () => {
       (sum, corners) => sum + dot(facing(form, corners), point(form.positions, corners[0])) / 6,
       0,
     );
-    expect(room).toBeGreaterThan(0.1 * width * height * length);
+    // The box of a box van stands on the shell and is no part of it (REQ-103).
+    expect(room).toBeGreaterThan(0.1 * width * Math.min(height, 1.9) * length);
     expect(room).toBeLessThan(0.8 * width * height * length);
     // The normals for the light agree with the triangles.
     // The dark floor and what lies behind it have sharp edges that nobody sees.

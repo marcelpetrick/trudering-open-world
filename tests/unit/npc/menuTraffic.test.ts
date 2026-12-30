@@ -2,7 +2,15 @@
 // REQ-103: red cars, buggies and school buses come among the new cars of the traffic once their bodies
 // are there, and the bus only where it can drive on.
 import { describe, expect, it } from "vitest";
-import { BUGGY, BUS, CAR_SHAPES, RED_CAR, isMenuType } from "../../../src/cars/carShapes";
+import {
+  ALL_SHAPES,
+  BOX_VAN,
+  BUGGY,
+  BUS,
+  CAR_MIX,
+  HIGH_VAN,
+  RED_CAR,
+} from "../../../src/cars/carShapes";
 import { TRAFFIC_SHARE, trafficShares } from "../../../src/npc/graph";
 import { createNpcSimulation, type Guest } from "../../../src/npc/simulation";
 import type { Ring } from "../../../src/npc/spawn";
@@ -24,7 +32,10 @@ interface Scene {
   readonly guests?: readonly Guest[];
 }
 
-function streets({ kinds = [RED_CAR, BUGGY, BUS], ways = EVERY, seed = 1 }: Scene = {}) {
+const VANS: readonly number[] = [HIGH_VAN, BOX_VAN];
+const LATE = [...VANS, RED_CAR, BUGGY, BUS];
+
+function streets({ kinds = LATE, ways = EVERY, seed = 1 }: Scene = {}) {
   const npc = createNpcSimulation(graph, { seed, carRing: RING, pedestrianRing: NOBODY });
   for (const kind of kinds) npc.admit(kind, ways);
   return npc;
@@ -45,7 +56,7 @@ const count = (cars: readonly TrafficCar[], kind: number) =>
   cars.filter(({ variant }) => variant === kind).length;
 
 describe("REQ-103 the mix of the traffic", () => {
-  it("has two red cars, two buggies and one bus in 24 cars, about", () => {
+  it("has two red cars, two buggies, one bus and one van of each larger size in 24 cars, about", () => {
     const cars = newCars(200);
     expect(cars.length).toBeGreaterThan(3500);
     const share = (kind: number) => (24 * count(cars, kind)) / cars.length;
@@ -53,8 +64,10 @@ describe("REQ-103 the mix of the traffic", () => {
     expect(share(RED_CAR)).toBeLessThan(2.4);
     expect(share(BUGGY)).toBeGreaterThan(1.6);
     expect(share(BUGGY)).toBeLessThan(2.4);
-    expect(share(BUS)).toBeGreaterThan(0.7);
-    expect(share(BUS)).toBeLessThan(1.3);
+    for (const kind of [BUS, HIGH_VAN, BOX_VAN]) {
+      expect(share(kind)).toBeGreaterThan(0.7);
+      expect(share(kind)).toBeLessThan(1.3);
+    }
     expect(new Set(cars.filter(({ variant }) => variant === RED_CAR).map((c) => c.paint))).toEqual(
       new Set([0xb8142c]),
     );
@@ -62,8 +75,7 @@ describe("REQ-103 the mix of the traffic", () => {
 
   it("has only those whose body is there, and the other cars stay the same", () => {
     const before = newCars(20, { kinds: [] });
-    expect(before.some(({ variant }) => isMenuType(variant))).toBe(false);
-    expect(Math.max(...before.map(({ variant }) => variant))).toBeLessThan(CAR_SHAPES.length);
+    expect(before.every(({ variant }) => CAR_MIX.includes(variant))).toBe(true);
     const red = newCars(20, { kinds: [RED_CAR] });
     expect(count(red, RED_CAR)).toBeGreaterThan(5);
     expect(count(red, BUGGY) + count(red, BUS)).toBe(0);
@@ -71,6 +83,46 @@ describe("REQ-103 the mix of the traffic", () => {
     const place = ({ id, lane, variant, paint }: TrafficCar) => [id, lane, variant, paint].join();
     const known = new Set(before.map(place));
     expect(others.every((car) => known.has(place(car)))).toBe(true);
+  });
+});
+
+describe("REQ-103 the larger vans among the new cars", () => {
+  it("come on side streets too, clear of both ends of their lane, and more than two", () => {
+    const all = newCars(60).filter(({ variant }) => VANS.includes(variant));
+    const onMain = all.filter(({ lane }) => shares[lane] === TRAFFIC_SHARE.main).length;
+    expect(onMain).toBeGreaterThan(5);
+    expect(all.length - onMain).toBeGreaterThan(5);
+    for (const { lane, s, variant } of all) {
+      const half = (ALL_SHAPES[variant]?.length ?? NaN) / 2;
+      expect(s).toBeGreaterThanOrEqual(half + 1);
+      // 0.3 s on its way at most.
+      expect((graph.lanes[lane]?.length ?? 0) - s).toBeGreaterThan(half + 9);
+    }
+    const npc = streets();
+    const sent = [0, 0, 0].map(() => npc.send(BOX_VAN, { x: 0, z: 0 }));
+    expect(sent.every((id) => id !== undefined)).toBe(true);
+  });
+
+  it("have ways of their own: those of the bus do not count for them", () => {
+    const main = [...EVERY].filter((at) => shares[at] === TRAFFIC_SHARE.main);
+    const [few, own] = [new Set(main.slice(0, 12)), new Set(main.slice(12, 24))];
+    const npc = streets({ kinds: [] });
+    npc.admit(BUS, few);
+    npc.admit(BOX_VAN, own);
+    const came = { [BUS]: 0, [BOX_VAN]: 0 };
+    for (let i = 0; i < 150; i++) {
+      npc.step(0.3, alone({ x: 0, z: 0 }));
+      for (const { variant, lane } of npc.cars) {
+        if (variant !== BUS && variant !== BOX_VAN) continue;
+        came[variant as 10] += 1;
+        expect(variant === BUS ? few : own).toContain(lane);
+      }
+      npc.step(0.3, alone(far));
+    }
+    expect(came[BUS]).toBeGreaterThan(5);
+    expect(came[BOX_VAN]).toBeGreaterThan(5);
+    // Without its lanes a van does not come.
+    expect(count(newCars(40, { ways: new Set() }), BOX_VAN)).toBe(0);
   });
 });
 

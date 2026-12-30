@@ -164,9 +164,12 @@ describe("REQ-068 the driver of a hit car", () => {
     expect(door?.z).toBeCloseTo(box.z + bus.exit.along, 1);
     const wall = scene({ ...car, box: long }, (x) => x < 8.7).run(GET_OUT_SECONDS + DT);
     expect(wall?.exit).toBe("left");
-    // The longest other vehicle is a van.
-    const van = { ...box, halfLength: 3 };
-    expect(scene({ ...car, box: van }).run(GET_OUT_SECONDS + DT)?.exit).toBe("left");
+    // The larger vans have their door on the left, 1.75 m behind their front.
+    for (const halfLength of [2.95, 3.25]) {
+      const van = scene({ ...car, box: { ...box, halfLength } }).run(GET_OUT_SECONDS + DT);
+      expect(van?.exit).toBe("left");
+      expect(van?.z).toBeCloseTo(box.z + halfLength - 1.75, 1);
+    }
   });
 
   it("walks back to the end of the car where they got out, and gets in there", () => {

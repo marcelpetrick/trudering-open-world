@@ -183,40 +183,55 @@ export interface Glasshouse {
   /** A place on a window: line along the side (0 to 9) or across the screen, height 0 to 1. */
   readonly screen: (end: 0 | 1, s: number, v: number) => Vec3;
   readonly side: (foot: number, roof: number, v: number) => Vec3;
-  /** The edge of the roof: its width and height at the side. */
-  readonly roof: { readonly half: number; readonly y: number };
+  /** The height of the edge of the roof at a z. */
+  readonly roof: (z: number) => number;
 }
 
+/** So long (m) is the front wall of the box of a box van from its foot to its edge (REQ-103). */
+const BOX_WALL = 0.03;
+/** Up to this share of its height the box gets as wide as it is: it stands out over the body. */
+const BOX_LEDGE = 0.055;
+
 export function createGlasshouse(design: CarDesign, skin: Skin, height: number): Glasshouse {
-  const { cowl, base, roofFront, roofRear, roofWidth, crown } = design;
+  const { cowl, base, roofFront, roofRear, roofWidth, crown, box } = design;
   const foot = footing(design, skin);
-  const half = foot((cowl + base) / 2, 1)[0] * roofWidth;
-  const y = height - 0.028 - crown * 0.75;
+  const middle = foot((cowl + base) / 2, 1)[0] * roofWidth;
+  const edge = height - 0.028 - crown * 0.75;
+  /** 0 in a cab, and 1 where the box behind it is (REQ-103). */
+  const boxed = (z: number) => (box ? clamp((box.front - z) / BOX_WALL) : 0);
+  const roof = (z: number) => (box ? mix(edge - height + box.cab, edge, boxed(z)) : edge);
   /** The edge of the roof gets narrower to the rear and is bent to the front. */
   const head = (z: number, s: number): Vec3 => {
     const t = (roofFront - z) / (roofFront - roofRear);
     const over = Math.max(0, 1 - Math.min(roofFront - z, z - roofRear) / 0.05);
-    const bow = (t < 0.5 ? 0.09 : -0.045) * (1 - s * s) * over;
-    const drop = 0.02 * (2 * t - 0.9) ** 2;
-    return [s * half * (1 - 0.05 * t), y - drop + crown * 0.55 * (1 - s * s) * over, z + bow];
+    const flat = 1 - boxed(z);
+    const bow = (t < 0.5 ? 0.09 : -0.045) * (1 - s * s) * over * flat;
+    const drop = 0.02 * (2 * t - 0.9) ** 2 * flat;
+    const half = box ? mix(middle, box.half, 1 - flat) : middle * (1 - 0.05 * t);
+    return [s * half, roof(z) - drop + crown * 0.55 * (1 - s * s) * over, z + bow];
   };
-  /** Straight from foot to head, bent out a little: glass is never flat. */
-  const pane = (low: Vec3, high: Vec3, v: number, out: Vec3): Vec3 => {
-    const bend = 4 * v * (1 - v);
+  /** Straight from foot to head, bent out a little: glass is never flat, but the box is. */
+  const pane = (low: Vec3, high: Vec3, v: number, out: Vec3, upright: number): Vec3 => {
+    const bend = 4 * v * (1 - v) * (1 - upright);
+    const stand = upright * Math.min(1, v / BOX_LEDGE);
     const [x, h, z] = lerp(low, high, v);
-    return [x + out[0] * bend, h + out[1] * bend, z + out[2] * bend];
+    return [
+      mix(x, high[0], stand) + out[0] * bend,
+      h + out[1] * bend,
+      mix(z, high[2], stand) + out[2] * bend,
+    ];
   };
   return {
-    roof: { half, y },
+    roof,
     screen: (end, s, v) => {
       const [z, top] = end === 0 ? [cowl, roofFront] : [base, roofRear];
       // At the edge as the side window, so that no gap opens beside the pillar.
       const inner = 1 - s * s;
       const [up, ahead] = end === 0 ? [0.018, 0.012] : [0.01, -0.016];
       const out: Vec3 = [0.022 * s, up * inner, ahead * inner];
-      return pane(foot(z, s), head(top, s), v, out);
+      return pane(foot(z, s), head(top, s), v, out, boxed(top));
     },
-    side: (low, high, v) => pane(foot(low, 1), head(high, 1), v, [0.022, 0, 0]),
+    side: (low, high, v) => pane(foot(low, 1), head(high, 1), v, [0.022, 0, 0], boxed(high)),
   };
 }
 
@@ -227,7 +242,7 @@ export function addCabin(
   house: Glasshouse,
   detail: ShellDetail,
 ): void {
-  const { cowl, base, roofFront, roofRear, closed, crown } = design;
+  const { cowl, base, roofFront, roofRear, closed, crown, brow = 1 } = design;
   const lines = [[cowl, roofFront] as const, ...design.posts, [base, roofRear] as const];
   // Between two lines: pillar, front window, pillar, rear window, pillar, quarter window, pillar.
   const windows = [
@@ -240,6 +255,7 @@ export function addCabin(
     { from: 6, finish: FINISH.paint },
   ];
   const line = (i: number) => lines[i] as readonly [number, number];
+  const glass = detail.glass.map((v) => (v === 1 ? 1 : v * brow));
   /** One strip from low to high over the points, as window (with a number) or as frame. */
   const strips = (
     points: readonly ((v: number) => Vec3)[],
@@ -247,12 +263,11 @@ export function addCabin(
     pane: number,
     frame: Finish,
   ) => {
-    const { glass } = detail;
     const top = glass.length - 1;
     const rows = (from: number, to: number) =>
       glass.slice(from, to + 1).map((v) => points.map((at) => at(v)));
     mold.grid(rows(0, 1), { finish: frame, smooth: CABIN });
-    mold.grid(rows(top - 1, top), { finish: frame, smooth: CABIN });
+    mold.grid(rows(top - 1, top), { finish: brow < 1 ? FINISH.paint : frame, smooth: CABIN });
     mold.grid(rows(1, top - 1), { finish, smooth: CABIN, ...(pane > 0 && { pane }) });
   };
 
@@ -302,7 +317,8 @@ export function addCabin(
     const bow = ends ? rim(s, z, i)[2] - at : 0;
     const bend = 1 - s * s;
     const fall = 0.018 * ((2 * (z - middle)) / (roofFront - roofRear)) ** 2;
-    return [s * (x - 0.045), house.roof.y + 0.028 - fall + crown * 0.75 * bend, inset(z) + bow];
+    const y = house.roof(z) + 0.028 - fall + crown * 0.75 * bend;
+    return [s * (x - 0.045), y, inset(z) + bow];
   };
   const { screen } = detail;
   const roof = [...screen].reverse().map((s) => along.map((z, i) => cap(s, z, i)));

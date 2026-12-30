@@ -131,8 +131,8 @@ export interface TrafficInput {
   readonly trafficLightState: TrafficLightState;
   /** An integer in [0, count), from the seeded random numbers. */
   pick: (count: number) => number;
-  /** REQ-103: the lanes that a long vehicle takes (longWays.ts); all of them without it. */
-  readonly longWays?: ReadonlySet<number> | undefined;
+  /** REQ-103: the lanes that each long type takes (longWays.ts); all of them without it. */
+  readonly longWays?: ReadonlyMap<number, ReadonlySet<number>> | undefined;
   /** Returns something when a house, a tree or a parked car is in the way of a move (REQ-059). */
   wall?: (from: Pose, to: Pose) => object | undefined;
   /**
@@ -248,7 +248,7 @@ const LONG_TURN = 0.12;
 /** So much more room (m) its ends need beside another car where their ways meet. */
 const SWING = 1;
 /** Half the length (m) of the longest usual car; what is longer has a trail. */
-const USUAL_HALF = 2.45;
+export const USUAL_HALF = 2.45;
 /** Its rear is out of a junction this far (m) behind it. */
 const REAR_ROOM = 0.5;
 /** A leading car within this bumper gap (m) is followed. */
@@ -1620,7 +1620,7 @@ function moveOn(
     if (clear && !car.trail && lane.node !== car.reserved) endClaim(car);
   }
   if (car.trail) pullRear(graph, car, car.trail);
-  extendRoute(graph, car, pick, longWays);
+  extendRoute(graph, car, pick, longWays?.get(car.variant));
   return true;
 }
 

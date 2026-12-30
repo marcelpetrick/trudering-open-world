@@ -3,7 +3,15 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { ownHornOf, type DiscHorn } from "../../../src/audio/ownHorn";
 import { hearHorn, hornOf, strokesOf, type HornEar, type HornPlace } from "../../../src/audio/horn";
-import { CAR_MIX, CAR_SHAPES } from "../../../src/cars/carShapes";
+import {
+  BOX_VAN,
+  BUGGY,
+  BUS,
+  CAR_MIX,
+  CAR_SHAPES,
+  HIGH_VAN,
+  RED_CAR,
+} from "../../../src/cars/carShapes";
 import { DAY, light } from "../../../src/look/light";
 
 afterEach(() => {
@@ -23,7 +31,7 @@ describe("REQ-078 the horn of a type", () => {
   it("is high and thin on a small car, low and full on a van and an SUV", () => {
     const tone = (name: string) => hornOf(indexOf(name), 1);
     const [small, saloon] = [tone("small car"), tone("saloon")];
-    for (const low of [tone("van"), tone("SUV"), tone("delivery van")]) {
+    for (const low of [tone("van"), tone("SUV"), tone("delivery van"), tone("box van")]) {
       expect(low.hz[0]).toBeLessThan(saloon.hz[0]);
       expect(low.thin).toBeLessThan(saloon.thin);
     }
@@ -31,8 +39,16 @@ describe("REQ-078 the horn of a type", () => {
     expect(small.thin).toBeGreaterThan(saloon.thin);
   });
 
+  it("is the lower the larger a van is (REQ-103)", () => {
+    const low = ["van", "delivery van", "high-roof van", "box van"].map(
+      (name) => hornOf(indexOf(name), 0).hz[0],
+    );
+    expect(low).toEqual(low.toSorted((a, b) => b - a));
+    expect(low[3]).toBeGreaterThan(hornOf(BUS, 0).hz[0]);
+  });
+
   it("differs between all types of the traffic, with two tones about a third apart", () => {
-    const types = [...new Set(CAR_MIX)].map((variant) => hornOf(variant, 1));
+    const types = [...new Set(CAR_MIX), HIGH_VAN, BOX_VAN].map((variant) => hornOf(variant, 1));
     expect(new Set(types.map(({ hz }) => hz[0])).size).toBe(types.length);
     for (const { hz } of types) {
       expect(cents(hz[1], hz[0])).toBeGreaterThan(300);
@@ -53,9 +69,9 @@ describe("REQ-078 the horn of a type", () => {
 
   it("is that of the menu's vehicle for a red car, a buggy and a school bus (REQ-103)", () => {
     for (const [variant, id] of [
-      [9, "hatchback"],
-      [10, "buggy"],
-      [11, "bus"],
+      [RED_CAR, "hatchback"],
+      [BUGGY, "buggy"],
+      [BUS, "bus"],
     ] as const) {
       const own = ownHornOf(id) as DiscHorn;
       const { hz, thin } = hornOf(variant, 1);

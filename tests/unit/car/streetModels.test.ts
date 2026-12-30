@@ -4,14 +4,14 @@
 import type { BufferGeometry } from "three";
 import { describe, expect, it } from "vitest";
 import { bakeStreetModel, RECIPES } from "../../../src/car/streetModels";
-import { ALL_SHAPES, type CarShape } from "../../../src/cars/carShapes";
+import { ALL_SHAPES, BUGGY, BUS, RED_CAR, type CarShape } from "../../../src/cars/carShapes";
 import { KIND, type MenuForms } from "../../../src/cars/menuForm";
 import { GEARS, MENU_SPECS, type Gear } from "../../../src/cars/streetVehicles";
 import { allAtOnce } from "../../../src/guard/steps";
 import { LAMPS_OF } from "../../../src/night/vehicles";
 import { createAnyVehicle } from "./anyVehicle";
 
-const TYPES = [9, 10, 11] as const;
+const TYPES = [RED_CAR, BUGGY, BUS] as const;
 const made = new Map<number, MenuForms>(
   TYPES.map((type, i) => {
     const model = createAnyVehicle((MENU_SPECS[i] as (typeof MENU_SPECS)[number]).id);
@@ -54,7 +54,7 @@ describe.each(TYPES)("REQ-103 the body of type %s in the traffic", (type) => {
     expect(read(near).count).toBeLessThanOrEqual(most + 2);
     // REQ-103: 1500 for a car, and 2000 for the bus.
     expect(read(far).count).toBeGreaterThan(0.95 * few);
-    expect(read(far).count).toBeLessThanOrEqual(type === 11 ? 2000 : 1500);
+    expect(read(far).count).toBeLessThanOrEqual(type === BUS ? 2000 : 1500);
     for (const form of [near, far]) expect(read(form).triangles.get(KIND.shade)).toBe(2);
   });
 
@@ -73,7 +73,7 @@ describe.each(TYPES)("REQ-103 the body of type %s in the traffic", (type) => {
 
   it.each(["near", "far"] as const)("has its lamps where they shine at night, %s", (level) => {
     const { points } = read(formsOf(type)[level]);
-    const id = (MENU_SPECS[type - 9] as (typeof MENU_SPECS)[number]).id;
+    const id = (MENU_SPECS[type - RED_CAR] as (typeof MENU_SPECS)[number]).id;
     const { front, rear } = LAMPS_OF[id];
     for (const [kind, [aside, high, ahead]] of [
       [KIND.headlamp, front],
@@ -108,7 +108,7 @@ describe.each(TYPES)("REQ-103 the body of type %s in the traffic", (type) => {
     expect(x[0] + x[1]).toBeGreaterThan(-0.2);
     expect(z[1]).toBeLessThan(shape.length / 2);
     // From afar the glass is dark; the buggy has none.
-    expect(read(far).triangles.has(KIND.driver)).toBe(type === 10);
+    expect(read(far).triangles.has(KIND.driver)).toBe(type === BUGGY);
   });
 });
 
@@ -116,9 +116,9 @@ describe("REQ-103 what makes each of them the menu's vehicle", () => {
   it("only the bumpers of the red car can come off", () => {
     const pieces = (type: number) =>
       new Set(read(formsOf(type).near).points.map(({ piece }) => piece));
-    expect([...pieces(9)].toSorted()).toEqual([0, 1, 2, 3, 4, 5, 6]);
-    for (const type of [10, 11]) expect([...pieces(type)].toSorted()).toEqual([0, 1, 2, 3, 4]);
-    const { points, extent } = read(formsOf(9).near);
+    expect([...pieces(RED_CAR)].toSorted()).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    for (const type of [BUGGY, BUS]) expect([...pieces(type)].toSorted()).toEqual([0, 1, 2, 3, 4]);
+    const { points, extent } = read(formsOf(RED_CAR).near);
     const [front, rear] = [5, 6].map((piece) => extent(points.filter((p) => p.piece === piece)).z);
     expect(front?.[1]).toBeGreaterThan(1.9);
     expect(rear?.[0]).toBeLessThan(-1.9);
@@ -126,7 +126,7 @@ describe("REQ-103 what makes each of them the menu's vehicle", () => {
 
   it("the bus keeps the orange sign of the school at its rear, near and far", () => {
     const orange = ([r, g, b]: readonly [number, number, number]) => r > 0.5 && g < 0.4 && b < 0.1;
-    for (const form of Object.values(formsOf(11)) as BufferGeometry[]) {
+    for (const form of Object.values(formsOf(BUS)) as BufferGeometry[]) {
       const sign = read(form).points.filter(
         ({ kind, colour, z }) => kind === KIND.plain && orange(colour) && z < -4.9,
       );
@@ -145,13 +145,14 @@ describe("REQ-103 what makes each of them the menu's vehicle", () => {
           y < 2.7 &&
           Math.abs(z) < 4.5,
       ).length;
-    expect(seats(formsOf(11).near)).toBeGreaterThan(500);
-    expect(seats(formsOf(11).far)).toBeLessThan(40);
+    expect(seats(formsOf(BUS).near)).toBeGreaterThan(500);
+    expect(seats(formsOf(BUS).far)).toBeLessThan(40);
   });
 
   it("is made in steps that no picture notices", () => {
     let steps = 0;
-    for (const work = bakeStreetModel(10, createAnyVehicle("buggy")); !work.next().done;) steps++;
+    for (const work = bakeStreetModel(BUGGY, createAnyVehicle("buggy")); !work.next().done;)
+      steps++;
     expect(steps).toBeGreaterThan(80);
   });
 });

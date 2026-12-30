@@ -2,11 +2,15 @@
 // REQ-077: the body types of the traffic and parked cars, how often each one comes, and its paint.
 import { describe, expect, it } from "vitest";
 import {
+  BOX_VAN,
   CAR_MIX,
   CAR_SHAPES,
+  HIGH_VAN,
   PAINTS,
   POLICE_VARIANT,
+  RED_CAR,
   heightOf,
+  isMenuType,
   paintOf,
   variantOf,
 } from "../../../src/cars/carShapes";
@@ -15,10 +19,11 @@ const share = (paints: readonly number[]) =>
   PAINTS.filter((paint) => paints.includes(paint)).length / PAINTS.length;
 
 describe("REQ-077 body types", () => {
-  it("has eight types and the police car, and the first four keep their outline and mass", () => {
+  it("has ten types and the police car, and the first four keep their outline and mass", () => {
     expect(CAR_SHAPES.map(({ name }) => name)).toEqual([
       ...["hatchback", "saloon", "estate", "van"],
       ...["small car", "SUV", "delivery van", "taxi", "police car"],
+      ...["high-roof van", "box van"],
     ]);
     const old = CAR_SHAPES.slice(0, 4).map((s) => [s.length, s.width, s.height, s.mass]);
     expect(old).toEqual([
@@ -30,15 +35,31 @@ describe("REQ-077 body types", () => {
   });
 
   it("has no type that is too big for a parking place of 4.94 m by 1.94 m (REQ-018)", () => {
-    expect(Math.max(...CAR_SHAPES.map(({ length }) => length))).toBe(4.9);
-    expect(Math.max(...CAR_SHAPES.map(({ width }) => width))).toBe(1.9);
+    const parked = CAR_SHAPES.filter((_, variant) => CAR_MIX.includes(variant));
+    expect(Math.max(...parked.map(({ length }) => length))).toBe(4.9);
+    expect(Math.max(...parked.map(({ width }) => width))).toBe(1.9);
+  });
+
+  it("has two larger vans, which come later to the traffic and stand on no place (REQ-103)", () => {
+    const sizes = [HIGH_VAN, BOX_VAN].map((variant) => {
+      const { length, width, height, mass } = CAR_SHAPES[variant] as (typeof CAR_SHAPES)[0];
+      return [length, width, height, mass];
+    });
+    expect(sizes).toEqual([
+      [5.9, 1.98, 2.6, 2600],
+      [6.5, 2.1, 2.95, 3200],
+    ]);
+    expect([HIGH_VAN, BOX_VAN].some((variant) => CAR_MIX.includes(variant))).toBe(false);
+    expect([HIGH_VAN, BOX_VAN, RED_CAR].map(isMenuType)).toEqual([false, false, true]);
   });
 
   it("gives the common types more often than the van, the delivery van and the taxi", () => {
     const count = (variant: number) => CAR_MIX.filter((v) => v === variant).length;
     // The police comes only in a chase.
     expect(CAR_SHAPES[POLICE_VARIANT]?.name).toBe("police car");
-    expect(CAR_SHAPES.map((_, variant) => count(variant))).toEqual([5, 3, 4, 2, 3, 5, 1, 1, 0]);
+    expect(CAR_SHAPES.map((_, variant) => count(variant))).toEqual([
+      ...[5, 3, 4, 2, 3, 5, 1, 1, 0, 0, 0],
+    ]);
     expect([0, 1, CAR_MIX.length, CAR_MIX.length + 1].map(variantOf)).toEqual([0, 1, 0, 1]);
   });
 
@@ -51,6 +72,14 @@ describe("REQ-077 body types", () => {
     expect(paintOf(0, 3)).toBe(PAINTS[3]);
     expect(paintOf(0, PAINTS.length + 3)).toBe(PAINTS[3]);
     expect(paintOf(7, 3)).toBe(0xe6d9b0);
+  });
+
+  it("paints most of the larger vans white (REQ-103)", () => {
+    const white = [HIGH_VAN, BOX_VAN].map(
+      (variant) => [0, 1, 2, 3, 4, 5].filter((i) => paintOf(variant, i) === 0xeff0ee).length,
+    );
+    expect(white).toEqual([4, 3]);
+    expect(paintOf(HIGH_VAN, 6)).toBe(paintOf(HIGH_VAN, 0));
   });
 
   it("tells how high each type is, and takes the first one for an unknown type", () => {

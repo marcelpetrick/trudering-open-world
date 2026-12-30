@@ -78,7 +78,7 @@ import { SHOUTS } from "./shout";
 import { coverOf, splashPose, type Splash } from "./splash";
 import { createSkidMarks } from "./skidMarks";
 import { createSteam } from "./steam";
-import type { TrafficCar } from "./traffic";
+import { USUAL_HALF, type TrafficCar } from "./traffic";
 import { createWrecks, type NpcCrash } from "../cars/wrecks";
 
 export type { RoadGraph } from "./graph";
@@ -185,8 +185,10 @@ const DRAW_DISTANCE = 250;
 const CAR_DRAW_DISTANCE = 350;
 /** REQ-103: half the length of the school bus (m) and a bit: it is in view when a part of it is. */
 const MENU_RADIUS = 5.4;
-/** The same for the other cars, in the test of what may appear or go (REQ-026). */
-const CAR_RADIUS = 3;
+/** The same for the other cars: the longest of them is the box van. */
+const CAR_RADIUS = 4;
+/** In the test of what may appear or go (REQ-026) no more than this, but for a longer vehicle. */
+const USUAL_RADIUS = 3;
 /** Speech bubbles further than this from the camera are not drawn. */
 const BUBBLE_DISTANCE = 90;
 /** People further than this stand still in the picture (a cheap level of detail). */
@@ -596,7 +598,7 @@ export function createNpcLayer(streets: RoadGraph, options: NpcLayerOptions) {
     const isOfMenu = ({ car }: (typeof carItems)[number]) => isMenuType(car.variant);
     const others = carItems.filter((item) => !isOfMenu(item));
     cars.begin();
-    drawnCars = packInstances(others, eye, frustum, CAR_DRAW_DISTANCE, 3.2, (item) => {
+    drawnCars = packInstances(others, eye, frustum, CAR_DRAW_DISTANCE, CAR_RADIUS, (item) => {
       cars.put(item.car, item, poseOf(item.car.id), away(item));
     });
     cars.end();
@@ -777,7 +779,7 @@ export function createNpcLayer(streets: RoadGraph, options: NpcLayerOptions) {
         (x: number, z: number, halfLength = 0) =>
           eyes.some((eye, i) => {
             if (Math.hypot(x - eye.x, z - eye.z) > distance) return false;
-            probe.radius = halfLength > CAR_RADIUS ? MENU_RADIUS : CAR_RADIUS;
+            probe.radius = halfLength > USUAL_HALF ? MENU_RADIUS : USUAL_RADIUS;
             probe.center.set(x, options.heightAt(x, z) + 1, z);
             return (sights[i] as Frustum).intersectsSphere(probe);
           });

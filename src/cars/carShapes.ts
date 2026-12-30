@@ -138,10 +138,41 @@ export const CAR_SHAPES: readonly [CarShape, ...CarShape[]] = [
     roofFront: 0.27,
     paint: 0xb9bdc1,
   },
+  {
+    name: "high-roof van",
+    length: 5.9,
+    width: 1.98,
+    height: 2.6,
+    mass: 2600,
+    belt: 1.2,
+    cabinRear: -2.86,
+    cabinFront: 2.05,
+    roofRear: -2.84,
+    roofFront: 1.05,
+  },
+  {
+    // The box is higher than the cab: its slope down to the bonnet lies over the roof of the cab.
+    name: "box van",
+    length: 6.5,
+    width: 2.1,
+    height: 2.95,
+    mass: 3200,
+    belt: 1.15,
+    cabinRear: -3.2,
+    cabinFront: 2.7,
+    roofRear: -3.2,
+    roofFront: 1.15,
+  },
 ];
 
 /** The police car (REQ-051): it is no part of the traffic. */
 export const POLICE_VARIANT = 8;
+
+/**
+ * REQ-103: the two larger vans. They only drive: a parking place is too short for them, so they are
+ * not in CAR_MIX, and they come later to the traffic, as the vehicles of the menu do.
+ */
+export const [HIGH_VAN, BOX_VAN] = [9, 10] as const;
 
 /** REQ-103: the vehicles of the menu that drive in the traffic. They stand as no parked car. */
 export const [RED_CAR, BUGGY, BUS] = [
@@ -195,7 +226,10 @@ export const PAINTS: readonly number[] = [
 const [BRIGHT_RED, YELLOW, ORANGE, MEADOW, SKY] = [
   0xb8142c, 0xf2c014, 0xe0661a, 0x2f7d46, 0x1746c8,
 ];
-const MENU_PAINTS: readonly (readonly number[])[] = [
+/** The paints of the late types, from HIGH_VAN on. The box of a box van is always white. */
+const LATE_PAINTS: readonly (readonly number[])[] = [
+  [WHITE, SILVER, WHITE, WHITE, BLUE, WHITE],
+  [WHITE, NAVY, WHITE, GREY, RED, WHITE],
   [BRIGHT_RED],
   [BRIGHT_RED, YELLOW, ORANGE, MEADOW, SKY],
   [YELLOW, YELLOW, YELLOW, YELLOW, 0xf0f0ea],
@@ -209,6 +243,6 @@ export const heightOf = (variant: number): number => (ALL_SHAPES[variant] ?? ALL
 
 /** The paint of a car of this type by its number in a list or a draw. */
 export const paintOf = (variant: number, index: number): number => {
-  const paints = MENU_PAINTS[variant - RED_CAR] ?? PAINTS;
+  const paints = LATE_PAINTS[variant - HIGH_VAN] ?? PAINTS;
   return CAR_SHAPES[variant]?.paint ?? paints[index % paints.length] ?? 0;
 };
