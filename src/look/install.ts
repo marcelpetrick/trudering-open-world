@@ -15,6 +15,7 @@ import {
   type WebGLRenderer,
 } from "three";
 import { ATMOSPHERE_PRESETS, airAt } from "./atmosphere";
+import type { Eye } from "./eyes";
 import { lookQuality } from "./settings";
 import type { StreetLamps } from "./lampLight";
 import type { Probe } from "../perf/frameProfile";
@@ -31,7 +32,12 @@ interface SunShadows {
 interface LookWorld {
   look?:
     | {
-        update(x: number, z: number, upload: (texture: Texture) => void): void;
+        update(
+          x: number,
+          z: number,
+          upload: (texture: Texture) => void,
+          others: readonly Eye[],
+        ): void;
         loaded(): string[];
       }
     | undefined;
@@ -145,18 +151,24 @@ export function installLook(
     quality,
     /** Await it before the first picture. Call its answer once all materials are compiled. */
     lit: lit(),
-    /** Draws one frame. Renderer statistics then cover every pass of the frame. */
-    render(world: LookWorld, seconds: number, profile?: Probe) {
+    /**
+     * Once for each picture, before the first view: `others` are the cameras of the views beside the
+     * first one (REQ-104). Renderer statistics then cover every pass of the frame.
+     */
+    begin(world: LookWorld, seconds: number, others: readonly Eye[], profile?: Probe) {
       renderer.info.reset();
       shown = world;
       profile?.begin("tiles");
-      world.look?.update(camera.position.x, camera.position.z, upload);
+      world.look?.update(camera.position.x, camera.position.z, upload, others);
       profile?.end("tiles");
       followLight();
       // The clouds drift.
       if (daySky) (daySky.material.uniforms.skyTime as { value: number }).value = seconds;
-      nightLamps?.light(renderer, camera);
-      renderer.render(scene, camera);
+    },
+    /** Draws the world for the camera of one view. */
+    render: (eye: PerspectiveCamera) => {
+      nightLamps?.light(renderer, eye);
+      renderer.render(scene, eye);
       nightLamps?.rest();
     },
     /** REQ-075: this sky and its lamps take the place of the day; without them the day comes back. */

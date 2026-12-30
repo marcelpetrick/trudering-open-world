@@ -12,7 +12,7 @@ import {
   Vector3,
   type DirectionalLight,
 } from "three";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { DAY, light } from "../../src/look/light";
 import { NIGHT, TRUDERING } from "../../src/night/directions";
 import { moonOf } from "../../src/night/moon";
@@ -560,6 +560,125 @@ describe("createSun", () => {
     expect(pending()).toBe(true);
     far.shadow.needsUpdate = false;
     expect(pending()).toBe(false);
+  });
+});
+
+describe("REQ-104 the maps of each view", () => {
+  afterEach(() => {
+    light.set(DAY);
+  });
+  const { x: east } = DAY.toSun;
+  const drawn = ({ sun, far }: ReturnType<typeof createSun>) =>
+    [sun, far].map(({ shadow }) => {
+      const { needsUpdate } = shadow;
+      shadow.needsUpdate = false;
+      return needsUpdate;
+    });
+  /** High quality with two views: the first at 0, the second 400 m to the east; all maps are drawn. */
+  function two() {
+    const shadows = createSun();
+    shadows.split();
+    const look = (view: number, x: number) => {
+      shadows.use(view);
+      shadows.follow(x, 0, 0);
+      return drawn(shadows);
+    };
+    for (const picture of [0, 1]) for (const view of [0, 1]) look(view, 400 * view + picture);
+    return { shadows, look };
+  }
+
+  it("are of the same kind, on the one set of lights", () => {
+    const { shadows } = two();
+    const { sun, far, movers, use, objects } = shadows;
+    const lamps = [sun, far, movers];
+    const kind = () =>
+      lamps.map(({ intensity, visible, castShadow, shadow }) => ({
+        ...{ intensity, visible, castShadow, size: shadow.mapSize.toArray(), bias: shadow.bias },
+        ...{ lift: shadow.normalBias, layers: shadow.camera.layers.mask, auto: shadow.autoUpdate },
+        box: [shadow.camera.left, shadow.camera.top, shadow.camera.far],
+      }));
+    use(0);
+    const [first, shown] = [lamps.map(({ shadow }) => shadow), kind()];
+    use(1);
+    expect(kind()).toEqual(shown);
+    lamps.forEach(({ shadow }, i) => {
+      expect(shadow).not.toBe(first[i]);
+      expect(shadow.matrix).not.toBe(first[i]?.matrix);
+    });
+    use(0);
+    expect(lamps.map(({ shadow }) => shadow)).toEqual(first);
+    lamps.forEach(({ shadow }, i) => expect(shadow).toBe(first[i]));
+    expect(objects).toHaveLength(6);
+  });
+
+  it("stand where the view is, and come back with it", () => {
+    const { shadows } = two();
+    const { sun, far, movers, use } = shadows;
+    const places = () =>
+      [sun, far, movers].map(({ target, position }) => [target.position.x, position.x - east]);
+    use(0);
+    const first = places();
+    use(1);
+    for (const [target, light] of places()) {
+      expect(Math.abs((target as number) - 400)).toBeLessThan(1.5);
+      expect(light).toBeCloseTo(target as number, 9);
+    }
+    use(0);
+    expect(places()).toEqual(first);
+    for (const [target] of first) expect(Math.abs(target as number)).toBeLessThan(1.5);
+  });
+
+  it("are drawn again only when the place of this view has moved on", () => {
+    const { look } = two();
+    expect([look(0, 1), look(1, 401)]).toEqual([
+      [false, false],
+      [false, false],
+    ]);
+    expect([look(0, 12), look(1, 402)]).toEqual([
+      [true, false],
+      [false, false],
+    ]);
+  });
+
+  it("all lose a fence that broke, a change of the light and a lost graphics card", () => {
+    const { shadows, look } = two();
+    shadows.renew("thin");
+    expect([look(0, 1), look(1, 401)]).toEqual([
+      [true, false],
+      [true, false],
+    ]);
+    light.set({ toSun: { x: 30, y: 100, z: -40 } });
+    expect([look(0, 1), look(1, 401)]).toEqual([
+      [true, true],
+      [true, true],
+    ]);
+    expect(shadows.pending()).toBe(false);
+    shadows.refresh();
+    for (const view of [0, 1]) {
+      shadows.use(view);
+      expect(shadows.pending()).toBe(true);
+      expect(drawn(shadows)).toEqual([true, true]);
+    }
+  });
+
+  it("leave the graphics card with their view, and the lights go on with the first one", () => {
+    const { shadows, look } = two();
+    const { sun, far, movers, use, keep } = shadows;
+    use(1);
+    const gone = [sun, far, movers].map(({ shadow }) => vi.spyOn(shadow, "dispose"));
+    keep(1);
+    for (const dispose of gone) expect(dispose).toHaveBeenCalledTimes(1);
+    expect(Math.abs(sun.target.position.x)).toBeLessThan(1.5);
+    expect(look(0, 1)).toEqual([false, false]);
+    // A new second view starts with maps of its own.
+    expect([look(1, 400), look(1, 400)]).toEqual([
+      [true, false],
+      [false, true],
+    ]);
+    // Nothing to free.
+    keep(2);
+    use(1);
+    expect(look(1, 400)).toEqual([false, false]);
   });
 });
 

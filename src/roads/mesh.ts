@@ -3,6 +3,7 @@
 // Three.js: the worker would carry a second copy of the library (docs/perf.md).
 import type { HeightField } from "../game/terrainHeight";
 import { sortByCell } from "../look/cells";
+import type { Place } from "../look/eyes";
 import type { RoadBatch, RoadTile, RoadViewReply } from "./batches";
 import { drapeEdges, drapeMesh, terrainTriangleHeight, type Draped } from "./drape";
 import type { EdgeRun, RoadData, RoadMaterial } from "./format";
@@ -347,26 +348,40 @@ export function roadTiles({ tileSize, meshes, edges }: RoadData): Map<string, So
  * Use detailed geometry near the viewer and the world orthophoto in the distance. `worn` is for
  * high quality: it adds the gutters.
  */
+/** The west and north edges of the squares that the view and the `others` are in, one after the other. */
+export const roadCells = (x: number, z: number, others: readonly Place[] = []) =>
+  [{ x, z }, ...others]
+    .flatMap((place) => [place.x, place.z])
+    .map((value) => Math.floor(value / ROAD_VIEW_CELL) * ROAD_VIEW_CELL);
+
 export function createRoadView(data: RoadData, ground: HeightField, worn = false) {
   const tiles = roadTiles(data);
   const sent = new Set<string>();
-  let previousX = Infinity;
-  let previousZ = Infinity;
+  let previous = "";
   return {
-    /** The tiles that come and go around a place, or null while the last ones still cover it. */
-    update(x: number, z: number): RoadViewReply {
+    /**
+     * The tiles that come and go around a place and the `others` (REQ-104), or null while the last ones
+     * still cover them.
+     */
+    update(x: number, z: number, others?: readonly Place[]): RoadViewReply {
       // Reconsider membership only after moving to another 10 m cell. The expanded
       // selection covers every point still visible anywhere in that cell.
-      const cellX = Math.floor(x / ROAD_VIEW_CELL) * ROAD_VIEW_CELL;
-      const cellZ = Math.floor(z / ROAD_VIEW_CELL) * ROAD_VIEW_CELL;
-      if (cellX === previousX && cellZ === previousZ) return null;
-      previousX = cellX;
-      previousZ = cellZ;
-      const away = ([left, top, right, bottom]: Bounds) =>
-        Math.hypot(
-          Math.max(left - (cellX + ROAD_VIEW_CELL), cellX - right, 0),
-          Math.max(top - (cellZ + ROAD_VIEW_CELL), cellZ - bottom, 0),
-        );
+      const cells = roadCells(x, z, others);
+      if (cells.join(" ") === previous) return null;
+      previous = cells.join(" ");
+      const away = ([left, top, right, bottom]: Bounds) => {
+        const ways = [];
+        for (let i = 0; i < cells.length; i += 2) {
+          const [cellX, cellZ] = cells.slice(i, i + 2) as [number, number];
+          ways.push(
+            Math.hypot(
+              Math.max(left - (cellX + ROAD_VIEW_CELL), cellX - right, 0),
+              Math.max(top - (cellZ + ROAD_VIEW_CELL), cellZ - bottom, 0),
+            ),
+          );
+        }
+        return Math.min(...ways);
+      };
       const places = [...tiles].map(([key, tile]) => ({ key, tile, away: away(tile.bounds) }));
       const drop = places.filter((place) => sent.has(place.key) && place.away > ROAD_KEEP);
       const missing = places.filter((place) => !sent.has(place.key));

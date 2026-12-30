@@ -4,7 +4,7 @@
  * police, and what has lamps at night. main.ts calls each function once, in this order, because three.js
  * picks the shaders of the shadows by the order of the objects in the scene. The town knows no view.
  */
-import type { Object3D, PerspectiveCamera, Scene } from "three";
+import type { Camera, Object3D, Scene } from "three";
 import { honkGain } from "../audio/bridge";
 import { crashMix } from "../audio/crashMix";
 import type { GameAudio } from "../audio/facade";
@@ -17,8 +17,6 @@ import type { createPanelDebris } from "../fx/panelDebris";
 import { loadSoftGround, type SoftGround } from "../fx/softGround";
 import type { createScrapeEffects } from "../fx/sparks";
 import { createWreckFxPlanner } from "../fx/wreckFx";
-import { currentMode } from "../game/mode";
-import type { Play } from "../game/play";
 import { createPostScene } from "../game/postScene";
 import type { TakeCar } from "../game/takeCar";
 import type { createGuard } from "../guard";
@@ -30,6 +28,7 @@ import type { ContactShade } from "../look/contact";
 import type { QualitySetting } from "../look/quality";
 import type { LampSources } from "../night/lamps";
 import { createNpcLayer, loadRoadGraph, type NpcLayerOptions, type RoadGraph } from "../npc";
+import { vehicleOf } from "../night/ofPlayer";
 import { busyPlaces, crowdRing, trafficRing } from "../npc/crowd";
 import { createLayerPlace } from "../npc/layerPlace";
 import { createJunctionLights, planSignals } from "../npc/lights";
@@ -37,6 +36,7 @@ import { createPeopleScene, type People, type PeopleScene } from "../npc/scene";
 import { gateShouts } from "../npc/street/startRules";
 import { wreckGrid } from "../npc/wreckGrid";
 import type { Solids } from "../plane/solids";
+import type { Player } from "../players/player";
 import { createArrestStage } from "../police/arrestStage";
 import { createPoliceModel } from "../police/model";
 import type { PoliceScene } from "../police/scene";
@@ -167,7 +167,8 @@ export interface CrowdHost {
     dispatchEvent(event: Event): unknown;
   };
   readonly scene: Scene;
-  readonly camera: PerspectiveCamera;
+  /** The cameras of all views; the list stays the same one. */
+  readonly cameras: readonly Camera[];
   readonly guard: Guard;
   readonly world: World;
   readonly streets: Streets;
@@ -197,7 +198,7 @@ export interface CrowdHost {
 
 /** Everybody in the streets. The parts of the game with files of their own come after them. */
 export async function openCrowd(host: CrowdHost) {
-  const { scenes, page, scene, camera, guard, world, streetData, ramps, compile } = host;
+  const { scenes, page, scene, guard, world, streetData, ramps, compile } = host;
   const { effects, scrape, panelDebris, contact, earDistance } = host;
   const { street, posts, breakables, pieces, barkMissing } = host.streets;
   const { streetLife } = world;
@@ -332,7 +333,7 @@ export async function openCrowd(host: CrowdHost) {
   });
   // REQ-051: the police chase. Scene mode has none, so its reference pictures stay the same. The
   // trial chase of warmUp and the hidden model take the slow first steps into the loading time.
-  const sight = createSight(camera, world.heightAt);
+  const sight = createSight(host.cameras, world.heightAt);
   const policeRandom = createRng(2);
   const squad =
     lanes && !scenes
@@ -395,14 +396,18 @@ export interface LampHost {
   readonly npcs: Pick<PeopleScene, "now">;
   readonly policeModel: { readonly group: Object3D } | undefined;
   readonly police: Pick<PoliceScene, "drawn" | "out">;
-  readonly play: Pick<Play, "vehicle" | "session" | "mode" | "car">;
+  readonly players: readonly Player[];
+  /** Asks whether a camera follows a player. */
+  readonly follows: (camera: Camera) => (player: Player) => boolean;
   /** The cars that the players have left (REQ-098); they are known later. */
   readonly left: () => TakeCar["left"];
 }
 
 /** REQ-075: what has lamps at night. Before this the world has no picture. */
 export function lampsOf(host: LampHost): LampSources {
-  const { heightAt, streetLife, tankGarage, npcs, policeModel, police, play, left } = host;
+  const { heightAt, streetLife, tankGarage, npcs, policeModel, police, players, follows, left } =
+    host;
+  const lamps = (player: Player) => vehicleOf(player, police.out);
   return {
     heightAt,
     street: {
@@ -419,13 +424,8 @@ export function lampsOf(host: LampHost): LampSources {
       ...(policeModel?.group.children ?? []),
       ...(npcs.now?.object3d.children ?? []),
     ],
-    player: () => ({
-      ...{ root: play.vehicle.root, damage: play.session.damage },
-      id: play.vehicle.spec.taken ?? play.vehicle.spec.id,
-      // As the driver in the vehicle (driving.ts): in the arrest scene they get out.
-      driven: currentMode(play.mode) === "car" && play.session.wreck === undefined && !police.out,
-      braking: play.car.drive?.braking ?? false,
-    }),
+    player: (seen) => players.filter(follows(seen)).map(lamps)[0],
+    others: (seen) => players.filter((one) => !follows(seen)(one)).map(lamps),
     left: () => left().map(({ vehicle }) => vehicle.root),
   };
 }

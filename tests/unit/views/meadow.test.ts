@@ -94,31 +94,33 @@ describe("REQ-079 the meadow", () => {
 
   it("bends below the figure, the blanket and the vehicle", async () => {
     const { meadow, made, view, car, figure } = setup();
-    meadow.show(view);
+    meadow.show(view.player, view.camera);
     await meadow.ready();
-    meadow.show(view);
+    meadow.show(view.player, view.camera);
     const who = { figure: figure.position, blanket: undefined, car, spec: redHatchback };
     expect(made.show.mock.calls).toEqual([[view.camera, who, undefined]]);
     figure.visible = false;
     const site = { x: 1, z: 2, yaw: 3 };
     view.player.play.picnic = { phase: "sitting", tick: 0, site } as never;
-    meadow.show(view, Infinity);
-    expect(made.show.mock.lastCall).toEqual([
-      ...[view.camera, { ...who, figure: undefined, blanket: site }, Infinity],
-    ]);
+    meadow.show(view.player, view.camera, Infinity);
+    const seated = { ...who, figure: undefined, blanket: site };
+    expect(made.show.mock.lastCall).toEqual([view.camera, seated, Infinity]);
+    // REQ-104: two views have no camera for it.
+    meadow.show(view.player, undefined);
+    expect(made.show.mock.lastCall).toEqual([undefined, seated, undefined]);
   });
 
   it("REQ-080 is cleared away after an error, before it has loaded too", async () => {
     const { meadow, made, view, guard } = setup();
     await meadow.ready();
     guard.breakNext("meadow");
-    meadow.show(view);
+    meadow.show(view.player, view.camera);
     expect(made.dispose).toHaveBeenCalledOnce();
-    meadow.show(view);
+    meadow.show(view.player, view.camera);
     expect(made.show).not.toHaveBeenCalled();
     const early = setup();
     early.guard.breakNext("meadow");
-    early.meadow.show(early.view);
+    early.meadow.show(early.view.player, early.view.camera);
     expect(early.guard.caught).toHaveLength(1);
   });
 });

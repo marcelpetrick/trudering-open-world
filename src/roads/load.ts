@@ -6,13 +6,14 @@ import type { HeightField } from "../game/terrainHeight";
 import { optional } from "../guard/files";
 import { messageOf } from "../guard/parts";
 import type { FetchFile } from "../guard/worldFetch";
+import { placesOf, type Eye } from "../look/eyes";
 import type { QualitySetting } from "../look/quality";
 import { createRoadMount, type RoadViewReply, type RoadViewRequest } from "./batches";
 import { parseRoads, type RoadMaterial } from "./format";
 import { startRoadWorker } from "./layGround";
 import { createRoadQueries, surfaceHeight } from "./height";
 import { ROAD_MATERIALS, createRoadMaterials, uploadRoadTextures } from "./materials";
-import { ROAD_VIEW_CELL } from "./mesh";
+import { roadCells } from "./mesh";
 
 /**
  * Loads roads.bin and the road textures. The view selects nearby detail as the camera moves.
@@ -72,10 +73,12 @@ export async function loadRoads(
     coverAt,
     /** Uploads the road pictures; call it once while the game loads. */
     warmUp: (upload: (texture: Texture) => void) => uploadRoadTextures(roadMaterials, upload),
-    update(x: number, z: number) {
+    /** Shows the streets around a place, and around the `others` that look at the world (REQ-104). */
+    update(x: number, z: number, eyes?: readonly Eye[]) {
       // A moving camera retries with its newest position on the next frame.
       if (failed || pending) return pending;
-      const cell = `${Math.floor(x / ROAD_VIEW_CELL)},${Math.floor(z / ROAD_VIEW_CELL)}`;
+      const [, ...others] = placesOf(x, z, eyes);
+      const cell = roadCells(x, z, others).join(" ");
       if (cell === previousCell) return;
       previousCell = cell;
       const task = new Promise<void>((resolve, reject) => {
@@ -100,7 +103,8 @@ export async function loadRoads(
         worker.postMessage(initial, [bytes]);
         initial = undefined;
       }
-      worker.postMessage({ x, z } satisfies RoadViewRequest);
+      const request = others.length > 0 ? { x, z, others } : { x, z };
+      worker.postMessage(request satisfies RoadViewRequest);
       return task;
     },
   };

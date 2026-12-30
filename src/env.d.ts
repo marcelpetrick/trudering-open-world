@@ -78,6 +78,11 @@ type SceneCapture = Readonly<{
    * vehicle of the player.
    */
   show(look: SceneVehicle): void;
+  /**
+   * REQ-104: a second view below the first one, or without a look none. Play a tick after it: the
+   * shadows of the sun follow with the steps.
+   */
+  second(look?: SceneCamera): void;
 }>;
 type SceneVehicle = Readonly<{
   vehicle: import("./car/spec").VehicleId;

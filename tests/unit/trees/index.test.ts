@@ -205,6 +205,54 @@ describe("tree meshes", () => {
       expect(look(west, new Vector3(-270, 6, 0))[3]).toBe(4);
     });
 
+    describe("REQ-104 for two views", () => {
+      const named = ["lod0", "lod1", "lod2", "impostors", "shadow"];
+      const counts = (forest: ReturnType<typeof createTreeMeshes>) =>
+        named.map((part) =>
+          forest.meshes
+            .filter(({ name }) => name.includes(part))
+            .reduce((sum, mesh) => sum + countOf(mesh), 0),
+        );
+      const looking = (place: Vector3, angle: number) => {
+        const view = new PerspectiveCamera(60, 1, 0.1, 3000);
+        view.position.copy(place);
+        view.lookAt(place.x + Math.cos(angle), place.y, place.z + Math.sin(angle));
+        return view;
+      };
+
+      it("shows each tree in the level of the nearest eye, when one of them sees it", () => {
+        const forest = createTreeMeshes(apart, () => 0, loaded());
+        const first = looking(camera, east);
+        forest.updateLod(first.position, first);
+        expect(counts(forest)).toEqual([1, 0, 0, 1, 3]);
+        // The other one sees the tree 200 m north from beside it, and its shadow.
+        const other = looking(new Vector3(0, 6, -190), north);
+        forest.updateLod(first.position, first, [other]);
+        expect(counts(forest)).toEqual([2, 0, 0, 1, 4]);
+        // It turns round on the spot; then it goes.
+        other.lookAt(0, 6, 0);
+        forest.updateLod(first.position, first, [other]);
+        expect(counts(forest)[0]).toBeGreaterThanOrEqual(1);
+        forest.updateLod(first.position, first);
+        expect(counts(forest)).toEqual([1, 0, 0, 1, 3]);
+      });
+
+      it("is the same however the two have come there", () => {
+        const [here, there] = [looking(camera, east), looking(new Vector3(280, 6, 10), east)];
+        const state = (forest: ReturnType<typeof createTreeMeshes>) => counts(forest).join(" ");
+        const forest = createTreeMeshes(apart, () => 0, loaded());
+        for (let x = 0; x <= 280; x += 7)
+          forest.updateLod(here.position, here, [looking(new Vector3(x, 6, 10), east)]);
+        forest.updateLod(here.position, here, [there]);
+        const fresh = createTreeMeshes(apart, () => 0, loaded());
+        fresh.updateLod(here.position, here, [there]);
+        expect(state(forest)).toBe(state(fresh));
+        const swapped = createTreeMeshes(apart, () => 0, loaded());
+        swapped.updateLod(there.position, there, [here]);
+        expect(state(swapped)).toBe(state(fresh));
+      });
+    });
+
     it("uploads nothing while the camera stands and looks the same way", () => {
       const forest = createTreeMeshes(records, () => 0, loaded());
       seen.position.copy(camera);

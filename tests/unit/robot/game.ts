@@ -175,7 +175,7 @@ export function createGame(map: GameMap, seed: number) {
   });
   const solids = createSolids({ houses: map.walls, plants: trees, groundAt });
   const camera = new PerspectiveCamera(60, 16 / 9, 0.1, 1400);
-  const sight = createSight(camera, groundAt);
+  const sight = createSight([camera], groundAt);
   const nothing = () => undefined;
   const breaking = createBreakScene({
     breakables,

@@ -210,6 +210,22 @@ describe("building level of detail (REQ-001)", () => {
     expect(plinths.visible).toBe(false);
   });
 
+  it("REQ-104 shows the small parts around each view", () => {
+    const plinths = mesh(materials.plinths, [flat(1, 1), flat(5001, 1)]);
+    const lod = createBuildingLod([plinths], materials);
+    const other = { position: { x: 5000, z: 0 } };
+    lod.update(0, 0);
+    expect(drawn(plinths)).toEqual([0]);
+    lod.update(0, 0, [other]);
+    expect(sorted(drawn(plinths))).toEqual([0, 1]);
+    // The first one stands; the other one goes away.
+    lod.update(0, 0, [{ position: { x: 2500, z: 0 } }]);
+    expect(drawn(plinths)).toEqual([0]);
+    lod.update(0, 0, [other]);
+    lod.update(0, 0);
+    expect(drawn(plinths)).toEqual([0]);
+  });
+
   it("draws only the houses in front of the camera, the nearest first (REQ-073)", () => {
     const walls = mesh(materials.walls, [
       flat(50, -650),

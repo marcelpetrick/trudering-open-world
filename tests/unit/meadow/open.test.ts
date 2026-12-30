@@ -72,6 +72,11 @@ it("REQ-079 the meadow shows its grass once the map is there", async () => {
   camera.rotation.x = -0.3;
   meadow.show(camera, WHO, Infinity);
   expect(meadow.mesh.visible).toBe(true);
+  // REQ-104: with two views there is no grass, and with one it is there again.
+  meadow.show(undefined, WHO);
+  expect(meadow.mesh.visible).toBe(false);
+  meadow.show(camera, WHO);
+  expect(meadow.mesh.visible).toBe(true);
   meadow.dispose();
 });
 

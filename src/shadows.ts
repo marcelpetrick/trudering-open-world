@@ -8,6 +8,9 @@
  *   traffic and the people are in it too, and fences and hedges in the sharp one (look/sunCasters.ts).
  * three.js has one map for each light, so the maps after the first belong to lights without
  * brightness. The shader of the sun reads all of them and works out the light only once.
+ *
+ * REQ-104: each view has maps of its own, round its own player. The lights are the same for all views,
+ * as more lights would need shaders of their own: `use` gives them the maps and the places of a view.
  */
 import {
   BufferGeometry,
@@ -224,10 +227,23 @@ export function createSun() {
   const far = sunLight(0, STATIC_SHADOW_LAYER);
   const movers = sunLight(MOVER_LAYER);
   const lamps = [sun, far, movers];
-  /** The cached maps that are in use. An old one shows something that has fallen since. */
+  /** An old map shows something that has fallen since. */
   const none = { old: false, x: Infinity, z: Infinity };
-  /** `x` and `z`: where the focus was when a map was drawn. */
-  const cached = [{ lamp: sun, cover: ONLY, ...none }];
+  /** For each light its map, and its places while the light has those of another view. */
+  const mapsOf = (shadows: readonly DirectionalLight["shadow"][]) =>
+    shadows.map((shadow) => ({
+      shadow,
+      ...{ target: new Vector3(Infinity, 0, Infinity), position: new Vector3() },
+    }));
+  const first = {
+    maps: mapsOf(lamps.map(({ shadow }) => shadow)),
+    /** The cached maps that are in use. `x` and `z`: where the focus was when a map was drawn. */
+    cached: [{ lamp: sun, cover: ONLY, ...none }],
+    /** The light that its maps show. */
+    version: -1,
+  };
+  const views = [first];
+  let now = first;
   let widest = ONLY.half;
   /** On high the maps keep their pixels in place; low stays as it is. */
   let steady = false;
@@ -236,10 +252,9 @@ export function createSun() {
   far.visible = false;
 
   let strength = STRENGTH;
-  let version = -1;
   const toLight = new Vector3();
   function shine() {
-    ({ version } = light);
+    now.version = light.version;
     const depth = depthFor(toLight.copy(light.now.toSun));
     for (const { color, shadow } of lamps) {
       color.setHex(light.now.sunColour);
@@ -251,6 +266,20 @@ export function createSun() {
     far.intensity = movers.intensity = 0;
   }
   shine();
+  /** The lights go to the maps and the places of a view. */
+  function turnTo(next: typeof first) {
+    now.maps.forEach(({ target, position }, i) => {
+      target.copy((lamps[i] as DirectionalLight).target.position);
+      position.copy((lamps[i] as DirectionalLight).position);
+    });
+    now = next;
+    now.maps.forEach(({ shadow, target, position }, i) => {
+      const lamp = lamps[i] as DirectionalLight;
+      lamp.target.position.copy(target);
+      lamp.position.copy(position);
+      lamp.shadow = shadow;
+    });
+  }
   function centre(lamp: DirectionalLight, place: Vector3) {
     lamp.target.position.copy(place);
     lamp.position.copy(place).add(light.now.toSun);
@@ -264,13 +293,11 @@ export function createSun() {
     objects: lamps.flatMap((lamp) => [lamp, lamp.target]),
     /** For high: a sharp map near the player and a coarse one for the rest, in place of one. */
     split: ({ farPixels, moverPixels }: Extras = EXTRAS) => {
-      cached.splice(
-        0,
-        1,
+      now.cached = [
         { lamp: sun, cover: NEAR, ...none },
         { lamp: far, cover: { ...FAR, pixels: farPixels }, ...none },
-      );
-      for (const { lamp, cover } of cached) setCover(lamp, cover);
+      ];
+      for (const { lamp, cover } of now.cached) setCover(lamp, cover);
       setCover(movers, { ...MOVERS, pixels: moverPixels });
       sun.shadow.camera.layers.enable(NEAR_SHADOW_LAYER);
       movers.shadow.camera.layers.enable(MOVER_SHADOW_LAYER);
@@ -284,14 +311,38 @@ export function createSun() {
     renew: (what?: Renewal) => {
       // Low has one map, with nothing thin in it. It waits until a tree lies: phones have no time for more.
       if (what && !steady) return;
-      for (const map of what ? cached.slice(0, 1) : cached) map.old = true;
+      for (const { cached } of views)
+        for (const map of what ? cached.slice(0, 1) : cached) map.old = true;
     },
     /** Draws all cached maps again with the next picture: the card has lost them. */
     refresh: () => {
-      for (const { lamp } of cached) lamp.shadow.needsUpdate = true;
+      // The first lights have the cached maps.
+      for (const { cached, maps } of views)
+        for (const { shadow } of maps.slice(0, cached.length)) shadow.needsUpdate = true;
     },
-    /** The next picture draws a cached map again. */
-    pending: () => cached.some(({ lamp }) => lamp.shadow.needsUpdate),
+    /** The next picture of this view draws a cached map again. */
+    pending: () => now.cached.some(({ lamp }) => lamp.shadow.needsUpdate),
+    /**
+     * REQ-104: from here on the lights are those of this view, up to the next `use`: call it before
+     * `follow` and before the picture. A new view gets maps like those of the first one.
+     */
+    use: (view: number) => {
+      let next = views[view];
+      if (!next) {
+        next = {
+          maps: mapsOf(first.maps.map(({ shadow }) => shadow.clone())),
+          cached: first.cached.map(({ lamp, cover }) => ({ lamp, cover, ...none })),
+          version: first.version,
+        };
+        views[view] = next;
+      }
+      if (next !== now) turnTo(next);
+    },
+    /** So many views are left. The maps of the others leave the card. */
+    keep: (count: number) => {
+      turnTo(first);
+      for (const { maps } of views.splice(count)) for (const { shadow } of maps) shadow.dispose();
+    },
     /** The strength of the sun by day at the quality that is drawn. */
     setStrength: (day: number) => {
       strength = day;
@@ -304,7 +355,8 @@ export function createSun() {
      * What moves may be so far (m) `above` the focus: the shadow of the airplane falls beside it.
      */
     follow: (x: number, y: number, z: number, above = 0): boolean => {
-      const changed = light.version !== version;
+      const { cached } = now;
+      const changed = light.version !== now.version;
       if (changed) shine();
       // The lower the light stands, the farther beside it: the moon stands lower than the sun.
       const { toSun } = light.now;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-104: the town as main.ts opens it: what stands in the streets and breaks, the people and the
 // traffic, the police, and what has lamps at night.
-import { Group, Mesh, Object3D, PerspectiveCamera, Scene } from "three";
+import { type Camera, Group, Mesh, Object3D, PerspectiveCamera, Scene } from "three";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createCarCollisionGrid } from "../../../src/car/collision";
 import { createGarage } from "../../../src/car/change";
@@ -34,8 +34,10 @@ import { createFenceBetween } from "../../../src/street/fenceBetween";
 import { emptyStreetLife } from "../../../src/street/furniture";
 import { installRamps } from "../../../src/street/installRamps";
 import { createPieces } from "../../../src/street/pieces";
+import type { Player } from "../../../src/players/player";
 import type { Ramp } from "../../../src/street/ramps";
 import { createPoliceBanner } from "../../../src/ui/policeBanner";
+import { fakePlayer } from "../game/players";
 
 const made = vi.hoisted(() => ({ model: {} as never, stage: {} as never }));
 vi.mock("../../../src/fx/softGround", () => ({ loadSoftGround: vi.fn() }));
@@ -277,7 +279,18 @@ async function crowd(from: Setup = {}) {
   const solids = { fell: vi.fn() };
   const camera = new PerspectiveCamera();
   const host = {
-    ...{ ...calls, scenes, page, scene, camera, guard, world, streets, streetData, signs },
+    ...{
+      ...calls,
+      scenes,
+      page,
+      scene,
+      cameras: [camera],
+      guard,
+      world,
+      streets,
+      streetData,
+      signs,
+    },
     ...{ quality: "high", profile: undefined, ramps: [], notices: "notices", honk: vi.fn() },
     shops: Promise.resolve([{ kind: "bakery", visit: { x: 6, z: 7 } }]),
     ...{ compile: () => Promise.resolve(), solids: () => solids, earDistance: (x: number) => x },
@@ -559,25 +572,30 @@ it("REQ-058 the garage of the vehicles has no memory in the scenes of the tests"
 
 describe("REQ-075 what has lamps at night", () => {
   function setup(more: object = {}, play: object = {}) {
-    const [root, left] = [new Object3D(), new Object3D()];
+    const [root, other, left] = [new Object3D(), new Object3D(), new Object3D()];
     const parts = {
       heightAt: () => 0,
       ...{ streetLife: undefined, policeModel: undefined, npcs: { now: undefined } },
       tankGarage: { lamp: undefined },
       police: { drawn: ["police car"], out: false },
       left: () => [{ vehicle: { root: left } }],
-      play: {
-        ...{
-          mode: { ground: "car", flying: false },
-          car: {},
-          vehicle: { root, spec: redHatchback },
-        },
-        session: { damage: "damage", wreck: undefined },
-        ...play,
-      },
       ...more,
     };
-    return { lamps: lampsOf(parts as unknown as LampHost), root, left };
+    const driver = (id: number, own: object) =>
+      fakePlayer(id, {
+        play: {
+          ...{ mode: { ground: "car", flying: false }, car: {} },
+          vehicle: { root: own, spec: redHatchback },
+          session: { damage: "damage", wreck: undefined },
+          ...play,
+        },
+      });
+    const players = [driver(0, root), driver(1, other)];
+    /** Each camera follows one player. */
+    const eyes = players.map(() => new PerspectiveCamera());
+    const follows = (seen: Camera) => (player: Player) => eyes[player.id] === seen;
+    const lamps = lampsOf({ ...parts, players, follows } as unknown as LampHost);
+    return { lamps, root, other, left, eyes, eye: eyes[0] as Camera };
   }
   const lit = ({ street }: ReturnType<typeof lampsOf>) => {
     const places: number[][] = [];
@@ -614,20 +632,20 @@ describe("REQ-075 what has lamps at night", () => {
     expect(all.traffic()).toBe("traffic");
   });
 
-  it("are those of the player's vehicle, and they shine while somebody drives it", () => {
-    const { lamps, root } = setup();
-    expect(lamps.player()).toEqual({
-      ...{ root, damage: "damage", id: redHatchback.id, driven: true, braking: false },
-    });
-    const braking = setup({}, { car: { drive: { braking: true } } }).lamps;
-    expect(braking.player()?.braking).toBe(true);
-    const taken = { root, spec: { ...redHatchback, taken: 4 } };
-    expect(setup({}, { vehicle: taken }).lamps.player()?.id).toBe(4);
-    for (const { lamps: dark } of [
-      setup({}, { mode: { ground: "walk", flying: false } }),
-      setup({}, { session: { damage: "damage", wreck: 1 } }),
-      setup({ police: { drawn: [], out: true } }),
-    ])
-      expect(dark.player()?.driven).toBe(false);
+  it("REQ-104 are those of the player whom the view follows, and beside them those of the others", () => {
+    const { lamps, root, other, eyes } = setup();
+    const lit = { damage: "damage", id: redHatchback.id, driven: true, braking: false };
+    const [red, blue] = [
+      { ...lit, root },
+      { ...lit, root: other },
+    ];
+    const [one, two] = eyes as [PerspectiveCamera, PerspectiveCamera];
+    expect([lamps.player(one), lamps.others(one)]).toEqual([red, [blue]]);
+    expect([lamps.player(two), lamps.others(two)]).toEqual([blue, [red]]);
+  });
+
+  it("are dark in the arrest scene, whose driver is out of the vehicle", () => {
+    const { lamps, eye } = setup({ police: { drawn: [], out: true } });
+    expect(lamps.player(eye)?.driven).toBe(false);
   });
 });

@@ -6,6 +6,7 @@ import type { WorldBounds } from "../game/worldArea";
 import { createBuildingLod } from "./buildingLod";
 import { lookBuildingSteps } from "./buildings";
 import { createFacadeMaterial, createPlinthMaterial, createRoofMaterial } from "./facadeMaterial";
+import type { Eye } from "./eyes";
 import type { TileRect } from "./format2";
 import { createLookGround } from "./ground";
 import {
@@ -101,12 +102,18 @@ export function* buildLook(
     pictures: [overview, ...Object.values(groundDetail ?? {})],
     /**
      * Streams the ground tiles and sets the building detail around the camera (x, z). `upload`
-     * puts the texture of a new tile on the graphics card.
+     * puts the texture of a new tile on the graphics card. The `others` are the cameras of the other
+     * views (REQ-104).
      */
-    update: (x: number, z: number, upload?: (texture: Texture) => void) => {
+    update: (
+      x: number,
+      z: number,
+      upload?: (texture: Texture) => void,
+      others?: readonly Eye[],
+    ) => {
       surfaces.start();
-      ground.update(x, z, upload);
-      lod.update(x, z);
+      ground.update(x, z, upload, others);
+      lod.update(x, z, others);
     },
     /** After a lost graphics context (REQ-080). */
     restore: surfaces.restore,

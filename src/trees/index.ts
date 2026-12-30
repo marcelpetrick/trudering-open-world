@@ -146,24 +146,29 @@ export function createTreeMeshes(
   /** Those of them that change with the view. Most squares are far, and show the same from every side. */
   let nearCells = cells;
 
-  function sortTree(tree: (typeof trees)[number], camera: Vector3, seen: boolean) {
+  function sortTree(tree: (typeof trees)[number], eyes: readonly Vector3[], seen: boolean) {
     const { instance, sets } = tree;
     const { centre } = instance;
-    const level = lodLevel(camera.distanceTo(centre));
+    // A loop without a list: a step sorts thousands of trees.
+    let [away, across] = [Infinity, Infinity];
+    for (const eye of eyes) {
+      away = Math.min(away, eye.distanceTo(centre));
+      across = Math.min(across, Math.hypot(centre.x - eye.x, centre.z - eye.z));
+    }
+    const level = lodLevel(away);
     const lod = seen || level === LOD_DISTANCES.length ? level : undefined;
     if (lod !== tree.lod) {
       if (tree.lod !== undefined) (sets.lods[tree.lod] as Slots).remove(instance);
       if (lod !== undefined) (sets.lods[lod] as Slots).add(instance);
       tree.lod = lod;
     }
-    const casts = Math.hypot(centre.x - camera.x, centre.z - camera.z) < SHADOW_DISTANCE;
+    const casts = across < SHADOW_DISTANCE;
     if (casts === tree.casts) return;
     if (casts) sets.shadow.add(instance);
     else sets.shadow.remove(instance);
     tree.casts = casts;
   }
-  let sorted: Vector3 | undefined;
-  const frustum = new Frustum();
+  let sorted: readonly Vector3[] | undefined;
   const projection = new Matrix4();
   const probe = new Sphere();
   /** Felled trees as they stood (REQ-059): the row in `records` and the first matrix. */
@@ -229,29 +234,35 @@ export function createTreeMeshes(
     /**
      * Sorts the trees by distance to the place of the camera, and leaves out the near ones that
      * `view` does not see. Only squares that a limit or the edge of the view crosses cost time.
+     * REQ-104: the views share the trees. With `others` beside `view` the nearest one gives the level,
+     * and a tree is left out when none of them sees it.
      */
-    updateLod: (camera: Vector3, view?: Camera) => {
-      const moved = !sorted || sorted.distanceTo(camera) >= REBIN_DISTANCE;
+    updateLod: (camera: Vector3, view?: Camera, others: readonly Camera[] = []) => {
+      const places = [camera, ...others.map(({ position }) => position)];
+      const moved =
+        sorted?.length !== places.length ||
+        sorted.some((eye, i) => eye.distanceTo(places[i] as Vector3) >= REBIN_DISTANCE);
       // The first sort goes in the order of the records, so the slots start in that order.
-      if (!sorted) for (const tree of trees) sortTree(tree, camera, true);
-      if (moved) sorted = camera.clone();
-      const eye = sorted as Vector3;
-      wounds?.update(eye, moved);
-      if (view) {
-        view.updateMatrixWorld();
-        projection.multiplyMatrices(view.projectionMatrix, view.matrixWorldInverse);
-        frustum.setFromProjectionMatrix(projection);
-      }
+      if (!sorted) for (const tree of trees) sortTree(tree, places, true);
+      if (moved) sorted = places.map((place) => place.clone());
+      const eyes = sorted as readonly Vector3[];
+      wounds?.update(eyes, moved);
+      const frustums = (view ? [view, ...others] : []).map((each) => {
+        each.updateMatrixWorld();
+        projection.multiplyMatrices(each.projectionMatrix, each.matrixWorldInverse);
+        return new Frustum().setFromProjectionMatrix(projection);
+      });
       for (const cell of moved ? cells : nearCells) {
-        const state = moved ? sharedState(cell, eye) : cell.state;
+        const state = moved ? sharedState(cell, eyes) : cell.state;
         // It stays far: whether it is in view changes nothing.
         if (state === FAR_STATE && cell.state === FAR_STATE) continue;
-        const seen = !view || frustum.intersectsSphere(probe.set(cell.centre, cell.extent));
+        probe.set(cell.centre, cell.extent);
+        const seen = !view || frustums.some((frustum) => frustum.intersectsSphere(probe));
         const same = state !== undefined && state === cell.state;
         const turned = seen !== cell.seen;
         cell.seen = seen;
         cell.state = state;
-        if (turned || (moved && !same)) for (const tree of cell.plants) sortTree(tree, eye, seen);
+        if (turned || (moved && !same)) for (const tree of cell.plants) sortTree(tree, eyes, seen);
       }
       if (moved) nearCells = cells.filter(({ state }) => state !== FAR_STATE);
     },

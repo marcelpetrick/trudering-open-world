@@ -48,14 +48,24 @@ export interface CarEffects {
   readonly particleCount: number;
   /** Live particles that glow (flash and flames). */
   readonly glowCount: number;
-  /** The debris lands on the ground; without one it lands at the height of the blast. */
-  explode(origin: { x: number; y: number; z: number }, groundAt?: GroundHeight): void;
+  /**
+   * The debris lands on the ground; without one it lands at the height of the blast. REQ-104: it
+   * shakes the picture of the player `whom`, or that of everybody without a name.
+   */
+  explode(
+    origin: { x: number; y: number; z: number },
+    groundAt?: GroundHeight,
+    whom?: object,
+  ): void;
   /** Ages the particles and the debris; emits smoke and fire from the source, if any. */
   update(dt: number, source: SmokeSource | undefined): void;
-  /** The camera offset of the explosion shake and the crash shake now. */
-  shake(): { x: number; y: number; z: number };
-  /** REQ-039: starts a short crash shake of a strength 0..1 (crashStrength); 0 does nothing. */
-  bump(strength: number): void;
+  /** The camera offset of the explosion shake and the crash shake now, in the view of this player. */
+  shake(whom?: object): { x: number; y: number; z: number };
+  /**
+   * REQ-039: starts a short crash shake of a strength 0..1 (crashStrength); 0 does nothing. As
+   * `explode` it is for the player `whom` or for everybody.
+   */
+  bump(strength: number, whom?: object): void;
   /** REQ-041: a puff of `count` dust particles where a fallen post hits the ground. */
   dust(origin: { x: number; y: number; z: number }, count: number): void;
   /** REQ-066: one more particle, such as a puff of tyre smoke; the next update draws it. */
@@ -63,7 +73,7 @@ export interface CarEffects {
   /** Removes every particle and the debris (the new car is clean). */
   clear(): void;
   /** Pixel height of the drawing buffer and the vertical field of view in degrees. */
-  setViewport(height: number, fov: number): void;
+  readonly setViewport: (height: number, fov: number) => void;
   /** Point size scale: pixels per metre at 1 m from the camera (see setViewport). */
   readonly pointScale: number;
 }
@@ -95,9 +105,13 @@ export function createCarEffects(seed = 1): CarEffects {
   let pieces: Debris[] = [];
   /** The ground under the pieces, from the explosion that made them. */
   let ground: GroundHeight | undefined;
-  let blastAge = Infinity;
-  let crashAge = Infinity;
-  let crashPower = 0;
+  /** What shakes the picture of a player; without a name that of everybody. */
+  const shakes = new Map<object | undefined, { blast: number; crash: number; power: number }>();
+  const shakeOf = (whom: object | undefined) => {
+    const known = shakes.get(whom) ?? { blast: Infinity, crash: Infinity, power: 0 };
+    shakes.set(whom, known);
+    return known;
+  };
   let smokeCarry = 0;
   let fireCarry = 0;
   const matrix = new Matrix4();
@@ -149,18 +163,20 @@ export function createCarEffects(seed = 1): CarEffects {
     get glowCount() {
       return pool.live.filter(({ glow }) => glow).length;
     },
-    explode(origin, groundAt = () => origin.y) {
+    explode(origin, groundAt = () => origin.y, whom) {
       ground = groundAt;
       for (const particle of explosionBurst(origin, random)) emitParticle(pool, particle);
       pieces = debrisBurst(origin, random);
-      blastAge = 0;
+      shakeOf(whom).blast = 0;
       upload();
     },
     update(dt, source) {
       stepParticles(pool, dt);
       pieces = pieces.map((piece) => stepDebris(piece, dt, ground as GroundHeight));
-      blastAge += dt;
-      crashAge += dt;
+      for (const one of shakes.values()) {
+        one.blast += dt;
+        one.crash += dt;
+      }
       if (source) emit(source, dt);
       upload();
     },
@@ -169,21 +185,25 @@ export function createCarEffects(seed = 1): CarEffects {
       upload();
     },
     puff: (particle) => emitParticle(pool, particle),
-    shake() {
-      const blast = cameraShake(blastAge, 1);
-      const crash = crashShake(crashAge, crashPower);
-      return { x: blast.x + crash.x, y: blast.y + crash.y, z: blast.z + crash.z };
+    shake(whom) {
+      const sum = { x: 0, y: 0, z: 0 };
+      for (const name of new Set([undefined, whom])) {
+        const { blast, crash, power } = shakeOf(name);
+        for (const { x, y, z } of [cameraShake(blast, 1), crashShake(crash, power)]) {
+          sum.x += x;
+          sum.y += y;
+          sum.z += z;
+        }
+      }
+      return sum;
     },
-    bump(strength) {
-      if (strength <= 0) return;
-      crashAge = 0;
-      crashPower = strength;
+    bump(strength, whom) {
+      if (strength > 0) Object.assign(shakeOf(whom), { crash: 0, power: strength });
     },
     clear() {
       pool.live = [];
       pieces = [];
-      blastAge = Infinity;
-      crashAge = Infinity;
+      shakes.clear();
       smokeCarry = 0;
       fireCarry = 0;
       upload();

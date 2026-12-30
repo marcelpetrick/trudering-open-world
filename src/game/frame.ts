@@ -14,6 +14,7 @@
  * REQ-104: the list runs once for each step of 1/60 s, so the parts take turns after each step, and two
  * players move side by side. A slot that is `once` runs once for each picture, with all its steps.
  * `scope` says for whom a slot runs: once for the `city`, or for each `player` or `view` of the lists.
+ * The slots of a `block` run together for one view and then for the next one.
  *
  * REQ-045: an `open` slot has its place here and its work from the file of a feature, also from one
  * that loads late: `frame.give`. While it is empty, nothing runs there.
@@ -80,6 +81,11 @@ interface AnySlot {
   readonly section?: string;
   /** Empty until a feature gives its work (src/game/features.ts). */
   readonly open?: true;
+  /**
+   * Neighbours that have it run one after the other for one view, and then for the next view. They fill
+   * buffers that all views share, so the picture of a view follows at once (REQ-104).
+   */
+  readonly block?: true;
 }
 /** The city has no `view`: one player drives while another one walks. */
 type Slot =
@@ -91,6 +97,7 @@ const CITY = { scope: "city" } as const;
 const PLAYER = { scope: "player" } as const;
 const VIEW = { scope: "view" } as const;
 const OUTSIDE = { where: "outside" } as const;
+const DRAWN = { ...VIEW, ...OUTSIDE, block: true } as const;
 
 /** How each step begins. The door comes last but one: it decides whether the player is in a house. */
 export const BEGIN = [
@@ -177,25 +184,11 @@ export const PICTURE_ORDER = [
   // The balloons and their marks, beside the other particles (REQ-096, REQ-097).
   { name: "throws", ...CITY, ...OUTSIDE, scenes: false, section: "throws", open: true },
   { name: "arrival", ...VIEW, where: "house" },
-  // Where this view sees them between two steps. All views share their meshes, so what a view shows
-  // here must be drawn before the next view comes.
-  { name: "people", ...VIEW, ...OUTSIDE, section: "npc" },
   // Before everything that looks through the camera; "steady" takes it back.
   { name: "shake", ...VIEW, ...OUTSIDE },
   { name: "trees", ...CITY, ...OUTSIDE, section: "trees" },
-  { name: "streetView", ...VIEW, ...OUTSIDE, section: "streetView" },
-  {
-    name: "bikes",
-    ...VIEW,
-    ...OUTSIDE,
-    scenes: false,
-    section: "streetView",
-    open: true,
-  },
   { name: "roads", ...CITY, ...OUTSIDE, section: "roads" },
   { name: "pose", ...PLAYER, ...OUTSIDE, section: "figure" },
-  // After everything that moves and falls, and after the camera is where the picture is taken.
-  { name: "contact", ...VIEW, ...OUTSIDE, section: "figure" },
   // The page changes only with a drawn picture: while the graphics card is behind, each change of the
   // page would wait for it. The errands come first, as the buttons, the hint and the maps show them.
   { name: "errands", ...PLAYER, scenes: false, section: "map" },
@@ -209,7 +202,13 @@ export const PICTURE_ORDER = [
   // The gates, the arrow above the vehicle and the clock of a race (REQ-099).
   { name: "race", ...VIEW, scenes: false, section: "map", open: true },
   { name: "house", ...VIEW, where: "house" },
-  { name: "world", ...VIEW, ...OUTSIDE, section: "render" },
+  // The people and the traffic where this view sees them between two steps.
+  { name: "people", ...DRAWN, section: "npc" },
+  { name: "streetView", ...DRAWN, section: "streetView" },
+  { name: "bikes", ...DRAWN, scenes: false, section: "streetView", open: true },
+  // After everything that moves and falls, and after the camera is where the picture is taken.
+  { name: "contact", ...DRAWN, section: "contact" },
+  { name: "world", ...DRAWN, section: "render" },
   { name: "counts", ...CITY, ...OUTSIDE },
   { name: "steady", ...VIEW, ...OUTSIDE },
 ] as const satisfies readonly Slot[];
@@ -353,6 +352,20 @@ export function createFrame({ step, picture, scenes, profile, loop, ...ask }: Fr
   const rest = inOrder(STEP_ORDER, step);
   const parts = inOrder(PICTURE_ORDER, picture);
   const lists = { step: [...begin, ...rest], picture: parts };
+  /** The slots that run together: those of a block; every other one is alone. */
+  function inBlocks(places: readonly Place[]) {
+    const blocks: Place[][] = [];
+    let last: Place[] = [];
+    for (const place of places) {
+      if (!place.block || last.length === 0) blocks.push((last = []));
+      last.push(place);
+      if (!place.block) last = [];
+    }
+    return blocks;
+  }
+  const [beginBlocks, restBlocks, partBlocks] = [begin, rest, parts].map(inBlocks) as [
+    ...[Place[][], Place[][], Place[][]],
+  ];
 
   /** The players of this step or picture; who joins in the middle of it comes with the next one. */
   const present: Present[] = [];
@@ -381,7 +394,7 @@ export function createFrame({ step, picture, scenes, profile, loop, ...ask }: Fr
   const isOut = ({ indoors }: Present) => !indoors;
 
   /** Runs the slots of a list with their time; those that are `once` only in the pass that has them. */
-  function play(list: readonly Place[], time: typeof share, hasOnce = true) {
+  function play(list: readonly (readonly Place[])[], time: typeof share, hasOnce = true) {
     let open: string | undefined;
     function run({ section, play }: Place, to?: Player | View) {
       if (profile && section !== open) {
@@ -392,23 +405,29 @@ export function createFrame({ step, picture, scenes, profile, loop, ...ask }: Fr
       whom = to;
       play?.();
     }
+    /** The slot has work in this pass; from here on `now` has its time. */
+    function begins(slot: Place) {
+      if (!slot.play || (slot.once && !hasOnce)) return false;
+      Object.assign(now, slot.once ? whole : time);
+      return true;
+    }
     function runFor(slot: Place, player: Present, to: Player | View) {
-      if (!fits(slot, player)) return;
+      if (!fits(slot, player) || !begins(slot)) return;
       now.view = player.view;
       now.indoors = player.indoors;
       run(slot, to);
     }
-    for (const slot of list) {
-      if (!slot.play || (slot.once && !hasOnce)) continue;
-      Object.assign(now, slot.once ? whole : time);
+    for (const block of list) {
+      const [slot] = block as [Place];
       if (slot.scope === "city") {
-        if (!slot.where || (slot.where === "outside") === present.some(isOut)) run(slot);
+        const here = !slot.where || (slot.where === "outside") === present.some(isOut);
+        if (here && begins(slot)) run(slot);
       } else if (slot.scope === "player") {
         for (const player of present) runFor(slot, player, player.player);
       } else {
         for (const view of views) {
           const player = present.find((one) => one.player === view.player);
-          if (player) runFor(slot, player, view);
+          if (player) for (const each of block) runFor(each, player, view);
         }
       }
     }
@@ -448,17 +467,17 @@ export function createFrame({ step, picture, scenes, profile, loop, ...ask }: Fr
       for (let pass = 1; pass <= passes; pass++) {
         share.ticks = whole.ticks - passes + pass;
         look();
-        play(begin, share, pass === 1);
+        play(beginBlocks, share, pass === 1);
         // The door may have let a player in or out.
         lookInside();
-        play(rest, share, pass === passes);
+        play(restBlocks, share, pass === passes);
       }
       Object.assign(now, whole);
     },
     draw() {
       look();
       lookInside();
-      play(parts, whole);
+      play(partBlocks, whole);
       drawn.frames += 1;
       drawn.ticks = now.ticks;
       if (present.some(isOut)) now.first = false;

@@ -32,6 +32,15 @@ interface Place {
   readonly z: number;
 }
 
+/** The vehicle of a player as the lamps need it. */
+export interface PlayerVehicle {
+  readonly root: Object3D;
+  readonly id: LampsId;
+  readonly damage: DamageState;
+  readonly driven: boolean;
+  readonly braking: boolean;
+}
+
 export interface LampSources {
   /** The street lamps that shine, by the place of their glass. */
   readonly street: { eachLamp(visit: (x: number, y: number, z: number) => void): void } | undefined;
@@ -56,15 +65,10 @@ export interface LampSources {
   readonly police: () => readonly PolicePose[];
   /** The meshes that draw the cars (src/cars/carFleet.ts) and the blue lights, as they are now. */
   readonly drawn: () => readonly Object3D[];
-  readonly player: () =>
-    | {
-        readonly root: Object3D;
-        readonly id: LampsId;
-        readonly damage: DamageState;
-        readonly driven: boolean;
-        readonly braking: boolean;
-      }
-    | undefined;
+  /** The player whose view this camera shows: their light is worked out in the shaders. */
+  readonly player: (camera: Camera) => PlayerVehicle | undefined;
+  /** REQ-104: the other players. They light the street as a car of the traffic does. */
+  readonly others: (camera: Camera) => readonly PlayerVehicle[];
   /** The vehicles that the player has left in the street (REQ-098). */
   readonly left: () => readonly Object3D[];
 }
@@ -224,15 +228,11 @@ export function createLamps(
     }
   }
 
-  function player(sources: LampSources) {
-    const now = sources.player();
-    numbers[7] = 0;
-    for (const root of sources.left()) own.darken(root);
-    if (!now) return;
-    const { root, id, damage, driven, braking } = now;
+  /** The lamps of a player's vehicle with their halos, and its red shine; undefined while it is dark. */
+  function vehicle({ root, id, damage, driven, braking }: PlayerVehicle) {
     const lamps = own.show(root, id, { driven, braking, broken: frontBroken(damage) });
-    if (!lamps) return;
-    const { at, ahead, power, wide, fronts, rears, blue } = lamps;
+    if (!lamps) return undefined;
+    const { ahead, fronts, rears, blue } = lamps;
     blueLights(blue);
     const behind = { x: -ahead.x, y: -ahead.y, z: -ahead.z };
     for (const lamp of fronts) headlamp(lamp, ahead, 1, true);
@@ -241,8 +241,26 @@ export function createLamps(
     const [left, right = left] = rears as [Vector3, Vector3?];
     const [x, z] = [(left.x + right.x) / 2 + behind.x, (left.z + right.z) / 2 + behind.z];
     map.pool(x, root.position.y, z, SHINE, times(TAIL, LIGHT.tail * by));
-    if (fronts.length > 0) numbers.set([at.x, at.y, at.z, LIGHT.player * power], 4);
-    numbers.set([ahead.x, ahead.y, ahead.z, wide], 8);
+    return lamps;
+  }
+
+  function players(sources: LampSources, camera: Camera) {
+    const now = sources.player(camera);
+    numbers[7] = 0;
+    for (const root of sources.left()) own.darken(root);
+    const lamps = now && vehicle(now);
+    if (lamps) {
+      const { at, ahead, power, wide, fronts } = lamps;
+      if (fronts.length > 0) numbers.set([at.x, at.y, at.z, LIGHT.player * power], 4);
+      numbers.set([ahead.x, ahead.y, ahead.z, wide], 8);
+    }
+    for (const other of sources.others(camera)) {
+      const shown = vehicle(other);
+      if (!shown?.fronts.length) continue;
+      const { at, ahead, power } = shown;
+      const from = { x: at.x, y: other.root.position.y, z: at.z };
+      map.beam(from, Math.atan2(ahead.x, ahead.z), times(HEAD, LIGHT.traffic * power));
+    }
   }
 
   function rest() {
@@ -267,7 +285,7 @@ export function createLamps(
       const drawn = now.drawn();
       carsInView(drawn, eye);
       blueLights(drawn);
-      player(now);
+      players(now, camera);
       glow.end();
       map.draw(gl);
       numbers.set([map.scale, field.x, field.z, 1 / field.edge], 0);

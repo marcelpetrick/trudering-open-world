@@ -8,6 +8,7 @@
  */
 import { Group, type Object3D } from "three";
 import { messageOf } from "../guard/parts";
+import { nearest, placesOf, type Eye } from "../look/eyes";
 import { createRoadMount, type RoadBatch } from "../roads/batches";
 import { createRoadMaterials } from "../roads/materials";
 import type { YardName } from "../world";
@@ -64,8 +65,11 @@ export function createSportsGround(
   }
   return {
     group,
-    update(x: number, z: number) {
-      const distance = Math.hypot(x - middle.x, z - middle.z);
+    /** `others`: the cameras of the other views (REQ-104). */
+    update(x: number, z: number, others?: readonly Eye[]) {
+      const distance = nearest(placesOf(x, z, others), (eye) =>
+        Math.hypot(eye.x - middle.x, eye.z - middle.z),
+      );
       group.visible = distance < SPORTS_VIEW;
       if (distance > SPORTS_LOAD) {
         // The next visit tries again.
@@ -105,8 +109,8 @@ export function createGrounds(
   );
   return {
     groups: grounds.map(({ group }) => group),
-    update(x: number, z: number) {
-      for (const ground of grounds) ground.update(x, z);
+    update(x: number, z: number, others?: readonly Eye[]) {
+      for (const ground of grounds) ground.update(x, z, others);
     },
     /** Ends when all that loads now is there or has failed, so a picture is the same each time. */
     async settled() {

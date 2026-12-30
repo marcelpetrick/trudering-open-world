@@ -3,13 +3,13 @@
  * REQ-079: the blades of grass and the flowers near a player. Low quality has only the ground. The code
  * and the map load late, once; an error clears the grass away, and the game goes on (REQ-080).
  */
-import type { Object3D, Scene } from "three";
+import type { Camera, Object3D, Scene } from "three";
 import { onGarageGround } from "../city/garage/site";
 import type { loadWorld } from "../loadWorld";
 import type { QualitySetting } from "../look/quality";
 import type { Meadow, MeadowWorld } from "../meadow/open";
+import type { Player } from "../players/player";
 import type { PictureGuard } from "./picture";
-import type { View } from "./view";
 
 export interface MeadowParts {
   /** The scenes of the tests have no grass. */
@@ -57,8 +57,11 @@ export function createMeadowView(parts: MeadowParts) {
     get now() {
       return meadow;
     },
-    /** The grass of this picture; `most` limits the work for the ground that is new. */
-    show({ player: { play }, camera }: Pick<View, "player" | "camera">, most?: number) {
+    /**
+     * The grass of this picture; `most` limits the work for the ground that is new. Without a camera
+     * there is none, as with two views (src/meadow/open.ts).
+     */
+    show({ play }: Player, camera: Camera | undefined, most?: number) {
       const { car, picnic, vehicle } = play;
       const figure = parts.figure();
       const who = {

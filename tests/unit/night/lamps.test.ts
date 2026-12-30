@@ -67,6 +67,7 @@ function setUp(sources: Partial<LampSources> = {}) {
     police: () => [],
     drawn: () => [],
     player: () => undefined,
+    others: () => [],
     left: () => [],
     ...sources,
   }));
@@ -111,7 +112,8 @@ describe("REQ-075 one picture of the night", () => {
     Object.assign(renderer, { extensions: { has: () => false } });
     const lamps = createLamps(renderer, () => ({
       ...{ street: undefined, heightAt: () => GROUND, traffic: () => undefined },
-      ...{ police: () => [], drawn: () => [], player: () => undefined, left: () => [] },
+      ...{ police: () => [], drawn: () => [], player: () => undefined },
+      ...{ others: () => [], left: () => [] },
     }));
     lamps.light(renderer, lookNorth());
     expect(lampLight.numbers[0]).toBe(50);
@@ -124,7 +126,7 @@ describe("REQ-075 one picture of the night", () => {
     const lamps = createLamps(renderer, () => ({
       ...{ street: undefined, heightAt: () => GROUND, left: () => [] },
       traffic: () => trafficOf([at(0, -30)], { flash: [0] }),
-      ...{ police: () => [], drawn: () => [], player: () => undefined },
+      ...{ police: () => [], drawn: () => [], player: () => undefined, others: () => [] },
     }));
     lamps.light(renderer, lookNorth());
     const scene = render.mock.lastCall?.[0] as Object3D;
@@ -396,6 +398,56 @@ describe("REQ-075 the vehicle of the player", () => {
     lamps.light(renderer, lookNorth());
     expect(lampLight.numbers[7]).toBe(0);
     expect(glow()).toHaveLength(2);
+    lamps.rest();
+  });
+});
+
+describe("REQ-104 the vehicle of the other player", () => {
+  const vehicle = (z: number, { driven = true, health = 100 } = {}) => {
+    const { root } = createAnyVehicle("hatchback");
+    root.position.set(0, GROUND, z);
+    const damage = { ...FULL_HEALTH, health };
+    return { root, id: "hatchback" as const, damage, driven, braking: false };
+  };
+
+  it("lights the street as a car of the traffic does, and has its lamps", () => {
+    const { lamps, renderer, map, glow } = setUp({
+      player: () => vehicle(-5),
+      others: () => [vehicle(-30)],
+    });
+    lamps.light(renderer, lookNorth());
+    // The cone in the shader is that of the player of this view.
+    expect(lampLight.numbers[6]).toBeCloseTo(-3, 1);
+    expect(glow()).toHaveLength(12);
+    const white = map().filter(({ tint }) => (tint?.[2] ?? 0) > 0.5 * (tint?.[0] ?? 0));
+    expect(white).toHaveLength(1);
+    expect(map()).toHaveLength(3);
+    const [place, tint] = [white[0]?.place, brightness(white[0])];
+    lamps.rest();
+    const traffic = setUp({ traffic: () => trafficOf([at(0, -30)]) });
+    traffic.lamps.light(traffic.renderer, lookNorth());
+    const [beam] = traffic.map();
+    expect(tint).toBeCloseTo(brightness(beam), 6);
+    for (const i of [0, 1, 2]) expect(place?.[i]).toBeCloseTo(beam?.place?.[i] ?? NaN, 1);
+    traffic.lamps.rest();
+  });
+
+  it("has no light ahead while it is parked or its front is broken", () => {
+    const { lamps, renderer, map, glow } = setUp({
+      others: () => [vehicle(-30, { driven: false }), vehicle(-20, { health: 0 })],
+    });
+    lamps.light(renderer, lookNorth());
+    expect(lampLight.numbers[7]).toBe(0);
+    expect([map().length, glow().length]).toEqual([1, 2]);
+    lamps.rest();
+  });
+
+  it("asks for each camera who is in its view", () => {
+    const [player, others] = [vi.fn(() => undefined), vi.fn(() => [])];
+    const { lamps, renderer } = setUp({ player, others });
+    const camera = lookNorth();
+    lamps.light(renderer, camera);
+    expect([player.mock.calls, others.mock.calls]).toEqual([[[camera]], [[camera]]]);
     lamps.rest();
   });
 });

@@ -21,3 +21,17 @@ it("is one red full-screen layer that follows the opacity of the flash (REQ-022)
     expect(flash?.style.opacity).toBe(String(opacity));
   }
 });
+
+it("REQ-104 covers only the part of the view whose player was flashed", () => {
+  const flash = { id: "", style: {} as Record<string, string> };
+  const overlay = createSpeedFlash(
+    () => flash,
+    () => undefined,
+  );
+  overlay.update(0.6, { left: 0, top: 0.5, width: 1, height: 0.5 });
+  expect(flash.style).toMatchObject({ inset: "50% 0% 0% 0%", opacity: "0.6" });
+  overlay.update(0, { left: 0.25, top: 0, width: 0.5, height: 0.5 });
+  expect(flash.style).toMatchObject({ inset: "0% 25% 50% 25%", opacity: "0" });
+  overlay.update(0.2);
+  expect(flash.style.inset).toBe("0% 0% 0% 0%");
+});

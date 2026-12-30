@@ -150,7 +150,8 @@ export function playerLamps() {
   const inTheGlass = glassReader();
   /** The glass as the day has it; it comes back after the picture. */
   const before: [MeshStandardMaterial, number][] = [];
-  let painted: Parts["painted"];
+  /** The paint of the taken cars in this picture; with two players there can be two. */
+  const painted: NonNullable<Parts["painted"]>[] = [];
 
   function partsOf(root: Object3D): Parts {
     const parts = known.get(root);
@@ -193,8 +194,10 @@ export function playerLamps() {
       }
       shine(front, broken ? GLASS.dark : GLASS.front);
       shine(rear, braking ? GLASS.brake : GLASS.rear);
-      painted = parts.painted;
-      if (painted) painted.value = broken ? 0 : 1;
+      if (parts.painted) {
+        painted.push(parts.painted);
+        parts.painted.value = broken ? 0 : 1;
+      }
       body.updateWorldMatrix(true, false);
       const { front: ahead, rear: behind, power, wide, dents } = lampsOf(id);
       // Each vehicle that a dent changes has glass of its own.
@@ -216,8 +219,7 @@ export function playerLamps() {
     rest: () => {
       for (const [glass, strength] of before.splice(0).reverse())
         glass.emissiveIntensity = strength;
-      if (painted) painted.value = 1;
-      painted = undefined;
+      for (const paint of painted.splice(0)) paint.value = 1;
     },
   };
 }

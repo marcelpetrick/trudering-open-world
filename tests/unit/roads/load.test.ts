@@ -120,6 +120,23 @@ describe("the streets around the player", () => {
     expect(warn.mock.calls.filter(([text]) => String(text).includes("view"))).toEqual([]);
   });
 
+  it("REQ-104 asks for the tiles around each view, as soon as one of them is in a new square", async () => {
+    const roads = await load();
+    const eye = (x: number) => [{ position: { x, z: 1 } }];
+    const asked = async (...given: Parameters<typeof roads.update>) => {
+      sent.length = 0;
+      const task = roads.update(...given);
+      worker.onmessage?.({ data: null });
+      await task;
+      return sent.slice();
+    };
+    await asked(1, 1);
+    expect(await asked(1, 1, eye(500))).toEqual([{ x: 1, z: 1, others: [{ x: 500, z: 1 }] }]);
+    expect(await asked(2, 1, eye(501))).toEqual([]);
+    expect(await asked(2, 1, eye(500 + ROAD_VIEW_CELL))).toHaveLength(1);
+    expect(await asked(2, 1)).toEqual([{ x: 2, z: 1 }]);
+  });
+
   it("stops the worker after an error, says so once, and asks no more", async () => {
     const roads = await load();
     warn.mockReset();

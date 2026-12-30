@@ -126,6 +126,14 @@ describe("REQ-079 the contact with the ground", () => {
     });
   });
 
+  it("REQ-104 is not drawn with two views, and is there again with one", () => {
+    const { contact } = shade({ trees: [{ x: 4, z: 5, height: 10 }] });
+    contact.begin(EYE, false);
+    expect(contact.mesh.visible).toBe(false);
+    contact.begin(EYE);
+    expect(contact.mesh.visible).toBe(true);
+  });
+
   it("runs along each wall of a house", () => {
     const { contact, still } = shade({ outlines: [HOUSE] });
     contact.begin(EYE);

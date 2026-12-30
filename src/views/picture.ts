@@ -5,7 +5,7 @@
  * argument; when it runs stands in src/game/frame.ts. It reads the players and the city and changes
  * neither.
  */
-import type { Object3D, Scene, WebGLRenderer } from "three";
+import type { Object3D, Scene, Vector3Like, WebGLRenderer } from "three";
 import { createStunts } from "../car/stunts";
 import { rehearseTaken } from "../car/taken";
 import { rehearseTank } from "../car/tank";
@@ -19,7 +19,7 @@ import { createScrapeEffects } from "../fx/sparks";
 import type { GameView } from "../game/debug";
 import type { PlayerMoment } from "../game/frame";
 import type { TakeCar } from "../game/takeCar";
-import { STEP, type blendWalker } from "../game/walker";
+import type { blendWalker } from "../game/walker";
 import type { createGuard } from "../guard";
 import type { loadWorld } from "../loadWorld";
 import type { ContactPlaces, ContactShade } from "../look/contact";
@@ -38,6 +38,8 @@ import type { PoliceScene } from "../police/scene";
 import type { createSun } from "../shadows";
 import type { StreetLife, StreetLifeData } from "../street";
 import { barrierPieces } from "../street/barriers";
+import type { Views } from "./list";
+import { createPort } from "./port";
 import type { View } from "./view";
 
 type World = Awaited<ReturnType<typeof loadWorld>>;
@@ -112,12 +114,17 @@ export function openContact({ shade, guard, scene, world, street }: ContactHost)
 export interface PictureParts {
   /** The scenes of the tests: their first picture has only what is there. */
   readonly scenes: boolean;
-  readonly renderer: { readonly info: Pick<WebGLRenderer["info"], "render"> };
+  readonly renderer: Parameters<typeof createPort>[0] & {
+    readonly info: Pick<WebGLRenderer["info"], "render">;
+  };
+  readonly views: Pick<Views, "all" | "others">;
+  /** The names of the streets turn to the camera of each view. */
+  readonly signs: { readonly show: (eye: Vector3Like) => void };
   readonly scene: Scene;
   readonly look: Pick<ReturnType<typeof installLook>, "render">;
-  readonly sunShadows: Pick<ReturnType<typeof createSun>, "pending">;
+  readonly sunShadows: Pick<ReturnType<typeof createSun>, "pending" | "use">;
   readonly world: Pick<World, "heightAt" | "layers" | "look">;
-  readonly effects: Pick<CarEffects, "update" | "shake">;
+  readonly effects: Pick<CarEffects, "update" | "shake" | "setViewport">;
   readonly contact: ContactShade | undefined;
   readonly streetLife: Pick<StreetLife, "carHost" | "group" | "rehearse"> | undefined;
   readonly policeModel:
@@ -143,13 +150,13 @@ export interface PictureParts {
 
 export function createPicture(parts: PictureParts) {
   const { scenes, scene, world, effects, contact, streetLife, npcs, police, character } = parts;
-  const { policeModel, arrestStage, sunShadows, cats, taking, walkerFrame, profile } = parts;
+  const { policeModel, arrestStage, sunShadows, cats, taking, walkerFrame, profile, views } = parts;
+  const port = createPort(parts.renderer, effects.setViewport);
   const seatedPose = createFigurePose();
   const riderPose = createFigurePose();
   /** The meshes with the parked cars and the traffic (REQ-077). */
   const streetCars = streetLife?.carHost?.meshes.map(({ mesh }) => mesh) ?? [];
   let effectSeconds = 0;
-  let shake: ReturnType<CarEffects["shake"]> | undefined;
   let staticShadowUpdates = 0;
   let shadow: GameView["shadow"];
 
@@ -179,6 +186,8 @@ export function createPicture(parts: PictureParts) {
 
   return {
     withEveryCar,
+    /** Draws into the part of the canvas of a view. */
+    port,
     /** So much time (s) has passed for the smoke, also while no picture was drawn. */
     pass(seconds: number) {
       effectSeconds += seconds;
@@ -197,13 +206,8 @@ export function createPicture(parts: PictureParts) {
       effectSeconds = 0;
     },
     /** The fly camera without a plane keeps its place; the others are set anew each frame. */
-    shake({ view: mode }: PlayerMoment, { player, camera }: View) {
-      shake = mode === "fly" && !player.play.flight ? undefined : effects.shake();
-      if (shake) camera.position.add(shake);
-    },
-    /** Takes the shake back. */
-    steady({ camera }: View) {
-      if (shake) camera.position.sub(shake);
+    shake({ view: mode }: PlayerMoment, { player, shake }: View) {
+      shake(mode === "fly" && !player.play.flight ? undefined : effects.shake(player));
     },
     poseFigure({ view }: PlayerMoment, { play }: Player) {
       const base = play.pogo ? pogoPose(parts.pogoFrame.spring, riderPose) : walkerFrame.pose;
@@ -225,7 +229,7 @@ export function createPicture(parts: PictureParts) {
     },
     shadeContacts({ player: { play }, camera }: View) {
       if (!contact) return;
-      contact.begin(camera.position);
+      contact.begin(camera.position, views.others.length === 0);
       contact.vehicle(play.vehicle.root.position, play.car.heading, play.vehicle.spec);
       for (const { vehicle, box } of taking.left)
         contact.vehicle(vehicle.root.position, box.heading, vehicle.spec);
@@ -245,11 +249,13 @@ export function createPicture(parts: PictureParts) {
       if (policeModel?.group.visible) contact.herds(policeModel.group.children);
       contact.update();
     },
-    draw({ first, ticks }: PlayerMoment, { camera }: View) {
+    draw({ first }: PlayerMoment, view: View) {
+      sunShadows.use(views.all.indexOf(view));
       const updateStatic = sunShadows.pending();
-      world.layers.terrain.updateVisibility?.(camera);
+      world.layers.terrain.updateVisibility?.(view.camera);
+      if (views.others.length > 0) parts.signs.show(view.camera.position);
       withEveryCar(() => {
-        parts.look.render(world, ticks * STEP, profile);
+        port(view, parts.look.render);
       }, first);
       if (updateStatic && !sunShadows.pending()) staticShadowUpdates += 1;
     },

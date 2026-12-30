@@ -260,6 +260,27 @@ describe("createLookGround", () => {
     expect(order).toEqual([[2], [0], []]);
   });
 
+  it("REQ-104 loads and keeps the tiles near each view, and first uploads what is near one", async () => {
+    const { ground, release, tileMaterial } = setup();
+    const at = (x: number, z: number) => [{ position: { x, z } }];
+    const asked = () => tileMaterial.mock.calls.map(([rect]) => rect.file);
+    ground.update(-6, -6);
+    ground.update(-6, -6, undefined, at(7, 7));
+    expect(asked()).toEqual(["g/0_0.webp", "g/1_1.webp"]);
+    expect(ahead(ground)).toEqual([0]);
+    draw(meshesOf(ground)[0] as Mesh);
+    ground.update(-6, -6, undefined, at(7, 7));
+    expect(ahead(ground)).toEqual([3]);
+    release();
+    await ground.settled();
+    expect(ground.loaded()).toEqual(["g/0_0.webp", "g/1_1.webp"]);
+    // Only the other one goes on, and then it is gone.
+    ground.update(-6, -6, undefined, at(7, -9));
+    expect(asked().slice(2)).toEqual(["g/1_0.webp"]);
+    ground.update(-6, -6);
+    expect(ground.loaded()).toEqual(["g/0_0.webp"]);
+  });
+
   it("uploads no patch ahead in the picture that gets a new tile (REQ-073)", async () => {
     const { ground, made, release } = setup();
     ground.update(-6, -7);
@@ -556,7 +577,8 @@ describe("createLookGround", () => {
     // Patch 99 begins at x = 792. It is ready 30 m before the level is drawn.
     ground.update(792 - 10 - 121, 4);
     expect(freed).not.toContain(99);
-    ground.update(792 - 10 - 30, 4);
+    // REQ-104: also for a view beside the first one.
+    ground.update(792 - 10 - 121, 4, undefined, [{ position: { x: 792 - 10 - 30, z: 4 } }]);
     expect(freed).toContain(99);
   });
 

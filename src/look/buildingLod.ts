@@ -12,6 +12,7 @@
 import { BufferAttribute, Vector3, type Mesh } from "three";
 import type { BuildingMaterials } from "./buildings";
 import { sortByCell, type MeshCell } from "./cells";
+import { placesOf, travelled, type Eye, type Place } from "./eyes";
 import { cullRanges, outside, type DrawRange } from "./ranges";
 
 /** Edge of a square cell that is drawn, and whose small parts switch, together, in metres. */
@@ -92,7 +93,7 @@ function split(mesh: Mesh, isDetail: IsDetail): Square[] {
 }
 
 /** Whether the nearest edge of a cell is within `reach` of a point on the ground. */
-function within(cell: MeshCell, x: number, z: number, reach: number): boolean {
+function within(cell: MeshCell, { x, z }: Place, reach: number): boolean {
   const west = cell.x * DETAIL_CELL;
   const north = cell.z * DETAIL_CELL;
   const dx = outside(x, west, west + DETAIL_CELL);
@@ -110,18 +111,23 @@ export function createBuildingLod(meshes: readonly Mesh[], materials: BuildingMa
     return isDetail ? [{ mesh, squares: split(mesh, isDetail) }] : [];
   });
 
-  let last = { x: Infinity, z: Infinity };
+  let last: readonly Place[] = [];
   return {
-    /** Shows the small parts around the camera (x, z); call it every frame, it is cheap. */
-    update: (x: number, z: number) => {
-      if (x === last.x && z === last.z) return;
+    /**
+     * Shows the small parts around the camera (x, z) and around those of the `others` (REQ-104); call
+     * it every frame, it is cheap.
+     */
+    update: (x: number, z: number, others?: readonly Eye[]) => {
+      const places = placesOf(x, z, others);
+      const way = travelled(last, places);
+      if (way === 0) return;
       // After a jump the old view must not matter: each camera place gives one picture.
-      const jumped = !(Math.hypot(x - last.x, z - last.z) <= DETAIL_HYSTERESIS);
-      last = { x, z };
+      const jumped = way > DETAIL_HYSTERESIS;
+      last = places;
       for (const { mesh, squares } of parts) {
         for (const square of squares) {
           const reach = DETAIL_DISTANCE + (square.near && !jumped ? DETAIL_HYSTERESIS : 0);
-          square.near = within(square.cell, x, z, reach);
+          square.near = places.some((place) => within(square.cell, place, reach));
           square.count = square.near ? square.cell.count : square.cell.plain;
         }
         mesh.visible = squares.some(({ count }) => count > 0);

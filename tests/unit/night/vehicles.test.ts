@@ -115,6 +115,16 @@ describe("REQ-075 the lamps of a car of the street that the player drives", () =
     expect(glassOf(model)).toBe(1);
   });
 
+  it("REQ-104 go back to their day on both cars when two players have one each", () => {
+    const [red, blue] = [taken(1), taken(6)];
+    const { show, rest } = playerLamps();
+    show(red.root, 1, { ...drive, broken: true });
+    show(blue.root, 6, { ...drive, broken: true });
+    expect([glassOf(red), glassOf(blue)]).toEqual([0, 0]);
+    rest();
+    expect([glassOf(red), glassOf(blue)]).toEqual([1, 1]);
+  });
+
   it("follow the car also after a repair, which gives it a new mesh", () => {
     const model = taken(6);
     const { show, rest } = playerLamps();

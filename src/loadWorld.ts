@@ -5,6 +5,7 @@ import { needed, optional } from "./guard/files";
 import { inTurns } from "./guard/steps";
 import { createWorldFetch } from "./guard/worldFetch";
 import { readCollision, readManifest, readTerrain, readTrees } from "./guard/worldFiles";
+import type { Eye } from "./look/eyes";
 import { readHouses } from "./look/houseFile";
 import { loadLookAssets, loadPicture, loadTreeClasses } from "./look/load";
 import type { QualitySetting } from "./look/quality";
@@ -127,9 +128,9 @@ export async function loadWorld(
     roads,
     /** What the streets, the sports ground and the school yards show around a place. */
     streets: {
-      update(x: number, z: number) {
-        grounds.update(x, z);
-        return roads?.update(x, z);
+      update(x: number, z: number, others?: readonly Eye[]) {
+        grounds.update(x, z, others);
+        return roads?.update(x, z, others);
       },
       settled: () => grounds.settled(),
     },

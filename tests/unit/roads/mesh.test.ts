@@ -558,6 +558,16 @@ describe("createRoads", () => {
       expect(keys(view.update(5, 5))).toEqual([["0,0"], ["3,0", "4,0"]]);
     });
 
+    it("REQ-104 sends and keeps what is near one of the views", () => {
+      const view = createRoadView(roads, flat);
+      expect(keys(view.update(5, 5))).toEqual([["0,0", "1,0"], []]);
+      const other = [{ x: 495, z: 5 }];
+      expect(keys(view.update(5, 5, other))).toEqual([["3,0", "4,0"], []]);
+      expect(view.update(9, 9, [{ x: 491, z: 9 }])).toBeNull();
+      // The first one leaves; the tiles of the other one stay.
+      expect(keys(view.update(3000, 3000, other))).toEqual([[], ["0,0", "1,0"]]);
+    });
+
     it("answers with nothing away from the roads", () => {
       const view = createRoadView(roads, flat);
       expect(view.update(3000, 3000)).toBeNull();

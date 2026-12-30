@@ -2,6 +2,7 @@
 import type { Group, Material } from "three";
 import type { HeightField } from "../game/terrainHeight";
 import type { MeshCell } from "../look/cells";
+import type { Place } from "../look/eyes";
 import { standStill } from "../look/standStill";
 import type { RoadMaterial } from "./format";
 import { ROAD_FADE } from "./materials";
@@ -24,7 +25,8 @@ export type RoadViewRequest =
    * With `worn` the streets have gutters (REQ-079).
    */
   | { bytes: ArrayBuffer; field: HeightField; whole?: true; worn?: boolean }
-  | { x: number; z: number };
+  /** The place of the view, and those of the `others` (REQ-104). */
+  | { x: number; z: number; others?: readonly Place[] };
 /** The batches of one tile of the road file. */
 export interface RoadTile {
   key: string;

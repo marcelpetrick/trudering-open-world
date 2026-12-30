@@ -20,7 +20,9 @@ import { createTimeOfDay, type TimeOfDayHost } from "../night/timeOfDay";
 import { MOVER_LAYER, createSun } from "../shadows";
 import { createSpeedFlash, type StreetLife } from "../street";
 import { MAX_PIXEL_RATIO, choosePixelRatio, viewportSize } from "../viewport";
+import { createViews } from "./list";
 import { openEffects, type PictureGuard } from "./picture";
+import type { Rectangle } from "./view";
 
 /** Far clip plane before the look sets its own (src/look/atmosphere.ts). */
 const FAR = 1400;
@@ -45,6 +47,7 @@ export function openView({ page, renderer, gl, guard }: ViewHost) {
 
   const camera = new PerspectiveCamera(CHASE_BASE_FOV, 1, 0.2, FAR);
   camera.layers.enable(MOVER_LAYER);
+  const views = createViews(camera, sunShadows.keep);
   const fx = openEffects(guard, scene);
   const { effects } = fx;
   const drawingBuffer = new Vector2();
@@ -67,8 +70,7 @@ export function openView({ page, renderer, gl, guard }: ViewHost) {
     // Each of the two makes new buffers, so another ratio alone does it once.
     if (!fits) {
       renderer.setSize(width, height);
-      camera.aspect = aspect;
-      camera.updateProjectionMatrix();
+      views.fit(aspect);
     }
     sizeEffects();
   }
@@ -86,8 +88,7 @@ export function openView({ page, renderer, gl, guard }: ViewHost) {
   /** Sets the field of view of the projection, and the particle size that depends on it. */
   function setFov(fov: number) {
     if (camera.fov === fov) return;
-    camera.fov = fov;
-    camera.updateProjectionMatrix();
+    views.first.setFov(fov);
     sizeEffects();
   }
   /** Points the camera at a place: behind the car, in a scene, or where it stands for good. */
@@ -101,7 +102,7 @@ export function openView({ page, renderer, gl, guard }: ViewHost) {
     unlessLost(gl, () => renderer.compileAsync(group, camera, scene));
 
   return {
-    ...{ scene, sunShadows, camera, look, fx, effects, lookAt },
+    ...{ scene, sunShadows, camera, views, look, fx, effects, lookAt },
     ...{ resize, fit, setFov, placeCamera, compile },
   };
 }
@@ -134,18 +135,18 @@ export function openTimeOfDay({ renderer, guard, load, lampSources, ...host }: N
 
 /**
  * REQ-022: the red flash of a speed camera in the street, or of the police. Call the result for each
- * picture with the clock (ms) and the flash of the police. Without the street life there is none.
+ * picture with the clock (ms), the flash of the police and the part of the canvas of the player. Without the street life there is none.
  */
 export function openFlash(
   page: Document,
   streetLife: Pick<StreetLife, "flashOpacity"> | undefined,
-): (now: number, police: number) => void {
+): (now: number, police: number, part?: Rectangle) => void {
   if (!streetLife) return () => undefined;
   const flash = createSpeedFlash(
     () => page.createElement("div"),
     (element) => page.body.append(element),
   );
-  return (now, police) => {
-    flash.update(Math.max(streetLife.flashOpacity(now), police));
+  return (now, police, part) => {
+    flash.update(Math.max(streetLife.flashOpacity(now), police), part);
   };
 }

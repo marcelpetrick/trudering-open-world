@@ -13,7 +13,7 @@ self.onmessage = ({ data }: MessageEvent<RoadViewRequest>) => {
     return;
   }
   if (!view) throw new Error("Road view was not initialized.");
-  send(view.update(data.x, data.z));
+  send(view.update(data.x, data.z, data.others));
 };
 
 /** The buffers go over without a copy. */

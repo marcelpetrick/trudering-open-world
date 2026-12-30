@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-104: what is drawn in a picture: the effects, the pose of the figure, the shade below everything
 // that touches the ground, and the world.
-import { Group, Mesh, Object3D, PerspectiveCamera, Scene } from "three";
+import { Group, Mesh, Object3D, PerspectiveCamera, Scene, type Vector2 } from "three";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { poseCharacter } from "../../../src/character";
 import { createFigurePose } from "../../../src/character/pose";
@@ -16,7 +16,9 @@ import {
   openMarks,
   type PictureParts,
 } from "../../../src/views/picture";
-import { fakePlayer, fakeView } from "../game/players";
+import { createViews } from "../../../src/views/list";
+import type { View } from "../../../src/views/view";
+import { fakePlayer } from "../game/players";
 
 const undone = vi.hoisted(() => [] as string[]);
 vi.mock("../../../src/character", () => ({ poseCharacter: vi.fn() }));
@@ -131,12 +133,18 @@ function setup(more: object = {}, play: object = {}) {
     part: guard.part("police", { off: vi.fn() }),
     arrested: undefined as { pose: object } | undefined,
   };
-  const effects = { update: vi.fn(), shake: vi.fn(() => ({ x: 1, y: 2, z: 3 })) };
+  const effects = {
+    ...{ update: vi.fn(), shake: vi.fn(() => ({ x: 1, y: 2, z: 3 })), setViewport: vi.fn() },
+  };
   const parts = {
     ...{ scenes: false, scene, effects, contact, police, character, profile: undefined },
-    renderer: { info: { render: { calls: 7, triangles: 90 } } },
+    renderer: {
+      info: { render: { calls: 7, triangles: 90 } },
+      getDrawingBufferSize: (out: Vector2) => out.set(800, 600),
+    },
+    signs: { show: vi.fn() },
     look: { render: vi.fn() },
-    sunShadows: { pending: vi.fn(() => false) },
+    sunShadows: { pending: vi.fn(() => false), use: vi.fn() },
     world: { heightAt: () => 5, layers: { terrain: {} } },
     streetLife: undefined,
     policeModel: undefined,
@@ -161,9 +169,10 @@ function setup(more: object = {}, play: object = {}) {
     },
   });
   const camera = new PerspectiveCamera();
-  const view = fakeView(player, { camera });
-  const picture = createPicture(parts as unknown as PictureParts);
-  return { ...parts, parts, picture, player, view, camera, guard };
+  const views = createViews(camera, () => undefined);
+  const view = views.join({ player, page: {} as HTMLElement });
+  const picture = createPicture({ ...parts, views } as unknown as PictureParts);
+  return { ...parts, parts, picture, player, views, view, camera, guard };
 }
 const NOW = {
   ...{ seconds: 0, steps: 0, rest: 0, ticks: 120, first: false, view: "walk" as const },
@@ -205,17 +214,19 @@ describe("smoke and fire", () => {
 
 describe("the shake of the camera", () => {
   it("is there for the picture only", () => {
-    const { picture, view, camera } = setup();
+    const { picture, view, camera, effects, player } = setup();
     picture.shake({ ...NOW, view: "car" }, view);
+    // REQ-104: the crash of this player, and not that of the other one.
+    expect(effects.shake).toHaveBeenCalledExactlyOnceWith(player);
     expect(camera.position.toArray()).toEqual([1, 2, 3]);
-    picture.steady(view);
+    view.steady();
     expect(camera.position.toArray()).toEqual([0, 0, 0]);
   });
 
   it("leaves the fly camera without an airplane alone", () => {
     const still = setup();
     still.picture.shake({ ...NOW, view: "fly" }, still.view);
-    still.picture.steady(still.view);
+    still.view.steady();
     expect(still.camera.position.toArray()).toEqual([0, 0, 0]);
     const plane = setup({}, { flight: {} });
     plane.picture.shake({ ...NOW, view: "fly" }, plane.view);
@@ -288,7 +299,7 @@ describe("the shade of what stands and moves", () => {
       taking: { left: [left] },
     });
     picture.shadeContacts(view);
-    expect(contact.begin).toHaveBeenCalledExactlyOnceWith(camera.position);
+    expect(contact.begin).toHaveBeenCalledExactlyOnceWith(camera.position, true);
     const { car, vehicle } = player.play;
     expect(contact.vehicle.mock.calls).toEqual([
       [vehicle.root.position, car.heading, redHatchback],
@@ -371,17 +382,35 @@ describe("REQ-073 the first picture", () => {
 });
 
 describe("the world", () => {
-  it("is drawn with the look at the time of the steps", () => {
+  it("is drawn with the look, for the camera of the view", () => {
     const updateVisibility = vi.fn();
     const world = { layers: { terrain: { updateVisibility } } };
-    const { picture, view, camera, look, parts } = setup({ world, profile: "profile" });
+    const { picture, view, camera, look, effects, signs } = setup({ world });
     picture.draw(NOW, view);
     expect(updateVisibility).toHaveBeenCalledExactlyOnceWith(camera);
-    expect(look.render).toHaveBeenCalledExactlyOnceWith(parts.world, 2, "profile");
+    expect(look.render).toHaveBeenCalledExactlyOnceWith(camera);
+    expect(effects.setViewport).toHaveBeenCalledExactlyOnceWith(600, camera.fov);
+    // The names of the streets turned with the step already.
+    expect(signs.show).not.toHaveBeenCalled();
     // The ground of format 2 has no such function.
     const plain = setup();
     plain.picture.draw(NOW, plain.view);
     expect(plain.look.render).toHaveBeenCalledOnce();
+  });
+
+  it("REQ-104 is drawn for each view with its own shadows, and the names of the streets turn to it", () => {
+    const { picture, views, sunShadows, look, contact, signs, parts } = setup();
+    Object.assign(parts.renderer, {
+      ...{ getPixelRatio: () => 1, getSize: (out: Vector2) => out.set(800, 600) },
+      ...{ setViewport: vi.fn(), setScissor: vi.fn(), setScissorTest: vi.fn() },
+    });
+    views.join({ player: fakePlayer(1), page: {} as HTMLElement });
+    for (const view of views.all) picture.draw(NOW, view);
+    expect(sunShadows.use.mock.calls).toEqual([[0], [1]]);
+    expect(look.render.mock.calls).toEqual(views.cameras.map((eye) => [eye]));
+    expect(signs.show.mock.calls).toEqual(views.cameras.map(({ position }) => [position]));
+    picture.shadeContacts(views.all[0] as View);
+    expect(contact.begin.mock.lastCall?.[1]).toBe(false);
   });
 
   it("counts the cached shadows that a picture drew again", () => {

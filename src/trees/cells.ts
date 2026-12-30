@@ -50,13 +50,25 @@ export function treeCells<T extends Standing>(plants: readonly T[]): Cell<T>[] {
 /** The state of a square whose plants are all impostors and cast no shadow. */
 export const FAR_STATE = "3 false";
 
-/** The state that every plant of the cell has seen from `eye`, or undefined if they may differ. */
-export function sharedState({ centre, radius }: Cell<unknown>, eye: Vector3): string | undefined {
-  const distance = eye.distanceTo(centre);
-  const across = Math.hypot(centre.x - eye.x, centre.z - eye.z);
-  const level = lodLevel(distance - radius);
-  const casts = across + radius < SHADOW_DISTANCE;
-  if (level !== lodLevel(distance + radius)) return undefined;
-  if (casts !== across - radius < SHADOW_DISTANCE) return undefined;
+/**
+ * The state that every plant of the cell has for the nearest of the `eyes`, or undefined if they may
+ * differ.
+ */
+export function sharedState(
+  { centre, radius }: Cell<unknown>,
+  eyes: readonly Vector3[],
+): string | undefined {
+  let level = Infinity;
+  let casts = false;
+  for (const eye of eyes) {
+    const distance = eye.distanceTo(centre);
+    const across = Math.hypot(centre.x - eye.x, centre.z - eye.z);
+    const from = lodLevel(distance - radius);
+    const inside = across + radius < SHADOW_DISTANCE;
+    if (from !== lodLevel(distance + radius)) return undefined;
+    if (inside !== across - radius < SHADOW_DISTANCE) return undefined;
+    level = Math.min(level, from);
+    casts ||= inside;
+  }
   return `${level} ${casts}`;
 }

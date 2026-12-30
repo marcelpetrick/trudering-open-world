@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-076: which wounds are drawn, where, and that they move with their tree. All in one mesh.
-import { Matrix4, Mesh, MeshStandardMaterial, Texture, Vector3, type BufferAttribute } from "three";
+import {
+  Matrix4,
+  Mesh,
+  MeshStandardMaterial,
+  PerspectiveCamera,
+  Texture,
+  Vector3,
+  type BufferAttribute,
+} from "three";
 import { describe, expect, it, vi } from "vitest";
 import { createTreeMeshes } from "../../../src/trees";
 import type { TreeRecord } from "../../../src/trees/instances";
@@ -76,6 +84,20 @@ describe("REQ-076 the drawn wounds", () => {
     // The normals point away from the trunk.
     const normal = mesh.geometry.getAttribute("normal");
     expect(new Vector3().fromBufferAttribute(normal, 0).z).toBeLessThan(-0.9);
+  });
+
+  it("REQ-104 are drawn when one of the views is near", async () => {
+    const { updateLod, shown, setWounds } = setup();
+    await setWounds(hurt(1));
+    const [far, near] = [5000, 0].map((x) => {
+      const camera = new PerspectiveCamera(60, 1, 0.1, 3000);
+      camera.position.set(x, GROUND + 6, -4);
+      return camera;
+    }) as [PerspectiveCamera, PerspectiveCamera];
+    updateLod(far.position, far);
+    expect(shown()).toEqual([]);
+    updateLod(far.position, far, [near]);
+    expect(shown()).toEqual([1]);
   });
 
   it("load with the first hit, and hits that come meanwhile are not lost", async () => {

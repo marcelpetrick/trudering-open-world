@@ -131,9 +131,35 @@ describe("the order of the parts", () => {
     const { frame, take } = game();
     frame.draw();
     expect(take()).toEqual([
-      ...["effects", "people", "shake", "trees", "streetView", "roads", "pose", "contact"],
-      ...["errands", "buttons", "doorHint", "maps", "dial", "world", "counts", "steady"],
+      ...["effects", "shake", "trees", "roads", "pose", "errands", "buttons", "doorHint"],
+      ...["maps", "dial", "people", "streetView", "contact", "world", "counts", "steady"],
     ]);
+  });
+
+  it("REQ-104 fills the buffers for a view right before its picture, and then for the next one", () => {
+    const seen: string[] = [];
+    const two = [fakePlayer(0), fakePlayer(1)];
+    const work = (name: string) => ({
+      run: (_: Moment, whom?: Player | View) => {
+        const player = whom && "player" in whom ? whom.player : undefined;
+        seen.push(player ? `${name} ${player.id}` : name);
+      },
+    });
+    const frame = createFrame({
+      ...quiet,
+      ...{ players: two, views: two.map((player) => fakeView(player)) },
+      step: works(STEP_PARTS, work),
+      picture: works(PICTURE_ORDER, work),
+    });
+    frame.give("picture", "bikes", work("bikes"));
+    frame.draw();
+    expect(seen.slice(seen.indexOf("people 0"))).toEqual([
+      ...["people 0", "streetView 0", "bikes 0", "contact 0", "world 0"],
+      ...["people 1", "streetView 1", "bikes 1", "contact 1", "world 1"],
+      ...["counts", "steady 0", "steady 1"],
+    ]);
+    // The other slots go on in turns, one after the other for all views.
+    expect(seen.slice(0, 4)).toEqual(["effects", "shake 0", "shake 1", "trees"]);
   });
 
   it("does not depend on the order in which the game gives the work", () => {
@@ -149,7 +175,7 @@ describe("the order of the parts", () => {
     expect(seen.at(-1)).toBe("mix");
     seen.length = 0;
     frame.draw();
-    expect(seen.slice(0, 2)).toEqual(["effects", "people"]);
+    expect(seen.slice(0, 2)).toEqual(["effects", "shake"]);
   });
 
   it("has each name once", () => {
@@ -226,14 +252,14 @@ describe("a part that throws", () => {
     ]);
     frame.draw();
     expect(take()).toEqual([
-      ...["effects", "people", "shake", "trees", "streetView", "roads", "pose", "contact"],
+      ...["effects", "shake", "trees", "roads", "pose", "errands off", "no errands", "buttons"],
       ...[
-        "errands off",
-        "no errands",
-        "buttons",
         "doorHint",
         "maps",
         "dial",
+        "people",
+        "streetView",
+        "contact",
         "world",
         "counts",
         "steady",
@@ -308,8 +334,18 @@ describe("the scenes of the tests", () => {
     ]);
     frame.draw();
     expect(take()).toEqual([
-      ...["effects", "people", "shake", "trees", "streetView", "roads", "pose", "contact"],
-      ...["buttons", "world", "counts", "steady"],
+      ...[
+        "effects",
+        "shake",
+        "trees",
+        "roads",
+        "pose",
+        "buttons",
+        "people",
+        "streetView",
+        "contact",
+      ],
+      ...["world", "counts", "steady"],
     ]);
   });
 });
@@ -450,9 +486,9 @@ describe("the profile", () => {
     expect(sections).toEqual([
       ...["+update", "+car", "-car", "+walker", "-walker", "+cats", "-cats"],
       ...["+streets", "-streets", "+crows", "-crows", "+npc", "-npc", "-update", "+draw"],
-      ...["+npc", "-npc", "+trees", "-trees"],
-      ...["+streetView", "-streetView", "+roads", "-roads", "+figure", "-figure"],
-      ...["+map", "-map", "+render", "-render", "-draw"],
+      ...["+trees", "-trees", "+roads", "-roads", "+figure", "-figure", "+map", "-map"],
+      ...["+npc", "-npc", "+streetView", "-streetView", "+contact", "-contact"],
+      ...["+render", "-render", "-draw"],
     ]);
     sections.length = 0;
     now.view = "car";
@@ -507,7 +543,7 @@ describe("REQ-045 the open slots, which a feature fills from its own file", () =
       ...["effects (throws)", "dial (gauges)", "(gauges) (subtitles)", "(subtitles) (race)"],
     ]);
     // The contact shade needs the figure where it is drawn.
-    expect(picture.slice(picture.indexOf("pose")).slice(0, 2)).toEqual(["pose", "contact"]);
+    expect(picture.indexOf("contact")).toBeGreaterThan(picture.indexOf("pose"));
   });
 
   it("run in a house only when they have to do with the player or the police", () => {
@@ -527,8 +563,13 @@ describe("REQ-045 the open slots, which a feature fills from its own file", () =
     const { frame, take } = full({ scenes: true });
     frame.step(STEP, 1, 0);
     expect(places(take())).toEqual(["input (honk)", "solids (boost)"]);
+    // Work for a slot that is not there is not kept, and its owner may still take it back.
+    const [run, away] = [vi.fn(), vi.fn()];
+    away.mockImplementation(frame.give("picture", "gauges", { run }));
+    expect(away).not.toThrow();
     frame.draw();
     expect(places(take())).toEqual([]);
+    expect(run).not.toHaveBeenCalled();
   });
 
   it("take their work late, and give it back", () => {

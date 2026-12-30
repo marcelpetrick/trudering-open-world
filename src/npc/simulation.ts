@@ -404,6 +404,8 @@ const NEWCOMERS = { people: 4, cars: 1 };
 const LEAVERS = { people: 3, cars: 1 };
 /** ... from farther away than this (m), once so many checks in a row found them out of view (2 s). */
 const LEAVE_FROM = 120;
+/** REQ-104: while the players are apart, a car leaves only from farther away than this (m). */
+const LEAVE_APART = 200;
 const UNSEEN_CHECKS = 8;
 /** REQ-026, A-341: this near (m) to a place on its lanes the player is on a main street. */
 const ON_MAIN: Pick<Ring, "min" | "max"> = { min: 0, max: 40 };
@@ -971,9 +973,9 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     };
     if (tooMany.people <= 0 && tooMany.cars <= 0) return false;
     /** How far away somebody is whom nobody would miss; undefined for all others. */
-    const awayOf = (id: number, at: Pose, seen: boolean) => {
+    const awayOf = (id: number, at: Pose, seen: boolean, from = LEAVE_FROM) => {
       const away = awayFrom(players, at);
-      if (away <= LEAVE_FROM || seen) return undefined;
+      if (away <= from || seen) return undefined;
       const checks = (before.get(id) ?? 0) + 1;
       unseen.set(id, checks);
       return checks > UNSEEN_CHECKS && !wanted.stays(id) ? away : undefined;
@@ -995,9 +997,10 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
       "people",
       [...groups.values()].filter(({ away }) => away > 0),
     );
+    const from = city.parties > 1 ? LEAVE_APART : LEAVE_FROM;
     const free = own.cars.flatMap((car): Leaver[] => {
       const pose = carPose(graph, car);
-      const away = awayOf(car.id, pose, seesCar(view, pose.x, pose.z));
+      const away = awayOf(car.id, pose, seesCar(view, pose.x, pose.z), from);
       return away !== undefined && isPlainTraffic(car) ? [{ ids: [car.id], away }] : [];
     });
     const gone = leave("cars", free);

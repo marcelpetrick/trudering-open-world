@@ -76,6 +76,19 @@ describe("the sports ground", () => {
     }
   });
 
+  it("REQ-104 loads and shows when one of the views is near", async () => {
+    const load = vi.fn(() => Promise.resolve(laid()));
+    const ground = createSportsGround(load, { x: 0, z: 0 }, vi.fn());
+    ground.update(5000, 0, [{ position: { x: SPORTS_LOAD + 1, z: 0 } }]);
+    expect(load).not.toHaveBeenCalled();
+    ground.update(5000, 0, [{ position: { x: 0, z: SPORTS_VIEW - 1 } }]);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(ground.group.visible).toBe(true);
+    ground.update(5000, 0);
+    expect(ground.group.visible).toBe(false);
+    await flush();
+  });
+
   it("shows the pitches from far, with the stripes of the mower", async () => {
     const ground = createSportsGround(() => Promise.resolve(laid()), { x: 0, z: 0 }, vi.fn());
     ground.update(0, 0);

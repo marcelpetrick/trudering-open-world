@@ -466,12 +466,15 @@ export function createContactShade(all: ContactPlaces) {
     mesh,
     /** Only the shadow maps see it (sunCasters.ts). */
     casters: casters.group,
-    /** Call it first for each picture: then come the bodies in it, and `update` at the end. */
-    begin({ x, y, z }: Place) {
+    /**
+     * Call it first for each picture: then come the bodies in it, and `update` at the end. Without
+     * `shade` only the shadows of the sun follow (REQ-104: two views).
+     */
+    begin({ x, y, z }: Place, shade = true) {
       Object.assign(eye, { x, z });
       near = 0;
       casters.begin(x, z);
-      mesh.visible = y - heightAt(x, z) < REACH;
+      mesh.visible = shade && y - heightAt(x, z) < REACH;
       if (mesh.visible && Math.hypot(x - centre.x, z - centre.z) > MOVED) choose(x, z);
     },
     /** The player's vehicle in this picture. */

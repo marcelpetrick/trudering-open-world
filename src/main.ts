@@ -134,7 +134,7 @@ import { inTurns, nextTurn } from "./guard/steps";
 import { createMeadowView } from "./views/meadow";
 import { openFlash, openTimeOfDay, openView } from "./views/open";
 import { createPicture, openContact, openMarks } from "./views/picture";
-import { WHOLE, type View } from "./views/view";
+import { createSecondView } from "./perf/secondView";
 
 /**
  * Longest frame time that is simulated, in seconds. Walker steps are cheap, so slow
@@ -301,6 +301,7 @@ async function start() {
     scene,
     sunShadows,
     camera,
+    views,
     look,
     fx,
     effects,
@@ -369,7 +370,7 @@ async function start() {
   const soft = openSoftGround({ world, ramps, missing: guard.missing });
   const { panelDebris, scrape, stunts } = openMarks({
     ...{ scenes: manual, scene, fx, heightAt: world.heightAt, softAt: soft.at },
-    eyes: () => views.map((view) => view.camera.position),
+    eyes: () => views.cameras.map(({ position }) => position),
   });
   const flash = openFlash(document, streetLife);
   // The clock of the browser, which goes on without a picture; a scene turns its own by hand.
@@ -422,7 +423,16 @@ async function start() {
   const honk = (from: HonkingCar) =>
     audio.honk(honkGain(earDistance(from.x, from.z)), from, hornEar());
   const crowd = await openCrowd({
-    ...{ scenes: manual, page: window, scene, camera, guard, world, streets: town, streetData },
+    ...{
+      scenes: manual,
+      page: window,
+      scene,
+      cameras: views.cameras,
+      guard,
+      world,
+      streets: town,
+      streetData,
+    },
     ...{ signs: streets, shops, quality: look.quality, profile, ramps, compile },
     ...{ effects, scrape, panelDebris, contact, sunShadows, notices, earDistance, honk },
     get audio() {
@@ -510,6 +520,8 @@ async function start() {
     held: () => police.of(person).holds,
     called: () => call.coming,
   });
+  const players = createPlayerList();
+  players.join(person);
   const { play, actions, walkerFrame, pogoFrame, placeWalker } = person;
   const { pressed: keys, touched: touch } = actions;
   const fpsMeter = createFpsMeter();
@@ -576,7 +588,8 @@ async function start() {
     ...{ desk: undefined, lamp: undefined },
   };
   lampSources = lampsOf({
-    ...{ heightAt: world.heightAt, streetLife, tankGarage, npcs, policeModel, police, play },
+    ...{ heightAt: world.heightAt, streetLife, tankGarage, npcs, policeModel, police },
+    ...{ players: players.all, follows: views.follows },
     left: () => taking.left,
   });
   const home = { x: spawnX, z: spawnZ };
@@ -987,7 +1000,7 @@ async function start() {
     const eye = camera.position;
     const clocks = { seconds: streetSeconds, now: streetNow, clock: performance.now() };
     stepStreets({ signs: streets, streetLife }, { players: players.all, eye, ...clocks });
-    flash(streetNow, police.flash);
+    flash(streetNow, police.flash, views.all[0]?.rectangle);
   }
 
   function ready() {
@@ -1011,20 +1024,16 @@ async function start() {
   }
 
   const picture = createPicture({
+    ...{ views, signs: streets },
     ...{ scenes: manual, renderer, scene, look, sunShadows, world, effects, contact, streetLife },
     ...{ policeModel, arrestStage, police, npcs, cats, taking, character, walkerFrame, pogoFrame },
     ...{ air, yard: () => yard, takeBlast: () => carEvents.takeBlast(), profile },
   });
 
-  // REQ-104: one player, whose view is the whole canvas.
-  const players = createPlayerList();
-  players.join(person);
-  const views = players.all.map((player): View => {
-    return { player, camera, rectangle: WHOLE, page: hudLayer };
-  });
+  for (const player of players.all) views.join({ player, page: hudLayer });
   const crowdNow = createCrowd({
     ...{ npcs, players: players.all, focus: () => focus, scenes: manual },
-    cameras: () => views.map((view) => view.camera),
+    cameras: () => views.cameras,
     streets: () => ({
       police: police.patrol && [...police.patrol.boxes, ...cast],
       ...{ dentedPolice: policeModel?.ownShapes, lying: breakables.lying() },
@@ -1033,9 +1042,13 @@ async function start() {
   });
   /** Whom a part of the picture follows that knows one player only (REQ-104). */
   const beside = () => nearestPlayer(players.all, camera.position);
+  const layStreets = () => world.streets.update(camera.position.x, camera.position.z, views.others);
+  const showMeadow = (most?: number) => {
+    meadow.show(beside(), views.others.length > 0 ? undefined : camera, most);
+  };
   const frame = createFrame({
     scenes: manual,
-    ...{ profile, players: players.all, views },
+    ...{ profile, players: players.all, views: views.all },
     view: (player) => currentMode(player.play.mode),
     indoors: () => porch?.house !== undefined,
     step: {
@@ -1107,12 +1120,14 @@ async function start() {
           (focus = view === "fly" && !play.flight ? camera.position : playerDrawn()),
       },
       sun: {
-        run({ view }) {
-          const ground = world.heightAt(focus.x, focus.z);
+        run({ view }, seen) {
+          const { x, z } = view === "fly" && !play.flight ? seen.camera.position : focus;
+          const ground = world.heightAt(x, z);
           const { vehicle, figure } = play.toss ?? {};
           const thrownUp = view === "car" ? vehicle?.height : figure && figure.y - ground;
           const above = play.flight ? play.flight.pose.y - ground : (thrownUp ?? 0);
-          sunShadows.follow(focus.x, ground, focus.z, above);
+          sunShadows.use(views.all.indexOf(seen));
+          sunShadows.follow(x, ground, z, above);
         },
       },
       crows: { guard: crowPart, run: playCrows },
@@ -1148,16 +1163,17 @@ async function start() {
     picture: {
       effects: { run: () => picture.drawEffects(beside()) },
       arrival: { run: () => porch?.drawn() },
-      people: { run: (now, view) => crowdNow.show(now, view.camera) },
       shake: { run: (now, view) => picture.shake(now, view) },
       trees: {
-        run() {
-          world.updateTreeLod(camera.position, camera);
-          meadow.show({ player: beside(), camera });
+        run({ ticks }) {
+          look.begin(world, ticks * STEP, views.others, profile);
+          world.updateTreeLod(camera.position, camera, views.others);
+          showMeadow();
         },
       },
-      streetView: { run: () => streetLife?.updateView(camera, otherShapes()) },
-      roads: { run: () => void world.streets.update(camera.position.x, camera.position.z) },
+      people: { run: (now, view) => crowdNow.show(now, view.camera) },
+      streetView: { run: (_, view) => streetLife?.updateView(view.camera, otherShapes()) },
+      roads: { run: () => void layStreets() },
       pose: { run: (now, player) => picture.poseFigure(now, player) },
       contact: { guard: contactPart, run: (_, view) => picture.shadeContacts(view) },
       errands: {
@@ -1170,7 +1186,9 @@ async function start() {
       doorHint: { run: showDoorHint },
       maps: { run: showMaps },
       dial: { run: display.dial },
-      house: { run: () => porch?.house?.draw(renderer, camera.aspect) },
+      house: {
+        run: (_, seen) => picture.port(seen, ({ aspect }) => porch?.house?.draw(renderer, aspect)),
+      },
       world: {
         run(now, view) {
           picture.draw(now, view);
@@ -1179,7 +1197,7 @@ async function start() {
         },
       },
       counts: { run: () => picture.count(beside()) },
-      steady: { run: (_, view) => picture.steady(view) },
+      steady: { run: (_, { steady }) => steady() },
     },
     loop: {
       // REQ-100: the world stands still while the police wait for an answer.
@@ -1211,12 +1229,12 @@ async function start() {
     turn: (view) => (play.orbit = { ...play.orbit, ...view }),
     /** The ground tiles too, so a capture shows the same ground each run. */
     async settle() {
-      await world.streets.update(camera.position.x, camera.position.z);
+      await layStreets();
       await world.streets.settled();
-      world.look?.update(camera.position.x, camera.position.z);
+      world.look?.update(camera.position.x, camera.position.z, undefined, views.others);
       await world.look?.settled();
       await meadow.ready();
-      meadow.show({ player: beside(), camera }, Infinity);
+      showMeadow(Infinity);
     },
   };
   /** The layers of the profiling runs. */
@@ -1304,7 +1322,7 @@ async function start() {
   installFeatures({
     ...{ letGo, wayHome },
     join: createJoin(scene, (group) => late.during(compile(group))),
-    ...{ players: players.all, onPlayer: players.onPlayer, views, rules: FREE_ROAM },
+    ...{ players: players.all, onPlayer: players.onPlayer, views: views.all, rules: FREE_ROAM },
     ...{
       police,
       computer,
@@ -1376,7 +1394,7 @@ async function start() {
       }),
       load: () => pieces.load(),
       endPicnic: () => (play.picnic = IDLE_PICNIC),
-      ...{ changeVehicle, placeCar: driving.place },
+      ...{ changeVehicle, placeCar: driving.place, second: createSecondView(views) },
       show({ vehicle: id, colour, decal, at }) {
         const model = garage.models.take(id);
         model.paint(colour);

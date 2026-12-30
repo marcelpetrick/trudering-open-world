@@ -90,22 +90,29 @@ describe.each(ORDERS)("REQ-104 two players in one city, %s", (order) => {
     expect(npc.pedestrians.length).toBeGreaterThan(30);
   });
 
-  it("when they part, the cars go over one by one and never in a view", () => {
+  it("when they part, a car goes only far from both and in no view, and nobody goes at once", () => {
     const { npc, run, near } = city();
     const looks = (x: number, z: number) => Math.hypot(x, z) < 90;
     run(20, view(order, [0, 0], [10, 0]));
     let before = new Map(npc.cars.map((car) => [car.id, carPose(graph, car)]));
-    let count = npc.cars.length;
+    /** How far each car that went was from the nearer player (m), and how many went in one step. */
+    const ways: number[] = [];
+    let most = 0;
     run(60, view(order, [0, 0], EAST, { canSee: looks }), () => {
       const here = new Set(npc.cars.map(({ id }) => id));
-      for (const [id, { x, z }] of before) if (!here.has(id)) expect(looks(x, z)).toBe(false);
+      const gone = [...before].flatMap(([id, pose]) => (here.has(id) ? [] : [pose]));
+      for (const { x, z } of gone) {
+        expect(looks(x, z)).toBe(false);
+        ways.push(Math.min(Math.hypot(x, z), Math.hypot(x - EAST[0], z - EAST[1])));
+      }
+      most = Math.max(most, gone.length);
       expect(npc.cars.length).toBeLessThanOrEqual(20);
-      expect(Math.abs(npc.cars.length - count)).toBeLessThanOrEqual(
-        npc.cars.length < count ? 20 : 10,
-      );
-      count = npc.cars.length;
       before = new Map(npc.cars.map((car) => [car.id, carPose(graph, car)]));
     });
+    expect(ways.length).toBeGreaterThan(4);
+    // Less than one step of a fast car before the 200 m.
+    expect(Math.min(...ways)).toBeGreaterThan(199);
+    expect(most).toBeLessThanOrEqual(2);
     expect(near([0, 0]).cars.length).toBeLessThanOrEqual(11);
     expect(near(EAST).cars.length).toBeGreaterThan(5);
   });

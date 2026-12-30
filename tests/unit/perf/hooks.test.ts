@@ -150,6 +150,7 @@ describe("the hooks of the scene tests", () => {
       changeVehicle: base.note("vehicle"),
       placeCar: base.note("placeCar"),
       show: base.note("show"),
+      second: base.note("second"),
     });
     return { ...base, hooks, contacts, fog };
   }
@@ -159,6 +160,14 @@ describe("the hooks of the scene tests", () => {
     const look = { vehicle: "tank", colour: 0x2f7d46, decal: "hearts" } as const;
     hooks.capture.show(look);
     expect(take()).toEqual([`show ${JSON.stringify(look)}`]);
+  });
+
+  it("open a second view and close it (REQ-104)", () => {
+    const { hooks, take } = scenes();
+    const look = { eye: { x: 1, y: 2, z: 3 }, target: { x: 4, y: 5, z: 6 } };
+    hooks.capture.second(look);
+    hooks.capture.second();
+    expect(take()).toEqual([`second ${JSON.stringify(look)}`, "second "]);
   });
 
   it("play a scene from its start to its picture", async () => {

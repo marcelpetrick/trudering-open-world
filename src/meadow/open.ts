@@ -86,9 +86,13 @@ export async function openMeadow(world: MeadowWorld) {
   );
   return {
     mesh: meadow.mesh,
-    /** Shows the grass for the next picture; see createMeadow. */
-    show: (camera: Camera, who: Who, most?: number) => {
-      meadow.update(camera, pressesOf(who), most);
+    /**
+     * Shows the grass for the next picture; see createMeadow. Without a camera there is none: with two
+     * views its list would go to the graphics card twice in each picture (REQ-104).
+     */
+    show: (camera: Camera | undefined, who: Who, most?: number) => {
+      if (camera) meadow.update(camera, pressesOf(who), most);
+      else meadow.mesh.visible = false;
     },
     renew: meadow.renew,
     dispose: meadow.dispose,

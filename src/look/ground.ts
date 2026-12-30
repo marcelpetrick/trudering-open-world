@@ -15,6 +15,7 @@ import {
 } from "three";
 import { vertexHeight, type HeightField } from "../game/terrainHeight";
 import type { CellBox } from "./cells";
+import { nearest, placesOf, travelled, type Eye, type Place } from "./eyes";
 import { firstCut, groundPatches, tilesNear, type Patch, type TileRect } from "./format2";
 import { cullRanges, outside, type DrawRange } from "./ranges";
 import { standStill } from "./standStill";
@@ -311,11 +312,14 @@ export function createLookGround(field: HeightField, options: LookGroundOptions)
   standStill(group);
 
   /** Builds the finest level of the patches near the focus, one per check ahead of time. */
-  function refine(x: number, z: number) {
+  function refine(places: readonly Place[]) {
     const drawn = options.lodDistances[1] as number;
     let spare = 1;
     coarse = coarse.filter(({ box: [west, , north, east, , south], refine: build }) => {
-      const early = Math.hypot(outside(x, west, east), outside(z, north, south)) - drawn;
+      const away = nearest(places, ({ x, z }) =>
+        Math.hypot(outside(x, west, east), outside(z, north, south)),
+      );
+      const early = away - drawn;
       if (early > AHEAD || (early > LATEST && spare-- <= 0)) return true;
       build();
       return false;
@@ -327,10 +331,11 @@ export function createLookGround(field: HeightField, options: LookGroundOptions)
    * Has the nearest unseen patch drawn although it may be out of view. None of its squares is
    * drawn then, but three.js uploads it. So a turn or a jump does not upload many at once.
    */
-  function uploadAhead(x: number, z: number) {
+  function uploadAhead(places: readonly Place[]) {
     if (ahead && unseen.has(ahead)) return;
     if (ahead) ahead.frustumCulled = true;
-    const away = ({ position }: Mesh) => Math.hypot(position.x - x, position.z - z);
+    const away = ({ position }: Mesh) =>
+      nearest(places, ({ x, z }) => Math.hypot(position.x - x, position.z - z));
     ahead = [...unseen].sort((a, b) => away(a) - away(b))[0];
     if (ahead) ahead.frustumCulled = false;
   }
@@ -346,7 +351,7 @@ export function createLookGround(field: HeightField, options: LookGroundOptions)
     material.map = null;
     material.dispose();
   };
-  let last: { x: number; z: number } | undefined;
+  let last: readonly Place[] = [];
   /** Requests that have not finished yet. */
   const pending = new Set<Promise<void>>();
   /** Loaded tiles that wait for their frame, first come first served. */
@@ -368,11 +373,14 @@ export function createLookGround(field: HeightField, options: LookGroundOptions)
     return false;
   }
 
-  function stream(x: number, z: number) {
-    if (last && Math.hypot(x - last.x, z - last.z) < REFRESH) return;
-    last = { x, z };
-    if (coarse.length > 0) refine(x, z);
-    const keep = new Set(tilesNear(tiles, x, z, options.unloadRadius));
+  /** The tiles so near to one of the places. */
+  const around = (places: readonly Place[], radius: number) =>
+    new Set(places.flatMap(({ x, z }) => tilesNear(tiles, x, z, radius)));
+  function stream(places: readonly Place[]) {
+    if (travelled(last, places) < REFRESH) return;
+    last = places;
+    if (coarse.length > 0) refine(places);
+    const keep = around(places, options.unloadRadius);
     for (const rect of tiles) {
       const current = state.get(rect.file);
       if (current === undefined || keep.has(rect)) continue;
@@ -382,7 +390,7 @@ export function createLookGround(field: HeightField, options: LookGroundOptions)
         free(current);
       }
     }
-    for (const rect of tilesNear(tiles, x, z, options.loadRadius)) {
+    for (const rect of around(places, options.loadRadius)) {
       if (state.has(rect.file)) continue;
       const request = Symbol(rect.file);
       state.set(rect.file, request);
@@ -405,11 +413,18 @@ export function createLookGround(field: HeightField, options: LookGroundOptions)
      * Streams tiles around the focus (x, z); call it every frame, it is cheap. At most one tile
      * appears per call, because its upload takes most of a frame (REQ-073); `upload` puts its
      * texture on the graphics card, so a turn of the view does not upload several at once. The
-     * patches themselves follow one per picture without a new tile.
+     * patches themselves follow one per picture without a new tile. The `others` are the cameras of
+     * the other views (REQ-104).
      */
-    update: (x: number, z: number, upload?: (texture: Texture) => void) => {
-      stream(x, z);
-      if (!showNext(upload)) uploadAhead(x, z);
+    update: (
+      x: number,
+      z: number,
+      upload?: (texture: Texture) => void,
+      others?: readonly Eye[],
+    ) => {
+      const places = placesOf(x, z, others);
+      stream(places);
+      if (!showNext(upload)) uploadAhead(places);
     },
     /** Resolves once every tile request made so far is on screen or failed (tests, captures). */
     settled: async (): Promise<void> => {

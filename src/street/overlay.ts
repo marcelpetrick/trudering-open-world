@@ -4,8 +4,18 @@ export interface OverlayElement {
   style: object;
 }
 
+/** A part of the screen in shares of it, from the left and the upper edge. */
+interface Part {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+}
+const WHOLE: Part = { left: 0, top: 0, width: 1, height: 1 };
+
 /**
- * The red flash of a speed camera over the whole screen (REQ-022). The note with the measured speed
+ * The red flash of a speed camera over the whole screen, or over the view of the player whom it has
+ * caught (REQ-022, REQ-104). The note with the measured speed
  * is in the lane of all notes (src/ui/notes.ts).
  * Pass `() => document.createElement("div")` and what puts it into the page.
  */
@@ -25,8 +35,10 @@ export function createSpeedFlash<E extends OverlayElement>(
   });
   mount(flash);
   return {
-    update(opacity: number) {
-      Object.assign(flash.style, { opacity: String(opacity) });
+    update(opacity: number, { left, top, width, height } = WHOLE) {
+      const edges = [top, 1 - left - width, 1 - top - height, left];
+      const inset = edges.map((edge) => `${edge * 100}%`).join(" ");
+      Object.assign(flash.style, { inset, opacity: String(opacity) });
     },
   };
 }

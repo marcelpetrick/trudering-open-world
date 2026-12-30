@@ -86,6 +86,8 @@ export async function installStreetSigns(setup: StreetSignsSetup) {
   });
 
   return {
+    /** Draws the posts near this place, for the picture of one of several views (REQ-104). */
+    show: built.update,
     /** The streets with their names, for the big map (REQ-063). */
     lines: streets,
     /** The sign meshes, for the profiling run (tests/perf). */

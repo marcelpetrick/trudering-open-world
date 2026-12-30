@@ -167,6 +167,26 @@ test("REQ-039 a bump adds a short crash shake to the blast shake, and clear stop
   expect(effects.shake()).toEqual({ x: 0, y: 0, z: 0 });
 });
 
+test("REQ-104 a shake for one player moves only their picture, one without a name all of them", () => {
+  const effects = createCarEffects(7);
+  const [red, blue] = [{}, {}];
+  const still = { x: 0, y: 0, z: 0 };
+  effects.bump(0.5, red);
+  effects.update(0.1, undefined);
+  expect(effects.shake(red)).toEqual(crashShake(0.1, 0.5));
+  expect([effects.shake(blue), effects.shake()]).toEqual([still, still]);
+  effects.explode(engine, undefined, blue);
+  effects.update(0.05, undefined);
+  expect(effects.shake(red)).toEqual(crashShake(0.1 + 0.05, 0.5));
+  expect(effects.shake(blue)).toEqual(cameraShake(0.05, 1));
+  effects.clear();
+  expect([red, blue].map((whom) => effects.shake(whom))).toEqual([still, still]);
+  effects.bump(1);
+  effects.update(0.05, undefined);
+  for (const whom of [red, blue, undefined])
+    expect(effects.shake(whom)).toEqual(crashShake(0.05, 1));
+});
+
 test("REQ-066 a single puff joins the same particle draw", () => {
   const effects = createCarEffects();
   effects.puff(tyreSmoke({ x: 1, y: 0, z: 2 }, [3, 0], false, createRandom(1)));

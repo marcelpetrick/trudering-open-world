@@ -1036,7 +1036,7 @@ The diagrams are Mermaid flowcharts with the C4 level in the text above and the 
 | Type | File | What it is |
 |---|---|---|
 | `Player` | [player.ts](../src/players/player.ts) | One person: `actions` (their keys), `play` (their state), `place()`, `seat()`, `held()`, `called()`, `placeWalker()`, `notes`, `gauges`. `id` is a name for a map or a file. Never compare it with a number. |
-| `View` | [view.ts](../src/views/view.ts) | One rectangle of the canvas: `player` (whom it follows), `camera`, `rectangle` (shares of the canvas), `page` (the box of its display). |
+| `View` | [view.ts](../src/views/view.ts) | One rectangle of the canvas: `player` (whom it follows), `camera`, `rectangle` (shares of the canvas), `page` (the box of its display), `setFov()`, `shake()`, `steady()`. |
 | `Rules` | [rules.ts](../src/modes/rules.ts) | What the mode of now allows: `repair`, `newCarAfterWreck`, `boostInVehicle` (the charge of the boost belongs to the vehicle and not to the player), `question`, `seats`, `actions`. `FREE_ROAM` allows everything. |
 | owner | [owner.ts](../src/players/owner.ts) | `ownerOf(players, vehicle)` gives the player whose vehicle it is, and `mayTake(players, vehicle, player)` says who may get in. A vehicle belongs to who sits in it. The one in `play.keeps` is theirs also when it stands empty. |
 
@@ -1093,6 +1093,7 @@ The diagrams are Mermaid flowcharts with the C4 level in the text above and the 
 | `scope: "city"` | once | `(now: Moment)` |
 | `scope: "player"` | once for each player | `(now: PlayerMoment, player)` |
 | `scope: "view"` | once for each view | `(now: PlayerMoment, view)` |
+| `block: true` | in a view: neighbours with this word run together for one view, then for the next one, because they fill the same buffers | `(now: PlayerMoment, view)` |
 | `once: true` | once for each picture: in `BEGIN` before the first step, in `STEP_ORDER` after the last one | all steps and seconds of the picture |
 
 - **A step slot without `once` runs in each step.** `now.steps` is 1 then, and `now.seconds` is its share. A picture without a step has one pass all the same, with `now.steps` 0. So write `for (let i = 0; i < steps; i++)`, and it is right in both kinds of slot.
@@ -1106,6 +1107,22 @@ The diagrams are Mermaid flowcharts with the C4 level in the text above and the 
 - **`show({ camera, seconds, share })`** draws them for one camera between the last two steps: `share` 0 is the step before, 1 the last one. All views share the same meshes. So call `show` for a view right before you render this view.
 - **The limits** are those of one city ([share.ts](../src/npc/share.ts)). Two players share them by halves when they are more than 360 m apart. A car or a person goes only when they are far from every player and no camera sees them, so the numbers change one by one.
 - **Who did it** is the last argument of `collideCar`, `landOn`, `rob` and `letGo`. The event `traffic-crash` and `harm` name it as `who`. `rob` gives `false` when another player gets this driver out already.
+
+**How a second view comes.** [list.ts](../src/views/list.ts) keeps the views:
+
+1. Call `views.join({ player, page })`. The canvas is cut across, and each view gets its part. The call returns the `View`.
+2. Call `views.leave(view)` at the end. The first view has the whole canvas again. It never leaves, because its camera is that of the game.
+
+**What a part does for two views:**
+
+- **Lens.** Ask for the field of view of the whole canvas with `view.setFov(fov)`. A half shows as much to the side as the whole canvas, and less above and below.
+- **Drawing.** `createPort` in [port.ts](../src/views/port.ts) draws into the part of a view. With one view it sets nothing.
+- **Shadows.** The lights are there once, so the number of shader programs stays the same. Each view has its own shadow maps: call `use(index)` of [shadows.ts](../src/shadows.ts) before `follow` and before the picture.
+- **Detail.** Tiles, trees, houses and streets are there once. They take the places of the `others` and go by the nearest eye ([eyes.ts](../src/look/eyes.ts)).
+- **Light at night.** The lamps near each eye shine in its view. The vehicle of the other player gets the light of a car in the traffic ([lamps.ts](../src/night/lamps.ts)).
+- **Shake.** `effects.bump(strength, whom)` and `effects.explode(origin, groundAt, whom)` shake only the view of the player `whom`. Without `whom` they shake every view.
+- **What is off.** With two views there is no grass and no dark contact shade under things. The shadows of the sun stay.
+- **To look at it.** The browser tests show a second view with `capture.second(look)` and close it with `capture.second()` ([two_views.spec.ts](../tests/e2e/scenes/two_views.spec.ts)).
 
 **Where the members of `Game` went:**
 

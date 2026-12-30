@@ -6,6 +6,7 @@
  * loads in idle time (index.ts); the empty mesh is there before (woundMesh.ts).
  */
 import { Color, Vector3, type BufferAttribute, type Matrix4 } from "three";
+import { nearest } from "../look/eyes";
 import type { TrunkRings } from "./geometry";
 import type { TreeInstance } from "./instances";
 import { lodLevel } from "./lod";
@@ -84,10 +85,13 @@ export function createWounds(mesh: WoundMesh, { tree, variants, trunk }: WoundTr
   }
 
   /** Chooses the trees with the nearest wounds, and shapes those that are new or changed level. */
-  function sort(eye: Vector3) {
+  function sort(eyes: readonly Vector3[]) {
     let room = MOST_WOUNDS;
     const near = [...hurt.values()]
-      .map((one) => ({ one, distance: eye.distanceTo(one.instance.centre) }))
+      .map((one) => ({
+        one,
+        distance: nearest(eyes, (eye) => eye.distanceTo(one.instance.centre)),
+      }))
       .filter(({ distance }) => lodLevel(distance) < 3)
       .sort((a, b) => a.distance - b.distance);
     const next: Drawn[] = [];
@@ -177,9 +181,9 @@ export function createWounds(mesh: WoundMesh, { tree, variants, trunk }: WoundTr
         unsorted = true;
       } else if (drawn.includes(one)) movers.add(one);
     },
-    /** Before each picture; `travelled` is true when the camera has moved to a new place `eye`. */
-    update(eye: Vector3, travelled: boolean) {
-      if ((unsorted || (travelled && hurt.size > 0)) && sort(eye)) fill();
+    /** Before each picture; `travelled` is true when a camera has moved to a new place in `eyes`. */
+    update(eyes: readonly Vector3[], travelled: boolean) {
+      if ((unsorted || (travelled && hurt.size > 0)) && sort(eyes)) fill();
       else {
         for (const one of movers) {
           const corners = stand(one);
