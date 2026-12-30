@@ -123,14 +123,15 @@ test("bumper and right-door scratches project onto their own panels", () => {
   syncCarDamage(model, { ...FULL_HEALTH, wear: { ...CLEAN_WEAR, scratches } }, 0);
 
   for (const { panel } of scratches.slice(0, 3)) {
-    const { scratch, surface } = panels[panel];
+    const { scratch } = panels[panel];
     expect(
       scratch.children.map(({ name }) => name),
       panel,
     ).toEqual(["scratch decal"]);
     const decal = scratch.children[0] as Mesh;
     expect(decal.geometry.getAttribute("position").count, panel).toBeGreaterThan(0);
-    expect(decal.layers.mask).toBe(surface?.layers.mask);
+    // The panel itself is on no layer, as it is drawn with the joined paint.
+    expect(decal.layers.mask).toBe(model.root.layers.mask);
     expect(decal.renderOrder).toBe(3);
   }
   expect(panels.frontLeft.scratch.children).toEqual([]);

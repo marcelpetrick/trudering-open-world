@@ -1379,6 +1379,20 @@ On 2026-12-28 three builds ran in turn on the same idle laptop (load about 1), t
 
 All three hold 60 pictures per second in all five scenes: the median interval is 16.67 ms, and 95 % are below 17 ms. The gain of v0.34.0 is smaller here than in the two runs above: traffic and people need about 0.35 ms less in the streets, and other parts take most of that again. In a third round of the night before, the junction once took 7.36 ms with v0.34.0 while other programs ran; it did not come back in these three rounds.
 
+### The race for two, before v0.42.0 (REQ-073)
+
+A profile on 2026-12-30 looked for the parts that cost most. Two halves draw most things twice, so few draw calls count twice. All times come from software drawing on a busy machine, old and new in turns in the same run. A real graphics card was not measured.
+
+**The red car in 11 draw calls instead of 55.** [carDrawing.ts](../src/car/carDrawing.ts) draws all parts of one material as one mesh. The parts keep their stretch of its arrays, so a dent needs no copy. A loose panel draws itself.
+
+| Run | Load | Draw calls in a picture | Work of the renderer (ms) | Whole picture (ms) |
+|---|---|---|---|---|
+| Day 1 | 62 | 379 → 235 | 12.98 → 12.07 | 28.8 → 28.1 |
+| Day 2 | 69 | 375 → 237 | 14.36 → 12.67 | 33.0 → 30.9 |
+| Night | 45 | 389 → 245 | 13.50 → 12.19 | 26.6 → 24.9 |
+
+In 49 pairs of pictures (day, night, new, dented, wrecked, repaired) at most 20 of 518,400 pixels differ.
+
 ### v0.41.0 against v0.40.0
 
 On 2026-12-30 both builds ran in turn on the same laptop with its graphics card, three runs each by day and one at night (load 1 to 10, because tests of another task ran in some of them). v0.41.0 is the build of 0.40.39. The columns are as in the [section on v0.38.0](#v0380-against-v0370), in ms per picture:

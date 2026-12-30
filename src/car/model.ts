@@ -42,6 +42,7 @@ import {
   type WheelName,
 } from "./damage";
 import { buildCabin, createDoorLiner } from "./cabin";
+import { createCarDrawing, type CarDrawing } from "./carDrawing";
 import { splitShell } from "./panels";
 import { buildDamageRig, showDamage, type DamageRig, type Separation } from "./surfaceDamage";
 import { bodySway, wheelPose } from "./wheelDamage";
@@ -157,6 +158,8 @@ export interface CarModel extends Chassis {
   readonly damageRig: DamageRig;
   /** Paints the window pillars, which have the paint as a vertex colour (cabin.ts). */
   readonly repaintPillars: (colour: Color) => void;
+  /** Joins the parts for few draw calls (REQ-073). */
+  readonly drawing: CarDrawing;
 }
 
 export function newMotion(): Motion {
@@ -731,6 +734,7 @@ export function createCarModel(): CarModel {
     wear: { shell: dentable, originals: new Map(), looks, burn: 0, decals },
     damageRig,
     repaintPillars: cabin.repaint,
+    drawing: createCarDrawing({ root, shell, wheels, rig: damageRig }),
   };
 }
 
@@ -939,6 +943,8 @@ export function syncCarDamage(
   const { motion } = model;
   motion.seconds += seconds;
   const wear = damage.wear ?? CLEAN_WEAR;
+  // First, as a panel that comes off is copied as it is drawn.
+  model.drawing.show(wear);
   showDamage(
     model.damageRig,
     wear,
@@ -949,6 +955,8 @@ export function syncCarDamage(
   );
   settleBumpers(model, wear);
   poseWheels(model, wear);
+  model.drawing.update();
+  model.drawing.turn();
 }
 
 /** Camber, wobble and sway of bent and dangling wheels. */

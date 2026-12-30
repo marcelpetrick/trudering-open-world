@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-067: how a jump looks: the wheels hang, the nose follows the path, the springs give way at the
 // landing, and the camera follows calmly.
+import { Mesh } from "three";
 import { describe, expect, test } from "vitest";
 import { updateChaseCamera } from "../../../src/car/camera";
 import type { Flight } from "../../../src/car/flight";
@@ -70,7 +71,10 @@ describe.each([redHatchback, buggy, tank])("the model of $id in a jump", ({ id }
 test("the wheels hang below the body in the air and stand on the ground after it", () => {
   const model = createVehicleModel("hatchback");
   model.place(car(0), flat, 0);
-  const wheels = model.root.children.filter(({ name }) => name !== "body");
+  // The meshes beside them draw all four wheels in one call.
+  const wheels = model.root.children.filter(
+    (part) => part.name !== "body" && !(part instanceof Mesh),
+  );
   const height = () => Math.min(...wheels.map(({ position }) => position.y));
   const rest = height();
   for (let tick = 1; tick < 40; tick++)

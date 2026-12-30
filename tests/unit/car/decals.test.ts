@@ -30,6 +30,7 @@ import {
 import type { VehicleModel } from "../../../src/car/vehicleModel";
 import { createVehicleModel, EARLY_VEHICLES, type EarlyVehicleId } from "../../../src/car/vehicles";
 import { CAR_COLOURS } from "../../../src/missions/paint";
+import { drawnMeshes } from "./drawn";
 
 const BLUE = CAR_COLOURS.find(({ id }) => id === "blue")?.hex ?? 0;
 const WHITE = 0xffffff;
@@ -50,11 +51,7 @@ function shaderOf(material: MeshStandardMaterial) {
 
 /** The meshes with the paint of the vehicle. */
 function paintedOf({ root, wear }: VehicleModel): Mesh[] {
-  const found: Mesh[] = [];
-  root.traverse((part) => {
-    if (part instanceof Mesh && part.material === wear.looks[0]?.material) found.push(part as Mesh);
-  });
-  return found;
+  return drawnMeshes(root).filter(({ material }) => material === wear.looks[0]?.material);
 }
 
 type Triangle = [Vector2, Vector2, Vector2];
@@ -223,6 +220,7 @@ describe.each(EARLY_VEHICLES)("the decals of the %s (REQ-083)", (id) => {
     model.place(flat, () => 0, 0);
     model.root.updateMatrixWorld(true);
     const painted = new Set<unknown>(paintedOf(model));
+    const drawn = drawnMeshes(model.root);
     // The way in from outside, and the middle of the mark on that side.
     const rays: Record<Mark[0], (across: number, up: number) => [Vector3, Vector3]> = {
       left: (z, y) => [new Vector3(9, y, z), new Vector3(-1, 0, 0)],
@@ -240,8 +238,7 @@ describe.each(EARLY_VEHICLES)("the decals of the %s (REQ-083)", (id) => {
       const hidden = spots.filter((p) => {
         const u = (p.x - middle.x) * (mirrored ? -1 : 1);
         const [from, way] = rays[face](across + u, up + p.y - middle.y);
-        const hit = new Raycaster(from, way).intersectObject(model.root, true);
-        return !painted.has(hit.find(({ object }) => object.visible)?.object);
+        return !painted.has(new Raycaster(from, way).intersectObjects(drawn, false)[0]?.object);
       });
       // The seam of a lid may cross one.
       return hidden.length * 2 < spots.length ? [] : [`${mark.join()}: ${hidden.length} places`];

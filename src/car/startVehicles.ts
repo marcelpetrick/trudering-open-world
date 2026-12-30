@@ -22,6 +22,7 @@ import type { VehicleModel } from "./vehicleModel";
 // eslint-disable-next-line require-yield
 export function* buildHatchback(): Generator<undefined, VehicleModel> {
   const car = createCarModel();
+  const { drawing } = car;
   return {
     spec: car.spec,
     root: car.root,
@@ -32,15 +33,26 @@ export function* buildHatchback(): Generator<undefined, VehicleModel> {
       updateCarModel(car, state, dt);
       // Each tyre stands on the road, kerb or ground under it.
       groundCarModel(car, groundAt, dt);
+      drawing.turn();
     },
     showDamage: (damage, dt, separation) => syncCarDamage(car, damage, dt, separation),
-    dent: (pose, crash) => void dentCarModel(car, pose, crash),
-    restore: (share) => restoreCarModel(car, share),
+    dent(pose, crash) {
+      dentCarModel(car, pose, crash);
+      drawing.update();
+    },
+    restore(share) {
+      restoreCarModel(car, share);
+      drawing.update();
+    },
     repair: () => repairCarModel(car),
     burn: () => setCarBurn(car, 1),
-    paint: (hex) => setCarPaint(car, hex),
+    paint(hex) {
+      setCarPaint(car, hex);
+      drawing.update();
+    },
     seat(driver) {
       car.damageRig.driver.visible = driver;
+      drawing.update();
     },
   };
 }

@@ -24,6 +24,7 @@ import {
   updateCarModel,
 } from "../../../src/car/model";
 import type { CarState } from "../../../src/car/physics";
+import { drawnMeshes } from "./drawn";
 
 const parked: CarState = { x: 0, z: 0, heading: 0, speed: 0, steerAngle: 0 };
 
@@ -41,7 +42,7 @@ function firstHit(
   direction: number[],
 ) {
   const ray = new Raycaster(new Vector3(...origin), new Vector3(...direction));
-  return ray.intersectObject(root)[0];
+  return ray.intersectObjects(drawnMeshes(root), false)[0];
 }
 
 /** Run the model at 60 Hz through a motion and return the body angles at the end. */
@@ -80,12 +81,8 @@ describe("red hatchback model", () => {
     }
 
     let triangles = 0;
-    root.traverse((object) => {
-      if (object instanceof Mesh) {
-        const { geometry } = object as Mesh;
-        triangles += (geometry.index?.count ?? geometry.getAttribute("position").count) / 3;
-      }
-    });
+    for (const { geometry } of drawnMeshes(root))
+      triangles += (geometry.index?.count ?? geometry.getAttribute("position").count) / 3;
     expect(triangles).toBeGreaterThanOrEqual(5_000);
     expect(triangles).toBeLessThan(40_000);
   });
@@ -93,17 +90,16 @@ describe("red hatchback model", () => {
   it("keeps the wheels separate and leaves the cabin lights and panes out of the shadow pass", () => {
     const model = createCarModel();
     const meshes = meshesOf(model);
-    // One of them is never drawn: it holds the shader of the scratches (REQ-073).
-    expect(meshes).toHaveLength(62);
+    // One is never drawn: it holds the shader of the scratches. Eight join the others (REQ-073).
+    expect(meshes).toHaveLength(70);
     for (const { rolling } of model.wheels) {
       expect(rolling.children.map(({ name }) => name)).toEqual(["tire", "rim"]);
     }
     expect(meshes.filter((mesh) => mesh.castShadow).map(({ name }) => name)).toEqual([
       "paint",
-      "tire",
-      "tire",
-      "tire",
-      "tire",
+      "joined paint",
+      ...Array<string>(4).fill("tire"),
+      "joined tires",
     ]);
     expect(meshes.find(({ name }) => name === "glass")?.receiveShadow).toBe(true);
   });

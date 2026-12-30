@@ -23,6 +23,7 @@ import { VEHICLES, buggy, tank, type VehicleId } from "../../../src/car/spec";
 import { GUN_REACH } from "../../../src/car/turret";
 import type { VehicleModel } from "../../../src/car/vehicleModel";
 import { createAnyVehicle } from "./anyVehicle";
+import { drawnMeshes } from "./drawn";
 
 // The models have up to 40,000 triangles; a loaded machine needs more than the usual 5 s.
 vi.setConfig({ testTimeout: 30_000 });
@@ -82,9 +83,11 @@ describe.each(VEHICLES.map((spec) => [spec.id, spec] as const))("the %s", (id, s
   });
 
   it("costs no more than the red car: draw calls, triangles and shadows", () => {
-    const meshes = meshesOf(createAnyVehicle(id));
-    // The red car has 61 and one that is never drawn (REQ-073).
-    expect(meshes.length).toBeLessThanOrEqual(62);
+    const model = createAnyVehicle(id);
+    model.showDamage(FULL_HEALTH, 0);
+    const meshes = drawnMeshes(model.root);
+    // The red car has 11, and 55 parts (REQ-073).
+    expect(meshes.length).toBeLessThanOrEqual(id === "hatchback" ? 11 : 55);
     expect(meshes.reduce((sum, part) => sum + trianglesOf(part), 0)).toBeLessThan(40_000);
     expect(meshes.filter(({ castShadow }) => castShadow).length).toBeLessThanOrEqual(14);
   });
