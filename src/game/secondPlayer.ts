@@ -7,7 +7,7 @@
  */
 import type { Group, PerspectiveCamera, Scene } from "three";
 import { carAudioOptions } from "../audio/bridge";
-import { createGameAudio, type GameAudio } from "../audio/facade";
+import type { GameAudio } from "../audio/facade";
 import type { VehicleModel } from "../car/vehicleModel";
 import { poseCharacter } from "../character";
 import { buildBody } from "../character/body";
@@ -107,30 +107,6 @@ const placer =
     camera.lookAt(target.x, target.y, target.z);
   };
 
-/**
- * TASK T12: the engine and the tyres of this player have no sound yet. What sounds once does: a crash,
- * broken glass, a step. The loops belong to the first player, so nothing here may touch them.
- */
-export function onceOnly(audio: () => GameAudio): GameAudio {
-  // It is muted for good, so it never starts.
-  const silent = createGameAudio(nothing as never, true);
-  return {
-    ...silent,
-    impact: (...sound) => {
-      audio().impact(...sound);
-    },
-    footstep: (...sound) => {
-      audio().footstep(...sound);
-    },
-    wheelThump: (...sound) => {
-      audio().wheelThump(...sound);
-    },
-    crash: (...sound) => {
-      audio().crash(...sound);
-    },
-  };
-}
-
 const AT_WHEEL: ModeState = { ground: "car", flying: false };
 
 /** Puts the first player into another vehicle, which stands in the city already. */
@@ -170,13 +146,26 @@ export function createSecondPlayer(crew: Crew, options: SecondOptions) {
   });
   const { play } = person;
   play.keeps = vehicle;
-  const audio = onceOnly(() => host.audio);
-  const figure = openFigure(person, { scene: options.scene, audio }, blueJacket());
+  /** The engine, the tyres and the steps of this player; after an error there is a new sound. */
+  const heard = () => host.audio.of(person);
+  const figure = openFigure(
+    person,
+    {
+      scene: options.scene,
+      get audio() {
+        return heard();
+      },
+    },
+    blueJacket(),
+  );
   const { character } = figure;
   /** The game as this player meets it. */
   const own = {
-    ...host,
-    ...{ who: person, play, audio, player: person.place, placeWalker: person.placeWalker },
+    ...{ ...host, police },
+    get audio() {
+      return heard();
+    },
+    ...{ who: person, play, player: person.place, placeWalker: person.placeWalker },
     setMode: (mode: ModeState) => {
       seats.set(mode);
     },
@@ -209,11 +198,12 @@ export function createSecondPlayer(crew: Crew, options: SecondOptions) {
     ...{ figure, taking, pastimes: NO_PASTIMES, showControls: nothing },
     refuses: refusalOf(person, { police, door: nothing }),
   });
-  const walking = createOnFoot(
-    person,
-    { audio, world: host.world, police },
-    { ...look, pastimes: NO_PASTIMES, porch: undefined, rules: () => ({ seats: new Set() }) },
-  );
+  const walking = createOnFoot(person, own, {
+    ...look,
+    pastimes: NO_PASTIMES,
+    porch: undefined,
+    rules: () => ({ seats: new Set() }),
+  });
   // E of the first player goes the same way (main.ts).
   person.actions.give("use", {
     press: () => {
@@ -249,6 +239,7 @@ export function createSecondPlayer(crew: Crew, options: SecondOptions) {
       if (play.mode.ground === "car") seats.use();
     },
   });
+  own.audio.vehicle(carAudioOptions(vehicle.spec));
   seats.set(AT_WHEEL);
   driving.place(0);
   return { person, figure, driving, seats, taking, view };

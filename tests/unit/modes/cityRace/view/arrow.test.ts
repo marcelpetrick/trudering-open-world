@@ -83,7 +83,9 @@ describe("the arrow", () => {
       arrow.point(ROOF, { x: 10, y: 6, z: 90 }, camera, false);
       return arrow.group.scale.x / metres;
     };
-    expect(sizeFrom(4)).toBeCloseTo(sizeFrom(8), 6);
+    expect(sizeFrom(8)).toBeCloseTo(sizeFrom(6), 6);
+    // A quarter of a half picture: large, and the road ahead stays in sight.
+    expect(sizeFrom(8)).toBeCloseTo(1 / 19, 6);
     // A camera in the arrow would leave nothing of it.
     camera.position.set(ROOF.x, ROOF.y + ARROW_ABOVE, ROOF.z);
     arrow.point(ROOF, { x: 10, y: 6, z: 90 }, camera, false);

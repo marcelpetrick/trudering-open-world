@@ -118,7 +118,8 @@ it("who is done stands beside the street, away from the other one, with a new ca
   expect(play.car).toMatchObject({ speed: 0, steerAngle: 0, heading: 0 });
   expect(Math.abs(play.car.x) - redHatchback.width / 2).toBeGreaterThanOrEqual(4);
   expect(Math.hypot(play.car.x - 6, play.car.z)).toBeGreaterThan(redHatchback.length);
-  expect([play.chase, driving.place.mock.calls]).toEqual([undefined, [[0]]]);
+  expect(play.chase).toBeUndefined();
+  expect(driving.place.mock.calls).toEqual([[0]]);
 });
 
 it("stays where it is when no place is free, or none is on the map", async () => {

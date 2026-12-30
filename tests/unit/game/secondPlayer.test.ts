@@ -5,12 +5,10 @@ import { Group, PerspectiveCamera, Scene } from "three";
 import { beforeEach, expect, it, vi } from "vitest";
 import { bicycle } from "../../../src/car/bicycleSpec";
 import { newCarSession } from "../../../src/car/session";
-import type { GameAudio } from "../../../src/audio/facade";
 import type { BodySources } from "../../../src/game/bodies";
 import type { DrivingOptions } from "../../../src/game/driving";
 import {
   createSecondPlayer,
-  onceOnly,
   seatFirst,
   type Crew,
   type SecondOptions,
@@ -72,8 +70,10 @@ function setup() {
   const police = lawOf({ busy: false, holds: false });
   const left = createLeftCars();
   const garage = new Group();
+  /** The sounds of the second player. */
+  const sound = { vehicle: vi.fn(), setMode: vi.fn(), footstep: vi.fn(), impact: vi.fn() };
   const crew = {
-    host: { ...flat, audio: { ...flat.audio, footstep: vi.fn() } },
+    host: { ...flat, audio: { ...flat.audio, of: vi.fn(() => sound) } },
     streetParts: { police, breakables: {}, streetLife: {} },
     bodies: { ...NOTHING, others: () => [] },
     ground: { ...flat.world, contains: () => true },
@@ -99,7 +99,20 @@ function setup() {
   const [, , walk] = made.walking.mock.calls[0] as [object, object, FootOptions];
   const [, frame] = own.mock.calls[0] as Parameters<SecondOptions["frame"]["own"]>;
   return {
-    ...{ crew, second, first, firstPlay, players, view, setFov, camera, police, left, garage },
+    ...{
+      crew,
+      second,
+      sound,
+      first,
+      firstPlay,
+      players,
+      view,
+      setFov,
+      camera,
+      police,
+      left,
+      garage,
+    },
     ...{ vehicle, riders, own, scene, page, options, takeGame, take, walk, frame },
   };
 }
@@ -194,7 +207,7 @@ it("the frame moves them as the first one, and draws them on their saddle", () =
   const { person, figure } = second;
   expect(own).toHaveBeenCalledExactlyOnceWith(person, frame);
   const { step, picture } = frame as unknown as {
-    step: { car: unknown; solids: (now: object) => void };
+    step: { car: unknown; solids: (now: object) => void; figure: () => void };
     picture: { pose: (now: object) => void };
   };
   const [driving] = made.driving.mock.results.map(({ value }) => value as { move: unknown });
@@ -202,6 +215,9 @@ it("the frame moves them as the first one, and draws them on their saddle", () =
   const [taking] = made.taking.mock.results.map(({ value }) => value as { step: unknown });
   step.solids({ steps: 2 });
   expect(taking?.step).toHaveBeenCalledExactlyOnceWith(2);
+  Object.assign(person.walkerFrame, { x: 7, y: 1, z: 8 });
+  step.figure();
+  expect(figure.character.group.position).toMatchObject({ x: 7, y: 1, z: 8 });
   const { rig } = figure.character;
   const pose = () => JSON.stringify(rig.mesh.skeleton.bones.map(({ rotation }) => rotation));
   const before = pose();
@@ -218,19 +234,18 @@ it("the frame moves them as the first one, and draws them on their saddle", () =
   expect(mount).toHaveBeenCalledExactlyOnceWith(figure.character);
 });
 
-it("hears a crash and the steps of both, but only one engine", () => {
-  const once = { impact: vi.fn(), footstep: vi.fn(), wheelThump: vi.fn(), crash: vi.fn() };
-  const [vehicle, setMode] = [vi.fn(), vi.fn()];
-  const audio = onceOnly(() => ({ ...once, vehicle, setMode }) as unknown as GameAudio);
-  const calls = audio as unknown as Record<string, (...given: unknown[]) => void>;
-  for (const [name, heard] of Object.entries(once)) {
-    calls[name]?.(1, 2);
-    expect(heard).toHaveBeenCalledExactlyOnceWith(1, 2);
-  }
-  audio.unlock();
-  audio.setMode("car");
-  calls.vehicle?.({});
-  expect([vehicle, setMode].flatMap(({ mock }) => mock.calls)).toEqual([]);
+it("has an engine, a crash and steps of their own, also after a new sound has begun", () => {
+  const { crew, second, sound, takeGame } = setup();
+  expect(crew.host.audio.of).toHaveBeenCalledWith(second.person);
+  expect(sound.vehicle).toHaveBeenCalledOnce();
+  expect(sound.setMode).toHaveBeenCalled();
+  expect(crew.host.audio.vehicle).not.toHaveBeenCalled();
+  const later = { ...sound };
+  crew.host.audio.of.mockReturnValue(later);
+  const [walking] = made.walking.mock.calls.map(([, game]) => game as { audio: unknown });
+  const [driving] = made.driving.mock.calls.map(([game]) => game as { audio: unknown });
+  expect([walking?.audio, driving?.audio]).toEqual([later, later]);
+  expect((takeGame as unknown as { audio: unknown }).audio).toBe(later);
 });
 
 it("puts the first player into the car of the race, and the menu car goes off the road", () => {

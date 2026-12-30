@@ -37,8 +37,8 @@ const SIZE = { long: 2, head: 1.05, shaft: 0.4, neck: -0.35, thick: 0.1, edge: 0
 /** The halo of the night (m), and how strong it is in the middle. */
 const HALO = { radius: 2.3, light: 0.12, parts: 24 } as const;
 /** From so far (m) the arrow has its own size; nearer to the eye it is smaller, but not below LEAST. */
-const FULL_FROM = 15;
-const LEAST = 0.25;
+const FULL_FROM = 19;
+const LEAST = 0.2;
 /**
  * The arrow is never nearer than this (radians) to the line of the eye, where nobody could read it. One
  * that points away from the eye lifts its tip, and one that points at the eye lowers it.

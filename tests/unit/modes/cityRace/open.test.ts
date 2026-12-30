@@ -248,7 +248,8 @@ it("both give up: their cars leave the road, and the results come", async () => 
   expect(cast.leaveRoad.mock.calls).toEqual([[0], [1]]);
   expect(results.open).toHaveBeenCalledOnce();
   // No picture has come since: the halves behind the results say how it ended all the same.
-  expect(halves.show.mock.calls.map(([at, state]) => [at, (state as HudState).racer.status])).toEqual([
+  const shown = halves.show.mock.calls as unknown as (readonly [number, HudState])[];
+  expect(shown.map(([at, state]) => [at, state.racer.status])).toEqual([
     [0, "gaveUp"],
     [1, "gaveUp"],
   ]);
