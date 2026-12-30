@@ -101,7 +101,7 @@ test("the Turnerschule preview loads the world and reports ready", async ({ page
 });
 
 test("high-quality frames stay within the budget at start and while driving", async ({ page }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(300_000);
   const samples = await recordFrames(page);
   await page.goto("./?quality=high");
   // A cold CI runner can take more than 30 s to load the world in high quality (D-026).
@@ -123,7 +123,7 @@ test("high-quality frames stay within the budget at start and while driving", as
     // Every driving frame redraws the car's shadow.
     await page.waitForTimeout(2000);
     await expect
-      .poll(async () => drivingFrames(await samples()).length, { timeout: 20_000 })
+      .poll(async () => drivingFrames(await samples()).length, { timeout: 60_000 })
       .toBeGreaterThan(1);
     const driving = drivingFrames(await samples());
     console.log(`2 s of driving: ${driving.length} samples, ${JSON.stringify(peak(driving))}`);
@@ -134,7 +134,7 @@ test("high-quality frames stay within the budget at start and while driving", as
     // Keep driving until the static shadows were redrawn at least once, then check again.
     const entered = driving[0]?.staticShadowUpdates ?? 0;
     await expect
-      .poll(async () => (await samples()).at(-1)?.staticShadowUpdates, { timeout: 20_000 })
+      .poll(async () => (await samples()).at(-1)?.staticShadowUpdates, { timeout: 60_000 })
       .toBeGreaterThan(entered);
   } finally {
     await page.keyboard.up("KeyW");

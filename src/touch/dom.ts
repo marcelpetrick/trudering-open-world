@@ -232,7 +232,7 @@ export function mountTouchControls(
   function updateDisplay(): void {
     if (signal.aborted) return;
     // REQ-104: with this class of the page the mode of now is played with keys only.
-    const display = root.classList.contains("keys-only") ? "Keyboard" : displayMode;
+    const display = root.matches(".keys-only") ? "Keyboard" : displayMode;
     const nextEnabled = touchEnabled(display, lastInput, coarse.matches);
     const disabling = enabled && !nextEnabled;
     enabled = nextEnabled;

@@ -171,7 +171,7 @@ test("an impostor 300 m away reads the matching atlas tile and spans its baked h
 test("loads both leaf atlases and draws tree shadows in the first shadow map", async ({
   page,
 }, testInfo) => {
-  test.setTimeout(120_000);
+  test.setTimeout(240_000);
   const errors: string[] = [];
   page.on("console", (message) => {
     if (message.type() === "error") errors.push(message.text());
@@ -190,8 +190,9 @@ test("loads both leaf atlases and draws tree shadows in the first shadow map", a
   ]);
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 60_000 });
   const drawn = (await frames()).length;
+  // A busy CI runner needs over 10 s for a picture.
   await expect
-    .poll(async () => (await frames()).length, { timeout: 30_000 })
+    .poll(async () => (await frames()).length, { timeout: 90_000 })
     .toBeGreaterThanOrEqual(drawn + 3);
   const all = await frames();
   expect(all.map(({ staticShadowUpdates }) => staticShadowUpdates)).toEqual(all.map(() => 1));

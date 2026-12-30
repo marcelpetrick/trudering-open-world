@@ -144,10 +144,12 @@ test("REQ-080 each part breaks, and the player still walks and drives", async ({
     const audio = () => page.evaluate(() => window.__game?.audio.probe?.engineLevel ?? NaN);
     await startChase(page);
     const before = await caught(page, "police");
-    // The scene is short, so the page itself breaks it, in a picture with the engine off.
+    // The scene is short, so the page itself breaks it, in a picture with the engine off. The engine
+    // fades in real time, so the scene goes at its real pace.
     await page.waitForFunction(
       () => {
         const { police, audio } = window.__game ?? {};
+        Object.assign(window, { __pace: police?.arrest ? 1 : 4 });
         if (police?.arrest?.act !== "beat" || !(Number(audio?.probe?.engineLevel) < 0.1))
           return false;
         window.__guard?.breakNext?.("police");
@@ -156,6 +158,7 @@ test("REQ-080 each part breaks, and the player still walks and drives", async ({
       null,
       SLOW,
     );
+    await page.evaluate(() => Object.assign(window, { __pace: 4 }));
     await expect.poll(() => caught(page, "police"), SLOW).toBe(before + 1);
     expect((await player(page)).mode).toBe("car");
     await page.keyboard.down("KeyW");

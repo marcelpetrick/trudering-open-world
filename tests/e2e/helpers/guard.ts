@@ -12,12 +12,21 @@ export async function open(page: Page, search = "?teleport&volume=0") {
 
 /**
  * The game plays `times` as fast: each picture has that many times the steps. Call it before the page
- * loads. The rules and the length of a step stay the same.
+ * loads. The rules and the length of a step stay the same. `window.__pace` changes it later.
  */
 export const playFast = (page: Page, times: number) =>
   page.addInitScript((times) => {
     const next = window.requestAnimationFrame.bind(window);
-    window.requestAnimationFrame = (frame) => next((time) => frame(time * times));
+    const pace = window as unknown as { __pace: number };
+    pace.__pace = times;
+    let [real, game] = [0, 0];
+    window.requestAnimationFrame = (frame) =>
+      next((time) => {
+        // All that ask in one picture get the same time.
+        game += (time - real) * pace.__pace;
+        real = time;
+        frame(game);
+      });
   }, times);
 
 /**
