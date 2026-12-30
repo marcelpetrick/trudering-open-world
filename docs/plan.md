@@ -696,7 +696,8 @@ The wishes of the owner of 2026-12-30, after the release of the race for two. Th
 | 2026-12-30 | "Turn on all Dependabot alerts and helps for this project." | alerts, security updates, secret scanning and weekly updates were on already; since 0.41.4 the fixes for alerts come [in one pull request for each kind of package](../.github/dependabot.yml). The one open alert (Pillow) has no fixed version yet: [MD-009](maintenance-deferrals.md) |
 | 2026-12-30 | "The gates for the race shall have the white and black checkerboard, not a red and blue ribbon. Typical racing styling." | step 84, REQ-104 |
 | 2026-12-30 | "The bars for boost and speed shall have a name on them. Only one split screen shows the frame rate." | step 84, REQ-104, REQ-029 |
-| 2026-12-30 | "Clean up locally and remove what we do not need." | after the release: worktrees, branches and scratch files of the finished tasks |
+| 2026-12-30 | "Clean up locally and remove what we do not need." | after the release: worktrees, branches and scratch files of the finished tasks. The 55 old local branches are deleted too, with a backup outside the repository |
+| 2026-12-30 | "The police is OK, it is fitting. The vans look OK too." | confirms A-416 (points and shares of the police) and the size of the larger vans in A-400; no change |
 | 2026-12-26 | "Hold to repair in three seconds" (CR-01) | REQ-030, REQ-036; tasks T1 in the [plan of the change requests](#change-requests-of-2026-12-26) |
 | 2026-12-26 | "Random roadside speed checks" (CR-02) | REQ-094, REQ-022; tasks PO2, PO4 in the [plan of the change requests](#change-requests-of-2026-12-26) |
 | 2026-12-26 | "Escalating police reinforcements" (CR-03) | REQ-061, REQ-051, REQ-082; tasks AU2, PO1, P3, PO5 in the [plan of the change requests](#change-requests-of-2026-12-26) |
