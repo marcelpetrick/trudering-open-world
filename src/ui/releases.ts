@@ -19,6 +19,7 @@ export interface Release {
 export const RELEASES: readonly Release[] = [
   {
     version: "0.41.0",
+    released: "2026-12-30T08:43:38Z",
     changes: [
       "New: a race for two on one computer, with a split picture, by day and at night.",
       "Ram each other, boost, take a car, a bicycle or the tank. The police come for both.",

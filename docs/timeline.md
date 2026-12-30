@@ -4,6 +4,12 @@ The game's progress as screenshots. Each entry gives the version, the UTC timest
 
 Live: <https://marcelpetrick.github.io/trudering-open-world/>
 
+## v0.41.0 – 2026-12-30 08:43 UTC
+
+Two people race on one computer: red with the keys on the left, blue with the arrow keys, each with an own picture, three laps through the city, by day or at night. Everybody can choose their own keys in the options, and the browser keeps them. The red car, the buggy, the bus and two larger vans drive in the traffic, and F takes them. A tank stands in a garage and drives out when somebody presses E. Next: what the owner says after the first race.
+
+![v0.41.0, the race for two at night: the picture is split; above, the red car drives through a red and blue arch with a green arrow; below, the blue car follows it past a lit window and a street sign](img/timeline/v0.41.0.png)
+
 ## v0.40.0 – 2026-12-29 18:54 UTC
 
 Each vehicle has a sound of its own, made from recordings: small car, sports car, van, bus and electric taxi. The driver who smokes after a crash has the voice of an old German man. Cars, people, fences and hedges cast shadows in the sun. With the new option "Smooth picture" the picture gets a little softer when the computer is too slow. At the edge of the map cars turn round. The graphics card needs at most 0.4 ms more for each picture than in v0.39.0. Next: what the owner says after playing it.

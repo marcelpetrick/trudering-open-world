@@ -421,7 +421,7 @@ What was left open, for v0.40.0. A hard shutdown of the computer on 2026-12-29 a
 
 #### After v0.40.0
 
-The wish of the owner of 2026-12-29, for v0.41.0. Bicycles to borrow (REQ-101) and F at a standing car (REQ-098) are in the game since v0.38.0, so only the three vehicles are new.
+The wish of the owner of 2026-12-29, released with v0.41.0 on 2026-12-30. Bicycles to borrow (REQ-101) and F at a standing car (REQ-098) are in the game since v0.38.0, so only the three vehicles are new.
 
 | Step | What | Done when | State |
 |---|---|---|---|
