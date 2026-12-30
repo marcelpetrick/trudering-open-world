@@ -685,7 +685,7 @@ The wishes of the owner of 2026-12-30, after the release of the race for two. Th
 | 2026-12-29 | "Tomorrow morning I want to do the racing game, on one computer." | step 72: a build of the branch was ready to play in the morning of 2026-12-30 |
 | 2026-12-29 | "Get all done": what was left after v0.39.0, the maintenance, the documents and the release. | [steps 62 to 67](#after-v0390) |
 | 2026-12-30 | "The garage tank shall be able to fire." | step 76, REQ-104, REQ-097 |
-| 2026-12-30 | "No choice of cars first." "The rival may take an empty car." | stays as it is |
+| 2026-12-30 | "No choice of cars first." "The rival may take an empty car." | stays as it is: every empty vehicle, but not the car in which the rival started, as [the wish](split_screen_mode.md) says |
 | 2026-12-30 | "The police catch you and beat you, no question. They hunt the player who did more damage. If both players are criminals, they hunt both." | step 77, A-416 |
 | 2026-12-30 | "Start the split screen randomly in day and night." | step 78, A-417 |
 | 2026-12-30 | "Review the last release changes and fix all of the up to twenty findings." | step 79 |

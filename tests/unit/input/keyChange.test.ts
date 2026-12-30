@@ -140,6 +140,23 @@ describe("back to the standard keys (REQ-106)", () => {
     expect(swapped(answer)).toEqual({ by: ["alone enter"], own: { alone: {} } });
   });
 
+  it("for one action whose standard keys two others have: both keep a key", () => {
+    const forward = place("alone", "forward");
+    const own = { forward: ["Semicolon"], lookBack: ["KeyW"], repair: ["ArrowUp"] };
+    const answer = changeKeys(createKeys({ alone: own }), forward, forward.standard);
+    // They do not get one old key together: each one has its own standard key again.
+    expect(swapped(answer)).toEqual({ by: ["alone lookBack", "alone repair"], own: { alone: {} } });
+  });
+
+  it("for one action, and a key that the player gave to a third one stays there", () => {
+    // Fire has the standard key of the horn, and the horn lost it: that is no matter of the way ahead.
+    const keys = createKeys({ alone: { fire: ["KeyB"], forward: ["Semicolon"] } });
+    const forward = place("alone", "forward");
+    expect(changeKeys(keys, forward, forward.standard)).toEqual({
+      ...{ kind: "done", own: { alone: { fire: ["KeyB"] } } },
+    });
+  });
+
   it("for one set, and the rival gives back what belongs to it", () => {
     const { own } = swapped(press("red", "boost", "Slash", { alone: { honk: ["KeyK"] } }));
     const red = standardSet({ ...own, blue: { ...own.blue, use: ["Digit1"] } }, "red");

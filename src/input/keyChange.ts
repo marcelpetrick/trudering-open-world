@@ -47,6 +47,8 @@ export function changeKeys(keys: Keys, place: Place, codes: readonly string[]): 
   const by = PLACES.filter((one) => has(one, codes));
   const own = put(keys.own, place, codes);
   if (by.length === 0) return { kind: "done", own };
+  // Several actions can have the standard keys, and one old key is not enough for them.
+  if (same(codes, place.standard)) return { kind: "taken", by, own: giveBack(own, [place]) };
 
   // Each of them gets an old key in the place of the one that it gives away.
   const old = keys.at(place).filter((code) => !codes.includes(code));
@@ -75,21 +77,30 @@ export function changeKeys(keys: Keys, place: Place, codes: readonly string[]): 
 }
 
 /**
- * The standard keys for one set. An action that has a standard key of another one as its choice gives
- * it back and gets its own standard keys, which can take a key from the next one.
+ * Some actions have their standard keys again. Another one that has such a key as its choice gives it back
+ * and gets its own standard keys, which can take a key from the next one.
  */
-export function standardSet(own: OwnKeys, set: SetId): OwnKeys {
-  let next: OwnKeys = { ...own, [set]: {} };
-  const choice = ({ set: of, id }: Place) => next[of]?.[id];
+function giveBack(own: OwnKeys, back: readonly Place[]): OwnKeys {
+  let next = own;
+  const standard = [...back];
   const clashes = (one: Place) =>
-    choice(one)?.some((code) =>
-      PLACES.some((place) => !choice(place) && meet(place, one) && place.standard.includes(code)),
+    next[one.set]?.[one.id]?.some((code) =>
+      standard.some((place) => meet(place, one) && place.standard.includes(code)),
     );
   // Each round takes one choice away, so it ends.
-  for (let one = PLACES.find(clashes); one; one = PLACES.find(clashes))
+  for (let one = PLACES.find(clashes); one; one = PLACES.find(clashes)) {
     next = put(next, one, one.standard);
+    standard.push(one);
+  }
   return next;
 }
+
+/** The standard keys for one set. */
+export const standardSet = (own: OwnKeys, set: SetId): OwnKeys =>
+  giveBack(
+    { ...own, [set]: {} },
+    PLACES.filter((place) => place.set === set),
+  );
 
 /** True when the player chose this action's keys, or when it lost one. */
 export const isOwn = (keys: Keys, place: Place) => !same(keys.at(place), place.standard);

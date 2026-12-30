@@ -22,7 +22,7 @@ Each number comes from the code, the tests or a measurement of 2026-12-30. The s
 - Is the car a wreck? Go on by foot, borrow a bicycle, or take the next car from the traffic. Your laps and your time stay with you.
 - A tank stands in a garage beside Kästlenstraße. Whoever opens it and gets in first has it. It fires paint.
 - A tank across a checkpoint is a legal move.
-- You may ram your rival. You may not take the car while your rival sits in it.
+- You may ram your rival. The car in which your rival started stays theirs. Any other one that they leave empty is free.
 - The police hunt whoever breaks the rules. If both do, they hunt both, and the worse one gets more police cars.
 - The clock runs on while the police hold you.
 

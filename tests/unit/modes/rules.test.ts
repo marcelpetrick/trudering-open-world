@@ -14,6 +14,18 @@ it("REQ-104 the mode of now is one object, so who holds it follows a change", ()
   expect(FREE_ROAM.police).toBe(true);
 });
 
+it("REQ-100, REQ-104 the world stands still while the police ask, and in a pause", () => {
+  let asks = false;
+  const mode = createMode(() => asks);
+  expect(mode.still).toBe(false);
+  mode.paused = true;
+  expect(mode.still).toBe(true);
+  mode.paused = false;
+  asks = true;
+  expect(mode.still).toBe(true);
+  expect(createMode().still).toBe(false);
+});
+
 it("REQ-104 one player in the open city may do everything", () => {
   const { seats, actions, chase, ...rest } = FREE_ROAM;
   expect(rest).toEqual({

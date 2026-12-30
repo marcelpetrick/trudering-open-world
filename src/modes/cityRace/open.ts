@@ -155,8 +155,8 @@ export function openCityRace(game: Game, page: Window) {
     game.frame.give("picture", "mode", {
       run(_, view) {
         unseen = 0;
-        // Not before both cars are there and the first picture shows them.
-        if (starts) now.start();
+        // Not before both cars are there and the first picture shows them, and somebody is there.
+        if (starts && page.document.hasFocus()) now.start();
         const at = people.findIndex(({ person }) => person === view.player);
         const state = now.hud(at);
         halves.show(at, state);

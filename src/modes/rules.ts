@@ -48,11 +48,15 @@ export const FREE_ROAM: Rules = {
  * The mode of now. `rules` stays one object whose values change, so a part may hold it and never asks
  * an old one. While the mode is `paused` no step runs, and the pictures go on.
  */
-export function createMode() {
+export function createMode(asks = () => false) {
   const rules = { ...FREE_ROAM };
   return {
     rules: rules,
     paused: false,
+    /** No step runs: a pause, or the police wait for an answer (REQ-100). The pictures say nothing about the speed. */
+    get still(): boolean {
+      return this.paused || asks();
+    },
     enter(next: Rules) {
       Object.assign(rules, next);
     },

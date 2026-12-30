@@ -108,7 +108,7 @@ function setup(touch = false) {
   };
   const page = Object.assign(new EventTarget(), {
     ...{ innerWidth: 1280, innerHeight: 720 },
-    document: { body: { classList } },
+    document: { body: { classList }, hasFocus: vi.fn(() => true) },
     localStorage: {
       getItem: (key: string) => values.get(key) ?? null,
       setItem: (key: string, value: string) => void values.set(key, value),
@@ -243,6 +243,20 @@ it("begins with the first picture after Start, and nobody misses a number", asyn
   const { seconds = 0 } = test;
   step(60);
   expect(test.seconds).toBeCloseTo(seconds + 1, 6);
+});
+
+it("waits for the players when the window has lost the focus before the countdown", async () => {
+  const { start, keys, load, step, picture, page, test } = setup();
+  start.onStart();
+  page.document.hasFocus.mockReturnValue(false);
+  keys.lost();
+  await load();
+  picture();
+  step(60);
+  expect(test.phase).toBe("grid");
+  page.document.hasFocus.mockReturnValue(true);
+  picture();
+  expect(test.phase).toBe("countdown");
 });
 
 it("each view shows its racer: the half and the arrow; the arches are for both", async () => {

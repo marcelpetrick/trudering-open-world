@@ -517,7 +517,7 @@ async function start() {
   // vehicle before the police car would compile one more when the police car first shows.
   scene.add(garage.group);
   const solids = createSolids({ ...world.solids, groundAt: world.heightAt });
-  const mode = createMode();
+  const mode = createMode(() => police.asks);
   // What the parts of the game with files of their own share.
   const host = {
     who: { id: person.id },
@@ -912,7 +912,7 @@ async function start() {
   const computer: Computer = {
     ...{ quality: look.quality, gl, begin: () => undefined, end: () => undefined, share: 1 },
     smooth: () => gameOptions.current.smoothPicture,
-    rests: () => menus.open || police.asks || late.left > 0,
+    rests: () => menus.open || mode.still || late.left > 0,
   };
 
   /** One fixed step of the missions (REQ-050), with the pose of the player in that step. */
@@ -1177,7 +1177,7 @@ async function start() {
     loop: {
       // REQ-100: the world stands still while the police wait for an answer.
       get most() {
-        return police.asks || mode.paused ? 0 : MAX_FRAME;
+        return mode.still ? 0 : MAX_FRAME;
       },
       clock: () => performance.now(),
       // A phone can turn or settle its viewport without a resize event (REQ-015).
