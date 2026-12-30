@@ -26,7 +26,7 @@ describe("REQ-104 what the city sees of a player", () => {
   it("is their place, their vehicle, and on foot also themselves", () => {
     const one = player(1);
     expect(cityPlayer(one, { x: 7, z: 8 })).toEqual({
-      ...{ who: one, x: 7, z: 8, walker: one.play.walker },
+      ...{ who: { id: 1 }, x: 7, z: 8, walker: one.play.walker },
       ...{ car: one.play.car, vehicle: one.play.vehicle.spec, picnic: undefined },
     });
     expect(cityPlayer(player(1, "car"), site).walker).toBeUndefined();

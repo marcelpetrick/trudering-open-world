@@ -37,7 +37,8 @@ export function cityPlayer(player: Player, { x, z }: XZ): CityPlayer {
   const { play } = player;
   const { picnic } = play;
   return {
-    ...{ who: player, x, z },
+    // Only the number: events and people keep it, and the tests read them as plain values.
+    ...{ who: { id: player.id }, x, z },
     walker: onFoot(player.place()) ? play.walker : undefined,
     car: (play.toss?.vehicle?.height ?? 0) > OVER_HEADS ? undefined : play.car,
     vehicle: play.vehicle.spec,

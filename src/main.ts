@@ -551,7 +551,7 @@ async function start() {
   const solids = createSolids({ ...world.solids, groundAt: world.heightAt });
   // What the parts of the game with files of their own share.
   const host = {
-    who: person,
+    who: { id: person.id },
     ...{
       guard,
       play,
