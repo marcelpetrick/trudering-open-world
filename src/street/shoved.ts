@@ -57,7 +57,7 @@ export interface Knock extends WreckHit {
   readonly index: number;
 }
 
-/** The vehicle of the player; a tank `crushes`. */
+/** The vehicle of a player; a tank `crushes`. */
 type PressingHull = Hull & { readonly crushes?: boolean };
 
 /** The height of a bumper (m), where cars touch. */
@@ -196,11 +196,11 @@ export function createParkedField<
     return freed !== undefined && wall({ ...at, ...freed }, { ...at, ...freed }) !== undefined;
   }
 
-  /** The car is an obstacle where it is now. False when the vehicle could not get out of it. */
-  function makeSolid({ id }: Wreck, hull: Hull | undefined): boolean {
+  /** The car is an obstacle where it is now. False when a vehicle could not get out of it. */
+  function makeSolid({ id }: Wreck, hulls: readonly Hull[]): boolean {
     const box = boxes[id] as CarBox;
     const item = solids.add(ringOf(box), 0, 0, "parked", { top: box.height });
-    if (hull && pinned(box, hull)) {
+    if (hulls.some((hull) => pinned(box, hull))) {
       solids.remove(item as Item);
       return false;
     }
@@ -209,23 +209,26 @@ export function createParkedField<
   }
 
   /**
-   * REQ-082: the tank presses down the cars under it. A car that it has left is solid again, as high
-   * as it still is, unless it is flat. Returns the cars that have changed.
+   * REQ-082: a tank presses down the cars under it. A car that every vehicle has left is solid again,
+   * as high as it still is, unless it is flat. Returns the cars that have changed.
    */
-  function pressCars(hull: PressingHull): Wreck[] {
-    const sides = { halfLength: hull.length / 2, halfWidth: hull.width / 2 };
+  function pressCars(hulls: readonly PressingHull[]): Wreck[] {
+    const isOn = (hull: Hull, box: CarBox) =>
+      boxContact({ ...hull, halfLength: hull.length / 2, halfWidth: hull.width / 2 }, box);
     return [...under].filter((car) => {
       const { id, press } = car;
       const box = boxes[id] as CarBox;
-      if (!boxContact({ ...hull, ...sides }, box)) {
+      const on = hulls.filter((hull) => isOn(hull, box));
+      if (on.length === 0) {
         under.delete(car);
         if (box.height <= FLAT_HEIGHT) return false;
-        makeSolid(car, undefined);
+        makeSolid(car, []);
         cleared.delete(id);
         return false;
       }
-      if (!press || !hull.crushes || isOver(hull, box) || !pressUnder(press, box, hull))
-        return false;
+      const pressing = on.filter((hull) => hull.crushes && !isOver(hull, box));
+      const flatter = pressing.filter((hull) => press && pressUnder(press, box, hull));
+      if (flatter.length === 0) return false;
       boxes[id] = { ...box, height: wreckHeight(car) };
       return true;
     });
@@ -295,22 +298,22 @@ export function createParkedField<
       return { index, x, y, z, speed: closingFor(speed, mass), dent: [0, -1, 0] };
     },
     /**
-     * One fixed step: the cars that moved, and their hits at walls. A `vehicle` in the air over one
-     * does not push it. One that `crushes` presses down the cars under it.
+     * One fixed step: the cars that moved, and their hits at walls. One of the `vehicles` in the air
+     * over a car does not push it. One that `crushes` presses down the cars under it.
      */
-    step(vehicle?: PressingHull): { slid: readonly Wreck[]; knocks: Knock[] } {
+    step(...vehicles: readonly PressingHull[]): { slid: readonly Wreck[]; knocks: Knock[] } {
       const slid = [...moving];
-      const flatter = vehicle ? pressCars(vehicle) : [];
+      const flatter = vehicles.length > 0 ? pressCars(vehicles) : [];
       const knocks: Knock[] = [];
       for (const car of slid) {
         const { body, id } = car;
         const before = boxes[id] as CarBox;
-        const hull = vehicle && !isOver(vehicle, before) ? vehicle : undefined;
+        const hulls = vehicles.filter((vehicle) => !isOver(vehicle, before));
         const wall = wallFor(before);
         keepUpright(body, groundAt);
         const events = [
           ...stepBody(body, { groundAt, wall }),
-          ...(hull ? makeRoom(car, hull) : []),
+          ...hulls.flatMap((hull) => makeRoom(car, hull)),
         ];
         boxes[id] = settled(car);
         for (const event of events) {
@@ -318,7 +321,7 @@ export function createParkedField<
           if (knock) knocks.push(knock);
         }
         if (!body.resting) continue;
-        if (makeSolid(car, hull)) moving.delete(car);
+        if (makeSolid(car, hulls)) moving.delete(car);
       }
       return { slid: [...slid, ...flatter], knocks };
     },

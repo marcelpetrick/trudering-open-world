@@ -154,9 +154,9 @@ export function createBreakScene(options: BreakSceneOptions) {
     breaks,
     /** REQ-067: a vehicle comes down on a parked car (see createParkedField). */
     press: (...hit: Parameters<Breakables["press"]>) => dent(breakables.press(...hit)),
-    /** One fixed step of everything that falls, slides or flies; `hull` is the player's vehicle. */
-    step(dt: number, hull?: Hull) {
-      const { moved, leaning, landed, slid, knocks } = breakables.step(dt, hull);
+    /** One fixed step of everything that falls, slides or flies; the `hulls` are the vehicles of the players. */
+    step(dt: number, ...hulls: readonly Hull[]) {
+      const { moved, leaning, landed, slid, knocks } = breakables.step(dt, ...hulls);
       moved.forEach(place);
       for (const one of leaning)
         options.setTreePose(one.tree, leanMatrix(one, one.lean, 1, heightAt, pose));

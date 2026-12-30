@@ -18,8 +18,9 @@ import { redHatchback, type VehicleSpec } from "./spec";
 type Pose = Pick<CarState, "x" | "z" | "heading">;
 type Changing<T> = { -readonly [K in keyof T]: T[K] };
 
-/** The wheels of the player's vehicle have the numbers 0 to 3, and those of other cars follow. */
-const OTHERS = 4;
+/** The wheels of a vehicle, and those of all players; the wheels of other cars have the next numbers. */
+const WHEELS = 4;
+const OTHERS = 4 * WHEELS;
 
 /** From this share of soft ground on, a slide tears up earth instead of leaving rubber. */
 const SOFT = 0.5;
@@ -37,20 +38,32 @@ const SMOKE = 26;
 /** A landing faster than this (m/s) raises dust and shakes the view. */
 const SOFT_LANDING = 3;
 
+/** The wheels of the vehicle of one player: what the marks and the smoke know about them. */
+export interface Wheels {
+  /** The number of the first one. */
+  readonly first: number;
+  /** The part of a puff of smoke that is still to come. */
+  carry: number;
+  /** The slide of the tail for the sound; undefined while the tyres grip. */
+  slide: Slide | undefined;
+}
+/** `player`: 0, 1, … as the number of the player. */
+export const newWheels = (player: number): Wheels => ({
+  ...{ first: WHEELS * player, carry: 0, slide: undefined },
+});
+
 export function createStunts(options: {
   readonly parent: Object3D;
   readonly groundAt: (x: number, z: number) => number;
   /** The share of grass and earth from 0 to 1; undefined while the map of it is not loaded. */
   readonly softAt: (x: number, z: number) => number | undefined;
   readonly effects: Pick<CarEffects, "puff" | "dust" | "bump">;
-  /** Where the picture is seen from; it moves. */
-  readonly eye: { readonly x: number; readonly z: number };
+  /** From where the players see the city now: one place for each view. */
+  readonly eyes: () => readonly { readonly x: number; readonly z: number }[];
 }) {
-  const { parent, groundAt, softAt, effects, eye } = options;
+  const { parent, groundAt, softAt, effects, eyes } = options;
   const marks = createTyreMarks(parent, groundAt);
   const random = createRandom(6606);
-  let carry = 0;
-  let slide: Slide | undefined;
   /** Used again for each wheel, so that a wheel needs no object of its own in each step. */
   const wheel: Changing<Mark> = {
     ...{ wheel: 0, x: 0, z: 0, look: "rubber", strength: 0, torn: 0 },
@@ -103,39 +116,42 @@ export function createStunts(options: {
     get tracks() {
       return marks.tracks;
     },
-    /** The slide of the tail for the sound; undefined while the tyres grip. */
-    get slide() {
-      return slide;
-    },
     /**
      * Another car on its wheels: a number of its own, and its place in this step. Before `step`.
      * The cars that no traffic has numbered have numbers below 0, and so do their wheels.
-     * Too far from the eye it leaves nothing, so the store stays free for what the player sees.
+     * Too far from each eye it leaves nothing, so the store stays free for what the players see.
      */
     follow(id: number, car: Pose): void {
-      if (Math.hypot(car.x - eye.x, car.z - eye.z) > MARKS_SHOW) return;
+      if (!eyes().some((eye) => Math.hypot(car.x - eye.x, car.z - eye.z) <= MARKS_SHOW)) return;
       markRear((id < 0 ? 0 : OTHERS) + 2 * id, car, redHatchback, ROLLING);
     },
-    /** One fixed step of the vehicle. */
-    step(dt: number, car: CarState, spec: VehicleSpec): void {
+    /**
+     * One fixed step of all marks of the city: those that rolled in it get longer, the others end.
+     * It comes after `drive` and `follow`.
+     */
+    step(dt: number): void {
+      marks.step(dt);
+    },
+    /** One fixed step of the vehicle of a player on its wheels. Before `step`. */
+    drive(wheels: Wheels, dt: number, car: CarState, spec: VehicleSpec): void {
       const { front, rear } = skidOf(car, spec);
       let soft: readonly boolean[] = [];
       if (!car.flight) {
         // On the street a tyre that grips leaves nothing, also while the other axle slides.
-        soft = markRear(2, car, spec, { rolls: true, hard: rear, soft: Math.max(front, rear) });
+        const slip = { rolls: true, hard: rear, soft: Math.max(front, rear) };
+        soft = markRear(wheels.first + 2, car, spec, slip);
         if (front > 0) {
           const ahead = spec.wheelBase - spec.rearAxleOffset;
           const sliding = { rolls: false, hard: front, soft: front };
-          mark(0, car, [ahead, spec.track / 2], spec, sliding);
-          mark(1, car, [ahead, -spec.track / 2], spec, sliding);
+          mark(wheels.first, car, [ahead, spec.track / 2], spec, sliding);
+          mark(wheels.first + 1, car, [ahead, -spec.track / 2], spec, sliding);
         }
       }
-      marks.step(dt);
       const speed = Math.abs(car.speed);
       // One tyre on the street is enough for a squeal.
-      slide = rear > 0 ? { slip: rear, speed, soft: soft.every(Boolean) } : undefined;
-      const puffs = emissionCount(SMOKE * rear, dt, carry);
-      carry = puffs.carry;
+      wheels.slide = rear > 0 ? { slip: rear, speed, soft: soft.every(Boolean) } : undefined;
+      const puffs = emissionCount(SMOKE * rear, dt, wheels.carry);
+      wheels.carry = puffs.carry;
       const travel = car.heading - (car.tyres?.slipAngle ?? 0);
       const velocity = [car.speed * Math.sin(travel), car.speed * Math.cos(travel)] as const;
       for (let puff = 0; puff < puffs.count; puff++)

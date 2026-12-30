@@ -7,6 +7,7 @@ import {
   boostReading,
   canBoost,
   FULL_BOOST,
+  restBoost,
   stepBoost,
   type BoostState,
 } from "../../../src/car/boost";
@@ -22,6 +23,16 @@ function run(state: BoostState, steps: number, held: boolean, can = true) {
   return { state, active };
 }
 const at = (charge: number): BoostState => ({ charge, active: false, locked: false });
+
+describe("REQ-104 the charge of a vehicle that nobody drives", () => {
+  it("is that of so many steps without the key", () => {
+    const { state } = run(FULL_BOOST, 300, true);
+    expect(restBoost(state, 0)).toBe(state);
+    expect(restBoost(state, -1)).toBe(state);
+    for (const steps of [1, 700, 1200, 5000])
+      expect(restBoost(state, steps)).toEqual(run(state, steps, false).state);
+  });
+});
 
 describe("REQ-085 the charge", () => {
   it("lasts for exactly 300 steps (5 s), and holding on starts nothing new", () => {

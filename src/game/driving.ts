@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
- * The driving in the game: the steps of the player's vehicle with all that it can run into, its
- * sounds, the repair and the camera behind it. The rules are in src/car/. The called car (REQ-071)
- * takes the steps of the vehicle while it drives by itself; what it does is in `call`.
+ * The driving of one player: the steps of their vehicle with all that it can run into, its sounds,
+ * the repair and the camera behind it. The rules are in src/car/. The called car (REQ-071) takes the
+ * steps of the vehicle while it drives by itself; what it does is in `call`.
+ * REQ-104: each player has a driving of their own. `move` is the step of the vehicle itself. Then
+ * src/game/vehicles.ts asks each driving, in its order, for what comes after it, and steps the city.
  */
 import { rollingNoise, trackSpeed } from "../audio/bridge";
 import type { GameAudio } from "../audio/facade";
@@ -12,22 +14,19 @@ import { collideCar } from "../car/collision";
 import { AHEAD, freeTurn, lookView, stepLook } from "../car/look";
 import { stepDamage, WHEEL_NAMES } from "../car/damage";
 import { createCarEvents, type EventGame, type EventOptions } from "../car/events";
-import { carTelemetry, type CarState } from "../car/physics";
+import { carTelemetry } from "../car/physics";
 import { canRepair, stepRepair } from "../car/repair";
 import { scrapeSources, scrapeVoice, type ScrapeSource } from "../car/scrape";
 import { limitCar, newCarSession, stepCarSession, type CarPose } from "../car/session";
-import type { createStunts } from "../car/stunts";
+import { newWheels, type createStunts } from "../car/stunts";
 import { wheelRotation } from "../car/wheelDamage";
-import { bodyHeading, bottomHeight } from "../cars/flight";
-import type { createPanelDebris } from "../fx/panelDebris";
-import type { createScrapeEffects } from "../fx/sparks";
 import type { Part } from "../guard/parts";
+import type { Rules } from "../modes/rules";
 import type { PeopleScene } from "../npc/scene";
 import { tankGround } from "../npc/tankGround";
-import type { FrameProfile } from "../perf/frameProfile";
 import type { Solids } from "../plane/solids";
-import type { createPoliceModel } from "../police/model";
 import type { Player } from "../players/player";
+import type { createPoliceModel } from "../police/model";
 import type { PoliceScene } from "../police/scene";
 import type { StreetLife } from "../street";
 import type { Breakables } from "../street/breakables";
@@ -40,12 +39,6 @@ import { carInput, looksBack, repairPressed, type TouchInput } from "./input";
 import { distanceToCar, DRIVERLESS, type Mode } from "./mode";
 import type { PlayerPlace } from "./playerPlace";
 import { RADIUS, STEP } from "./walker";
-
-/** REQ-081: a hit car leaves tracks from this speed (m/s) on, at most so high (m) above the ground. */
-const ROLLING = 0.3;
-const ON_WHEELS = 0.12;
-/** The numbers of the tracks of hit cars follow those of the police cars (squad.ts has up to 4). */
-const MOST_POLICE = 10;
 
 type World = Awaited<ReturnType<typeof loadWorld>>;
 type View = NonNullable<EventGame["play"]["chase"]>;
@@ -61,6 +54,8 @@ export interface DrivingGame extends EventGame {
     Pick<GameAudio, "crash" | "update" | "scrape" | "propeller" | "tracks" | "squeal" | "rolling">;
   readonly player: () => PlayerPlace;
   readonly solids: Pick<Solids, "prepare" | "touch" | "wall">;
+  /** What the mode of now allows. */
+  readonly rules: Pick<Rules, "repair" | "newCarAfterWreck">;
 }
 
 /** The car that comes to the player by itself (REQ-071). */
@@ -73,28 +68,27 @@ export interface CalledCar {
   step(): void;
 }
 
+/** What a step does with the vehicle: it flies back from the edge of the map, comes by itself, … */
+type Way = "thrown" | "called" | "drives" | "stands";
+
 export interface DrivingOptions extends Omit<EventOptions, "phases" | "placeCar"> {
+  /** The number of the player. */
+  readonly id: number;
   /** REQ-104: who drives: their keys, and their case at the police. */
   readonly who: Pick<Player, "play" | "actions">;
   readonly call: CalledCar;
-  readonly police: EventOptions["police"] & Pick<PoliceScene, "part" | "patrol" | "step">;
+  readonly police: EventOptions["police"] & Pick<PoliceScene, "part" | "patrol">;
   readonly policeModel: Pick<ReturnType<typeof createPoliceModel>, "dent"> | undefined;
   readonly breakables: EventOptions["breakables"] & Pick<Breakables, "grid" | "roofs">;
-  readonly breaking: EventOptions["breaking"] &
-    Pick<ReturnType<typeof createBreakScene>, "breaks" | "step">;
+  readonly breaking: EventOptions["breaking"] & Pick<ReturnType<typeof createBreakScene>, "breaks">;
   readonly streetLife: Pick<StreetLife, "showShoved" | "observeCar"> | undefined;
-  readonly panelDebris: EventOptions["panelDebris"] &
-    Pick<ReturnType<typeof createPanelDebris>, "step">;
-  readonly scrape: Pick<ReturnType<typeof createScrapeEffects>, "step">;
-  readonly stunts:
-    Pick<ReturnType<typeof createStunts>, "land" | "follow" | "step" | "slide"> | undefined;
+  readonly stunts: Pick<ReturnType<typeof createStunts>, "land" | "drive"> | undefined;
   /** After an error in the effects the last slide stays there (REQ-080). */
   readonly effectsPart: Pick<Part, "on">;
   /** Where the new car appears after a wreck. */
   readonly carSpawn: CarPose;
   /** Scene tests record each contact of the car. */
   readonly observe: ((obstacle: SceneObstacle, incomingSpeedMps: number) => void) | undefined;
-  readonly profile: FrameProfile | undefined;
   readonly notes: Pick<Notes, "show">;
   /** The time of the streets (ms), for the speed trap. */
   readonly now: () => number;
@@ -113,7 +107,7 @@ export interface DrivingOptions extends Omit<EventOptions, "phases" | "placeCar"
 
 export function createDriving(game: DrivingGame, options: DrivingOptions) {
   const { play, world, npcs, player } = game;
-  const { who, call, police, breakables, breaking, panelDebris, stunts, profile } = options;
+  const { who, call, police, breakables, stunts } = options;
   const touch = who.actions.touched;
   /** What the police have to do with this player; the patrol drives for the whole city. */
   const own = police.of(who);
@@ -128,6 +122,13 @@ export function createDriving(game: DrivingGame, options: DrivingOptions) {
   let repairCarry = 0;
   let repairing = false;
   let driving = false;
+  /** What this step does with the vehicle, and the view of the player when it began. */
+  let way: Way = "stands";
+  let view: Mode = "walk";
+  /** Where the vehicle was before this step, and whether it was no wreck there. */
+  let start = play.car;
+  let whole = true;
+  const wheels = newWheels(options.id);
   /** The turn of the view to a side without leaves, while an officer comes to the tank (REQ-095). */
   let aside: number | undefined;
   const walls: Pick<Solids, "touch"> = {
@@ -170,9 +171,8 @@ export function createDriving(game: DrivingGame, options: DrivingOptions) {
     });
   }
 
-  /** The pieces that fly, and the sparks and road marks of the loose bumpers (REQ-038). */
-  function stepLoose() {
-    panelDebris.step(STEP);
+  /** The loose bumpers that drag over the road now, for the sparks and the scratches (REQ-038). */
+  function drag() {
     scraping =
       play.session.wreck === undefined && play.vehicle.panelsComeOff && !play.car.flight
         ? scrapeSources(
@@ -181,42 +181,7 @@ export function createDriving(game: DrivingGame, options: DrivingOptions) {
             world.roads?.surfaceAt ?? (() => "carriageway"),
           )
         : [];
-    options.scrape.step(STEP, scraping);
-  }
-
-  /** REQ-081: the police cars, and hit cars on their wheels, leave tracks on soft ground too. */
-  function followOthers() {
-    if (!stunts) return;
-    police.patrol?.places.forEach((pose, i) => {
-      if (pose) stunts.follow(i, pose);
-    });
-    for (const { id, body } of npcs.of((people) => people.simulation.wrecks)) {
-      const rolls = body.face === "wheels" && Math.hypot(body.vx, body.vz) > ROLLING;
-      if (!rolls || bottomHeight(body, world.heightAt) > ON_WHEELS) continue;
-      stunts.follow(id < 0 ? id : MOST_POLICE + id, {
-        x: body.x,
-        z: body.z,
-        heading: bodyHeading(body),
-      });
-    }
-  }
-
-  /** What each step of the vehicle has after it: what breaks, the tracks, the police, the errands. */
-  function stepOthers(view: Mode) {
-    const { length, width, crushes } = play.vehicle.spec;
-    profile?.begin("breakables");
-    // The type of the step does not ask for `crushes`, but the cars under a tank do (shoved.ts).
-    const hull = { ...play.car, length, width, crushes };
-    breaking.step(STEP, hull);
-    if (view === "car") options.readSoftGround();
-    followOthers();
-    stunts?.step(STEP, play.car, play.vehicle.spec);
-    profile?.end("breakables");
-    profile?.begin("police");
-    police.step();
-    profile?.end("police");
-    // On foot the steps of the walker, which come after these, step the errands.
-    if (view !== "walk") options.stepErrands();
+    return scraping;
   }
 
   /** The touch controls; the button of the boost presses the gas pedal too (REQ-085). */
@@ -231,7 +196,7 @@ export function createDriving(game: DrivingGame, options: DrivingOptions) {
   const canBreak = () => play.vehicle.spec.damageShare > 0;
 
   /** The step of the vehicle with what it runs into on the map. */
-  function stepSession(view: Mode) {
+  function stepSession() {
     const { vehicle } = play;
     const { spec } = vehicle;
     // The end of an arrest puts the player on foot in the middle of a frame (REQ-061).
@@ -244,8 +209,10 @@ export function createDriving(game: DrivingGame, options: DrivingOptions) {
       stepCarSession(play.session, boost?.step(play.car, wished) ?? wished, breakables.grid, {
         breaks: events.breaks,
         spawn: options.carSpawn,
-        // The new car appears only when the player does not stand on its spot.
-        canRespawn: distanceToCar(play.walker, options.carSpawn, spec) > RADIUS,
+        // The new car appears only when the player does not stand on its spot, and by the rules.
+        canRespawn:
+          game.rules.newCarAfterWreck &&
+          distanceToCar(play.walker, options.carSpawn, spec) > RADIUS,
         observe: options.observe,
         // Half the drive force off the asphalt carriageway (REQ-027).
         surfaceAt: world.roads?.surfaceAt,
@@ -267,11 +234,11 @@ export function createDriving(game: DrivingGame, options: DrivingOptions) {
   }
 
   /** The speed trap sees who drives past it. */
-  function passTrap(before: CarState) {
+  function passTrap() {
     const hit = options.streetLife?.observeCar(
-      before,
+      start,
       play.car,
-      before.speed,
+      start.speed,
       options.now(),
       play.car.speed,
     );
@@ -294,7 +261,7 @@ export function createDriving(game: DrivingGame, options: DrivingOptions) {
   }
 
   /** The police cars are solid too; the way out of them never leads into a wall. */
-  function meetPolice(start: CarState) {
+  function meetPolice() {
     const { spec } = play.vehicle;
     const stopped =
       play.session.wreck === undefined ? police.patrol?.stopCar(play.car, spec) : undefined;
@@ -307,72 +274,84 @@ export function createDriving(game: DrivingGame, options: DrivingOptions) {
     play.session = { ...play.session, car: limitCar(start, clear, contains) };
   }
 
-  function stepVehicle(view: Mode) {
-    const start = play.car;
-    const whole = play.session.wreck === undefined;
-    stepSession(view);
+  /** The vehicle drives, rolls or burns by itself, with its damage. */
+  function drive() {
+    start = play.car;
+    whole = play.session.wreck === undefined;
+    stepSession();
     const { spec } = play.vehicle;
     const intact = play.session.wreck === undefined;
     if (intact && play.car.speed !== 0 && !spec.tracks && !play.car.flight) thump();
-    stepLoose();
-    if (view === "car" && whole && intact) passTrap(start);
-    meetTraffic();
-    meetPolice(start);
-    play.vehicle.ride?.(play.car, world.heightAt);
-    stepOthers(view);
   }
 
   /**
-   * The fixed steps of the vehicle with its damage. One that was left while it rolled brakes to a
-   * stop by itself, the handbrake on; a wreck burns out and a new car appears at the spawn.
+   * The step of the vehicle itself. One that was left while it rolled brakes to a stop by itself, the
+   * handbrake on; a wreck burns out and, where the rules say so, a new car appears at the spawn.
    */
-  function move({ steps, view }: Pick<PlayerMoment, "steps" | "view">) {
-    profile?.begin("car");
+  function move(now: Pick<PlayerMoment, "steps" | "view">) {
+    ({ view } = now);
     // Anything else that happens to the player ends the drive of the called car.
     const waits = view === "walk" && !play.chute && !play.toss?.figure && !own.holds;
     if (!waits || play.session.wreck !== undefined) call.cancel();
+    // It flies over everything, and nothing hurts it (REQ-102).
     const thrown = play.toss?.vehicle;
-    if (thrown) {
-      // It flies over everything, and nothing hurts it (REQ-102).
-      for (let step = 0; step < steps; step++) {
-        thrown.step();
-        stepLoose();
-        stepOthers(view);
-      }
-    } else if (call.drives()) {
-      for (let step = 0; step < steps; step++) {
-        call.step();
-        stepLoose();
-        stepOthers(view);
-      }
-    } else if (
+    const goes =
       view === "car" ||
       play.car.speed !== 0 ||
-      play.car.flight ||
-      play.session.wreck !== undefined
-    ) {
-      for (let step = 0; step < steps; step++) stepVehicle(view);
-    } else {
-      for (let step = 0; step < steps; step++) {
-        stepLoose();
-        stepOthers(view);
-      }
-      if (play.session.damage.contacts.size > 0) {
-        const { state } = stepDamage(play.session.damage, undefined, steps * STEP);
-        play.session = { ...play.session, damage: state };
-      }
-    }
-    if (steps > 0) place(steps * STEP);
-    play.vehicle.showDamage(play.session.damage, steps * STEP, events.separation);
-    play.vehicle.seat(player().state === "car" && play.session.wreck === undefined && !own.out);
-    profile?.end("car");
+      play.car.flight !== undefined ||
+      play.session.wreck !== undefined;
+    way = thrown ? "thrown" : call.drives() ? "called" : goes ? "drives" : "stands";
+    if (now.steps === 0) return;
+    if (way === "thrown") thrown?.step();
+    else if (way === "called") call.step();
+    else if (way === "drives") drive();
+  }
+
+  /** The speed trap, the traffic and the police cars, for a vehicle that drives. */
+  function meet() {
+    if (way !== "drives") return;
+    if (view === "car" && whole && play.session.wreck === undefined) passTrap();
+    meetTraffic();
+    meetPolice();
   }
 
   return {
+    /** The number of the player. */
+    id: options.id,
+    play,
     events,
     place,
     reset,
     move,
+    drag,
+    meet,
+    /** The springs and the wheels follow the ground where the vehicle stands after all contacts. */
+    ride() {
+      if (way === "drives") play.vehicle.ride?.(play.car, world.heightAt);
+    },
+    /** The outline of the vehicle that pushes trunks and shoved cars away; a tank `crushes`. */
+    get hull() {
+      const { length, width, crushes } = play.vehicle.spec;
+      return { ...play.car, length, width, crushes };
+    },
+    /** What its tyres leave on the ground (REQ-066, REQ-081). */
+    track() {
+      if (view === "car") options.readSoftGround();
+      stunts?.drive(wheels, STEP, play.car, play.vehicle.spec);
+    },
+    /** The end of the step: the errands, and the vehicle drawn where it is now, with its driver. */
+    stand({ steps }: Pick<PlayerMoment, "steps">) {
+      const seconds = steps * STEP;
+      // On foot the steps of the walker, which come after these, step the errands.
+      if (steps > 0 && view !== "walk") options.stepErrands();
+      if (way === "stands" && play.session.damage.contacts.size > 0) {
+        const { state } = stepDamage(play.session.damage, undefined, seconds);
+        play.session = { ...play.session, damage: state };
+      }
+      if (steps > 0) place(seconds);
+      play.vehicle.showDamage(play.session.damage, seconds, events.separation);
+      play.vehicle.seat(player().state === "car" && play.session.wreck === undefined && !own.out);
+    },
     /** The player sits in the vehicle, since the last sounds. */
     get driving() {
       return driving;
@@ -428,12 +407,13 @@ export function createDriving(game: DrivingGame, options: DrivingOptions) {
       audio.scrape(scrapeVoice(dragging ? play.car.speed : 0, dragging?.surface ?? "other"));
       audio.tracks(driving ? trackSpeed(spec, play.car) : undefined);
       audio.rolling(driving ? rollingNoise(spec, play.car, surface) : undefined);
-      audio.squeal(driving && options.effectsPart.on ? stunts?.slide : undefined);
+      audio.squeal(driving && options.effectsPart.on ? wheels.slide : undefined);
     },
 
     /** REQ-030: hold R in the car or within 4 m of it: from 0 to 100 % in 3 s. */
     repair: ({ seconds, view }: Pick<PlayerMoment, "seconds" | "view">) => {
       repairing =
+        game.rules.repair &&
         repairPressed(who) &&
         canBreak() &&
         !own.busy &&

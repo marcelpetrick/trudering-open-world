@@ -5,7 +5,9 @@ import { FREE_ROAM } from "../../../src/modes/rules";
 
 it("REQ-104 one player in the open city may do everything", () => {
   const { seats, actions, ...rest } = FREE_ROAM;
-  expect(rest).toEqual({ repair: true, newCarAfterWreck: true, question: true });
+  expect(rest).toEqual({
+    ...{ repair: true, newCarAfterWreck: true, question: true, boostInVehicle: false },
+  });
   expect([...seats]).toEqual(SEATS);
   expect([...actions]).toEqual(ACTION_IDS);
 });

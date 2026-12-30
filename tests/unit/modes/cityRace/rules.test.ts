@@ -10,6 +10,10 @@ it("has no repair, no new car after a wreck and no question of the police", () =
   expect([repair, newCarAfterWreck, question]).toEqual([false, false, false]);
 });
 
+it("keeps the charge of the boost in the vehicle (design, section 11, correction 3)", () => {
+  expect(CITY_RACE_RULES.boostInVehicle).toBe(true);
+});
+
 it("is run on foot and in every vehicle, and nowhere else", () => {
   const { seats } = CITY_RACE_RULES;
   expect([...seats].sort()).toEqual(["walk", ...VEHICLES.map(({ id }) => id)].sort());

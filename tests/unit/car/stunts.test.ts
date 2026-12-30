@@ -5,7 +5,7 @@ import { Group } from "three";
 import { expect, test, vi } from "vitest";
 import type { CarState } from "../../../src/car/physics";
 import { buggy, redHatchback, tank, type VehicleSpec } from "../../../src/car/spec";
-import { createStunts } from "../../../src/car/stunts";
+import { createStunts, newWheels } from "../../../src/car/stunts";
 import type { Particle } from "../../../src/fx/particles";
 
 const gripping = {
@@ -35,17 +35,40 @@ function setup({ soft }: { soft: number | undefined } = { soft: 0 }) {
   };
   const softAt = vi.fn((): number | undefined => soft);
   const eye = { x: 0, z: 0 };
-  const stunts = createStunts({
+  const eyes = [eye];
+  const city = createStunts({
     parent: new Group(),
     groundAt: () => 2,
     softAt,
     effects,
-    eye,
+    eyes: () => eyes,
   });
+  const wheels = newWheels(0);
+  /** The marks of the city with one vehicle. */
+  const stunts = {
+    mesh: city.mesh,
+    follow: (id: number, car: Parameters<typeof city.follow>[1]) => {
+      city.follow(id, car);
+    },
+    land: (car: CarState, spec: VehicleSpec, speed: number) => city.land(car, spec, speed),
+    get marks() {
+      return city.marks;
+    },
+    get tracks() {
+      return city.tracks;
+    },
+    get slide() {
+      return wheels.slide;
+    },
+    step(dt: number, car: CarState, spec: VehicleSpec) {
+      city.drive(wheels, dt, car, spec);
+      city.step(dt);
+    },
+  };
   const drive = (steps: number, locked: boolean, slipAngle = 0) => {
     for (let i = 0; i < steps; i++) stunts.step(1 / 60, at(i / 3, locked, slipAngle), redHatchback);
   };
-  return { stunts, effects, puffs, drive, softAt, eye };
+  return { stunts, city, effects, puffs, drive, softAt, eye, eyes };
 }
 
 test("a slide of the tail leaves marks and smoke and is heard; grip leaves nothing", () => {
@@ -221,6 +244,36 @@ test("REQ-081 a car farther from the eye than its tracks show leaves none", () =
   eye.x = 100;
   pass(200);
   expect(stunts.tracks).toBe(38);
+});
+
+test("REQ-104 a car near the eye of the second view leaves its tracks too", () => {
+  const { stunts, eyes } = setup({ soft: 1 });
+  eyes.push({ x: 300, z: 0 });
+  for (let i = 0; i < 60; i++) {
+    stunts.follow(7, { x: 310, z: i / 6, heading: 0 });
+    stunts.step(1 / 60, { ...at(0, false), speed: 0 }, redHatchback);
+  }
+  expect(stunts.tracks).toBe(38);
+});
+
+test("REQ-104 the vehicles of two players leave marks of their own, each with its slide", () => {
+  const { city, puffs } = setup();
+  const [red, blue] = [newWheels(0), newWheels(1)];
+  for (let i = 0; i < 31; i++) {
+    city.drive(red, 1 / 60, at(i / 3, true), redHatchback);
+    city.drive(blue, 1 / 60, { ...at(i / 3, i > 15), x: 30 }, redHatchback);
+    city.follow(0, { x: 60, z: i / 3, heading: 0 });
+    city.step(1 / 60);
+  }
+  // Two strips of 15 pieces behind the first one, and two of 7 behind the other one.
+  expect(city.marks).toBe(30 + 14);
+  expect([red.slide?.slip, blue.slide?.slip]).toEqual([1, 1]);
+  city.drive(blue, 1 / 60, { ...at(10, false), x: 30 }, redHatchback);
+  expect([red.slide?.slip, blue.slide]).toEqual([1, undefined]);
+  // The smoke of one does not wait for that of the other: 26 a second from each rear wheel.
+  const of = (x: number) => puffs.filter((puff) => Math.abs(puff.x - x) < 5).length;
+  expect(of(0)).toBe(2 * Math.floor((26 * 31) / 60));
+  expect(of(30)).toBe(2 * Math.floor((26 * 15) / 60));
 });
 
 test("REQ-080 hidden marks count as gone: the effects hide them when their part goes off", () => {

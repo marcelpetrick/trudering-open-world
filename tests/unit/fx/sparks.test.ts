@@ -148,6 +148,20 @@ test("REQ-038 the corner scratches a line on the asphalt; the oldest marks go fi
   expect(position.getZ(0)).toBeGreaterThan(100);
 });
 
+test("REQ-104 the bumpers of two vehicles scratch a line each, and none from one to the other", () => {
+  const effects = createScrapeEffects(new Group(), () => 0);
+  const both = (z: number) => {
+    effects.step(1 / 60, [source({ z })], [source({ x: 1.5, z: z + 0.2 })]);
+  };
+  both(0);
+  expect(effects.marks).toBe(0);
+  both(0.5);
+  expect(effects.marks).toBe(2);
+  // The first one stops; the other line goes on.
+  effects.step(1 / 60, [], [source({ x: 1.5, z: 1.2 })]);
+  expect(effects.marks).toBe(3);
+});
+
 test("REQ-041 a post hit throws a burst of sparks along the hit, up and to all sides", () => {
   const random = createRandom(5);
   const sparks = Array.from({ length: 200 }, () =>

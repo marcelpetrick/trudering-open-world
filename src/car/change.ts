@@ -20,6 +20,7 @@ import {
 import { RADIUS } from "../game/walker";
 import { colourOf, createCarPaint, FIRST_COLOUR, type CarColour } from "../missions/paint";
 import type { PoliceScene } from "../police/scene";
+import type { Rules } from "../modes/rules";
 import { markMovers } from "../shadows";
 import type { Breakables } from "../street/breakables";
 import type { Breaks } from "./breakThrough";
@@ -170,6 +171,7 @@ export const ofMenu = ({ vehicle, parked }: Pick<Play, "vehicle" | "parked">) =>
 
 /** What a change needs of the game. */
 export interface ChangeGame {
+  readonly rules: Pick<Rules, "repair">;
   readonly play: Play;
   readonly bodiesNow: BodiesNow;
   readonly placeWalker: (spot: Spot, heading: number) => void;
@@ -194,11 +196,12 @@ export interface ChangeOptions {
  * that has not loaded yet comes later; until then the old one stays, and only the last wish counts.
  */
 export function createVehicleChange(
-  { play, bodiesNow, placeWalker }: ChangeGame,
+  game: ChangeGame,
   { garage, police, breakables, breaking, canStand, ...car }: ChangeOptions,
 ) {
+  const { play, bodiesNow, placeWalker } = game;
   let wish: VehicleSpec | undefined;
-  /** The damage that the next vehicle takes over in a chase, as nothing hurts the bicycle. */
+  /** The damage that the next vehicle takes over, as nothing hurts the bicycle (see `change`). */
   let owed: DamageState | undefined;
 
   /** The new vehicle, whole, where the old one stands. */
@@ -244,7 +247,8 @@ export function createVehicleChange(
   function change(next: VehicleSpec): VehicleProblem | undefined {
     const { problem, aside } = look(next);
     if (problem) return problem;
-    stand(garage.swap(play.vehicle, next), police.patrol?.flashing ? "same" : "whole");
+    const keeps = police.patrol?.flashing === true || !game.rules.repair;
+    stand(garage.swap(play.vehicle, next), keeps ? "same" : "whole");
     if (aside && aside !== play.walker) placeWalker(aside, play.walker.heading);
     return undefined;
   }

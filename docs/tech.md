@@ -949,7 +949,7 @@ flowchart TB
     police["<b>Police</b><br/>[Component: police/scene.ts]<br/>Chase, catch, empty police cars"]
     people["<b>Traffic</b><br/>[Component: npc/]<br/>Cars on the lanes and their drivers"]
     parked["<b>Parked cars</b><br/>[Component: street/breakables.ts]<br/>What stands in the street and breaks"]
-    driving["<b>Driving</b><br/>[Components: game/driving.ts, car/events.ts]<br/>The steps of the vehicle and their events"]
+    driving["<b>Driving</b><br/>[Components: game/driving.ts, game/vehicles.ts, car/events.ts]<br/>The steps of the vehicle, what it meets, and their events"]
     play["<b>Shared state</b><br/>[Component: game/play.ts]<br/>Mode, vehicle, own vehicle, walker, race, flight back"]
   end
   main -->|"asks first when F is pressed, and has it give a borrowed bicycle back"| take
@@ -1037,7 +1037,7 @@ The diagrams are Mermaid flowcharts with the C4 level in the text above and the 
 |---|---|---|
 | `Player` | [player.ts](../src/players/player.ts) | One person: `actions` (their keys), `play` (their state), `place()`, `seat()`, `held()`, `called()`, `placeWalker()`, `notes`, `gauges`. `id` is a name for a map or a file. Never compare it with a number. |
 | `View` | [view.ts](../src/views/view.ts) | One rectangle of the canvas: `player` (whom it follows), `camera`, `rectangle` (shares of the canvas), `page` (the box of its display). |
-| `Rules` | [rules.ts](../src/modes/rules.ts) | What the mode of now allows: `repair`, `newCarAfterWreck`, `question`, `seats`, `actions`. `FREE_ROAM` allows everything. |
+| `Rules` | [rules.ts](../src/modes/rules.ts) | What the mode of now allows: `repair`, `newCarAfterWreck`, `boostInVehicle` (the charge of the boost belongs to the vehicle and not to the player), `question`, `seats`, `actions`. `FREE_ROAM` allows everything. |
 | owner | [owner.ts](../src/players/owner.ts) | `ownerOf(players, vehicle)` gives the player whose vehicle it is, and `mayTake(players, vehicle, player)` says who may get in. A vehicle belongs to who sits in it. The one in `play.keeps` is theirs also when it stands empty. |
 
 **How a feature asks.** Each example stands in a function that gets `game: Game`.
@@ -1113,6 +1113,35 @@ The diagrams are Mermaid flowcharts with the C4 level in the text above and the 
 `game.view` keeps its name and is something else: it adds values to `window.__game` for the browser tests. `game.views` are the pictures.
 
 **A part that knows one player still** calls `soloPlayer(game)` or `soloView(game)`. They give the first of the list. [The border test](../tests/unit/moduleBorders.test.ts) lists these files. When you make a part ready for two players, take the call away and its file out of the list. Do not add a file.
+
+**The vehicles of the players.** Each step has two slots, one after the other:
+
+1. `car`, once for each player: [driving.ts](../src/game/driving.ts) moves the vehicle of this player, and nothing else.
+2. `vehicles`, once for the city: [vehicles.ts](../src/game/vehicles.ts) steps the flying pieces and sparks. Then each vehicle meets the traffic and the police, and the vehicles meet each other. Then come fences, trees and shoved cars, the tracks and the police. At the end each vehicle is drawn where it is.
+
+To add the vehicle of a second player:
+
+1. Load [ownModels.ts](../src/car/ownModels.ts) and [contact.ts](../src/car/contact.ts) with `import()`, so that the start code does not grow.
+2. Make the vehicle. The answer has the `vehicle`, `session` and `keeps` for `createPlay`:
+
+   ```ts
+   const models = createOwnModels({ group: garage.group, compile, heightAt });
+   const own = await models.make(player.id, "hatchback", "blue", { x, z, heading });
+   ```
+
+3. Give the player a driving with a number of their own, and let it join:
+
+   ```ts
+   vehicles.join(createDriving(hostOfPlayer, { ...options, id: player.id }));
+   vehicles.meet(createContacts({ grid: () => breakables.grid, contains }));
+   ```
+
+**The contact of two vehicles of players** ([contact.ts](../src/car/contact.ts), [test](../tests/unit/car/contact.test.ts)). Both are solved at once from the same state, so the order of the players changes nothing.
+
+- **Shape.** The same test of two boxes as with other cars. The lighter vehicle gives way more, and never into a wall.
+- **Push.** The speed goes from one to the other by their masses, also to a vehicle that stands. The tank pushes a car away and hardly slows down.
+- **Damage.** From 5 km/h on, as in a crash with the traffic: once for each hit, and again after 1 s without contact. The lighter vehicle takes more.
+- **No contact** for a vehicle that flies over the other one, or that the edge of the map throws back. A wreck can be pushed, and nothing hurts it. A bicycle moves no car.
 
 **What keeps the borders:**
 

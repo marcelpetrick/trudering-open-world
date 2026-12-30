@@ -5,6 +5,7 @@ import { Group } from "three";
 import { expect, it, vi } from "vitest";
 import { FLIGHT_STEPS } from "../../../src/border/arc";
 import { createTakeCar, type TakeGame, type TakeOptions } from "../../../src/game/takeCar";
+import { FREE_ROAM } from "../../../src/modes/rules";
 import type { TakeableCar } from "../../../src/npc/simulation";
 import { asVehicle, fakeVehicle } from "../game/flatGame";
 import { lawOf } from "../game/players";
@@ -31,7 +32,7 @@ async function crossing(crossAt: number) {
   };
   const taking = createTakeCar(
     {
-      ...{ play, guard: parts, npcs: { now: { simulation } } },
+      ...{ play, guard: parts, npcs: { now: { simulation } }, rules: FREE_ROAM },
       ...{ audio: { vehicle: vi.fn() }, sight: { canSee: () => true } },
       world: { collider: { insideFootprint: () => false } },
     } as unknown as TakeGame,

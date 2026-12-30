@@ -22,6 +22,7 @@ import type { Play } from "../../../src/game/play";
 import { VEHICLE_STORAGE_KEY } from "../../../src/game/vehicleChoice";
 import { CAR_COLOURS, PAINT_STORAGE_KEY } from "../../../src/missions/paint";
 import { createParts } from "../../../src/guard/parts";
+import { FREE_ROAM } from "../../../src/modes/rules";
 import { MOVER_LAYER } from "../../../src/shadows";
 import { withParkedCars } from "../../../src/street/parkedCars";
 import { asVehicle, fakeVehicle, flatGame } from "../game/flatGame";
@@ -335,9 +336,10 @@ async function changeOf(
   start: Partial<Play> = {},
   more: Partial<ChangeOptions> = {},
   world?: Parameters<typeof flatGame>[0],
+  rules = FREE_ROAM,
 ) {
   const { garage, ...late } = await garageOf();
-  const game = flatGame(world, { vehicle: garage.first, ...start });
+  const game = { ...flatGame(world, { vehicle: garage.first, ...start }), rules };
   const { play } = game;
   const order: string[] = [];
   const applied: Step[] = [];
@@ -466,6 +468,14 @@ describe("REQ-058 another vehicle in place of the old one", () => {
       expect(play.session.damage.health).toBe(health);
     },
   );
+
+  it("is no repair either where the rules know none (REQ-104)", async () => {
+    const fresh = newCarSession({ x: 0, z: 0, heading: 0 });
+    const session = { ...fresh, damage: { ...fresh.damage, health: 40 } };
+    const { change, play } = await changeOf({ session }, {}, {}, { ...FREE_ROAM, repair: false });
+    void change("buggy");
+    expect(play.session.damage.health).toBe(40);
+  });
 
   it("has the damage of the own vehicle in a chase, not that of a borrowed bicycle (REQ-101)", async () => {
     const fresh = newCarSession({ x: 0, z: 0, heading: 0 });

@@ -119,7 +119,9 @@ export const STEP_ORDER = [
   // The charge of the boost goes into the input of the car (REQ-085).
   { name: "boost", ...PLAYER, open: true },
   // Before the walker, who makes way for it. A car left rolling goes on in every view.
-  { name: "car", ...PLAYER },
+  { name: "car", ...PLAYER, section: "car" },
+  // Then what the vehicles of all players meet, once: each other, the traffic, what breaks (REQ-104).
+  { name: "vehicles", ...CITY, section: "car" },
   // The guests of the bus and the balloons meet the vehicle where it is now (REQ-090, REQ-096).
   { name: "riders", ...CITY, ...OUTSIDE, scenes: false, open: true },
   { name: "throws", ...CITY, ...OUTSIDE, scenes: false, open: true },

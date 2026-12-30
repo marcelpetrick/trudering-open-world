@@ -162,6 +162,23 @@ describe("REQ-059 a felled tree and the car", () => {
     expect(inside(fallen, { ...on, speed: 0, steerAngle: 0 }, redHatchback)).toBe(false);
     expect(field.step(STEP, on).moved).toEqual([]);
   });
+
+  it("gives way to each of two vehicles, in both orders of the list (REQ-104)", () => {
+    const away = { ...spawn, z: -20, length: 4, width: 1.8 };
+    const shiftAfter = (turned: boolean) => {
+      const { fallen, field } = lying();
+      const [tx, tz] = fallen.state.toward;
+      const on = { x: fallen.x + tx * 5, z: fallen.z + tz * 5, heading: 0, length: 4, width: 1.8 };
+      const both = turned ? [on, away] : [away, on];
+      expect(field.step(STEP, away, { ...away, x: 9 }).moved).toEqual([]);
+      expect(field.step(STEP, ...both).moved).toEqual([fallen]);
+      expect(inside(fallen, { ...on, speed: 0, steerAngle: 0 }, redHatchback)).toBe(false);
+      // In the air it pushes nothing, and the other one still does.
+      expect(field.step(STEP, { ...on, flight: { above: 9 } }, away).moved).toEqual([]);
+      return fallen.shift;
+    };
+    expect(shiftAfter(true)).toEqual(shiftAfter(false));
+  });
 });
 
 /** A tree of 16 m at (0, 6) that fell for so many steps without a car near it afterwards. */
@@ -330,7 +347,7 @@ describe("REQ-059 the work of a step stays flat over a long drive", () => {
     const far = { ...on, z: 500 };
     const looked = (hull?: typeof on) => {
       vi.mocked(trunk.mayTouch).mockClear();
-      field.step(STEP, hull);
+      field.step(STEP, ...(hull ? [hull] : []));
       return vi.mocked(trunk.mayTouch).mock.calls.length;
     };
     expect(looked(far)).toBe(60);

@@ -568,6 +568,20 @@ describe("REQ-059 a parked car", () => {
       expect(field.roofs().map(({ id }) => id)).toEqual([0]);
     });
 
+    it("stays down while one of two vehicles is on it, and each of them presses (REQ-104)", () => {
+      const { field, at, press } = under(15.6);
+      const tankAt = (z: number) => ({ x: 0, z, heading: 0, length, width, crushes });
+      const far = { ...tankAt(-20), crushes: false };
+      // The second one of the list still stands there.
+      field.step(STEP, far, tankAt(15.6));
+      expect(at()).toBeUndefined();
+      const before = press.version;
+      field.step(STEP, far, tankAt(18));
+      expect(press.version).toBeGreaterThan(before);
+      field.step(STEP, far, tankAt(5));
+      expect(at()).toBeDefined();
+    });
+
     it("is not pressed by the red car, nor by a tank in the air", () => {
       expect(under(40, { crushes: false }).press.version).toBe(0);
       expect(under(40, { crushes, flight: { above: 3 } }).press.version).toBe(0);

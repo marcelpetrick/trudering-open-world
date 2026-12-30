@@ -105,21 +105,24 @@ describe("the order of the parts", () => {
     ];
     expect(take()).toEqual([
       ...BEGINNING,
-      ...["nearDoor", "picnic", "solids", "car", "walker", "arrestView"],
+      ...["nearDoor", "picnic", "solids", "car", "vehicles", "walker"],
+      "arrestView",
       ...common,
     ]);
     now.view = "car";
     frame.step(STEP, 1, 0);
     expect(take()).toEqual([
       ...BEGINNING,
-      ...["nearDoor", "picnic", "solids", "car", "chase", "arrestView"],
+      ...["nearDoor", "picnic", "solids", "car", "vehicles", "chase"],
+      "arrestView",
       ...common,
     ]);
     now.view = "fly";
     frame.step(STEP, 1, 0);
     expect(take()).toEqual([
       ...BEGINNING,
-      ...["nearDoor", "picnic", "plane", "solids", "car", "arrestView"],
+      ...["nearDoor", "picnic", "plane", "solids", "car", "vehicles"],
+      "arrestView",
       ...common,
     ]);
   });
@@ -162,7 +165,7 @@ describe("the order of the parts", () => {
     frame.step(STEP, 1, 0);
     expect(take()).toEqual([
       ...BEGINNING,
-      ...["car", "rooms", "police", "crowsRest", "lineInside", "mix"],
+      ...["car", "vehicles", "rooms", "police", "crowsRest", "lineInside", "mix"],
     ]);
     expect([moments.door?.indoors, moments.car?.indoors]).toEqual([false, true]);
     frame.draw();
@@ -277,8 +280,21 @@ describe("the scenes of the tests", () => {
     const { frame, take } = game({ scenes: true });
     frame.step(STEP, 1, 0);
     expect(take()).toEqual([
-      ...["clock", "sight", "posts", "input", "picnic", "solids", "car", "walker", "sounds"],
-      ...["repair", "line", "figure", "cats", "streets", "focus", "sun", "people", "mix"],
+      ...["clock", "sight", "posts", "input", "picnic", "solids", "car"],
+      ...[
+        "vehicles",
+        "walker",
+        "sounds",
+        "repair",
+        "line",
+        "figure",
+        "cats",
+        "streets",
+        "focus",
+        "sun",
+        "people",
+        "mix",
+      ],
     ]);
     frame.draw();
     expect(take()).toEqual([
@@ -422,7 +438,17 @@ describe("the profile", () => {
     const { frame, now, sections } = game();
     frame.loop(0)(20);
     expect(sections).toEqual([
-      ...["+update", "+walker", "-walker", "+cats", "-cats", "+streets", "-streets"],
+      ...[
+        "+update",
+        "+car",
+        "-car",
+        "+walker",
+        "-walker",
+        "+cats",
+        "-cats",
+        "+streets",
+        "-streets",
+      ],
       ...["+crows", "-crows", "+npc", "-npc", "-update", "+draw", "+trees", "-trees"],
       ...["+streetView", "-streetView", "+roads", "-roads", "+figure", "-figure"],
       ...["+map", "-map", "+render", "-render", "-draw"],
@@ -470,7 +496,7 @@ describe("REQ-045 the open slots, which a feature fills from its own file", () =
     const { frame, take } = full();
     frame.step(STEP, 1, 0);
     expect(places(take())).toEqual([
-      ...["input (honk)", "solids (boost)", "car (riders)", "(riders) (throws)"],
+      ...["input (honk)", "solids (boost)", "vehicles (riders)", "(riders) (throws)"],
       ...["(throws) (race)", "police (checks)"],
       ...["people (wildlife)", "mix (governor)"],
     ]);
@@ -488,7 +514,7 @@ describe("REQ-045 the open slots, which a feature fills from its own file", () =
     now.indoors = true;
     frame.step(STEP, 1, 0);
     expect(places(take())).toEqual([
-      ...["input (honk)", "(honk) (boost)", "car (race)", "police (checks)", "mix (governor)"],
+      ...["input (honk)", "(honk) (boost)", "vehicles (race)", "police (checks)", "mix (governor)"],
     ]);
     frame.draw();
     expect(places(take())).toEqual([
@@ -625,11 +651,21 @@ describe("REQ-104 one pass of the list for each step", () => {
 
   it("the parts take turns after each step, and what is asked once has its place at the edges", () => {
     const { order } = passes(3);
-    const each = ["posts", "input", "nearDoor", "picnic", "solids", "car", "walker", "repair"];
+    const each = [
+      "posts",
+      "input",
+      "nearDoor",
+      "picnic",
+      "solids",
+      "car",
+      "vehicles",
+      "walker",
+      "repair",
+    ];
     expect(order).toEqual([
       ...["clock", "sight", "posts", "door", ...each.slice(1), "focus", "crows"],
       ...[...each, "focus", "crows"],
-      ...[...each.slice(0, 7), "arrestView", "sounds", "police", "repair", "line", "figure"],
+      ...[...each.slice(0, 8), "arrestView", "sounds", "police", "repair", "line", "figure"],
       ...["arrest", "cats", "streets", "focus", "sun", "crows", "people", "mix"],
     ]);
   });

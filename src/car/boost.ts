@@ -57,6 +57,13 @@ export function stepBoost(state: BoostState, held: boolean, can: boolean): Boost
   return { charge, active: false, locked };
 }
 
+/** The charge after so many steps in which nobody drove the vehicle (REQ-104). */
+export function restBoost(state: BoostState, steps: number): BoostState {
+  if (steps <= 0) return state;
+  const charge = Math.min(BOOST.full, state.charge + steps * BOOST.fill);
+  return { charge, active: false, locked: false };
+}
+
 /**
  * The acceleration (m/s²) with boost: `normal` is the one without it on flat ground, `limit` what
  * the tyres hold. A vehicle that slows down, as in the pause of a shift, gets nothing.

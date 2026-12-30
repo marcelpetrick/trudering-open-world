@@ -2,6 +2,7 @@
 // REQ-012, REQ-020, REQ-030, REQ-038, REQ-058, REQ-071, REQ-081: the steps of the player's vehicle in
 // the game, in the order that the other parts count on, its sounds, the repair and the chase view.
 import { describe, expect, it, vi } from "vitest";
+import { createContacts } from "../../../src/car/contact";
 import { newPress, pressUnder } from "../../../src/cars/press";
 import { createBody } from "../../../src/cars/flight";
 import { createCarCollisionGrid } from "../../../src/car/collision";
@@ -15,6 +16,11 @@ import type { CarInput } from "../../../src/car/physics";
 import { redHatchback, tank, type VehicleSpec } from "../../../src/car/spec";
 import { createDriving, type DrivingGame, type DrivingOptions } from "../../../src/game/driving";
 import type { Mode } from "../../../src/game/mode";
+import {
+  createVehicles,
+  type VehiclesGame,
+  type VehiclesOptions,
+} from "../../../src/game/vehicles";
 import type { Play } from "../../../src/game/play";
 import { STEP } from "../../../src/game/walker";
 import type { Solids } from "../../../src/plane/solids";
@@ -51,8 +57,9 @@ interface Setup {
   readonly keys?: readonly string[];
   readonly vehicle?: object;
   readonly people?: object | undefined;
-  readonly options?: Partial<Record<keyof DrivingOptions, unknown>>;
+  readonly options?: Partial<Record<keyof DrivingOptions | keyof VehiclesOptions, unknown>>;
   readonly surface?: RoadSurface | "none";
+  readonly rules?: Partial<DrivingGame["rules"]>;
 }
 
 /** A vehicle at (0, 0) towards +z with the player in it; every part notes when it is called. */
@@ -104,6 +111,7 @@ function setup(from: Setup = {}) {
   const touch = { stick: { x: 0, y: 0 }, held: new Set<string>() };
   const who = { play: base.play, actions: { pressed: keys, touched: touch } };
   const surface = from.surface ?? "carriageway";
+  const drive = vi.fn((wheels: object) => void Object.assign(wheels, { slide: "slide" }));
   const parts = {
     ...{ who, call, police, policeModel: { dent: vi.fn((): unknown => undefined) } },
     posts: { at: vi.fn(), knockByCar: vi.fn() },
@@ -115,12 +123,13 @@ function setup(from: Setup = {}) {
     streetLife: { showShoved: vi.fn(), observeCar: note("trap") as ReturnType<typeof vi.fn> },
     panelDebris: { detach: vi.fn(), shatter: vi.fn(), step: note("debris") },
     scrape: { step: note("scrape") },
-    stunts: { land: vi.fn(() => 0), follow: vi.fn(), step: note("tracks"), slide: "slide" },
+    stunts: { land: vi.fn(() => 0), follow: vi.fn(), step: note("tracks"), drive },
+    id: 0,
     ...{ effectsPart: { on: true }, jumpNotice: { land: vi.fn() }, notes: { show: vi.fn() } },
     profile: { begin: vi.fn(), end: vi.fn() },
     ...{ home: HOME, carSpawn: HOME, observe: undefined, otherShapes: () => 0 },
     ...{ canStand: () => true, now: () => 1234, showKeys: vi.fn() },
-    page: { dispatchEvent: vi.fn() },
+    page: { dispatchEvent: vi.fn(), addEventListener: vi.fn() },
     ...{ readSoftGround: vi.fn(), stepErrands: note("errands") },
     ...{ setFov: vi.fn(), placeCamera: vi.fn(), calm: () => false },
     ...(from.options as object),
@@ -144,12 +153,37 @@ function setup(from: Setup = {}) {
     },
     npcs: { now, of: (read: (all: unknown) => unknown[]) => (now ? read(now) : []) },
     gameOptions: { current: { carDamage: true } },
+    rules: { repair: true, newCarAfterWreck: true, ...from.rules },
   };
   const driving = createDriving(game as unknown as DrivingGame, parts as unknown as DrivingOptions);
+  const vehicles = createVehicles(
+    game as unknown as VehiclesGame,
+    parts as unknown as VehiclesOptions,
+  );
+  vehicles.join(driving);
+  /** The frame runs both parts in each step, and in one pass without a step (src/game/frame.ts). */
   const move = (steps: number, view: Mode = "car") => {
-    driving.move({ steps, view });
+    for (let pass = 0; pass < Math.max(1, steps); pass++) {
+      driving.move({ steps: Math.min(1, steps), view });
+      vehicles.step({ steps: Math.min(1, steps) });
+    }
   };
-  return { ...game, ...parts, keys, touch, now, patrol, vehicle, driving, move, order, audio };
+  return {
+    ...{
+      ...game,
+      ...parts,
+      keys,
+      touch,
+      now,
+      patrol,
+      vehicle,
+      driving,
+      vehicles,
+      move,
+      order,
+      audio,
+    },
+  };
 }
 
 const wearOf = (wear: Partial<WearState>) => ({ ...CLEAN_WEAR, ...wear });
@@ -169,13 +203,14 @@ describe("a step of the vehicle", () => {
       expect.objectContaining({ width: redHatchback.width, length: redHatchback.length }),
     ]);
     expect(all.readSoftGround).toHaveBeenCalledTimes(2);
-    expect(all.vehicle.place).toHaveBeenCalledExactlyOnceWith(all.play.car, heightAt, 2 * STEP);
-    expect(all.vehicle.showDamage).toHaveBeenCalledExactlyOnceWith(
-      ...[all.play.session.damage, 2 * STEP, all.driving.events.separation],
+    expect(all.vehicle.place).toHaveBeenCalledTimes(2);
+    expect(all.vehicle.place).toHaveBeenLastCalledWith(all.play.car, heightAt, STEP);
+    expect(all.vehicle.showDamage).toHaveBeenLastCalledWith(
+      ...[all.play.session.damage, STEP, all.driving.events.separation],
     );
-    expect(all.vehicle.seat).toHaveBeenCalledExactlyOnceWith(true);
+    expect(all.vehicle.seat.mock.calls).toEqual([[true], [true]]);
     const named = all.profile.begin.mock.calls.flat();
-    expect(named).toEqual(["car", "breakables", "police", "breakables", "police"]);
+    expect(named).toEqual(["breakables", "police", "breakables", "police"]);
     expect(all.profile.end.mock.calls.flat().sort()).toEqual(named.sort());
   });
 
@@ -305,7 +340,10 @@ describe("a vehicle that the edge of the map throws back (REQ-102)", () => {
     // The keys do nothing, and no wall and no car is asked.
     expect(play.car).toMatchObject({ x: 0, z: 0, speed: 0 });
     expect(police.hit).not.toHaveBeenCalled();
-    expect(vehicle.place).toHaveBeenCalledOnce();
+    expect(vehicle.place).toHaveBeenCalledTimes(2);
+    // Without a step it stays where it is.
+    move(0);
+    expect(order).toHaveLength(2 * each.length);
   });
 
   it("ends the drive of the called car when the player on foot is thrown", () => {
@@ -328,7 +366,10 @@ describe("the called car (REQ-071)", () => {
     const step = ["called", "debris", "scrape", "breaking", "tracks", "police"];
     expect(order).toEqual([...step, ...step]);
     expect(vehicle.ride).not.toHaveBeenCalled();
-    expect(call.drives).toHaveBeenCalledOnce();
+    // The search for a way goes on also without a step.
+    move(0, "walk");
+    expect(order).toHaveLength(2 * step.length);
+    expect(call.drives).toHaveBeenCalledTimes(3);
   });
 
   it("stops when the player drives, flies, falls or is caught, and when it is a wreck", () => {
@@ -616,6 +657,52 @@ describe("tracks on soft ground (REQ-081)", () => {
   });
 });
 
+describe("two players, each with a driving of their own (REQ-104)", () => {
+  /** Red drives at 12 m/s towards blue, who stands 5 m ahead; `turned`: blue is first in the list. */
+  function ram(turned: boolean) {
+    const red = setup({ speed: 12 });
+    const { car } = newCarSession({ x: 0.3, z: 5, heading: 0 });
+    const walks = { mode: { ground: "walk", flying: false } } as const;
+    const blue = setup({ session: { car }, start: walks, options: { id: 1 } });
+    const both = turned ? [blue, red] : [red, blue];
+    const city = createVehicles(
+      red as unknown as VehiclesGame,
+      { ...red, page: { addEventListener: vi.fn() } } as unknown as VehiclesOptions,
+    );
+    for (const { driving } of both) city.join(driving);
+    city.meet(createContacts({ grid: () => createCarCollisionGrid([]), contains: () => true }));
+    red.order.length = 0;
+    for (let step = 0; step < 60; step++) {
+      for (const one of both) one.driving.move({ steps: 1, view: one === red ? "car" : "walk" });
+      city.step({ steps: 1 });
+    }
+    return { red, blue };
+  }
+
+  it("a hit shoves the one that stands and dents both, and the city has one step", () => {
+    const { red, blue } = ram(false);
+    expect(blue.play.car.z).toBeGreaterThan(5.5);
+    expect(red.play.car.z).toBeLessThan(blue.play.car.z - 3.5);
+    for (const { play, vehicle } of [red, blue]) {
+      expect(play.session.damage.health).toBeLessThan(100);
+      expect(vehicle.dent).toHaveBeenCalledOnce();
+    }
+    expect(red.play.session.damage.health).toBe(blue.play.session.damage.health);
+    for (const { step } of [red.breaking, red.police]) expect(step).toHaveBeenCalledTimes(60);
+    expect(blue.breaking.step).not.toHaveBeenCalled();
+    // Each has wheels of its own for the marks.
+    const wheels = red.stunts.drive.mock.calls[0]?.[0];
+    expect(wheels).toMatchObject({ first: 0 });
+    expect(blue.stunts.drive.mock.calls[0]?.[0]).toMatchObject({ first: 4 });
+  });
+
+  it("the order of the list changes nothing", () => {
+    const [one, other] = [ram(false), ram(true)];
+    expect(other.red.play.session).toEqual(one.red.play.session);
+    expect(other.blue.play.session).toEqual(one.blue.play.session);
+  });
+});
+
 describe("a wreck (REQ-020)", () => {
   it("meets nobody, and a new vehicle stands at the start after its time", () => {
     const all = setup({ session: { wreck: WRECK_SECONDS - 2.4 * STEP } });
@@ -640,11 +727,24 @@ describe("a wreck (REQ-020)", () => {
     all.move(1, "walk");
     expect(all.driving.events.respawns).toBe(1);
   });
+
+  it("stays for good where the rules bring no new car, and the player goes on by foot (REQ-104)", () => {
+    const rules = { newCarAfterWreck: false };
+    const all = setup({ speed: 15, session: { damage: { ...FULL_HEALTH, health: 1 } }, rules });
+    all.breakables.grid = WALL;
+    all.move(60);
+    expect(all.setMode).toHaveBeenCalledExactlyOnceWith({ ground: "walk", flying: false });
+    const { x, z } = all.play.car;
+    for (let i = 0; i < 2 * WRECK_SECONDS; i++) all.move(60, "walk");
+    expect(all.driving.events.respawns).toBe(0);
+    expect(all.play.session.wreck).toBeGreaterThan(WRECK_SECONDS);
+    expect(all.play.car).toMatchObject({ x, z });
+  });
 });
 
 describe("the sounds of the vehicle", () => {
   it("follow the keys on frames that step it", () => {
-    const { driving, audio } = setup({ keys: ["KeyW"], speed: 5, surface: "other" });
+    const { driving, audio, move } = setup({ keys: ["KeyW"], speed: 5, surface: "other" });
     expect(driving.driving).toBe(false);
     driving.sound({ steps: 0, view: "car" });
     expect(driving.driving).toBe(true);
@@ -656,6 +756,9 @@ describe("the sounds of the vehicle", () => {
       expect.objectContaining({ throttle: 1, speed: 5, surface: "other", handbrake: false }),
       2 * STEP,
     );
+    expect(audio.squeal).toHaveBeenLastCalledWith(undefined);
+    move(1);
+    driving.sound({ steps: 1, view: "car" });
     expect(audio.squeal).toHaveBeenLastCalledWith("slide");
   });
 
@@ -681,6 +784,7 @@ describe("the sounds of the vehicle", () => {
 
   it("have the tracks of a tank, and no slide after an error in the effects (REQ-080)", () => {
     const all = setup({ spec: tank, speed: 4 });
+    all.driving.track();
     all.effectsPart.on = false;
     all.driving.sound({ steps: 1, view: "car" });
     expect(all.audio.tracks).toHaveBeenCalledExactlyOnceWith(4);
@@ -798,6 +902,8 @@ describe("the repair (REQ-030)", () => {
     expect(works({}, "car", true)).toBe(false);
     expect(works({ start: { chute: {} as never } })).toBe(false);
     expect(works({ session: { ...HURT, wreck: 1 } })).toBe(false);
+    // REQ-104: a mode without repairs.
+    expect(works({ rules: { repair: false } })).toBe(false);
   });
 });
 

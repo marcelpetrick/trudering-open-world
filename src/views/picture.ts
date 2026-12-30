@@ -65,11 +65,11 @@ export interface MarksHost {
   readonly fx: Effects;
   readonly heightAt: World["heightAt"];
   readonly softAt: Parameters<typeof createStunts>[0]["softAt"];
-  readonly eye: Parameters<typeof createStunts>[0]["eye"];
+  readonly eyes: Parameters<typeof createStunts>[0]["eyes"];
 }
 
 /** What a vehicle leaves behind: parts, sparks, scratches of the road, marks and smoke of the tyres. */
-export function openMarks({ scenes, scene, fx, heightAt, softAt, eye }: MarksHost) {
+export function openMarks({ scenes, scene, fx, heightAt, softAt, eyes }: MarksHost) {
   const { part, effects, groups } = fx;
   const panelDebris = part.wrap(createPanelDebris(scene, heightAt), {});
   // REQ-038: sparks behind a dragging bumper (two draw calls while they fly) and the road
@@ -78,7 +78,7 @@ export function openMarks({ scenes, scene, fx, heightAt, softAt, eye }: MarksHos
   // REQ-066, REQ-067: tyre marks, tyre smoke and landings.
   const stunts = scenes
     ? undefined
-    : part.wrap(createStunts({ parent: scene, groundAt: heightAt, softAt, effects, eye }), {
+    : part.wrap(createStunts({ parent: scene, groundAt: heightAt, softAt, effects, eyes }), {
         land: () => 0,
       });
   if (stunts) groups.push(stunts.mesh);

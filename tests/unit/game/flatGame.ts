@@ -14,6 +14,7 @@ import { spawnWalker, type WalkerWorld } from "../../../src/game/walker";
 import { createFooting } from "../../../src/game/walkerPlace";
 import type { Breakables } from "../../../src/street/breakables";
 import { createParts } from "../../../src/guard/parts";
+import { FREE_ROAM } from "../../../src/modes/rules";
 import { IDLE_PICNIC } from "../../../src/picnic/state";
 import { NOTHING } from "./nothing";
 
@@ -81,6 +82,7 @@ export function flatGame(
     ...{ play, player, bodiesNow, walkerWorld, footing },
     parts,
     guard: parts,
+    rules: FREE_ROAM,
     world: { heightAt, collider, area: { contains } },
     camera: new PerspectiveCamera(),
     figure: new Object3D(),

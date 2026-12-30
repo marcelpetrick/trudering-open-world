@@ -94,13 +94,12 @@ describe("REQ-104 the borders of the layers", () => {
 
   it("main.ts gets no longer; each task that splits it lowers the number, 600 at the end", () => {
     const lines = readFileSync("src/main.ts", "utf8").trimEnd().split("\n").length;
-    expect(lines).toBeLessThanOrEqual(1464);
+    expect(lines).toBeLessThanOrEqual(1463);
   });
 
   it("these parts know one player still; the list only gets shorter", () => {
     expect(having(/\bsoloPlayer\(/)).toEqual([
       "src/border/open.ts",
-      "src/car/boostFeature.ts",
       "src/city/garage/open.ts",
       "src/game/borrowBike.ts",
       "src/game/honk.ts",

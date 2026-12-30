@@ -12,6 +12,8 @@ export interface Rules {
   readonly repair: boolean;
   /** After an explosion a new car comes, and the player goes on in it. */
   readonly newCarAfterWreck: boolean;
+  /** Each vehicle has a charge of the boost of its own. Without it the charge is that of the player. */
+  readonly boostInVehicle: boolean;
   /** The police ask a question after a catch, and may take the vehicle away. */
   readonly question: boolean;
   /** Where a player can be. */
@@ -22,6 +24,6 @@ export interface Rules {
 
 /** One player in the open city: everything goes. */
 export const FREE_ROAM: Rules = {
-  ...{ repair: true, newCarAfterWreck: true, question: true },
+  ...{ repair: true, newCarAfterWreck: true, question: true, boostInVehicle: false },
   ...{ seats: new Set(SEATS), actions: new Set(ACTION_IDS) },
 };

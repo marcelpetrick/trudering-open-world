@@ -346,8 +346,8 @@ export function createBreakables(options: {
   let beside: readonly Lying[] | undefined;
   /** The felled trees of these boxes. */
   let blockers: readonly Felled[] = [];
-  /** The trunks that can move, in the order of `felled`, and the vehicle for which they were found. */
-  let near: { readonly hull: Hull | undefined; readonly felled: Felled[] } | undefined;
+  /** The trunks that can move, in the order of `felled`, and the vehicles for which they were found. */
+  let near: { readonly hulls: readonly Hull[]; readonly felled: Felled[] } | undefined;
   /** The clock when each shoved car came to be on a street, by its row. */
   const blocking = new Map<number, number>();
   let clock = 0;
@@ -462,33 +462,39 @@ export function createBreakables(options: {
     fallen.shift = [x + dx, z + dz];
   }
 
-  /** The trunks that fell on in this step or still make way, and those the vehicle may touch. */
-  function nearby(moved: ReadonlySet<Fallen>, hull?: Hull): readonly Felled[] {
-    const last = near?.hull;
-    const known =
-      !hull ||
-      (last?.length === hull.length &&
-        last.width === hull.width &&
-        Math.hypot(hull.x - last.x, hull.z - last.z) <= NEAR_WAY);
-    if (!near || !known) {
+  /** The trunks that fell on in this step or still make way, and those a vehicle may touch. */
+  function nearby(moved: ReadonlySet<Fallen>, hulls: readonly Hull[]): readonly Felled[] {
+    const isNear = (hull: Hull, last: Hull | undefined) =>
+      last?.length === hull.length &&
+      last.width === hull.width &&
+      Math.hypot(hull.x - last.x, hull.z - last.z) <= NEAR_WAY;
+    const last = near?.hulls ?? [];
+    if (!near || !hulls.every((hull, i) => isNear(hull, last[i]))) {
       const canMove = ({ fallen, aside }: Felled) =>
-        aside.room > 0 || moved.has(fallen) || (hull && mayTouch(fallen, hull, NEAR_WAY));
-      near = { hull, felled: felled.filter(canMove) };
+        aside.room > 0 ||
+        moved.has(fallen) ||
+        hulls.some((hull) => mayTouch(fallen, hull, NEAR_WAY));
+      near = { hulls, felled: felled.filter(canMove) };
     }
     return near.felled;
   }
 
-  /** One step of a trunk to the side and out of the hull; true when it moved. */
-  function giveWay(one: Felled, dt: number, hull?: Hull): boolean {
+  /** One step of a trunk to the side and out of each hull; true when it moved. */
+  function giveWay(one: Felled, dt: number, hulls: readonly Hull[]): boolean {
     const { fallen, aside } = one;
     const way = Math.min(aside.room, aside.rate * dt);
     if (way > 0) {
       move(fallen, [aside.toward[0] * way, aside.toward[1] * way]);
       one.aside = { ...aside, room: aside.room - way };
     }
-    const push = hull && mayTouch(fallen, hull) ? pushedOut(fallen, hull) : undefined;
-    if (push) move(fallen, push);
-    return way > 0 || push !== undefined;
+    let pushed = false;
+    for (const hull of hulls) {
+      const push = mayTouch(fallen, hull) ? pushedOut(fallen, hull) : undefined;
+      if (!push) continue;
+      move(fallen, push);
+      pushed = true;
+    }
+    return way > 0 || pushed;
   }
 
   /** Looks again where a trunk lies that has moved, and since when it is on a street. */
@@ -721,11 +727,11 @@ export function createBreakables(options: {
       return done;
     },
     /**
-     * One fixed step (60 Hz). `vehicle` is the one of the player, which pushes a trunk and a sliding
-     * car out of its way, but not while it flies over them.
+     * One fixed step (60 Hz). The `vehicles` are those of the players. Each pushes a trunk and a
+     * sliding car out of its way, but not while it flies over them.
      */
-    step(dt: number, vehicle?: Hull): Step {
-      const hull = vehicle && !isOver(vehicle, FALLEN) ? vehicle : undefined;
+    step(dt: number, ...vehicles: readonly Hull[]): Step {
+      const hulls = vehicles.filter((vehicle) => !isOver(vehicle, FALLEN));
       clock += dt;
       const moved = new Set<Fallen>();
       const landed: Step["landed"][number][] = [];
@@ -736,11 +742,11 @@ export function createBreakables(options: {
         if (bounce !== undefined) landed.push({ fallen, rate: bounce });
         if (state.resting) falling.delete(fallen);
       }
-      for (const one of nearby(moved, hull)) {
-        if (giveWay(one, dt, hull)) moved.add(one.fallen);
+      for (const one of nearby(moved, hulls)) {
+        if (giveWay(one, dt, hulls)) moved.add(one.fallen);
         if (moved.has(one.fallen)) track(one);
       }
-      const { slid, knocks } = parked.step(vehicle);
+      const { slid, knocks } = parked.step(...vehicles);
       for (const { id } of slid) trackCar(id);
       return { moved: [...moved], leaning: hurt.step(dt), landed, slid, knocks };
     },

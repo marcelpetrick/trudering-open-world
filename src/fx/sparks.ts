@@ -19,7 +19,7 @@ import {
   PointsMaterial,
   type Object3D,
 } from "three";
-import type { Bumper, ScrapeSource } from "../car/scrape";
+import type { ScrapeSource } from "../car/scrape";
 import { GRAVITY, type GroundHeight } from "./debris";
 import { emissionCount } from "./explosion";
 import { between, createRandom, type Random } from "./random";
@@ -151,8 +151,9 @@ function dynamic(geometry: BufferGeometry, name: string, size: number, count: nu
 export function createScrapeEffects(parent: Object3D, groundAt: GroundHeight, seed = 3803) {
   const random = createRandom(seed);
   let sparks: Spark[] = [];
-  const carry = new Map<Bumper, number>();
-  const lines = new Map<Bumper, { x: number; z: number }>();
+  /** For each dragging corner by the vehicle and its bumper. */
+  const carry = new Map<string, number>();
+  const lines = new Map<string, { x: number; z: number }>();
   let marks = 0;
 
   const glow = new BufferGeometry();
@@ -230,18 +231,16 @@ export function createScrapeEffects(parent: Object3D, groundAt: GroundHeight, se
     scratches.visible = true;
   }
 
-  function scratchRoad(active: readonly ScrapeSource[]) {
-    for (const panel of lines.keys()) {
-      if (!active.some((source) => source.panel === panel)) lines.delete(panel);
-    }
-    for (const source of active) {
-      const end = lines.get(source.panel);
+  function scratchRoad(active: ReadonlyMap<string, ScrapeSource>) {
+    for (const corner of lines.keys()) if (!active.has(corner)) lines.delete(corner);
+    for (const [corner, source] of active) {
+      const end = lines.get(corner);
       const here = { x: source.x, z: source.z };
       const moved = end ? Math.hypot(here.x - end.x, here.z - end.z) : Infinity;
-      if (moved > MARK_JUMP) lines.set(source.panel, here);
+      if (moved > MARK_JUMP) lines.set(corner, here);
       else if (moved >= MARK_STEP && end) {
         addMark(end, here);
-        lines.set(source.panel, here);
+        lines.set(corner, here);
       }
     }
   }
@@ -289,20 +288,25 @@ export function createScrapeEffects(parent: Object3D, groundAt: GroundHeight, se
       sparks = sparks.slice(-MAX_SPARKS);
       upload();
     },
-    /** One fixed step: age the sparks, throw new ones from each source, scratch the road. */
-    step(dt: number, sources: readonly ScrapeSource[]) {
+    /**
+     * One fixed step: age the sparks, throw new ones from each source, scratch the road. Each vehicle
+     * has a list of its own, always at the same place.
+     */
+    step(dt: number, ...vehicles: readonly (readonly ScrapeSource[])[]) {
       for (const spark of sparks) stepSpark(spark, dt, groundAt);
       sparks = sparks.filter(({ age, life }) => age < life);
-      const active = sources.filter(({ rate }) => rate > 0);
-      for (const source of active) {
-        const emitted = emissionCount(source.rate, dt, carry.get(source.panel) ?? 0);
-        carry.set(source.panel, emitted.carry);
+      const active = new Map<string, ScrapeSource>();
+      vehicles.forEach((sources, vehicle) => {
+        for (const source of sources)
+          if (source.rate > 0) active.set(`${vehicle} ${source.panel}`, source);
+      });
+      for (const [corner, source] of active) {
+        const emitted = emissionCount(source.rate, dt, carry.get(corner) ?? 0);
+        carry.set(corner, emitted.carry);
         const ground = groundAt(source.x, source.z);
         for (let i = 0; i < emitted.count; i++) sparks.push(launchSpark(source, random, ground));
       }
-      for (const panel of carry.keys()) {
-        if (!active.some((source) => source.panel === panel)) carry.delete(panel);
-      }
+      for (const corner of carry.keys()) if (!active.has(corner)) carry.delete(corner);
       sparks = sparks.slice(-MAX_SPARKS);
       scratchRoad(active);
       if (sparks.length > 0 || points.visible) upload();

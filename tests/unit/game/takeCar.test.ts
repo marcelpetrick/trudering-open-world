@@ -14,6 +14,7 @@ import type { Box } from "../../../src/cars/collision";
 import { createTakeCar, type TakeGame, type TakeOptions } from "../../../src/game/takeCar";
 import { createDoorIndex } from "../../../src/inside/doors";
 import { createPorch, FADE, type PorchPhase } from "../../../src/inside/porch";
+import { FREE_ROAM } from "../../../src/modes/rules";
 import type { NpcSimulation, TakeableCar } from "../../../src/npc/simulation";
 import { POUND } from "../../../src/police/quiz";
 import { asVehicle, fakeVehicle, flatGame } from "./flatGame";
@@ -112,7 +113,7 @@ function setup(more: Partial<TakeOptions> = {}) {
   };
   const queue = (x = NEXT) =>
     street.traffic.push({ id: 7, variant: 2, paint: 0x123456, box: boxAt(x), health: 60 });
-  const all = { ...game, ...calls, take, run, stand, queue, street, simulation, npcs };
+  const all = { ...game, ...calls, game, take, run, stand, queue, street, simulation, npcs };
   return { ...all, police, door, group, own, vehicle };
 }
 
@@ -635,6 +636,15 @@ describe("REQ-098 after an explosion", () => {
     expect(take.left.map(({ vehicle }) => vehicle)).toEqual([burnt]);
     all.stand(20);
     expect(take.press()).toBe(false);
+  });
+
+  it("stays where it is while the rules bring no new car, and so does the burnt one (REQ-104)", () => {
+    const all = atSpawn();
+    const burnt = all.play.vehicle;
+    all.game.rules = { ...FREE_ROAM, newCarAfterWreck: false };
+    explode(all, WRECK_SECONDS + 9);
+    expect(all.play.vehicle).toBe(burnt);
+    expect(all.take.left.map(({ vehicle }) => vehicle)).toEqual([all.own]);
   });
 
   it("a burnt one makes room for the new car", () => {

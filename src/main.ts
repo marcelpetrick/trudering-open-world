@@ -29,6 +29,7 @@ import { createBodies, stepOut } from "./game/bodies";
 import { OPEN_GARAGE, STOP_ERRAND, STOP_RACE } from "./game/actionTable";
 import { createDriving } from "./game/driving";
 import { flyRise, isGameKey, isMoveKey, moveInput, routeKey } from "./game/input";
+import { createVehicles } from "./game/vehicles";
 import {
   createTestView,
   installSendCar,
@@ -366,7 +367,7 @@ async function start() {
   const soft = openSoftGround({ world, ramps, missing: guard.missing });
   const { panelDebris, scrape, stunts } = openMarks({
     ...{ scenes: manual, scene, fx, heightAt: world.heightAt, softAt: soft.at },
-    eye: camera.position,
+    eyes: () => views.map((view) => view.camera.position),
   });
   const flash = openFlash(document, streetLife);
   // The clock of the browser, which goes on without a picture; a scene turns its own by hand.
@@ -553,7 +554,7 @@ async function start() {
       return audio;
     },
     ...{ player: playerNow, figure: character.group, knock: postScene.knock },
-    ...{ dismount, placeWalker, setMode },
+    ...{ dismount, placeWalker, setMode, rules: FREE_ROAM },
     level: (x: number, z: number) => honkGain(earDistance(x, z)),
     watch(view: SceneCamera) {
       setFov(CHASE_BASE_FOV);
@@ -604,21 +605,22 @@ async function start() {
   // Asked in each picture, so there is one list for all of them.
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   const driving = createDriving(host, {
-    ...{ page: window, who: person },
+    ...{ page: window, who: person, id: person.id },
     ...{ police, posts: postScene, breakables, breaking, streetLife, otherShapes },
-    ...{ panelDebris, scrape, stunts, effectsPart: fx.part, jumpNotice, notes, home },
+    ...{ panelDebris, stunts, effectsPart: fx.part, jumpNotice, notes, home },
     canStand: (x, z) => canReach(play.car)(x, z),
-    ...{ policeModel, carSpawn, profile, setFov, placeCamera },
-    readSoftGround: soft.read,
-    call,
-    calm: () => calm.matches,
+    ...{ policeModel, carSpawn, setFov, placeCamera, readSoftGround: soft.read },
+    ...{ call, calm: () => calm.matches, now: () => streetNow },
     observe: contacts?.car,
     showKeys: showControls,
-    now: () => streetNow,
     stepErrands: () => {
       stepMissions();
     },
   });
+  const vehicles = createVehicles(host, {
+    ...{ page: window, police, breaking, panelDebris, scrape, stunts, profile },
+  });
+  vehicles.join(driving);
   const carEvents = driving.events;
   driving.place(0);
   /** REQ-103: a red car, a buggy or a school bus of the traffic in the hands of the player. */
@@ -829,10 +831,6 @@ async function start() {
     const [tx, ty, tz] = fixedView.target;
     placeCamera({ eye: { x, y, z }, target: { x: tx, y: ty, z: tz } });
   }
-
-  window.addEventListener("traffic-crash", ({ detail }) => {
-    carEvents.hitTraffic(detail);
-  });
 
   const { letGo } = controls;
   const { menus, showMaps } = openMenus(
@@ -1078,6 +1076,7 @@ async function start() {
         },
       },
       car: { run: driving.move },
+      vehicles: { run: vehicles.step },
       rooms: { run: (now) => porch?.house && walking.room(porch.house, now) },
       chase: { run: driving.chase },
       walker: { run: walking.walk },

@@ -12,10 +12,11 @@ import { createActions } from "../../../src/game/actions";
 import type { PlayerMoment, Work } from "../../../src/game/frame";
 import { seatOf, type Play } from "../../../src/game/play";
 import { RESTARTS } from "../../../src/guard/parts";
-import { soloPlayer } from "../../../src/players/player";
+import type { Rules } from "../../../src/modes/rules";
+import { createPlayerList, soloPlayer } from "../../../src/players/player";
 import type { GaugeReading } from "../../../src/ui/gauges";
 import { asVehicle, fakeVehicle, flatGame } from "../game/flatGame";
-import { gameOfOne } from "../game/players";
+import { fakePlayer, gameOfOne } from "../game/players";
 
 const DRIVING: Play["mode"] = { ground: "car", flying: false };
 const WALKING: Play["mode"] = { ground: "walk", flying: false };
@@ -226,5 +227,130 @@ describe("the part (REQ-080)", () => {
   it("is in no reference picture", () => {
     const { play, gauge, slots } = setup(redHatchback, true);
     expect([play.boost, gauge.mock.calls.length, slots.size]).toEqual([undefined, 0, 0]);
+  });
+});
+
+/** Red and blue, each in a red car, with the rules of now; both hold the gas pedal. */
+function two(boostInVehicle: boolean) {
+  const now = { ticks: 0 };
+  const rules = { boostInVehicle };
+  const slots = new Map<string, Work<"player">>();
+  const frame = {
+    now,
+    give(_list: string, name: string, work: Work<"player">) {
+      slots.set(name, work);
+      return () => void slots.delete(name);
+    },
+  };
+  const { parts } = flatGame();
+  const list = createPlayerList();
+  const join = (id: number) => {
+    const flat = flatGame({}, { vehicle: asVehicle(fakeVehicle()), mode: DRIVING });
+    const { play } = flat;
+    const seat = () => seatOf(flat.player().state, play.vehicle.spec.id);
+    const actions = createActions({ seat, held: () => false });
+    let read: () => GaugeReading | undefined = () => undefined;
+    const gauges = {
+      add: (_id: string, reader: typeof read) => {
+        read = reader;
+      },
+    };
+    list.join(fakePlayer(id, { play, actions, seat, held: () => false, gauges }));
+    return {
+      play,
+      reading: () => read(),
+      shift(down: boolean) {
+        if (down) actions.down("ShiftLeft", false, 0);
+        else actions.up("ShiftLeft", 0);
+      },
+    };
+  };
+  const [red, blue] = [join(0), join(1)];
+  boost({
+    ...{ scenes: false, guard: parts, frame, rules: rules as Rules },
+    ...{ players: list.all, onPlayer: list.onPlayer },
+  } as unknown as Parameters<typeof boost>[0]);
+  /** The frame: the slot of each player, and then the car of each one who drives. */
+  const step = (steps: number) => {
+    for (let i = 0; i < steps; i++) {
+      now.ticks += 1;
+      for (const player of list.all) {
+        const { play } = player;
+        const view = play.mode.ground;
+        slots.get("boost")?.run({ steps: 1, view } as PlayerMoment, player);
+        if (view === "car") play.boost?.step(play.car, GAS);
+      }
+    }
+  };
+  return { red, blue, join, step, parts, rules };
+}
+
+describe("two players (REQ-104)", () => {
+  it("each have a key and a bar of their own", () => {
+    const { red, blue, step } = two(false);
+    red.shift(true);
+    step(150);
+    expect([red.reading(), blue.reading()]).toEqual([{ share: 0.5, state: "active" }, full]);
+  });
+
+  it("keep their charge in another vehicle, where no rule says other", () => {
+    const { red, step } = two(false);
+    red.shift(true);
+    step(150);
+    red.play.vehicle = asVehicle(fakeVehicle(buggy));
+    expect(red.reading()?.share).toBe(0.5);
+  });
+
+  it("who joins later gets the boost too, but not when the part has gone for good", () => {
+    const { join, parts, step } = two(false);
+    expect(join(2).play.boost).toBeDefined();
+    for (let i = 0; i <= RESTARTS; i++) {
+      parts.breakNext("boost");
+      step(1);
+    }
+    const late = join(3);
+    expect([late.play.boost, late.reading()]).toEqual([undefined, undefined]);
+  });
+
+  it("start again both after an error of one", () => {
+    const { red, blue, parts, step } = two(false);
+    parts.breakNext("boost");
+    step(1);
+    red.shift(true);
+    blue.shift(true);
+    step(150);
+    expect([red.reading()?.share, blue.reading()?.share]).toEqual([0.5, 0.5]);
+  });
+});
+
+describe("the charge that belongs to the vehicle, by rule (REQ-104)", () => {
+  it("is full in a car of the street, and a left car charges on", () => {
+    const { red, step } = two(true);
+    const own = red.play.vehicle;
+    red.shift(true);
+    step(300);
+    expect(red.reading()).toEqual({ share: 0, state: "active" });
+    red.play.vehicle = asVehicle(fakeVehicle(buggy));
+    expect(red.reading()).toEqual(full);
+    step(300);
+    red.shift(false);
+    red.play.mode = WALKING;
+    step(300);
+    red.play.vehicle = own;
+    red.play.mode = DRIVING;
+    step(1);
+    // 300 steps in the other car, 300 on foot and this one.
+    expect(red.reading()?.share).toBe(601 / BOOST.full);
+  });
+
+  it("goes to whoever takes the car", () => {
+    const { red, blue, step } = two(true);
+    red.shift(true);
+    step(150);
+    red.shift(false);
+    const { vehicle } = red.play;
+    red.play.vehicle = blue.play.vehicle;
+    blue.play.vehicle = vehicle;
+    expect([red.reading()?.share, blue.reading()?.share]).toEqual([1, 0.5]);
   });
 });

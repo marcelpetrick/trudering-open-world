@@ -17,6 +17,7 @@ import { paintOf, POLICE_VARIANT } from "../cars/carShapes";
 import { boxContact, type Box, type CarBox } from "../cars/collision";
 import type { createGuard } from "../guard";
 import type { OpenHouse, Porch } from "../inside/porch";
+import type { Rules } from "../modes/rules";
 import type { PeopleScene } from "../npc/scene";
 import type { NpcSimulation } from "../npc/simulation";
 import type { Player } from "../players/player";
@@ -85,6 +86,7 @@ interface Waiting {
 }
 
 export interface TakeGame {
+  readonly rules: Pick<Rules, "newCarAfterWreck">;
   readonly guard: Pick<ReturnType<typeof createGuard>, "part">;
   readonly play: Play;
   readonly npcs: Pick<PeopleScene, "now">;
@@ -333,7 +335,7 @@ export function createTakeCar(game: TakeGame, options: TakeOptions) {
   /** The new car after an explosion never appears in a left one: that one is the new car then. */
   function clearSpawn() {
     const { wreck } = play.session;
-    if (wreck === undefined || wreck < WRECK_SECONDS - 0.5) return;
+    if (!game.rules.newCarAfterWreck || wreck === undefined || wreck < WRECK_SECONDS - 0.5) return;
     const { length, width } = play.vehicle.spec;
     const spawn = { ...options.carSpawn, halfLength: length / 2, halfWidth: width / 2 };
     const there = left.find(({ box }) => boxContact(spawn, box));

@@ -45,7 +45,7 @@ describe("the effects", () => {
   it("have pieces, sparks and the marks of the tyres, but no marks in the scenes of the tests", () => {
     const scene = new Scene();
     const fx = openEffects(guardOf(), scene);
-    const ground = { heightAt: () => 0, softAt: () => 0, eye: { x: 0, y: 0, z: 0 } };
+    const ground = { heightAt: () => 0, softAt: () => 0, eyes: () => [{ x: 0, y: 0, z: 0 }] };
     const marks = openMarks({ ...ground, scene, fx, scenes: false });
     expect(fx.groups).toEqual([fx.effects.group, marks.stunts?.mesh]);
     expect(scene.children).toContain(marks.stunts?.mesh);
@@ -61,7 +61,7 @@ describe("the effects", () => {
   it("after an error a landing has no strength", () => {
     const guard = guardOf();
     const fx = openEffects(guard, new Scene());
-    const ground = { heightAt: () => 0, softAt: () => 0, eye: { x: 0, y: 0, z: 0 } };
+    const ground = { heightAt: () => 0, softAt: () => 0, eyes: () => [{ x: 0, y: 0, z: 0 }] };
     const { stunts } = openMarks({ ...ground, scene: new Scene(), fx, scenes: false });
     guard.breakNext("effects");
     expect(stunts?.land({} as never, {} as never, {} as never)).toBe(0);

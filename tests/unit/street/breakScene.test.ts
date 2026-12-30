@@ -197,6 +197,16 @@ it("pushes a lying tree out of the way of the car, and draws the shadows once af
   expect(refreshShadows).toHaveBeenCalledTimes(shadows + 1);
 });
 
+it("REQ-104 pushes a lying tree out of the way of the second of two vehicles too", () => {
+  const { hit, settle, scene, setTreePose } = setup();
+  hit(0, 80);
+  settle();
+  const poses = setTreePose.mock.calls.length;
+  const hull = { x: 4, z: 4, heading: 0, length: 4, width: 1.8 };
+  scene.step(1 / 60, { ...hull, x: 90 }, hull);
+  expect(setTreePose).toHaveBeenCalledTimes(poses + 1);
+});
+
 it("clears a trunk off the street after 30 s, when nobody looks", () => {
   const { hit, settle, canSee, setTreePose, refreshShadows } = setup();
   hit(0, 80);
