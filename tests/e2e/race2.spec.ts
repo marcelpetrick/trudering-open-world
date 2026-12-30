@@ -405,7 +405,7 @@ test("REQ-029 one half shows the frame rate, and the bars have their names", asy
   await expect(box).toBeVisible();
   const [place, blue] = [await box.boundingBox(), await half(page, "Blue").boundingBox()];
   expect((place?.y ?? 0) + (place?.height ?? 0)).toBeLessThan(blue?.y ?? 0);
-  for (const name of ["Red", "Blue"])
+  for (const name of ["Red", "Blue"] as const)
     await expect(half(page, name)).toContainText(/Speed.*km\/h.*Boost.*Health/s);
 });
 
