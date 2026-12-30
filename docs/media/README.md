@@ -1,5 +1,35 @@
 # Clips of the game
 
+## The race for two, v0.42.0
+
+[trudering-race-for-two-v0.42.0-4x5.mp4](trudering-race-for-two-v0.42.0-4x5.mp4) shows the split-screen race for two by day, for LinkedIn, made on 2026-12-30 with build 0.41.5, shortly before v0.42.0. Red is above and blue is below, as in the game. Six shots with hard cuts, then the end card:
+
+| Time | Shot | Text in the picture |
+|---|---|---|
+| 0.0 to 2.5 s | Both cars stand on the grid under the chequered arch. The countdown ends: 2, 1, START. | Two players. One keyboard. |
+| 2.5 to 5.9 s | Blue overtakes red with boost and goes through the first arch. | Overtake with boost. |
+| 5.9 to 9.0 s | At the fork red slides into the left street, and blue drives straight on. | Choose your way. |
+| 9.0 to 12.1 s | Both cars slide around the tight bend with the handbrake, one behind the other. | Handbrake at the bend. |
+| 12.1 to 15.7 s | The last bend and the finish: red wins with a lead of 0.83 seconds. | Three laps. One winner. |
+| 15.7 to 17.2 s | The results. Both players write their names, and the best times show them. | none |
+| 17.2 to 19.2 s | The name and the address of the game. | Trudering Open World. Free, in your browser. marcelpetrick.github.io/trudering-open-world |
+
+- **Format:** 1080 × 1350 (4:5), 19 seconds, 30 frames per second, H.264 with sound (AAC, 48 kHz, stereo, −16 LUFS), 18 MB.
+- **First picture for a post:** [trudering-race-for-two-v0.42.0-4x5-poster.png](trudering-race-for-two-v0.42.0-4x5-poster.png).
+- **Animation for the README:** [readme-race-two.gif](../img/readme-race-two.gif), 5 seconds from the same play: the overtaking and the tight bend, without captions.
+- **Credit of the map:** it is in every frame. Keep it when you crop the clip.
+- **Sounds:** all come from the game, and none of them needs a credit, see [assets.md](../assets.md). There is no music and no siren.
+
+| Sound | Source | Licence |
+|---|---|---|
+| Engines of the two cars, idling | [Car Engine Contact Recording - Mini Cooper S 2019 Gunning it](https://freesound.org/people/TheLittleCrow/sounds/669622/) by TheLittleCrow | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Engines of the two cars, driving | [Car Engine Contact Recording-Mini Cooper S 2019_Gear Shift](https://freesound.org/s/669623/) by TheLittleCrow | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Gear lever and handbrake | [Some sounds](https://opengameart.org/content/some-sounds-0) by Ziph | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Countdown, arches, tyres, wind, horns and shouts | made by the game itself ([src/audio/](../../src/audio/)) | GPL-3.0-or-later (own work) |
+
+- **How it was made:** by a script outside this repository, so `npm run clip` does not make it again. The script turns the clock of the game by hand, presses the keys of both players, draws each frame on its own and records the sound of the same play. The cameras and the display are those of the game. The captions and the end card are not part of the game. The picture behind the end card is the finish again, out of focus.
+- **What was staged:** the address of the page chooses the day; a race otherwise begins by day or at night by chance. The script sets the place and the speed of both cars at the start of each shot after the first one, and it waits until the lanes are free of traffic. When a lane stays full, it takes both cars away for a moment, and the streets fill anew. Between the shots it moves both cars along the course without driving; the arches, the laps and the clock count as always. So the times in the results are not those of a driven race. The shots come from three runs of the same race. The script also types the names Mia and Ben.
+
 ## Trouble in the suburb, v0.33.0
 
 [trudering-trouble-v0.33.0-4x5.mp4](trudering-trouble-v0.33.0-4x5.mp4) shows the police, the crash damage and the paint tank, for LinkedIn, made on 2026-12-28 with build 0.32.56, shortly before v0.33.0. The red car passes a speed check at 84 km/h in a 30 zone, and the camera flashes. Next, the car rams the parked police car, and then ten police cars drive behind it. After that, the tank fires paint at a house front, a police car stops beside it, and an officer pulls the player out. The title and the address of the game stand over the last 1.5 seconds. The clip has English captions, so it also works without sound.

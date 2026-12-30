@@ -69,6 +69,8 @@ Two people race at one keyboard, on a computer with a window of 900 × 600 pixel
 
 These are the standard keys. You can [change them](docs/playing.md#own-keys). [The rules of the race](docs/playing.md#race-for-two) are in the player's guide.
 
+![The race for two by day as an animation: blue overtakes red with boost, goes through the chequered arch, and later both cars slide around a tight bend, one behind the other](docs/img/readme-race-two.gif)
+
 | By day | At night |
 |---|---|
 | ![The race for two by day: above, the red car drives towards the arch with the number 2, chequered in black and white, with a green arrow before it; below, the blue car follows, and its driver sees the red car ahead. Each half shows laps, time, the next checkpoint, the speed, and a bar with a name each for boost and health](docs/img/readme-race-two-day.png) | ![The same place in a race at night: windows, street lamps and headlights shine, and the chequered arch and the green arrow are easy to see in both halves](docs/img/readme-race-two-night.png) |
@@ -90,7 +92,7 @@ These are the standard keys. You can [change them](docs/playing.md#own-keys). [T
 | ![The traffic on Wasserburger Landstraße: a yellow school bus with its driver, and a red buggy on the other side of the street](docs/img/readme-traffic.png) | ![An olive tank has rolled out of a garage with an open door and black and yellow posts; the player and the two cats look at it](docs/img/tank-garage.png) | ![The window Own keys: a set of keys for one player, for Red and for Blue, and a list of actions with their keys](docs/img/own-keys.png) |
 | School buses and buggies in the traffic | The tank garage | Your own keys |
 
-More: [the police chase](docs/media/trudering-police-chase-v0.30.36-4x5.mp4), [trouble in the suburb](docs/media/trudering-trouble-v0.33.0-4x5.mp4) and [funny rides](docs/media/trudering-funny-rides-v0.33.0-4x5.mp4) as videos, [all clips](docs/media/README.md) and [a picture of every release](docs/timeline.md).
+More: [the race for two](docs/media/trudering-race-for-two-v0.42.0-4x5.mp4), [the police chase](docs/media/trudering-police-chase-v0.30.36-4x5.mp4), [trouble in the suburb](docs/media/trudering-trouble-v0.33.0-4x5.mp4) and [funny rides](docs/media/trudering-funny-rides-v0.33.0-4x5.mp4) as videos, [all clips](docs/media/README.md) and [a picture of every release](docs/timeline.md).
 
 ## Controls
 
