@@ -12,8 +12,9 @@ import type { GameAudio } from "../audio/facade";
 import { newCarSession, WRECK_SECONDS, type CarPose, type CarSession } from "../car/session";
 import { keepDamage } from "../car/swap";
 import { createTakenModel, type TakenCar } from "../car/taken";
+import { isLost } from "../car/takenMenu";
 import type { VehicleModel } from "../car/vehicleModel";
-import { paintOf, POLICE_VARIANT } from "../cars/carShapes";
+import { paintOf, POLICE_VARIANT, RED_CAR } from "../cars/carShapes";
 import { boxContact, type Box, type CarBox } from "../cars/collision";
 import type { createGuard } from "../guard";
 import type { OpenHouse, Porch } from "../inside/porch";
@@ -61,7 +62,8 @@ interface Left {
 /** REQ-101: a bicycle that the player rides, and their own vehicle, which waits for them. */
 export interface Loan {
   readonly bicycle: VehicleModel;
-  readonly own: Left;
+  /** Another one after an error (REQ-080). */
+  own: Left;
   /** Gets the pose in which the player left it; none when they changed it for another vehicle. */
   readonly back: (pose: CarPose | undefined) => void;
 }
@@ -109,6 +111,7 @@ export interface TakeGame {
   readonly audio: Pick<GameAudio, "vehicle">;
   readonly sight: { readonly canSee: (x: number, z: number) => boolean };
   readonly world: {
+    readonly heightAt: (x: number, z: number) => number;
     readonly collider: { readonly insideFootprint: (x: number, z: number) => boolean };
   };
 }
@@ -247,7 +250,15 @@ export function createTakeCar(game: TakeGame, options: TakeOptions) {
     return nearestCar(walker, cars, own);
   }
 
-  /** The vehicle of the player stays where it is; an impounded one is not in the street (REQ-100). */
+  /** A vehicle without its player, solid where it is; an impounded one is not in the street (REQ-100). */
+  function stand(vehicle: VehicleModel, session: CarSession): Left {
+    const { length, width, height } = vehicle.spec;
+    const box = { ...poseOf(session.car), halfLength: length / 2, halfWidth: width / 2, height };
+    const clear = police.tookVehicle ? () => undefined : breakables.standVehicle(box);
+    return { vehicle, session, box, clear };
+  }
+
+  /** The vehicle of the player stays where it is. */
   function leave(): Left {
     const { vehicle, session } = play;
     vehicle.seat(false);
@@ -255,10 +266,7 @@ export function createTakeCar(game: TakeGame, options: TakeOptions) {
     const car = { ...session.car, speed: 0 };
     delete car.flight;
     delete car.tyres;
-    const { length, width, height } = vehicle.spec;
-    const box = { ...poseOf(car), halfLength: length / 2, halfWidth: width / 2, height };
-    const clear = police.tookVehicle ? () => undefined : breakables.standVehicle(box);
-    return { vehicle, session: { ...session, car }, box, clear };
+    return stand(vehicle, { ...session, car });
   }
 
   /** It is none of the left ones any more. */
@@ -284,6 +292,14 @@ export function createTakeCar(game: TakeGame, options: TakeOptions) {
     seat(vehicle, session);
   }
 
+  /** The model of a car that a player gets. */
+  function modelOf(car: TakenCar): VehicleModel {
+    const vehicle = options.makeOfMenu(car) ?? createTakenModel(car);
+    made.add(vehicle);
+    markMovers(vehicle.root);
+    return vehicle;
+  }
+
   function pickUp(one: Left) {
     forget(one);
     change(one.vehicle, one.session);
@@ -299,9 +315,7 @@ export function createTakeCar(game: TakeGame, options: TakeOptions) {
     const seen =
       kind === "police" || police.officers().some((one) => sees(one, box, insideFootprint));
     kinds[kind].detach(id);
-    const vehicle = options.makeOfMenu(car) ?? createTakenModel(car);
-    made.add(vehicle);
-    markMovers(vehicle.root);
+    const vehicle = modelOf(car);
     const session = newCarSession(poseOf(box));
     change(vehicle, keepDamage(session, { ...session.damage, health: car.health }));
     options.getIn();
@@ -347,6 +361,40 @@ export function createTakeCar(game: TakeGame, options: TakeOptions) {
     if (!car.flight && Math.abs(car.speed) < STANDS) pickUp(own);
   }
 
+  /** A red car for one that an error has taken out of the game: where it was, and as whole or as burnt. */
+  function redCarFor({ car, damage, wreck }: CarSession) {
+    const { health } = damage;
+    const vehicle = modelOf({ type: RED_CAR, colour: paintOf(RED_CAR, 0), health });
+    if (wreck !== undefined) vehicle.burn();
+    const session = { ...keepDamage(newCarSession(poseOf(car)), damage), wreck };
+    return { vehicle, session };
+  }
+
+  /**
+   * REQ-080: an error in a vehicle costs only this one (takenMenu.ts). One that nobody needs leaves the
+   * street, and a player gets a red car for theirs. The error can come in the middle of anything, so
+   * this waits for the next picture. `tidy` frees the model.
+   */
+  function replaceLost() {
+    // Also one that did not come with F.
+    for (const { vehicle } of [play, ...standing()]) if (isLost(vehicle)) made.add(vehicle);
+    for (const one of left.cars) if (isLost(one.vehicle)) forget(one);
+    if (loan && isLost(loan.own.vehicle)) {
+      const { vehicle, session } = redCarFor(loan.own.session);
+      vehicle.place(session.car, game.world.heightAt, 0);
+      if (!police.tookVehicle) group.add(vehicle.root);
+      loan.own.clear();
+      loan.own = stand(vehicle, session);
+      play.parked = session;
+    }
+    if (!isLost(play.vehicle)) return;
+    options.cancelCall();
+    const { vehicle, session } = redCarFor(play.session);
+    seat(vehicle, session);
+    // The sound, the keys and the words of the new one.
+    if (currentMode(play.mode) === "car") options.getIn();
+  }
+
   /** The left cars that are too many or that somebody has again, and the models that nobody has. */
   function tidy() {
     if (loan && loan.bicycle !== play.vehicle) {
@@ -357,6 +405,8 @@ export function createTakeCar(game: TakeGame, options: TakeOptions) {
     }
     for (const one of left.cars) if (one.vehicle === play.vehicle) forget(one);
     handOver();
+    // After it: a racer on foot has their own car again, and needs no red one.
+    replaceLost();
     const many = game.rules.clearsCars ? left.cars.filter(({ stays }) => !stays) : [];
     for (const one of carsToGo(many, play.walker, game.sight.canSee)) {
       forget(one);

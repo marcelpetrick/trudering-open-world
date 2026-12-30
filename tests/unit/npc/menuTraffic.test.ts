@@ -12,7 +12,7 @@ import {
   RED_CAR,
 } from "../../../src/cars/carShapes";
 import { TRAFFIC_SHARE, trafficShares } from "../../../src/npc/graph";
-import { createNpcSimulation, type Guest } from "../../../src/npc/simulation";
+import { createNpcSimulation, type Guest, type NpcView } from "../../../src/npc/simulation";
 import type { Ring } from "../../../src/npc/spawn";
 import { carPose, type TrafficCar } from "../../../src/npc/traffic";
 import { ONE, alone, type ViewOfOne } from "./alone";
@@ -195,6 +195,67 @@ describe("REQ-103 the bus among the new cars", () => {
     };
     expect(come([])).toBeGreaterThan(2);
     expect(come(guests)).toBe(0);
+  });
+});
+
+describe("REQ-103 a new long vehicle and the view of the players", () => {
+  const LONG = [HIGH_VAN, BOX_VAN, BUS];
+  /** Between two checks for new cars, and so short that no car has moved when the test looks. */
+  const [WAIT, MOMENT] = [0.25, 1e-6];
+  const half = (type: number) => (ALL_SHAPES[type]?.length ?? NaN) / 2;
+  type Sees = NonNullable<ViewOfOne["canSeeCar"]>;
+
+  /** The types that come one by one into streets with cars in them. */
+  function topUp(canSeeCar: Sees) {
+    const came = new Set<number>();
+    for (let seed = 1; seed <= 5; seed++) {
+      const npc = streets({ kinds: [], seed });
+      npc.want({ people: 0, cars: 4 }, true);
+      npc.step(MOMENT, alone({ x: 0, z: 0 }));
+      for (const type of LONG) npc.admit(type, EVERY);
+      const known = new Set(npc.cars.map(({ id }) => id));
+      expect(known.size).toBe(4);
+      npc.want({ people: 0, cars: 24 }, true);
+      for (let i = 0; i < 20; i++) {
+        npc.step(WAIT, alone({ x: 0, z: 0, canSeeCar }));
+        for (const { id, variant } of npc.cars) if (!known.has(id)) came.add(variant);
+      }
+    }
+    return LONG.filter((type) => came.has(type));
+  }
+
+  it("comes only where its own length is out of view", () => {
+    expect(topUp(() => false)).toEqual(LONG);
+    // The middle of each place is out of view, and one end of whatever is as long as this is not.
+    const from = (least: number) => topUp((_x, _z, long = 0) => long >= least);
+    expect(from(half(HIGH_VAN))).toEqual([]);
+    expect(from(half(BOX_VAN))).toEqual([HIGH_VAN]);
+    expect(from(half(BUS))).toEqual([HIGH_VAN, BOX_VAN]);
+  });
+
+  it("may be in view when the streets of a player fill at once, but not in those of another", () => {
+    const [red, blue] = [
+      { who: ONE, x: -30, z: 0 },
+      { who: { id: 1 }, x: 30, z: 0 },
+    ];
+    /** Where (x) the long ones are that come at once, while an end of each is in view everywhere. */
+    const first = (players: NpcView["players"]) => {
+      const all: number[] = [];
+      for (let seed = 1; seed <= 12; seed++) {
+        const npc = streets({ kinds: LONG, seed });
+        npc.step(MOMENT, { players, canSeeCar: (_x, _z, long = 0) => long > 0 });
+        const long = npc.cars.filter(({ variant }) => LONG.includes(variant));
+        all.push(...long.map((car) => carPose(graph, car).x));
+      }
+      return all;
+    };
+    // Alone, a player gets them on both sides.
+    const [least, most] = [Math.min(...first([red])), Math.max(...first([red]))];
+    expect([least < 0, most > 0]).toEqual([true, true]);
+    // The streets fill for red first. Those that are nearer to blue are not empty for blue then.
+    const both = first([red, blue]);
+    expect(both.length).toBeGreaterThan(5);
+    expect(Math.max(...both)).toBeLessThanOrEqual(0);
   });
 });
 

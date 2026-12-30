@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-098: F takes a standing car of the street: from the traffic, from a parking place or from the
 // police. The vehicle of the player stays behind.
-import { Group, InstancedMesh, type MeshStandardMaterial } from "three";
+import { Group, InstancedMesh, Mesh, type MeshStandardMaterial } from "three";
 import { describe, expect, it, vi } from "vitest";
+import { carAudioOptions } from "../../../src/audio/bridge";
 import { pressSiren } from "../../../src/car/ownSiren";
 import { newCarSession, WRECK_SECONDS } from "../../../src/car/session";
 import { keepDamage } from "../../../src/car/swap";
 import type { TakenCar } from "../../../src/car/taken";
 import { takenSpec } from "../../../src/car/taken";
+import { createTakenMenu } from "../../../src/car/takenMenu";
 import type { VehicleModel } from "../../../src/car/vehicleModel";
 import { plateOf } from "../../../src/cars/carFleet";
 import { BUGGY, BUS, RED_CAR } from "../../../src/cars/carShapes";
@@ -25,7 +27,7 @@ import type { NpcSimulation, TakeableCar } from "../../../src/npc/simulation";
 import type { Player } from "../../../src/players/player";
 import { POUND } from "../../../src/police/quiz";
 import { ONE } from "../npc/alone";
-import { asVehicle, fakeVehicle, flatGame } from "./flatGame";
+import { asVehicle, fakeVehicle, flatGame, GROUND, heightAt } from "./flatGame";
 import { lawOf } from "./players";
 
 const boxAt = (x: number, z = 0): Box => ({ x, z, heading: 0, halfLength: 2, halfWidth: 1 });
@@ -88,7 +90,10 @@ function setup(more: Partial<TakeOptions> = {}) {
     ...base,
     npcs: npcs as TakeGame["npcs"],
     sight: { canSee: () => street.seen },
-    world: { collider: { insideFootprint: (x: number, z: number) => street.house(x, z) } },
+    world: {
+      heightAt,
+      collider: { insideFootprint: (x: number, z: number) => street.house(x, z) },
+    },
   };
   const group = new Group();
   group.add(own.root);
@@ -317,6 +322,242 @@ describe("REQ-103 a red car, a buggy or a bus of the traffic", () => {
     ]);
     expect(group.children).toEqual(made.slice(2).map(({ model }) => model.root));
     expect(play.vehicle).toBe(made[4]?.model);
+  });
+});
+
+describe("REQ-080, REQ-103 an error in a school bus of the traffic", () => {
+  const BROKEN = "taken school bus";
+  /** With the real models, as in the game: the bus has a guard of its own. */
+  async function depot(more: Partial<TakeOptions> = {}) {
+    const page = { setTimeout: vi.fn() } as unknown as Window;
+    const left = more.left ?? createLeftCars();
+    const all = setup({ makeOfMenu: (car) => menu.make(car), ...more, left });
+    const { parts, street, stand, take, run, play } = all;
+    const menu = createTakenMenu({ page, sound: vi.fn(), part: (...of) => parts.part(...of) });
+    await menu.load(BUS);
+    street.out = true;
+    /** The player takes the bus that stands there. */
+    const board = (x: number, health = 60) => {
+      street.traffic.push({ id: x, variant: BUS, paint: 0, box: boxAt(x), health });
+      stand(x - 2);
+      take.press();
+      run(1);
+      return play.vehicle;
+    };
+    /** The next thing that this bus does goes wrong. */
+    const fail = (bus: VehicleModel) => {
+      parts.breakNext(BROKEN);
+      bus.place(play.car, heightAt, 0);
+    };
+    /** Which of these stand in the street without a player. */
+    const waits = () => take.left.map(({ vehicle }) => vehicle);
+    return { ...all, left, menu, board, fail, waits };
+  }
+  type Depot = Awaited<ReturnType<typeof depot>>;
+  /** True once every geometry of it has left the graphics card. */
+  function watchFree({ root }: VehicleModel) {
+    const waiting = new Set<object>();
+    root.traverse((one) => {
+      if (!(one instanceof Mesh)) return;
+      const { geometry } = one as Mesh;
+      waiting.add(geometry);
+      geometry.addEventListener("dispose", () => waiting.delete(geometry));
+    });
+    expect(waiting.size).toBeGreaterThan(5);
+    return () => waiting.size === 0;
+  }
+  /** The very same things in the same order: a deep comparison would take one bus for another. */
+  const same = (found: Iterable<unknown>, wanted: readonly unknown[]) => {
+    const all = [...found];
+    return all.length === wanted.length && all.every((one, i) => one === wanted[i]);
+  };
+  const isRed = ({ spec }: VehicleModel) => spec === takenSpec(RED_CAR);
+
+  it("puts its driver into a red car at the same place with the same health", async () => {
+    const all = await depot();
+    const { board, fail, run, play, own, group, waits, street, left, cancelCall, audio } = all;
+    const bus = board(NEXT);
+    expect(play.vehicle.spec).toBe(takenSpec(BUS));
+    const isFree = watchFree(bus);
+    play.session = { ...play.session, car: { ...play.car, x: 70, z: 7, heading: 1, speed: 9 } };
+    vi.mocked(cancelCall).mockClear();
+    fail(bus);
+    run(1 / 60);
+    expect(isRed(play.vehicle)).toBe(true);
+    expect(play.car).toMatchObject({ x: 70, z: 7, heading: 1, speed: 0 });
+    expect([play.session.damage.health, play.session.wreck]).toEqual([60, undefined]);
+    expect([play.mode.ground, cancelCall.mock.calls.length]).toEqual(["car", 1]);
+    expect(audio.vehicle).toHaveBeenLastCalledWith(carAudioOptions(takenSpec(RED_CAR)));
+    // Nothing of the bus is left, and the own vehicle stands where it was.
+    expect([isFree(), bus.root.parent === null]).toEqual([true, true]);
+    expect(same(group.children, [own.root, play.vehicle.root])).toBe(true);
+    expect(same(left.made, [play.vehicle])).toBe(true);
+    expect(same(waits(), [own])).toBe(true);
+    expect(street.solid.size).toBe(1);
+    const red = play.vehicle;
+    run(0.5);
+    expect(play.vehicle === red).toBe(true);
+  });
+
+  it("leaves the player on foot, with a red car in its place", async () => {
+    const { board, fail, run, play, stand } = await depot();
+    const bus = board(NEXT);
+    stand(NEXT + 5);
+    fail(bus);
+    run(1 / 60);
+    expect([isRed(play.vehicle), play.car.x, play.mode.ground]).toEqual([true, NEXT, "walk"]);
+  });
+
+  it("leaves a burnt one burnt, so that the new car comes as always", async () => {
+    const { board, fail, run, play } = await depot();
+    const bus = board(NEXT);
+    const { damage } = play.session;
+    play.session = { ...play.session, damage: { ...damage, health: 0 }, wreck: 3 };
+    fail(bus);
+    run(1 / 60);
+    expect([isRed(play.vehicle), play.session.wreck, play.session.damage.health]).toEqual([
+      ...[true, 3, 0],
+    ]);
+    const [paint] = play.vehicle.wear.looks;
+    expect(paint?.material.color.getHex()).not.toBe(paint?.color.getHex());
+  });
+
+  it("takes an empty one out of the street with its solid box", async () => {
+    const { board, fail, run, play, own, group, waits, street, left } = await depot();
+    const [first, second] = [board(NEXT), board(NEXT + 40)];
+    expect([same(waits(), [own, first]), street.solid.size]).toEqual([true, 2]);
+    const isFree = watchFree(first);
+    fail(first);
+    run(1 / 60);
+    expect([play.vehicle === second, same(waits(), [own])]).toEqual([true, true]);
+    expect([...street.solid].map(({ x }) => x)).toEqual([0]);
+    expect(same(group.children, [own.root, second.root])).toBe(true);
+    expect([isFree(), same(left.made, [second])]).toEqual([true, true]);
+  });
+
+  it("does so too when it happens while the player changes to the next one", async () => {
+    const { board, run, parts, play, own, take, waits, street, stand } = await depot();
+    const first = board(NEXT);
+    street.parked = [boxAt(NEXT + 40)];
+    stand(NEXT + 38);
+    // The driver leaves the seat of the bus.
+    parts.breakNext(BROKEN);
+    take.press();
+    run(1 / 60);
+    expect([play.car.x, same(waits(), [own])]).toEqual([NEXT + 40, true]);
+    expect([street.solid.size, first.root.parent === null]).toEqual([1, true]);
+  });
+
+  /** The player rides a bicycle, and their bus waits. */
+  function lend({ board, take, vehicle, run }: Depot) {
+    const bus = board(NEXT);
+    const bicycle = vehicle();
+    take.borrow(bicycle, { x: 40, z: 0, heading: 1 }, vi.fn());
+    run(1 / 60);
+    return { bus, bicycle };
+  }
+
+  it("gives who rides a bicycle a red car where their bus stood", async () => {
+    const all = await depot();
+    const { fail, run, play, own, take, street, group, left } = all;
+    const { bus, bicycle } = lend(all);
+    const isFree = watchFree(bus);
+    fail(bus);
+    run(1 / 60);
+    const red = all.waits().at(-1) as VehicleModel;
+    expect([isRed(red), play.vehicle === bicycle]).toEqual([true, true]);
+    // It is drawn there, and as long as it is it is solid.
+    expect(red.root.position.toArray()).toEqual([NEXT, GROUND, 0]);
+    expect(same(group.children, [own.root, bicycle.root, red.root])).toBe(true);
+    expect([...street.solid].map(({ x, halfLength }) => [x, halfLength])).toEqual([
+      ...[
+        [0, own.spec.length / 2],
+        [NEXT, red.spec.length / 2],
+      ],
+    ]);
+    expect([isFree(), left.loans.size, play.parked?.damage.health]).toEqual([true, 1, 60]);
+    take.giveBack();
+    expect([play.vehicle === red, play.car.x, play.session.damage.health]).toEqual([
+      ...[true, NEXT, 60],
+    ]);
+    expect(street.solid.size).toBe(1);
+  });
+
+  it("puts nothing into the street for a bus that the police have taken away", async () => {
+    const all = await depot();
+    all.board(NEXT);
+    all.police.tookVehicle = true;
+    const bus = all.play.vehicle;
+    const bicycle = all.vehicle();
+    all.take.borrow(bicycle, { x: 40, z: 0, heading: 1 }, vi.fn());
+    all.fail(bus);
+    all.run(1 / 60);
+    expect(same(all.group.children, [all.own.root, bicycle.root])).toBe(true);
+    expect(all.street.solid.size).toBe(1);
+    all.take.giveBack();
+    expect(isRed(all.play.vehicle)).toBe(true);
+  });
+
+  it("goes for one that came another way than with F", async () => {
+    const { menu, group, play, fail, run, own } = await depot();
+    const bus = menu.make({ type: BUS, colour: 0, health: 100 }) as VehicleModel;
+    group.remove(own.root);
+    group.add(bus.root);
+    play.vehicle = bus;
+    fail(bus);
+    run(1 / 60);
+    expect(isRed(play.vehicle)).toBe(true);
+    expect(same(group.children, [play.vehicle.root])).toBe(true);
+  });
+
+  it("is one of its bus only: twenty of them leave nothing behind", async () => {
+    const { board, fail, run, parts, play, own, group, take, street, left } = await depot();
+    for (let i = 1; i <= 20; i++) {
+      const bus = board(i * 200);
+      expect(bus.spec).toBe(takenSpec(BUS));
+      fail(bus);
+      run(1 / 60);
+      expect(isRed(play.vehicle)).toBe(true);
+    }
+    expect(parts.caught).toEqual([{ part: BROKEN, message: "broken on purpose", count: 20 }]);
+    // Two that were left and the one of now, as always.
+    expect([take.left.length, street.solid.size]).toEqual([2, 2]);
+    expect([left.made.size, group.children.length]).toEqual([3, 3]);
+    expect(group.children.includes(own.root)).toBe(false);
+  }, 60_000);
+
+  it("REQ-104 works for both players: each gets a car, and nobody the bus of the other", async () => {
+    const [left, players] = [createLeftCars(), [] as Player[]];
+    const red = await depot({ left, players });
+    const blue = await depot({ left, players, group: red.group });
+    red.group.add(blue.own.root);
+    players.push({ play: red.play } as Player, { play: blue.play } as Player);
+    const [mine, theirs] = [red.board(NEXT), blue.board(400)];
+    blue.fail(theirs);
+    red.run(1 / 60);
+    // The step of red changes nothing for blue, who still sits in it.
+    expect([red.play.vehicle === mine, blue.play.vehicle === theirs]).toEqual([true, true]);
+    blue.run(1 / 60);
+    expect([red.play.vehicle === mine, isRed(blue.play.vehicle)]).toEqual([true, true]);
+    expect(blue.play.car.x).toBe(400);
+    // What red leaves goes with the step of whoever comes first.
+    red.street.parked = [boxAt(100)];
+    red.stand(98);
+    red.take.press();
+    red.fail(mine);
+    blue.run(1 / 60);
+    expect(same(red.waits(), [red.own, blue.own])).toBe(true);
+    expect(red.group.children.includes(mine.root)).toBe(false);
+  });
+
+  it("REQ-104 leaves a racer who has just got out their own car, and no red one", async () => {
+    const { board, fail, run, play, own, waits, stand } = await depot();
+    play.keeps = own;
+    const bus = board(NEXT);
+    stand(NEXT + 5);
+    fail(bus);
+    run(1 / 60);
+    expect([play.vehicle === own, waits().length]).toEqual([true, 0]);
   });
 });
 

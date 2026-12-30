@@ -413,6 +413,8 @@ const LONG_TYPES: ReadonlyMap<number, LongType> = new Map([
   [HIGH_VAN, { outline: outlineOf([HIGH_VAN]), most: Infinity, mainOnly: false }],
   [BOX_VAN, { outline: outlineOf([BOX_VAN]), most: Infinity, mainOnly: false }],
 ]);
+/** True when a car of this half length (m) at this place is in view of somebody. */
+type Shows = (slot: CarSlot, halfLength: number) => boolean;
 /** So much room (m) is between a new one of them and both ends of its lane. */
 const LONG_ROOM = { behind: 1, ahead: 15 };
 /** A car that the tests send is this far (m) from the others. */
@@ -744,9 +746,11 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
       const along = stands ? QUEUE_SPACING : MAIN_SPACING;
       return apart(slot, pose) >= (comes ? ONCOMING_SPACING : along);
     };
+    /** Somebody would see it appear. What one player sees does not fill because another one is new there. */
+    const shows = (slot: CarSlot, half?: number) =>
+      !(fills && nearestOf(players, slot) === player) && seesCar(view, slot.x, slot.z, half);
     const isOpen = (slot: CarSlot) =>
-      // What one player sees does not fill because another one is new there.
-      ((fills && nearestOf(players, slot) === player) || !seesCar(view, slot.x, slot.z)) &&
+      !shows(slot) &&
       awayFrom(players, slot) >= carRing.min &&
       others.every(({ pose, stands }) => isFree(slot, pose, stands)) &&
       things.every((thing) => apart(slot, thing) >= CAR_SPACING);
@@ -774,7 +778,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
       if (!isMain(place)) sideRoom -= 1;
       free = free.filter((other) => isFree(other, place, false));
       others.push({ pose: place, stands: false });
-      startCar(place);
+      startCar(place, shows);
     }
   }
 
@@ -809,21 +813,28 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     return same.length < most && !isOnSomebody(slot, outline);
   }
 
-  /** REQ-103: the late type that comes in place of the next car; undefined for most. */
-  function lateTypeAt(slot: CarSlot): number | undefined {
+  /**
+   * REQ-103: the late type that comes in place of the next car; undefined for most. A long one waits for
+   * a place where both of its ends are out of view (REQ-026).
+   */
+  function lateTypeAt(slot: CarSlot, shows: Shows): number | undefined {
     if (admitted.size === 0) return undefined;
     const drawn = LATE_MIX[lateRng.int(CAR_MIX.length)];
     const comes = drawn !== undefined && admitted.has(drawn);
     if (comes && LONG_TYPES.has(drawn)) due.add(drawn);
-    const long = [...LONG_TYPES.keys()].find((type) => due.has(type) && fits(type, slot));
+    const [long] =
+      [...LONG_TYPES].find(
+        ([type, { outline }]) =>
+          due.has(type) && !shows(slot, outline.halfLength) && fits(type, slot),
+      ) ?? [];
     if (long !== undefined) due.delete(long);
     return long ?? (comes && !LONG_TYPES.has(drawn) ? drawn : undefined);
   }
 
-  function startCar(slot: CarSlot) {
+  function startCar(slot: CarSlot, shows: Shows) {
     const usual = variantOf(rng.int(CAR_MIX.length));
     const paint = rng.int(PAINTS.length);
-    addCar(slot, lateTypeAt(slot) ?? usual, paint);
+    addCar(slot, lateTypeAt(slot, shows) ?? usual, paint);
   }
 
   function addCar(slot: CarSlot, variant: number, paint: number) {

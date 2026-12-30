@@ -3,12 +3,14 @@
  * REQ-103: a red car, a buggy or a school bus that the player has taken from the traffic. It is a second
  * model of the same kind beside the one of the menu, so it has all that this one has: dents, doors, the
  * guests of the bus. To build it takes too long for the moment of the taking, so one of each kind waits
- * ready (REQ-073).
+ * ready (REQ-073). The bus has a guard of its own (REQ-080): after an error only this one goes, and
+ * takeCar.ts puts a red car in its place.
  */
 import { Mesh, type MeshBasicMaterial } from "three";
 import type { RideSound } from "../audio/rideSound";
 import { BUGGY, BUS, RED_CAR } from "../cars/carShapes";
 import { idly } from "../guard/later";
+import type { Part, PartOptions } from "../guard/parts";
 import { allAtOnce, type Steps } from "../guard/steps";
 import type { TakenCar } from "./taken";
 import { specOfType } from "./takenSpecs";
@@ -32,13 +34,24 @@ function free({ root }: VehicleModel) {
   });
 }
 
+/**
+ * The name of the guard of a bus from the traffic. The others have no code of their own for guests, doors
+ * and sounds, so they have none, as in the menu (lateVehicles.ts).
+ */
+const GUARD = "taken school bus";
+/** Those that an error has taken out of the game. It keeps none of them. */
+const lost = new WeakSet<VehicleModel>();
+/** True for a vehicle that does nothing any more: whoever has it lets it go. */
+export const isLost = (vehicle: VehicleModel): boolean => lost.has(vehicle);
+
 export interface TakenMenuOptions {
   readonly page: Parameters<typeof idly>[0];
   /** Plays the doors and the air brake of a bus. */
   readonly sound: (sound: RideSound) => void;
+  readonly part: (name: string, options: PartOptions) => Part;
 }
 
-export function createTakenMenu({ page, sound }: TakenMenuOptions) {
+export function createTakenMenu({ page, sound, part }: TakenMenuOptions) {
   const builds = new Map<number, Build>([[RED_CAR, buildHatchback]]);
   /** A model of each kind that nobody has driven yet. */
   const spare = new Map<number, VehicleModel>();
@@ -49,6 +62,12 @@ export function createTakenMenu({ page, sound }: TakenMenuOptions) {
     const model = yield* (builds.get(type) as Build)();
     spare.set(type, model);
     return model;
+  }
+  /** Each bus has a part without a restart: the end of one is not that of another. */
+  function guarded(bus: VehicleModel): VehicleModel {
+    const own = part(GUARD, { off: () => void lost.add(wrapped) });
+    const wrapped = own.wrap(bus, {});
+    return wrapped;
   }
   return {
     prepare,
@@ -68,13 +87,15 @@ export function createTakenMenu({ page, sound }: TakenMenuOptions) {
       if (!build) return undefined;
       const model = spare.get(type as number) ?? allAtOnce(build());
       spare.delete(type as number);
-      model.paint(colour);
       // The next one of its kind waits before the player can leave this one for it.
       void idly(page, prepare(type as number));
-      const taken = { ...model, spec: specOfType(type) };
+      const own = { ...model, spec: specOfType(type) };
+      const taken = type === BUS ? guarded(own) : own;
+      taken.paint(colour);
       return Object.assign(taken, {
+        // Outside the guard, so that a lost one is freed too.
         dispose() {
-          free(taken);
+          free(own);
         },
       });
     },

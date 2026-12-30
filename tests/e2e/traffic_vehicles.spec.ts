@@ -4,6 +4,7 @@
 import { expect as baseExpect, test, type Page } from "./helpers/test";
 import { bus } from "../../src/car/busSpec";
 import { BOX_VAN, BUGGY, BUS, HIGH_VAN, RED_CAR } from "../../src/cars/carShapes";
+import { withoutPicture } from "./helpers/layout";
 import { allLoaded, drawnNow, holdFor, ticks, ticksPassed } from "./helpers/simTime";
 import { beside, putInGap } from "./helpers/street";
 
@@ -178,4 +179,48 @@ test("REQ-103 the player takes a red car, a buggy, two large vans and a school b
   await page.screenshot({ path: info.outputPath("guests.png"), timeout: 60_000 });
   await holdFor(page, "KeyW", 1);
   expect(errors).toEqual([]);
+});
+
+test("REQ-103 an error in a taken bus gives the player a red car, and the drive goes on", async ({
+  page,
+  allowed,
+}) => {
+  test.setTimeout(300_000);
+  allowed.push("taken school bus");
+  await withoutPicture(page);
+  await page.goto("./?npc=1&teleport&mute=0&volume=0");
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 120_000 });
+  await allLoaded(page);
+  // The bus is the last to load, with the traffic: from then on one can be sent.
+  const sent = () =>
+    page.evaluate(([type, x, z]) => window.__game?.sendCar?.(type, x, z), [
+      BUS,
+      MAIN_STREET[0],
+      MAIN_STREET[1],
+    ] as const);
+  await expect.poll(sent, { timeout: 120_000 }).toBeDefined();
+  await page.evaluate((type) => window.__game?.takeCar?.(type, { health: 60 }), BUS);
+  await expect.poll(async () => (await now(page)).car.vehicle).toBe("bus");
+  await drawnNow(page);
+  const before = await now(page);
+  expect(before).toMatchObject({ mode: "car", car: { taken: BUS, health: 60 } });
+
+  await page.evaluate(() => window.__guard?.breakNext?.("taken school bus"));
+  await expect.poll(async () => (await now(page)).car.vehicle).toBe("hatchback");
+  await drawnNow(page);
+  const after = await now(page);
+  expect(after).toMatchObject({ mode: "car", car: { taken: RED_CAR, health: 60 } });
+  expect(Math.hypot(after.car.x - before.car.x, after.car.z - before.car.z)).toBeLessThan(0.1);
+  expect(after.take.left).toEqual(before.take.left);
+  // REQ-073: no new shader for it.
+  expect(after.shaderPrograms).toBe(before.shaderPrograms);
+  await expect(page.locator("#mode")).toHaveText(/^Car · \d+ km\/h$/);
+  await page.keyboard.down("KeyS");
+  await expect
+    .poll(async () => {
+      const { car } = await now(page);
+      return Math.hypot(car.x - after.car.x, car.z - after.car.z);
+    })
+    .toBeGreaterThan(1);
+  await page.keyboard.up("KeyS");
 });

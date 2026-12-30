@@ -5,10 +5,11 @@ import { Mesh, type Material } from "three";
 import { describe, expect, it, vi } from "vitest";
 import { bus } from "../../../src/car/busSpec";
 import { buggy, redHatchback } from "../../../src/car/spec";
-import { createTakenMenu } from "../../../src/car/takenMenu";
+import { createTakenMenu, isLost } from "../../../src/car/takenMenu";
 import type { VehicleModel } from "../../../src/car/vehicleModel";
 import { createVehicleModel } from "../../../src/car/vehicles";
 import { BUGGY, BUS, RED_CAR } from "../../../src/cars/carShapes";
+import { createParts } from "../../../src/guard/parts";
 import { allAtOnce } from "../../../src/guard/steps";
 
 /** The idle turns come when the test says so. */
@@ -19,7 +20,9 @@ function menu() {
     setTimeout: vi.fn(),
     requestIdleCallback: (work: () => void) => waiting.push(work),
   } as unknown as Window;
-  const taken = createTakenMenu({ page, sound });
+  const parts = createParts(() => undefined);
+  const part = vi.fn<typeof parts.part>((...of) => parts.part(...of));
+  const taken = createTakenMenu({ page, sound, part });
   /** All the idle work until there is none. */
   async function idle() {
     for (let i = 0; i < 2000; i++) {
@@ -30,7 +33,7 @@ function menu() {
       });
     }
   }
-  return { taken, sound, idle, waiting };
+  return { taken, sound, idle, waiting, parts, part };
 }
 const partsOf = ({ root }: VehicleModel) => {
   const parts: Mesh[] = [];
@@ -109,6 +112,62 @@ describe("REQ-103 a vehicle of the menu from the traffic", () => {
     const spare = allAtOnce(taken.prepare(BUGGY));
     expect([first.root, second.root]).not.toContain(spare.root);
     expect((taken.make(car(BUGGY)) as VehicleModel).root).toBe(spare.root);
+  });
+});
+
+describe("REQ-103 an error in a taken vehicle", () => {
+  const pose = { x: 0, z: 0, heading: 0, speed: 0, steerAngle: 0 };
+  /** Its doors open, and it is drawn. */
+  const open = (bus: VehicleModel) => {
+    bus.doors?.(1);
+    bus.place(pose, () => 0, 1 / 60);
+  };
+
+  it("takes only this bus out of the game, and nobody else hears of it", async () => {
+    const { taken, sound, parts } = menu();
+    await taken.load(BUS);
+    const [broken, other] = [taken.make(car(BUS)), taken.make(car(BUS))] as [
+      VehicleModel,
+      VehicleModel,
+    ];
+    sound.mockImplementationOnce(() => {
+      throw new Error("no sound");
+    });
+    expect([isLost(broken), isLost(other)]).toEqual([false, false]);
+    expect(() => {
+      open(broken);
+    }).not.toThrow();
+    expect([isLost(broken), isLost(other)]).toEqual([true, false]);
+    expect(parts.caught).toEqual([{ part: "taken school bus", message: "no sound", count: 1 }]);
+    // From now on it does nothing, and the other one works on.
+    open(broken);
+    expect(sound).toHaveBeenCalledOnce();
+    open(other);
+    expect(sound).toHaveBeenCalledTimes(2);
+  });
+
+  it("is caught in the bus only: the others have no guests, doors or sounds of their own", async () => {
+    const { taken, part } = menu();
+    for (const type of [RED_CAR, BUGGY, BUS]) {
+      await taken.load(type);
+      taken.make(car(type));
+    }
+    expect(part.mock.calls.map(([name]) => name)).toEqual(["taken school bus"]);
+  });
+
+  it("leaves nothing on the graphics card, also when the bus breaks at once", async () => {
+    const { taken, parts } = menu();
+    await taken.load(BUS);
+    // The first work of the new bus is its paint.
+    parts.breakNext("taken school bus");
+    const bus = taken.make(car(BUS)) as VehicleModel;
+    expect(isLost(bus)).toBe(true);
+    const times = freed([
+      ...materialsOf(bus),
+      ...partsOf(bus).map(({ geometry }) => geometry),
+    ] as Material[]);
+    bus.dispose?.();
+    expect(Math.min(...times())).toBeGreaterThan(0);
   });
 });
 

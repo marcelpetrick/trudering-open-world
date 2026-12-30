@@ -614,7 +614,7 @@ async function start() {
   driving.place(0);
   /** REQ-103: a red car, a buggy or a school bus of the traffic in the hands of the player. */
   const takenMenu = createTakenMenu({
-    page: window,
+    ...{ page: window, part: guard.part },
     // The sound of now: after an error the guard makes a new one.
     sound: (sound) => {
       audio.ride(sound);
