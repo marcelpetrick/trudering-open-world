@@ -45,7 +45,7 @@ if [[ -n "${PW_SHARD:-}" ]]; then
   # docs/testing.md#share-the-tests-between-the-ci-jobs.
   weights=""
   case "$part/${BASH_REMATCH[2]}" in
-    e2e/3) weights="56:27:40" ;;
+    e2e/3) weights="68:65:46" ;;
     drive/4) weights="17:19:29:29" ;;
     touch/2) weights="40:36" ;;
     scenes/2) weights="27:24" ;;

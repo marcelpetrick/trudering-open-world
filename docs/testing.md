@@ -90,7 +90,7 @@ Each browser test runs in exactly one job ([D-026](decisions.md#decisions)). The
 | `touch 1/2`, `2/2` | the touch devices, then the driving and movement scenes | 10 to 13, 10 to 12 |
 | `scenes 1/2`, `2/2` | the other scenes one at a time, and the production check | 8 to 13, 7 to 13 |
 
-On 2026-12-30 the parts have more tests than their shares add up to: `e2e` has 176 and its shares add up to 123, `drive` 126 and 94, `touch` 84 and 76, `scenes` 65 and 51. Playwright uses the shares as proportions, so every test still runs. The minutes above are older than these tests. Renew them, and the shares when needed, with the first green run of v0.41.0.
+On 2026-12-30 the shares of `e2e` were renewed for its 179 tests, because `1/3`, `2/3` and `3/3` took 27, 9 and 31 minutes in run 52677981900. The other parts have more tests than their shares add up to: `drive` 126 and 94, `touch` 84 and 76, `scenes` 65 and 51. Playwright uses the shares as proportions, so every test still runs; these jobs took 10 to 16 minutes.
 
 Runners differ: another run needed 1.4 times as long for the same tests. Renew the shares when a job takes over 14 minutes in two runs, or over 2 minutes more than the other jobs of its part:
 

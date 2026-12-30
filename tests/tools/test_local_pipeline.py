@@ -699,8 +699,8 @@ def test_e2e_part_builds_and_runs_one_shard_of_the_browser_tests(pipeline):
 @pytest.mark.parametrize(
     ("part", "shard", "weights"),
     [
-        ("e2e", "1/3", "56:27:40"),
-        ("e2e", "3/3", "56:27:40"),
+        ("e2e", "1/3", "68:65:46"),
+        ("e2e", "3/3", "68:65:46"),
         ("drive", "4/4", "17:19:29:29"),
         ("touch", "1/2", "40:36"),
         ("scenes", "1/2", "27:24"),
