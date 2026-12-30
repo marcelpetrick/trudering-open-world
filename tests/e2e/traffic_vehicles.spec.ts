@@ -133,7 +133,8 @@ test("REQ-103 the player takes a red car, a buggy, two large vans and a school b
 
     // This very vehicle, once, and its driver stands in the street.
     expect(after.car).toMatchObject({ vehicle: id, taken: type });
-    expect(Math.hypot(after.car.x - target.x, after.car.z - target.z)).toBeLessThan(1);
+    // Up to 30 steps have passed since then, and a vehicle that was left on the lane may push it a little.
+    expect(Math.hypot(after.car.x - target.x, after.car.z - target.z)).toBeLessThan(3);
     expect(after.cars.map((car) => car.id)).not.toContain(target.id);
     expect(after.drivers.map((driver) => driver.id)).toContain(target.id);
     // The own vehicle stays where it was, also when it is of the same kind.

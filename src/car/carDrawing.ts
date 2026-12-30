@@ -10,6 +10,7 @@ import {
   Bone,
   Matrix4,
   Mesh,
+  MeshDepthMaterial,
   Plane,
   Skeleton,
   Sphere,
@@ -73,6 +74,9 @@ function joinWheels(wheels: readonly CarWheel[], name: string, skeleton: Skeleto
   return row;
 }
 
+/** Not that of three.js, but the same shader; the cars share it. */
+const ONE_SIDED_SHADOW = new MeshDepthMaterial();
+
 export interface DrawnCar {
   readonly root: Group;
   /** What stands still on the springs; all but the steering wheel. */
@@ -133,8 +137,11 @@ export function createCarDrawing({ root, shell, wheels, rig }: DrawnCar) {
 
   // The wheels have bones, so their shadows have a shader of their own. The ramps, the tank and others need
   // the plain one. The steering wheel brings it at the start, and its shadow is inside that of the body:
-  // without it the first ramp in sight would stop the picture while the shader is made.
+  // without it the first ramp in sight would stop the picture while the shader is made. It has a material
+  // of its own for that: three.js has one for all others, and does not look for another shader when only
+  // the side changes. So the body would take that of the steering wheel, and its own would come late.
   rig.steering.castShadow = true;
+  rig.steering.customDepthMaterial = ONE_SIDED_SHADOW;
   (rig.steering.material as MeshStandardMaterial).shadowSide = BackSide;
 
   const partsOf = new Map(PANEL_NAMES.map((name) => [name, meshesOf(rig.panels[name].hinge)]));

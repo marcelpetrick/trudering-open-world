@@ -4,6 +4,7 @@ import {
   BackSide,
   Box3,
   Mesh,
+  MeshDepthMaterial,
   MeshStandardMaterial,
   PerspectiveCamera,
   SkinnedMesh,
@@ -128,6 +129,8 @@ describe("REQ-073 the draw calls of the red car", () => {
     });
     expect(plain.map(({ name }) => name)).toEqual(["steering wheel"]);
     expect(plain[0]?.geometry.hasAttribute("normal")).toBe(true);
+    // Its own material: else the body with two sides would take this shader, and the buggy comes late.
+    expect(plain[0]?.customDepthMaterial).toBeInstanceOf(MeshDepthMaterial);
   });
 
   it("frees the places of its wheels with the geometries of the car", () => {
