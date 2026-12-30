@@ -4334,16 +4334,14 @@ F works as for all cars ([B63](#b63-taking-a-car-of-the-street-req-098)). The dr
 - **The pause.** Esc, or a window that loses the focus, sets `game.mode.paused`. Then no step runs, and the pictures go on.
 - **Who is done** brakes for 90 steps, then their vehicle stands beside the road, and the police want nothing of them any more.
 - **The boost** belongs to the vehicle (`boostInVehicle`): a new one is full, and a left one charges on.
-- **The arrow** lies on a layer of its own for each racer ([layers from 5 on](../src/modes/cityRace/view/arrow.ts)), so only their camera sees it, and nothing in the world hides it.
+- **The arrow** lies on a layer of its own for each racer ([layers from 5 on](../src/modes/cityRace/view/arrow.ts)), so only their camera sees it, and nothing in the world hides it. It comes with START, so nothing covers the numbers of the countdown.
 - **The best times** stand under `trudering-open-world.city-race-times` with a version. A list of a newer version stays as it is.
 - **Not possible** on a touch device and in a window below 900 × 600 pixels: the start screen says why, and Start is off.
 
-**What it does not do yet.**
-
-- Closing the page in the race asks nothing. [The design](split-screen-design.md#52-keys-that-the-browser-or-the-system-keeps) wants a question.
-- With blocked storage the result still says "Saved", although the time holds only until the page loads anew.
-- A vehicle that a racer has left is not on offer for the other one until this racer has taken another vehicle. So nobody else can drive an empty garage tank away in that time. The [requirement](requirements.md#requirements) wants it.
-- The red flash of a speed check shows only for red ([main.ts](../src/main.ts) draws it in the first view). The ticket comes to the right racer.
+- **Left vehicles.** Once a vehicle that a racer has left stands, it belongs to nobody, and the rival can take it. While it rolls, flies or burns, it stays with its last driver ([takeCar.ts](../src/game/takeCar.ts)).
+- **Closing the page** brings the question of the browser, from Start until the results.
+- **Touch controls** stay off as soon as a key or the click on Start shows that there is a keyboard (class `keys-only` of the page).
+- **With blocked storage** the result says that the browser does not keep the times.
 
 **Check it.**
 
