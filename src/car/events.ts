@@ -9,7 +9,7 @@ import type { GameAudio } from "../audio/facade";
 import { travelOf } from "../cars/collision";
 import type { CarEffects } from "../fx";
 import type { createPanelDebris, PanelHit } from "../fx/panelDebris";
-import { crashStrength } from "../fx/shake";
+import { crashStrength, emptyOf } from "../fx/shake";
 import { distanceToCar, START_MODE, type ModeState } from "../game/mode";
 import type { Play } from "../game/play";
 import type { PostScene } from "../game/postScene";
@@ -51,6 +51,8 @@ export interface EventOptions {
   readonly page: Pick<Window, "dispatchEvent">;
   /** REQ-104: whose vehicle it is. */
   readonly who: Pick<Player, "play">;
+  /** All players, live. */
+  readonly players: readonly unknown[];
   readonly police: Pick<PoliceScene, "of">;
   readonly posts: Pick<PostScene, "at" | "knockByCar">;
   readonly breakables: Pick<Breakables, "drop" | "parkedCars" | "shoved">;
@@ -82,10 +84,16 @@ export function createCarEvents(game: EventGame, options: EventOptions) {
   const police = options.police.of(options.who);
   let explosions = 0;
   let respawns = 0;
-  let blast = false;
   /** The car just before the latest crash, and that crash: a torn-off door flies with both. */
   let before: CarState | undefined;
   let tear: PanelHit | undefined;
+
+  /**
+   * REQ-104: who feels in full what happens to the vehicle. A player alone always does, as the empty
+   * vehicle is theirs too; of two players only the one who sits in it.
+   */
+  const felt = () =>
+    options.players.length > 1 && play.mode.ground !== "car" ? emptyOf(game.who) : game.who;
 
   function knockPost(contact: Pick<CrashContact, "point" | "normal" | "impactSpeed">) {
     const hit = posts.knockByCar(contact, travelOf(before ?? play.car));
@@ -139,7 +147,7 @@ export function createCarEvents(game: EventGame, options: EventOptions) {
       const travel = travelOf(play.car);
       const impactSpeed = crushPush(kind, speed);
       const index = breakables.drop(obstacle);
-      effects.bump(crashStrength(speed) / 2, game.who);
+      effects.bump(crashStrength(speed) / 2, felt());
       if (kind === "post") {
         const post = posts.at(x, z);
         if (!post) return;
@@ -156,7 +164,7 @@ export function createCarEvents(game: EventGame, options: EventOptions) {
     },
     /** REQ-067: it came down on another car; its own share of the hit is a crash event. */
     roof({ roof: { kind, id }, point, speed }) {
-      effects.bump(crashStrength(speed), game.who);
+      effects.bump(crashStrength(speed), felt());
       if (kind === "police") {
         police.land(id, speed);
         return;
@@ -170,7 +178,7 @@ export function createCarEvents(game: EventGame, options: EventOptions) {
     },
     land(event) {
       const { spec } = play.vehicle;
-      game.audio.wheelThump(options.stunts?.land(play.car, spec, event.speed, game.who) ?? 0);
+      game.audio.wheelThump(options.stunts?.land(play.car, spec, event.speed, felt()) ?? 0);
       options.jumpNotice.land(event);
     },
     explode() {
@@ -179,8 +187,7 @@ export function createCarEvents(game: EventGame, options: EventOptions) {
       explosions += 1;
       play.vehicle.burn();
       const at = { x: car.x, y: world.heightAt(car.x, car.z), z: car.z };
-      effects.explode(at, world.heightAt, game.who);
-      blast = true;
+      effects.explode(at, world.heightAt, felt());
       if (play.mode.ground !== "car") return;
       // The blast ends the arrest scene; the player is thrown out as in any explosion.
       if (police.busy) police.custody?.breakOff();
@@ -198,7 +205,6 @@ export function createCarEvents(game: EventGame, options: EventOptions) {
       play.vehicle.repair();
       options.phases.fill(0);
       effects.clear(game.who);
-      blast = false;
     },
   };
 
@@ -236,16 +242,10 @@ export function createCarEvents(game: EventGame, options: EventOptions) {
     get respawns() {
       return respawns;
     },
-    /** True once after an explosion: its flash is kept for the first picture that is drawn. */
-    takeBlast(): boolean {
-      const now = blast;
-      blast = false;
-      return now;
-    },
     /** The vehicle and a car of the traffic hit each other (REQ-026, REQ-039). */
     hitTraffic(crash: WindowEventMap["traffic-crash"]["detail"]) {
       // A strong hit shakes the camera, briefly and a little.
-      effects.bump(crashStrength(crash.impactSpeed), game.who);
+      effects.bump(crashStrength(crash.impactSpeed), felt());
       if (crash.id !== undefined) police.hit("traffic", crash.id);
       mark();
       const { carDamage } = game.gameOptions.current;

@@ -14,7 +14,7 @@ import {
   throughAll,
 } from "./helpers/race2";
 import { toGrid, toStart } from "./helpers/race2";
-import { ticks, ticksPassed } from "./helpers/simTime";
+import { drawnSince, ticks, ticksPassed } from "./helpers/simTime";
 import { put } from "./helpers/street";
 import { GARAGE, HOUSE, placeAt, TANK_OUT } from "../../src/city/garage/site";
 
@@ -167,6 +167,29 @@ test("REQ-104 a ram damages both, and after a wreck another car or a bicycle goe
   await page.keyboard.down("KeyW");
   await expect.poll(async () => (await car(page, RED)).vehicle).toBe("bicycle");
   await page.keyboard.up("KeyW");
+});
+
+test("REQ-104 the wreck of blue burns while the car of red is whole", async ({ page }) => {
+  await toStart(page);
+  await beforeGate(page, RED, 0, { metres: -14 });
+  await beforeGate(page, BLUE, 0, { metres: -4, speed: 22, health: 8 });
+  await expect.poll(async () => (await car(page, BLUE)).wreck).toBe(true);
+  // Red has a whole car far away, so all that glows after the flash is the fire of blue.
+  await beforeGate(page, RED, 1);
+  /** A picture that shows the game more than two seconds later; a slow machine draws few of them. */
+  const later = async () => drawnSince(page, (await ticks(page)) + 130);
+  // The first one has the flash itself, and the next one is 2 s older: a flame lives for 1.4 s at most.
+  await later();
+  await later();
+  expect((await race(page)).cars.map(({ health, wreck }) => [health, wreck])).toEqual([
+    [100, false],
+    [0, true],
+  ]);
+  const glow = () => page.evaluate(() => window.__game?.effects.glow);
+  expect(await glow()).toBeGreaterThan(0);
+  // It goes on.
+  await later();
+  expect(await glow()).toBeGreaterThan(0);
 });
 
 test("REQ-104 the police catch blue, red drives on past them, and the clock runs", async ({

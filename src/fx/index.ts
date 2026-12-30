@@ -34,8 +34,10 @@ import { blastShare, cameraShake, crashShake } from "./shake";
 /** Most particles alive at once; the oldest goes first when the pool is full. */
 export const PARTICLE_CAPACITY = 600;
 
-/** Where the damaged engine smokes, and how damaged it is. */
+/** Where the damaged engine of a vehicle smokes, and how damaged it is. */
 export interface SmokeSource {
+  /** Whose engine it is: what is left of a puff waits there for the next picture (REQ-104). */
+  readonly of: object;
   readonly x: number;
   readonly y: number;
   readonly z: number;
@@ -56,6 +58,8 @@ interface Shake {
   crash: number;
   readonly power: number;
 }
+/** Nothing is left of a puff. */
+const NO_CARRY = { smoke: 0, fire: 0 };
 const STILL: Shake = { blast: Infinity, at: { x: 0, y: 0, z: 0 }, crash: Infinity, power: 0 };
 
 export interface CarEffects {
@@ -66,15 +70,18 @@ export interface CarEffects {
   /**
    * The debris lands on the ground; without one it lands at the height of the blast. REQ-104: it
    * shakes the picture of the player `whom` in full and that of the others by their distance, or that
-   * of everybody without a name.
+   * of everybody without a name. For a vehicle without a driver `whom` is `emptyOf(player)`.
    */
   explode(
     origin: { x: number; y: number; z: number },
     groundAt?: GroundHeight,
     whom?: Shaken,
   ): void;
-  /** Ages the particles and the debris; emits smoke and fire from the source, if any. */
-  update(dt: number, source: SmokeSource | undefined): void;
+  /**
+   * Once in each picture: ages the particles and the debris, and emits smoke and fire from each source.
+   * The first one after an explosion ages nothing, so its flash is seen however long the picture took.
+   */
+  update(dt: number, ...sources: readonly SmokeSource[]): void;
   /**
    * The camera offset of the explosion shake and the crash shake now, in the view of this player. Seen
    * from `eye` the blasts of the others count too.
@@ -129,8 +136,10 @@ export function createCarEffects(seed = 1): CarEffects {
   const start = (whom: Shaken | undefined, more: Partial<Shake>) => {
     shakes.set(whom?.id, { ...(shakes.get(whom?.id) ?? STILL), ...more });
   };
-  let smokeCarry = 0;
-  let fireCarry = 0;
+  /** The rest of a puff of smoke and of fire, for each source. */
+  let carries = new WeakMap<object, { readonly smoke: number; readonly fire: number }>();
+  /** An explosion that no picture has shown yet. */
+  let fresh = false;
   const matrix = new Matrix4();
   const turn = new Quaternion();
   const axis = new Vector3(1, 0.4, 0.2).normalize();
@@ -157,10 +166,10 @@ export function createCarEffects(seed = 1): CarEffects {
 
   function emit(source: SmokeSource, dt: number) {
     const rates = damageRates(source.health, source.wreck);
-    const smoke = emissionCount(rates.smoke, dt, smokeCarry);
-    const fire = emissionCount(rates.fire, dt, fireCarry);
-    smokeCarry = smoke.carry;
-    fireCarry = fire.carry;
+    const carry = carries.get(source.of) ?? NO_CARRY;
+    const smoke = emissionCount(rates.smoke, dt, carry.smoke);
+    const fire = emissionCount(rates.fire, dt, carry.fire);
+    carries.set(source.of, { smoke: smoke.carry, fire: fire.carry });
     for (let index = 0; index < smoke.count; index++) {
       emitParticle(pool, smokeParticle(source, random, source.health < 30 || source.wreck));
     }
@@ -185,16 +194,19 @@ export function createCarEffects(seed = 1): CarEffects {
       for (const particle of explosionBurst(origin, random)) emitParticle(pool, particle);
       pieces = debrisBurst(origin, random);
       start(whom, { blast: 0, at: { ...origin } });
+      fresh = true;
       upload();
     },
-    update(dt, source) {
+    update(seconds, ...sources) {
+      const dt = fresh ? 0 : seconds;
+      fresh = false;
       stepParticles(pool, dt);
       pieces = pieces.map((piece) => stepDebris(piece, dt, ground as GroundHeight));
       for (const one of shakes.values()) {
         one.blast += dt;
         one.crash += dt;
       }
-      if (source) emit(source, dt);
+      for (const source of sources) emit(source, dt);
       upload();
     },
     dust(origin, count) {
@@ -223,8 +235,8 @@ export function createCarEffects(seed = 1): CarEffects {
       pieces = [];
       if (whom) shakes.delete(whom.id);
       else shakes.clear();
-      smokeCarry = 0;
-      fireCarry = 0;
+      carries = new WeakMap();
+      fresh = false;
       upload();
     },
     setViewport(height, fov) {

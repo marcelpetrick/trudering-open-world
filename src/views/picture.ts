@@ -18,6 +18,7 @@ import { createPanelDebris } from "../fx/panelDebris";
 import { createScrapeEffects } from "../fx/sparks";
 import type { GameView } from "../game/debug";
 import type { PlayerMoment } from "../game/frame";
+import type { Play } from "../game/play";
 import type { TakeCar } from "../game/takeCar";
 import type { blendWalker } from "../game/walker";
 import type { createGuard } from "../guard";
@@ -143,8 +144,6 @@ export interface PictureParts {
   readonly air: Pick<PlaneScene, "pose">;
   /** The crows of now: after an error there are new ones. */
   readonly yard: () => Pick<ReturnType<typeof createYard>, "pose"> | undefined;
-  /** An explosion since the last picture; asking takes it back. */
-  readonly takeBlast: () => boolean;
   readonly profile: FrameProfile | undefined;
 }
 
@@ -159,6 +158,16 @@ export function createPicture(parts: PictureParts) {
   let effectSeconds = 0;
   let staticShadowUpdates = 0;
   let shadow: GameView["shadow"];
+
+  /** Smoke and fire rise from the engine, where the vehicle stands now. */
+  function smokeOf(of: object, { vehicle, session }: Pick<Play, "vehicle" | "session">) {
+    const { ahead, height } = vehicle.spec.engineAt;
+    const { car, damage, wreck } = session;
+    const x = car.x + ahead * Math.sin(car.heading);
+    const z = car.z + ahead * Math.cos(car.heading);
+    const y = world.heightAt(x, z) + height;
+    return { of, x, y, z, health: damage.health, wreck: wreck !== undefined };
+  }
 
   /**
    * REQ-073: the first picture, which belongs to loading, draws every kind of car once deep below the
@@ -192,17 +201,15 @@ export function createPicture(parts: PictureParts) {
     pass(seconds: number) {
       effectSeconds += seconds;
     },
-    drawEffects({ play }: Player) {
-      const { engineAt } = play.vehicle.spec;
-      const { car, session } = play;
-      const x = car.x + engineAt.ahead * Math.sin(car.heading);
-      const z = car.z + engineAt.ahead * Math.cos(car.heading);
-      // Keep the flash alive for the first drawn frame, even when the GPU skips frames.
-      effects.update(parts.takeBlast() ? 0 : effectSeconds, {
-        ...{ x, y: world.heightAt(x, z) + engineAt.height, z },
-        health: session.damage.health,
-        wreck: session.wreck !== undefined,
-      });
+    /**
+     * REQ-104: the vehicle of each player smokes and burns by its own damage. With more than one player
+     * also those that they have left, because the other one may still look at them. The vehicle that a
+     * player alone leaves for another one goes out.
+     */
+    drawEffects(players: readonly Player[]) {
+      const own = players.map((player) => smokeOf(player, player.play));
+      const left = players.length > 1 ? taking.left : [];
+      effects.update(effectSeconds, ...own, ...left.map((one) => smokeOf(one.vehicle, one)));
       effectSeconds = 0;
     },
     /** The fly camera without a plane keeps its place; the others are set anew each frame. */

@@ -30,7 +30,7 @@ const pressesButton = ({ target, code }: KeyboardEvent) =>
 export function createRaceKeys(page: Window, { key, pause, lost }: RaceKeysOptions) {
   /** The keys that are down, and what each of them does. */
   const down = new Map<string, readonly [set: RaceSet, id: OwnId]>();
-  /** Those that went down while somebody held Ctrl, Alt or the system key: a repeat counts later. */
+  /** Those that went down while somebody held the system key: a repeat counts later. */
   const missed = new Set<string>();
   const stop = new AbortController();
   const options = { capture: true, signal: stop.signal };
@@ -44,24 +44,27 @@ export function createRaceKeys(page: Window, { key, pause, lost }: RaceKeysOptio
       event.stopImmediatePropagation();
       return;
     }
-    // The browser keeps its own keys, and the sound has one key for all.
-    if (event.ctrlKey || event.metaKey || event.altKey) {
+    // The system key belongs to the system. macOS never says that another key goes up while it is down,
+    // so a racer would drive on without a hand on the keyboard.
+    if (event.metaKey) {
       missed.add(code);
       return;
     }
+    // The sound has one key for all.
     if (ownKeys().actionOf("red", code) === "sound") return;
+    const set = RACE_SETS.find((one) => ownKeys().actionOf(one, code));
+    // Ctrl and Alt lie beside the keys of the race. A slip of one racer takes no key from the other, and
+    // Ctrl+S or Alt with an arrow does nothing in the browser. All that is no key of the race stays there.
+    if (!set && (event.ctrlKey || event.altKey)) return;
     event.stopImmediatePropagation();
-    for (const set of RACE_SETS) {
-      const id = ownKeys().actionOf(set, code) as OwnId | undefined;
-      if (!id) continue;
-      // The page neither scrolls nor goes back.
-      event.preventDefault();
-      const isNew = !repeat || missed.delete(code);
-      if (!isNew || down.has(code)) return;
-      down.set(code, [set, id]);
-      key(set, id, true);
-      return;
-    }
+    if (!set) return;
+    // The page neither scrolls nor goes back.
+    event.preventDefault();
+    const isNew = !repeat || missed.delete(code);
+    if (!isNew || down.has(code)) return;
+    const id = ownKeys().actionOf(set, code) as OwnId;
+    down.set(code, [set, id]);
+    key(set, id, true);
   }
   function release({ code }: KeyboardEvent) {
     missed.delete(code);

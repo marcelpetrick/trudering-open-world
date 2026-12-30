@@ -73,17 +73,45 @@ describe("the keys of the race", () => {
     expect(heard).not.toHaveBeenCalled();
     down("KeyU");
     expect(heard).toHaveBeenCalledOnce();
+    // Ctrl and Alt with another key are for the browser, as Ctrl+R; the system has its own key.
     for (const with_ of ["ctrlKey", "metaKey", "altKey"])
-      expect(down("KeyW", { [with_]: true })).toBe(false);
-    expect(heard).toHaveBeenCalledTimes(4);
+      for (const code of ["KeyR", "KeyU"]) expect(down(code, { [with_]: true })).toBe(false);
+    expect(down("KeyW", { metaKey: true })).toBe(false);
+    expect(heard).toHaveBeenCalledTimes(8);
     expect(key).not.toHaveBeenCalled();
   });
 
-  it("work after the other one lets go of Ctrl or Alt: a key that is still down then counts", () => {
+  it.each([
+    ["Ctrl", { ctrlKey: true }],
+    ["Alt", { altKey: true }],
+    ["AltGr, which Windows sends as both", { ctrlKey: true, altKey: true }],
+  ])("count while somebody holds %s, and the browser gets none of them", (_, held) => {
+    const { keys, key, down, up, heard } = setup();
+    const pressed = ["KeyS", "KeyA", "Space", "ArrowLeft"].map((code) => down(code, held));
+    expect(pressed).toEqual([true, true, true, true]);
+    expect(key.mock.calls).toEqual([
+      ["red", "back", true],
+      ["red", "left", true],
+      ["red", "handbrake", true],
+      ["blue", "left", true],
+    ]);
+    // A keyboard repeats the last key only, with Ctrl and then without it.
+    expect([
+      down("ArrowLeft", { ...held, repeat: true }),
+      down("ArrowLeft", { repeat: true }),
+    ]).toEqual([true, true]);
+    expect(key).toHaveBeenCalledTimes(4);
+    expect(keys.held("red")).toEqual(["back", "left", "handbrake"]);
+    up("KeyS");
+    expect(key).toHaveBeenLastCalledWith("red", "back", false);
+    expect(heard).not.toHaveBeenCalled();
+  });
+
+  it("work after the system key goes up: a key that is still down then counts", () => {
     const { keys, key, down, up } = setup();
-    down("KeyS", { ctrlKey: true });
-    down("KeyD", { altKey: true });
-    // It goes up before Ctrl does.
+    down("KeyS", { metaKey: true });
+    down("KeyD", { metaKey: true });
+    // It goes up before the system key does.
     up("KeyD");
     expect(key).not.toHaveBeenCalled();
     expect(down("KeyS", { repeat: true })).toBe(true);
@@ -100,7 +128,7 @@ describe("the keys of the race", () => {
 
   it("do not count from before the window lost the focus", () => {
     const { key, down, page } = setup();
-    down("KeyS", { ctrlKey: true });
+    down("KeyS", { metaKey: true });
     page.dispatchEvent(new Event("blur"));
     down("KeyS", { repeat: true });
     expect(key).not.toHaveBeenCalled();

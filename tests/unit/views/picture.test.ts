@@ -120,6 +120,7 @@ describe("REQ-079 the contact shade", () => {
   });
 });
 
+const CAR = { x: 10, z: 20, heading: Math.PI / 2 };
 /** Everything that a picture reads, as little as it needs. */
 function setup(more: object = {}, play: object = {}) {
   const scene = new Scene();
@@ -156,13 +157,12 @@ function setup(more: object = {}, play: object = {}) {
     pogoFrame: { spring: 0 },
     air: { pose: vi.fn() },
     yard: () => undefined,
-    takeBlast: () => false,
     ...more,
   };
   const player = fakePlayer(0, {
     play: {
-      car: { x: 10, z: 20, heading: Math.PI / 2 },
-      session: { damage: { health: 80 }, wreck: undefined },
+      car: CAR,
+      session: { car: CAR, damage: { health: 80 }, wreck: undefined },
       vehicle: { spec: redHatchback, root: new Object3D(), mount: undefined },
       picnic: { phase: "idle", tick: 0 },
       ...play,
@@ -180,35 +180,57 @@ const NOW = {
 };
 
 describe("smoke and fire", () => {
+  const { ahead, height } = redHatchback.engineAt;
+  const burnt = { damage: { health: 0 }, wreck: 3 };
+
   it("rise from the engine for the time since the last picture", () => {
     const { picture, player, effects } = setup();
     picture.pass(0.25);
     picture.pass(0.5);
-    picture.drawEffects(player);
-    const { ahead, height } = redHatchback.engineAt;
+    picture.drawEffects([player]);
     expect(effects.update.mock.calls).toEqual([
       [
         0.75,
         {
           ...{ x: 10 + ahead, y: 5 + height, z: expect.closeTo(20, 9) as number },
-          ...{ health: 80, wreck: false },
+          ...{ of: player, health: 80, wreck: false },
         },
       ],
     ]);
-    picture.drawEffects(player);
+    picture.drawEffects([player]);
     expect(effects.update.mock.lastCall?.[0]).toBe(0);
   });
 
-  it("show the flash of an explosion in the first picture, however long it took", () => {
-    const { picture, player, effects } = setup(
-      { takeBlast: () => true },
-      { session: { damage: { health: 0 }, wreck: 3 } },
-    );
-    picture.pass(2);
-    picture.drawEffects(player);
+  it("REQ-104 rise from the vehicle of each player, by its own damage, in one step", () => {
+    const { picture, player, effects } = setup();
+    const { vehicle } = player.play;
+    const car = { x: -90, z: 40, heading: 0 };
+    const rival = fakePlayer(1, { play: { session: { ...burnt, car }, vehicle } });
+    picture.pass(0.5);
+    picture.drawEffects([player, rival]);
     expect(effects.update).toHaveBeenCalledExactlyOnceWith(
-      ...[0, expect.objectContaining({ health: 0, wreck: true })],
+      0.5,
+      expect.objectContaining({ of: player, health: 80, wreck: false }),
+      {
+        ...{ x: -90, y: 5 + height, z: 40 + ahead },
+        ...{ of: rival, health: 0, wreck: true },
+      },
     );
+  });
+
+  it("REQ-104 a vehicle that one of two has left burns on where it stands; alone it does not", () => {
+    const vehicle = { spec: redHatchback, root: new Object3D() };
+    const session = { ...burnt, car: { x: 70, z: 30, heading: 0 } };
+    const { picture, player, effects } = setup({ taking: { left: [{ vehicle, session }] } });
+    picture.drawEffects([player]);
+    expect(effects.update.mock.lastCall).toHaveLength(2);
+    picture.drawEffects([player, player]);
+    expect(effects.update.mock.lastCall?.slice(3)).toEqual([
+      {
+        ...{ x: 70, y: 5 + height, z: 30 + ahead },
+        ...{ of: vehicle, health: 0, wreck: true },
+      },
+    ]);
   });
 });
 

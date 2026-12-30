@@ -594,8 +594,8 @@ async function start() {
   /** What the vehicles of all players stand in and act on (REQ-104). */
   const streetParts = {
     ...{ page: window, police, posts: postScene, breakables, breaking, streetLife, otherShapes },
-    ...{ panelDebris, stunts, effectsPart: fx.part, home, policeModel, carSpawn },
-    ...{ readSoftGround: soft.read, calm: () => calm.matches, now: () => streetNow },
+    ...{ panelDebris, stunts, effectsPart: fx.part, policeModel, carSpawn, players: players.all },
+    ...{ home, readSoftGround: soft.read, calm: () => calm.matches, now: () => streetNow },
   };
   const driving = createDriving(host, {
     ...{ ...streetParts, who: person, id: person.id, jumpNotice, notes, setFov, placeCamera, call },
@@ -625,7 +625,7 @@ async function start() {
   const taking = createTakeCar(host, {
     who: person,
     makeOfMenu: (car) => takenMenu.make(car),
-    ...{ ...streetParts, on: !manual, group: garage.group, players: players.all, left },
+    ...{ ...streetParts, on: !manual, group: garage.group, left },
     porch: () => porch,
     cancelCall: () => {
       call.cancel();
@@ -998,7 +998,7 @@ async function start() {
     ...{ views, signs: streets },
     ...{ scenes: manual, renderer, scene, look, sunShadows, world, effects, contact, streetLife },
     ...{ policeModel, arrestStage, police, npcs, cats, taking, character, walkerFrame, pogoFrame },
-    ...{ air, yard: () => yard, takeBlast: () => carEvents.takeBlast(), profile },
+    ...{ air, yard: () => yard, profile },
   });
 
   for (const player of players.all) views.join({ player, page: hudLayer });
@@ -1136,7 +1136,7 @@ async function start() {
       },
     },
     picture: {
-      effects: { run: () => picture.drawEffects(beside()) },
+      effects: { run: () => picture.drawEffects(players.all) },
       arrival: { run: () => porch?.drawn() },
       shake: { run: (now, view) => picture.shake(now, view) },
       trees: {

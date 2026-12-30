@@ -118,7 +118,8 @@ function setup(from: Setup = {}) {
   const surface = from.surface ?? "carriageway";
   const drive = vi.fn((wheels: object) => void Object.assign(wheels, { slide: "slide" }));
   const parts = {
-    ...{ who, call, police, policeModel: { dent: vi.fn((): unknown => undefined) } },
+    ...{ who, players: [who] },
+    ...{ call, police, policeModel: { dent: vi.fn((): unknown => undefined) } },
     posts: { at: vi.fn(), knockByCar: vi.fn() },
     breakables: {
       ...{ grid: createCarCollisionGrid([]), roofs: () => [], shoved: (): unknown[] => [] },

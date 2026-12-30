@@ -164,8 +164,8 @@ export function createStunts(options: {
           );
     },
     /**
-     * A landing of the player `whom` at this speed (m/s, straight down). Returns the strength of its
-     * thump.
+     * A landing at this speed (m/s, straight down), which the player `whom` feels. Returns the strength
+     * of its thump.
      */
     land(car: CarState, spec: VehicleSpec, speed: number, whom: Shaken): number {
       if (speed >= SOFT_LANDING) {

@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-020, REQ-041, REQ-051, REQ-058, REQ-067: what each event of the player's vehicle does in the
 // game, and that no event is taken for another one.
-import { Group, Mesh } from "three";
+import { Group, Mesh, Vector3 } from "three";
 import { describe, expect, it, vi } from "vitest";
 import { createCarEvents, type EventHandlers, type EventOptions } from "../../../src/car/events";
 import { crushPush } from "../../../src/car/crush";
 import { newCarSession, type CarEvent } from "../../../src/car/session";
 import { redHatchback, tank } from "../../../src/car/spec";
+import { createStunts } from "../../../src/car/stunts";
 import { distanceToCar, START_MODE } from "../../../src/game/mode";
 import type { Play } from "../../../src/game/play";
 import { RADIUS } from "../../../src/game/walker";
-import { crashStrength } from "../../../src/fx/shake";
+import { createCarEffects } from "../../../src/fx";
+import { BLAST_REACH, cameraShake, crashShake, crashStrength } from "../../../src/fx/shake";
 import type { Post } from "../../../src/street/posts";
 import { ONE } from "../npc/alone";
 import { asVehicle, fakeVehicle, flatGame, GROUND, heightAt } from "./../game/flatGame";
@@ -25,11 +27,13 @@ interface Setup {
   readonly start?: Partial<Play>;
   readonly options?: Partial<Record<keyof EventOptions, unknown>>;
   readonly carDamage?: boolean;
+  readonly effects?: object;
 }
 
-function setup({ start, options, carDamage = true }: Setup = {}) {
+function setup({ start, options, carDamage = true, effects }: Setup = {}) {
   const vehicle = fakeVehicle();
-  const game = flatGame({}, { mode: DRIVING, vehicle: asVehicle(vehicle), ...start });
+  const flat = flatGame({}, { mode: DRIVING, vehicle: asVehicle(vehicle), ...start });
+  const game = effects ? { ...flat, effects: effects as typeof flat.effects } : flat;
   const order: string[] = [];
   const [landOn, harm] = [vi.fn(), vi.fn()];
   const breaks = vi.fn((): unknown => undefined);
@@ -49,7 +53,7 @@ function setup({ start, options, carDamage = true }: Setup = {}) {
     ...{ posts, breaking: { press: vi.fn(), breaks }, streetLife: { showShoved: vi.fn() } },
     ...{ panelDebris: { detach: vi.fn(), shatter: vi.fn() }, stunts: { land: vi.fn(() => 0.6) } },
     ...{ jumpNotice: { land: vi.fn() }, phases: [1, 2, 3, 4], home: HOME },
-    ...{ otherShapes: () => 2, canStand: vi.fn(() => true) },
+    ...{ otherShapes: () => 2, canStand: vi.fn(() => true), players: [game] as unknown[] },
     placeCar: vi.fn(() => order.push("place")),
     showKeys: vi.fn(() => order.push("keys")),
     page: { dispatchEvent: vi.fn((event: Event) => (order.push(event.type), true)) },
@@ -410,15 +414,6 @@ describe("an explosion (REQ-020)", () => {
     send(EXPLODE);
     expect(distanceToCar(play.walker, play.car, tank)).toBeGreaterThan(RADIUS);
   });
-
-  it("has its flash in the first picture that is drawn, once", () => {
-    const { send, events } = setup();
-    expect(events.takeBlast()).toBe(false);
-    send(EXPLODE);
-    expect([events.takeBlast(), events.takeBlast()]).toEqual([true, false]);
-    send(EXPLODE, respawn);
-    expect(events.takeBlast()).toBe(false);
-  });
 });
 
 describe("the new vehicle after the wreck (REQ-020)", () => {
@@ -450,5 +445,60 @@ describe("a car of the traffic (REQ-026)", () => {
     expect(police.hit).not.toHaveBeenCalled();
     expect(play.session.damage.health).toBe(100);
     expect(vehicle.dent).not.toHaveBeenCalled();
+  });
+});
+
+describe("REQ-104 the shake of the view with two players", () => {
+  const RIVAL = { id: 1 };
+  const NOWHERE = { x: 0, y: 0, z: 0 };
+  const sent = {
+    crush: { type: "crush", kind: "parked", x: 1, z: 5, speed: 20, obstacle: {} },
+    roof: { type: "roof", roof: { kind: "traffic", id: 9 }, point: [1, 2], speed: 20 },
+    land: { type: "land", length: 12, seconds: 1, speed: 20 },
+  } as unknown as Record<string, CarEvent>;
+  /** The real effects, and the shake of both, seen from so far (m) beside the vehicle of the first. */
+  function shaken(mode: Play["mode"], happens: (all: ReturnType<typeof setup>) => void, count = 2) {
+    const effects = createCarEffects(7);
+    const stunts = createStunts({
+      ...{ parent: new Group(), groundAt: heightAt, softAt: () => 0, effects, eyes: () => [] },
+    });
+    const all = setup({
+      ...{ start: { mode }, effects },
+      options: { stunts, players: Array(count).fill({}) },
+    });
+    happens(all);
+    effects.update(0);
+    effects.update(0.05);
+    return (metres: number) =>
+      [ONE, RIVAL].map((whom) => effects.shake(whom, new Vector3(metres, GROUND, 0)));
+  }
+  const ram = ({ events }: ReturnType<typeof setup>) => {
+    events.hitTraffic({ kind: "car", point: [0, 2], normal: [0, -1], impactSpeed: 20 });
+  };
+  const bumps = [
+    ["a hit", ram, crashStrength(20)],
+    ["a car under the tank", ({ send }) => send(sent.crush as CarEvent), crashStrength(20) / 2],
+    ["the roof of a car", ({ send }) => send(sent.roof as CarEvent), crashStrength(20)],
+    ["a landing", ({ send }) => send(sent.land as CarEvent), 0.6],
+  ] as [string, (all: ReturnType<typeof setup>) => void, number][];
+
+  it.each(bumps)("%s is felt by who sits in it, and in an empty one by nobody", (_, hit, power) => {
+    const own = crashShake(0.05, power);
+    expect(shaken(DRIVING, hit)(0)).toEqual([own, NOWHERE]);
+    expect(shaken(START_MODE, hit)(0)).toEqual([NOWHERE, NOWHERE]);
+    // A player alone feels it as before.
+    expect(shaken(START_MODE, hit, 1)(0)[0]).toEqual(own);
+  });
+
+  it("a blast is felt in full by who sat in it, and that of an empty one by distance", () => {
+    const blast = ({ send }: ReturnType<typeof setup>) => {
+      send(EXPLODE);
+    };
+    const [full, half] = [1, 0.5].map((share) => cameraShake(0.05, share));
+    expect(shaken(DRIVING, blast)(500)).toEqual([full, NOWHERE]);
+    const empty = shaken(START_MODE, blast);
+    expect(empty(500)).toEqual([NOWHERE, NOWHERE]);
+    expect(empty(BLAST_REACH / 2)).toEqual([half, half]);
+    expect(shaken(START_MODE, blast, 1)(500)[0]).toEqual(full);
   });
 });

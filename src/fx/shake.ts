@@ -11,6 +11,12 @@ export const BLAST_REACH = 40;
 /** The strength of a blast so far (m) from somebody whom it does not hit: 1 beside it, then less. */
 export const blastShare = (away: number): number => Math.max(0, 1 - away / BLAST_REACH);
 
+/**
+ * REQ-104: whom the shake of a vehicle is for while nobody sits in it. The vehicle of each player has a
+ * name of its own here and no view has it, so a blast counts by distance for all and a bump for nobody.
+ */
+export const emptyOf = ({ id }: { readonly id: number }) => ({ id: -1 - id });
+
 /** Offset to add to the camera position, age seconds after the blast. */
 export function cameraShake(age: number, strength: number): { x: number; y: number; z: number } {
   if (age < 0 || age >= SHAKE_SECONDS) return { x: 0, y: 0, z: 0 };
