@@ -147,6 +147,9 @@ export interface PictureParts {
   readonly profile: FrameProfile | undefined;
 }
 
+/** So far (m) from every camera a left wreck does not smoke: all smoke shares one number of puffs. */
+const SMOKE_SEEN = 300;
+
 export function createPicture(parts: PictureParts) {
   const { scenes, scene, world, effects, contact, streetLife, npcs, police, character } = parts;
   const { policeModel, arrestStage, sunShadows, cats, taking, walkerFrame, profile, views } = parts;
@@ -208,8 +211,12 @@ export function createPicture(parts: PictureParts) {
      */
     drawEffects(players: readonly Player[]) {
       const own = players.map((player) => smokeOf(player, player.play));
-      const left = players.length > 1 ? taking.left : [];
-      effects.update(effectSeconds, ...own, ...left.map((one) => smokeOf(one.vehicle, one)));
+      const left = (players.length > 1 ? taking.left : [])
+        .map((one) => smokeOf(one.vehicle, one))
+        .filter((one) =>
+          views.all.some(({ camera }) => camera.position.distanceTo(one) < SMOKE_SEEN),
+        );
+      effects.update(effectSeconds, ...own, ...left);
       effectSeconds = 0;
     },
     /** The fly camera without a plane keeps its place; the others are set anew each frame. */

@@ -300,6 +300,19 @@ test("REQ-020 the first picture after an explosion shows its flash, however long
   expect(effects.particleCount).toBe(0);
 });
 
+test("REQ-104 the pieces of one explosion stay when the vehicle of the other player explodes", () => {
+  const effects = createCarEffects(7);
+  const at = (piece: number) => debris(effects).instanceMatrix.array[piece * 16 + 12] as number;
+  effects.explode(engine);
+  effects.explode({ ...engine, x: engine.x + 500 });
+  expect(debris(effects).count).toBe(2 * DEBRIS_COUNT);
+  expect([at(0) - engine.x, at(DEBRIS_COUNT) - engine.x - 500].map(Math.round)).toEqual([0, 0]);
+  // There is room for two: the oldest pieces go.
+  effects.explode({ ...engine, x: engine.x - 500 });
+  expect(debris(effects).count).toBe(2 * DEBRIS_COUNT);
+  expect(Math.round(at(0) - engine.x)).toBe(500);
+});
+
 test("REQ-104 a new vehicle ends the shake of its player only", () => {
   const effects = createCarEffects(7);
   effects.bump(1, red);

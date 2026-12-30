@@ -126,6 +126,24 @@ describe("the keys of the race", () => {
     expect(key).toHaveBeenCalledTimes(2);
   });
 
+  it("go up with the system key: macOS does not tell when somebody lets go of them then", () => {
+    const { keys, key, down } = setup();
+    down("KeyW");
+    down("KeyF");
+    down("ArrowUp");
+    down("MetaLeft", { metaKey: true });
+    expect([keys.held("red"), keys.held("blue")]).toEqual([[], []]);
+    expect(key.mock.calls.slice(3)).toEqual([
+      ["red", "forward", false],
+      ["red", "enter", false],
+      ["blue", "forward", false],
+    ]);
+    // What is still down counts again with its next repeat, but nobody gets in or out twice.
+    down("KeyW", { repeat: true });
+    down("KeyF", { repeat: true });
+    expect(key.mock.calls.slice(6)).toEqual([["red", "forward", true]]);
+  });
+
   it("do not count from before the window lost the focus", () => {
     const { key, down, page } = setup();
     down("KeyS", { metaKey: true });

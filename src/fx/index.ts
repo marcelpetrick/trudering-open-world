@@ -33,6 +33,8 @@ import { blastShare, cameraShake, crashShake } from "./shake";
 
 /** Most particles alive at once; the oldest goes first when the pool is full. */
 export const PARTICLE_CAPACITY = 600;
+/** REQ-104: so many pieces lie around at most: those of two vehicles. */
+const DEBRIS_MOST = 2 * DEBRIS_COUNT;
 
 /** Where the damaged engine of a vehicle smokes, and how damaged it is. */
 export interface SmokeSource {
@@ -108,7 +110,7 @@ function createDebrisMesh(): InstancedMesh {
   const mesh = new InstancedMesh(
     new BoxGeometry(0.45, 0.12, 0.3),
     new MeshStandardMaterial({ color: 0x1a1614, roughness: 0.9 }),
-    DEBRIS_COUNT,
+    DEBRIS_MOST,
   );
   mesh.name = "car-effects-debris";
   mesh.instanceMatrix.setUsage(DynamicDrawUsage);
@@ -192,7 +194,7 @@ export function createCarEffects(seed = 1): CarEffects {
     explode(origin, groundAt = () => origin.y, whom) {
       ground = groundAt;
       for (const particle of explosionBurst(origin, random)) emitParticle(pool, particle);
-      pieces = debrisBurst(origin, random);
+      pieces = [...pieces, ...debrisBurst(origin, random)].slice(-DEBRIS_MOST);
       start(whom, { blast: 0, at: { ...origin } });
       fresh = true;
       upload();

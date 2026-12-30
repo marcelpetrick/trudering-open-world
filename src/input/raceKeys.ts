@@ -27,10 +27,13 @@ const typing = ({ target }: Event) => target instanceof HTMLInputElement;
 const pressesButton = ({ target, code }: KeyboardEvent) =>
   target instanceof HTMLButtonElement && ACTIVATE.some((key) => key === code);
 
+/** Those that work once at the press: a key that is still down when the race goes on does not count. */
+const ONCE: ReadonlySet<OwnId> = new Set(["enter", "use"]);
+
 export function createRaceKeys(page: Window, { key, pause, lost }: RaceKeysOptions) {
   /** The keys that are down, and what each of them does. */
   const down = new Map<string, readonly [set: RaceSet, id: OwnId]>();
-  /** Those that went down while somebody held the system key: a repeat counts later. */
+  /** Those that were down while somebody held the system key: a repeat counts later. */
   const missed = new Set<string>();
   const stop = new AbortController();
   const options = { capture: true, signal: stop.signal };
@@ -45,8 +48,12 @@ export function createRaceKeys(page: Window, { key, pause, lost }: RaceKeysOptio
       return;
     }
     // The system key belongs to the system. macOS never says that another key goes up while it is down,
-    // so a racer would drive on without a hand on the keyboard.
+    // so a racer would drive on without a hand on the keyboard. What is down already goes up for that too.
     if (event.metaKey) {
+      for (const [held, [, id]] of [...down]) {
+        release({ code: held });
+        if (!ONCE.has(id)) missed.add(held);
+      }
       missed.add(code);
       return;
     }
@@ -66,7 +73,7 @@ export function createRaceKeys(page: Window, { key, pause, lost }: RaceKeysOptio
     down.set(code, [set, id]);
     key(set, id, true);
   }
-  function release({ code }: KeyboardEvent) {
+  function release({ code }: Pick<KeyboardEvent, "code">) {
     missed.delete(code);
     const held = down.get(code);
     if (!held) return;
@@ -74,7 +81,7 @@ export function createRaceKeys(page: Window, { key, pause, lost }: RaceKeysOptio
     key(...held, false);
   }
   function letGo() {
-    for (const code of [...down.keys(), ...missed]) release({ code } as KeyboardEvent);
+    for (const code of [...down.keys(), ...missed]) release({ code });
     lost();
   }
 
@@ -99,9 +106,6 @@ export function createRaceKeys(page: Window, { key, pause, lost }: RaceKeysOptio
   };
 }
 export type RaceKeys = ReturnType<typeof createRaceKeys>;
-
-/** Those that work once at the press: a key that is still down when the race goes on does not count. */
-const ONCE: ReadonlySet<OwnId> = new Set(["enter", "use"]);
 
 /** Hands the keys of a racer to their player; the key of the boost also runs on foot (A-412). */
 export function steer(actions: Pick<LiveActions, "act">, id: OwnId, isDown: boolean) {

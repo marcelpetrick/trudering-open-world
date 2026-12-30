@@ -234,6 +234,21 @@ describe("smoke and fire", () => {
   });
 });
 
+describe("smoke that nobody sees", () => {
+  it("REQ-104 a left wreck far from every camera takes no smoke from the others", () => {
+    const vehicle = { spec: redHatchback, root: new Object3D() };
+    const session = { damage: { health: 0 }, wreck: 3, car: { x: 400, z: 0, heading: 0 } };
+    const { picture, player, effects, camera } = setup({
+      taking: { left: [{ vehicle, session }] },
+    });
+    picture.drawEffects([player, player]);
+    expect(effects.update.mock.lastCall).toHaveLength(3);
+    camera.position.set(150, 2, 0);
+    picture.drawEffects([player, player]);
+    expect(effects.update.mock.lastCall).toHaveLength(4);
+  });
+});
+
 describe("the shake of the camera", () => {
   it("is there for the picture only", () => {
     const { picture, view, camera, effects, player } = setup();
