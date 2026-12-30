@@ -468,6 +468,8 @@ describe("REQ-080, REQ-103 an error in a school bus of the traffic", () => {
     expect([isRed(red), play.vehicle === bicycle]).toEqual([true, true]);
     // It is drawn there, and as long as it is it is solid.
     expect(red.root.position.toArray()).toEqual([NEXT, GROUND, 0]);
+    // Nobody sits in it: the player is on the bicycle.
+    expect(red.root.getObjectByName("driver")?.visible).toBe(false);
     expect(same(group.children, [own.root, bicycle.root, red.root])).toBe(true);
     expect([...street.solid].map(({ x, halfLength }) => [x, halfLength])).toEqual([
       ...[

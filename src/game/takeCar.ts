@@ -381,6 +381,7 @@ export function createTakeCar(game: TakeGame, options: TakeOptions) {
     for (const one of left.cars) if (isLost(one.vehicle)) forget(one);
     if (loan && isLost(loan.own.vehicle)) {
       const { vehicle, session } = redCarFor(loan.own.session);
+      vehicle.seat(false);
       vehicle.place(session.car, game.world.heightAt, 0);
       if (!police.tookVehicle) group.add(vehicle.root);
       loan.own.clear();

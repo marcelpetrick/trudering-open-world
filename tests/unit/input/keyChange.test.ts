@@ -148,6 +148,15 @@ describe("back to the standard keys (REQ-106)", () => {
     expect(swapped(answer)).toEqual({ by: ["alone lookBack", "alone repair"], own: { alone: {} } });
   });
 
+  it("for one action, and names also the rival whose key changes only because of the first one", () => {
+    const own = { red: { boost: ["KeyJ"], fire: ["KeyQ"] }, blue: { handbrake: ["KeyT"] } };
+    const boost = place("red", "boost");
+    const answer = changeKeys(createKeys(own), boost, boost.standard);
+    expect(swapped(answer)).toEqual({
+      ...{ by: ["red fire", "blue handbrake"], own: { red: {}, blue: {} } },
+    });
+  });
+
   it("for one action, and a key that the player gave to a third one stays there", () => {
     // Fire has the standard key of the horn, and the horn lost it: that is no matter of the way ahead.
     const keys = createKeys({ alone: { fire: ["KeyB"], forward: ["Semicolon"] } });
