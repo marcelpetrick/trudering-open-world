@@ -371,7 +371,7 @@ export function createCase(
         tank: car,
         yawRate: wrapAngle(car.heading - from.heading) * POLICE.stepsPerSecond,
         vehicles: bodiesNow({ without: ["vehicle", "police", "people", "walker", "picnic"] }),
-        cars: police.places.map((pose) => (pose?.dead ? undefined : pose)),
+        cars: police.staffed.map((pose) => (pose?.dead ? undefined : pose)),
         canSee: game.sight.canSee,
       },
       chased,

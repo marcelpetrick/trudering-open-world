@@ -407,6 +407,31 @@ describe("REQ-104 who has left, and errors with two players", () => {
     expect(make).toHaveBeenCalledTimes(4);
   });
 
+  it("the officer at a tank gets out of a car that is after this player", () => {
+    const all = city();
+    const { RED, BLUE, police } = all;
+    RED.play.vehicle = asVehicle(fakeVehicle(tank));
+    BLUE.play.vehicle = asVehicle(fakeVehicle(tank));
+    all.alert(RED);
+    all.alert(BLUE);
+    until(all, () => posesOf(all, RED).length > 0 && posesOf(all, BLUE).length > 0, {
+      red: 30,
+      blue: 30,
+    });
+    const officers = [RED, BLUE].map(() => ({
+      state: "watch",
+      reset: vi.fn(),
+      release: vi.fn(),
+      step: vi.fn<(view: { readonly cars: readonly unknown[] }) => undefined>(),
+    }));
+    let next = 0;
+    police.attachOfficer(() => officers[next++] as unknown as TankOfficer);
+    const own = [posesOf(all, RED), posesOf(all, BLUE)];
+    police.step();
+    const cars = officers.map(({ step }) => step.mock.lastCall?.[0].cars.filter(Boolean));
+    expect(cars).toEqual(own);
+  });
+
   it("the test view reads the case of the first player", () => {
     const all = city();
     all.alert(all.BLUE);

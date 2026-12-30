@@ -208,6 +208,10 @@ export function createPatrol(
     get own(): readonly (PolicePose | undefined)[] {
       return places;
     },
+    /** The same with the parked one: those whose officer can be sent to this player. */
+    get staffed(): readonly (PolicePose | undefined)[] {
+      return withParked(places, parkedCar());
+    },
     /** REQ-104: another player has ended this car. True when it has left the chase. */
     lose: giveUp,
     /** REQ-104: the player has left the game: the cars drive off. */

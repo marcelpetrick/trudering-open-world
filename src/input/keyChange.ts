@@ -8,7 +8,6 @@ import {
   fixedKeys,
   mayChoose,
   meet,
-  placesOf,
   type FixedId,
   type Keys,
   type OwnKeys,
@@ -75,17 +74,21 @@ export function changeKeys(keys: Keys, place: Place, codes: readonly string[]): 
   };
 }
 
-/** The standard keys for one set. The other racer gives back what belongs to it. */
+/**
+ * The standard keys for one set. An action that has a standard key of another one as its choice gives
+ * it back and gets its own standard keys, which can take a key from the next one.
+ */
 export function standardSet(own: OwnKeys, set: SetId): OwnKeys {
-  const mine = placesOf(set);
-  const next = { ...own, [set]: {} };
-  return PLACES.filter(
-    (one) =>
-      one.set !== set &&
-      own[one.set]?.[one.id]?.some((code) =>
-        mine.some((place) => meet(place, one) && place.standard.includes(code)),
-      ),
-  ).reduce((sum: OwnKeys, one) => put(sum, one, one.standard), next);
+  let next: OwnKeys = { ...own, [set]: {} };
+  const choice = ({ set: of, id }: Place) => next[of]?.[id];
+  const clashes = (one: Place) =>
+    choice(one)?.some((code) =>
+      PLACES.some((place) => !choice(place) && meet(place, one) && place.standard.includes(code)),
+    );
+  // Each round takes one choice away, so it ends.
+  for (let one = PLACES.find(clashes); one; one = PLACES.find(clashes))
+    next = put(next, one, one.standard);
+  return next;
 }
 
 /** True when the player chose this action's keys, or when it lost one. */

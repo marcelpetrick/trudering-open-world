@@ -149,4 +149,11 @@ describe("back to the standard keys (REQ-106)", () => {
     expect(standardSet(red, "alone")).toEqual({ alone: {}, red: {}, blue: { use: ["Digit1"] } });
     for (const one of placesOf("red")) expect(createKeys(red).at(one)).toEqual(one.standard);
   });
+
+  it("for one set, also when a key goes from one action of the rival to the next", () => {
+    const first = swapped(press("blue", "handbrake", "Slash")).own;
+    const { own } = swapped(press("blue", "boost", "KeyW", first));
+    const keys = createKeys(standardSet(own, "red"));
+    for (const one of PLACES) expect(keys.at(one)).toEqual(one.standard);
+  });
 });
