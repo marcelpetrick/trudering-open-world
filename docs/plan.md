@@ -448,7 +448,7 @@ The wishes of the owner of 2026-12-30, after the release of the race for two. Th
 | 77 | The police hunt the worse of two racers harder (REQ-104, A-416): both are hunted when both have done enough, and the ten cars are shared by what each one did | unit tests with two players; equal records give five cars each | done (0.41.10) |
 | 78 | Each race begins by day or at night, by chance (REQ-104, A-417) | unit test of the choice; the address can still choose | done (0.41.2) |
 | 79 | Review of all that v0.41.0 added, at most twenty findings, and all of them mended | [the review](reviews/2026-12-30.md) has a commit for each finding | done (0.41.10): ten findings, all mended |
-| 80 | Profile the game and the race, and mend the worst bottlenecks, also in the architecture when that is the cause (REQ-073) | numbers before and after in [perf.md](perf.md); no scene is slower | in work |
+| 80 | Profile the game and the race, and mend the worst bottlenecks, also in the architecture when that is the cause (REQ-073) | numbers before and after in [perf.md](perf.md); no scene is slower | done (0.41.21): red car, choices for each view, police, ground; two rows of the profile stay as they are, with the reason in [perf.md](perf.md) |
 | 81 | Two clips of the race for two for LinkedIn, and a GIF of it in the README | both clips with their credits are in [docs/media](media/README.md) | in work |
 | 82 | Facts about the race as bullet points for a post | [li_splitscreen_notes.md](li_splitscreen_notes.md) | in work |
 | 83 | README, all documents, pictures and GIFs match the game | the document checks pass, and each picture was looked at | in work |

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-079: where the meadow may grow.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { lawnShare, meadowGround, openLand, type MeadowPlaces } from "../../../src/meadow/ground";
 
 const BOUNDS = { xMin: -10, zMin: -20, xMax: 30, zMax: 20 };
@@ -74,6 +74,20 @@ describe("REQ-079 the ground of the meadow", () => {
       ...["bare", "bare", "verge", undefined, "bare", "bare", "bare", undefined],
     ]);
     expect(heightAt(3, 0)).toBe(3);
+  });
+
+  it("works out the direction of a ramp once, not for each tuft", () => {
+    const heading = vi.fn(() => Math.PI / 2);
+    const ramp = {
+      ...{ x: 10, z: 0, length: 4, height: 1 },
+      get heading() {
+        return heading();
+      },
+    };
+    const { coverAt } = meadowGround(places({ ramps: [ramp] }));
+    const bare = Array.from({ length: 41 }, (_, i) => i / 2).filter((x) => coverAt(x, 0));
+    expect(bare).toEqual([10, 10.5, 11, 11.5, 12, 12.5, 13, 13.5, 14]);
+    expect(heading).toHaveBeenCalledTimes(1);
   });
 
   it("is bare on the earth before and beside a ramp", () => {

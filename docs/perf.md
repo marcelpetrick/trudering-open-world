@@ -1402,7 +1402,19 @@ By day the whole picture took 11 to 15 % less time in each pair. At night the lo
 
 In 49 pairs of pictures of the red car (day, night, new, dented, wrecked, repaired) at most 20 of 518,400 pixels differ.
 
-**The police look at people and traffic at less cost.** [ahead.ts](../src/police/ahead.ts) asks the cheap distance first and looks for the place of a car on a lane once. In Node.js, with ten police cars, 60 cars and 60 people on the real map, one step of all police cars took 0.59 to 0.73 of the time before (four pairs of runs, load 5 to 40), for example 0.84 → 0.55 ms. In 14 whole chases none of 1.2 million numbers of their poses changed.
+**The police look at people and traffic at less cost.** [ahead.ts](../src/police/ahead.ts) asks the cheap distance first and looks for the place of a car on a lane once. In Node.js, in a chase with five rammed police cars, 60 cars and 60 people on the real map, one step of all police cars took 0.59 to 0.73 of the time before (four pairs of runs, load 5 to 40), for example 0.84 → 0.55 ms. In 14 whole chases none of 1.2 million numbers of their poses changed.
+
+**No long picture for the ground.** While somebody drives, the ground ahead gets its finest level. Before, one picture built a whole patch. Now all patches of one size share one list of triangles ([groundPatch.ts](../src/look/groundPatch.ts)), which is made while the world loads, and each picture reads a small share of the heights, the nearest patch first. The grass works out the direction of each ramp once. Medians of three pairs, load 17 to 42, processor time without draw calls:
+
+| Part | Mean (ms) | Longest picture (ms) |
+|---|---|---|
+| Ground, 120 km/h | 0.137 → 0.076 | 38.5 → 6.5 |
+| Grass, 120 km/h | 0.77 → 0.45 | 14.2 → 6.5 |
+| Ground, race with two views | 0.072 → 0.052 | 25.1 → 7.0 |
+
+The work is now spread, so 99 of 100 pictures of the race spend up to 0.79 ms on the ground (before: 0.11 ms). The points and triangles are the same; of 42.5 million numbers, 731 differ in the last digit.
+
+**A shader that came late.** The joined tyres of the red car use another shadow shader than before, so the first ramp in sight had to build the old one in the middle of the game. A browser test found it. The steering wheel now brings that shader at the start.
 
 **Found and not changed:**
 

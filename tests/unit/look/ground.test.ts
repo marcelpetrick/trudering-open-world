@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { readFileSync } from "node:fs";
 import {
+  BufferGeometry,
   Mesh,
   MeshStandardMaterial,
   PerspectiveCamera,
   Texture,
   type Box3,
-  type BufferGeometry,
 } from "three";
 import { describe, expect, it, vi } from "vitest";
 import { parseTerrain, type TerrainGrid } from "../../../src/game/terrainHeight";
+import { allAtOnce } from "../../../src/guard/steps";
 import {
   firstCut,
   groundPatches,
@@ -18,7 +19,8 @@ import {
   type Patch,
   type TileRect,
 } from "../../../src/look/format2";
-import { createLookGround, patchGeometry } from "../../../src/look/ground";
+import { createLookGround } from "../../../src/look/ground";
+import { patchSteps } from "../../../src/look/groundPatch";
 import { PATCH_CELLS } from "../../../src/look/world";
 
 function field(width: number, height: number, heightOf: (col: number, row: number) => number) {
@@ -34,6 +36,8 @@ function field(width: number, height: number, heightOf: (col: number, row: numbe
 
 // 5 × 5 vertices (4 × 4 cells of 2 m) from -4 to 4; heights rise 1 m per column (east).
 const slope = field(5, 5, (col) => 100 * col + 500);
+
+const patchGeometry = (...of: Parameters<typeof patchSteps>) => allAtOnce(patchSteps(...of));
 
 describe("patchGeometry", () => {
   it("has one vertex per grid point, in world X and Z", () => {
@@ -567,19 +571,113 @@ describe("createLookGround", () => {
     const coarse = geometryOf(0).index;
     expect(geometryOf(99).index).toBe(coarse);
     ground.update(0, 0);
-    // Patches of 8 m: 0 to 5 begin within 10 + 30 m; 6 is the one ahead that each check builds.
-    expect(freed).toEqual([0, 1, 2, 3, 4, 5, 6]);
-    expect(geometryOf(0).index).toBe(geometryOf(6).index);
+    // Patches of 8 m: 0 to 5 begin within 10 + 30 m.
+    expect(freed).toEqual([0, 1, 2, 3, 4, 5]);
+    // Those up to 10 + 120 m follow in the next pictures, the nearest first, also while nobody moves.
+    for (let picture = 0; picture < 200; picture++) ground.update(0, 0);
+    expect(freed).toEqual(Array.from({ length: 17 }, (_, patch) => patch));
+    expect(geometryOf(0).index).toBe(geometryOf(16).index);
     expect(geometryOf(0).index).not.toBe(coarse);
-    expect(geometryOf(7).index).toBe(coarse);
-    ground.update(16, 0);
-    expect(freed).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(geometryOf(17).index).toBe(coarse);
+    ground.update(104, 0);
+    expect(freed.slice(17)).toEqual([17, 18]);
     // Patch 99 begins at x = 792. It is ready 30 m before the level is drawn.
     ground.update(792 - 10 - 121, 4);
     expect(freed).not.toContain(99);
     // REQ-104: also for a view beside the first one.
     ground.update(792 - 10 - 121, 4, undefined, [{ position: { x: 792 - 10 - 30, z: 4 } }]);
     expect(freed).toContain(99);
+  });
+
+  it("builds the finest level ahead in shares, one for each picture (REQ-073)", () => {
+    // Two patches of 256 m on hills, with 16,641 heights each.
+    const wide = parseTerrain(
+      { width: 257, height: 129, step: 2, xMin: 0, zMin: 0, heightUnit: 0.01 },
+      Int16Array.from({ length: 257 * 129 }, (_, at) => 900 * Math.sin(at / 40)).buffer,
+    );
+    const make = () =>
+      createLookGround(wide, {
+        rects: [],
+        overview: new MeshStandardMaterial(),
+        tileMaterial: vi.fn(),
+        patchCells: [128, 128],
+        squareCells: 64,
+        lodDistances: [0, 10],
+        loadRadius: 1,
+        unloadRadius: 5,
+      });
+    const ground = make();
+    const [west, east] = meshesOf(ground) as [Mesh, Mesh];
+    const before = [west.geometry, east.geometry];
+    const heights = vi.spyOn(wide.data, "getInt16");
+    const spheres = vi.spyOn(BufferGeometry.prototype, "computeBoundingSphere");
+    /** The heights that one picture reads. */
+    const reads = (x: number) => {
+      heights.mockClear();
+      ground.update(x, 0);
+      return heights.mock.calls.length;
+    };
+    // The east patch begins at 256 m: 120 m before it is drawn its work begins, but not all at once.
+    const first = reads(256 - 10 - 100);
+    expect(west.geometry).not.toBe(before[0]);
+    expect(first).toBeGreaterThan(16_641);
+    let [pictures, most] = [0, 0];
+    while (east.geometry === before[1]) {
+      most = Math.max(most, reads(256 - 10 - 100));
+      pictures += 1;
+    }
+    expect(most).toBeGreaterThan(0);
+    expect(most).toBeLessThan(5000);
+    expect(pictures).toBeGreaterThan(10);
+    expect(pictures).toBeLessThan(40);
+    // It would look at all points in one picture.
+    expect(spheres).not.toHaveBeenCalled();
+    spheres.mockRestore();
+    // Who is there before the last share gets the rest at once, and the same ground.
+    const quick = make();
+    const [, late] = meshesOf(quick) as [Mesh, Mesh];
+    const coarse = late.geometry;
+    for (let picture = 0; picture < 5; picture++) quick.update(256 - 10 - 100, 0);
+    expect(late.geometry).toBe(coarse);
+    quick.update(256 - 10 - 30, 0);
+    expect(late.geometry).not.toBe(coarse);
+    for (const name of ["position", "normal", "uv"])
+      expect(late.geometry.getAttribute(name).array).toEqual(
+        east.geometry.getAttribute(name).array,
+      );
+    // The camera leaves a patch out by the sphere that three.js would find.
+    const sphere = late.geometry.boundingSphere?.clone();
+    late.geometry.computeBoundingSphere();
+    expect(sphere).toEqual(late.geometry.boundingSphere);
+  });
+
+  it("works out the triangles of each size of patch once, and none on the way (REQ-073)", () => {
+    // 25 patches of 4 x 4 cells and one of 2 x 4.
+    const wide = parseTerrain(
+      { width: 103, height: 5, step: 2, xMin: 0, zMin: 0, heightUnit: 0.01 },
+      new ArrayBuffer(103 * 5 * 2),
+    );
+    const listed = vi.spyOn(BufferGeometry.prototype, "setIndex");
+    /** How many lists of triangles were made: the others are shared ones. */
+    const made = () => listed.mock.calls.filter(([index]) => Array.isArray(index)).length;
+    const ground = createLookGround(wide, {
+      rects: [],
+      overview: new MeshStandardMaterial(),
+      tileMaterial: vi.fn(),
+      patchCells: [4, 4],
+      squareCells: 4,
+      lodDistances: [0, 10, 20],
+      loadRadius: 1,
+      unloadRadius: 5,
+    });
+    expect(meshesOf(ground)).toHaveLength(26);
+    // The coarse levels and all levels, for both sizes.
+    expect(made()).toBe(4);
+    const before = meshesOf(ground).map(({ geometry }) => geometry);
+    for (let x = 0; x <= 204; x += 17) ground.update(x, 4);
+    expect(meshesOf(ground).filter(({ geometry }, at) => geometry === before[at])).toEqual([]);
+    expect(made()).toBe(4);
+    listed.mockRestore();
   });
 
   it("draws the next level until the finest one is built, then the finest (REQ-069)", () => {
