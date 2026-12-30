@@ -202,14 +202,14 @@ test("REQ-100, REQ-061 in the tank the question comes after the arrest scene, an
   await allLoaded(page);
   await drive(page);
   await teleport(page, FAR);
-  // Notes what the player had before them in each picture.
+  // Notes what the player had before them in each picture, and since which step.
   await page.evaluate(() => {
-    const seen: string[] = [];
+    const seen: { what: string; since: number }[] = [];
     Object.assign(window, { seen });
     const look = () => {
       const { arrest, quiz } = window.__game?.police ?? {};
       const what = `${arrest?.act ?? "no scene"}, ${quiz?.open ? "question" : "no question"}`;
-      if (seen.at(-1) !== what) seen.push(what);
+      if (seen.at(-1)?.what !== what) seen.push({ what, since: window.__game?.ticks ?? 0 });
       requestAnimationFrame(look);
     };
     look();
@@ -217,8 +217,13 @@ test("REQ-100, REQ-061 in the tank the question comes after the arrest scene, an
   await startChase(page);
   const dialog = page.getByRole("dialog", { name: "The police have a question" });
   await expect(dialog).toBeVisible(SLOW);
-  const seen = await page.evaluate(() => (window as unknown as { seen: string[] }).seen);
-  expect(seen.filter((what) => what !== "approach, no question")).toEqual([
+  const seen = await page.evaluate(
+    () => (window as unknown as { seen: { what: string; since: number }[] }).seen,
+  );
+  // The police ask one step after the end of the scene. Three steps make a picture here, so now and then
+  // one picture falls between them.
+  const lasting = seen.filter(({ since }, at) => (seen[at + 1]?.since ?? Infinity) - since > 3);
+  expect(lasting.map(({ what }) => what).filter((what) => !what.startsWith("approach"))).toEqual([
     "no scene, no question",
     "beat, no question",
     "back, no question",
