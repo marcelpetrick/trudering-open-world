@@ -54,6 +54,7 @@ Two people race at one keyboard, on a computer with a window of 900 × 600 pixel
 2. Hold all your keys together once. The start screen shows which of them arrive.
 3. Hold **F** or **Enter** for a second, or click **Start**. Both halves count 5, 4, 3, 2, 1, START.
 4. Follow the green arrow through the arches, for three laps. Your half shows laps, time, the next arch, speed, boost and health.
+5. Mind the police. If both of you are wanted, more police cars go after the one who has done more damage.
 
 | What | Red, above | Blue, below |
 |---|---|---|
@@ -70,7 +71,7 @@ These are the standard keys. You can [change them](docs/playing.md#own-keys). [T
 
 | By day | At night |
 |---|---|
-| ![The race for two by day: above, the red car drives through the first arch with a green arrow over it; below, the blue car follows, and its driver sees the red car ahead. Each half shows laps, time, the next checkpoint, speed, and a bar each for boost and health](docs/img/readme-race-two-day.png) | ![The same place in a race at night: street lamps and headlights shine, and the arch and the green arrow glow in both halves](docs/img/readme-race-two-night.png) |
+| ![The race for two by day: above, the red car drives towards the arch with the number 2, chequered in black and white, with a green arrow before it; below, the blue car follows, and its driver sees the red car ahead. Each half shows laps, time, the next checkpoint, the speed, and a bar with a name each for boost and health](docs/img/readme-race-two-day.png) | ![The same place in a race at night: windows, street lamps and headlights shine, and the chequered arch and the green arrow are easy to see in both halves](docs/img/readme-race-two-night.png) |
 
 ## Gallery
 
