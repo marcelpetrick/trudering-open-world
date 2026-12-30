@@ -185,6 +185,8 @@ const DRAW_DISTANCE = 250;
 const CAR_DRAW_DISTANCE = 350;
 /** REQ-103: half the length of the school bus (m) and a bit: it is in view when a part of it is. */
 const MENU_RADIUS = 5.4;
+/** The same for the other cars, in the test of what may appear or go (REQ-026). */
+const CAR_RADIUS = 3;
 /** Speech bubbles further than this from the camera are not drawn. */
 const BUBBLE_DISTANCE = 90;
 /** People further than this stand still in the picture (a cheap level of detail). */
@@ -495,8 +497,8 @@ export function createNpcLayer(streets: RoadGraph, options: NpcLayerOptions) {
     forward(fx, wreck.body);
   }
   const frustum = new Frustum();
-  /** A car-sized sphere for the view test of a spawn or removal place. */
-  const probe = new Sphere(undefined, 3);
+  /** A sphere for the view test of a spawn or removal place: car-sized, or as large as the bus. */
+  const probe = new Sphere();
   const projection = new Matrix4();
   const seenBy = ({ projectionMatrix, matrixWorldInverse }: Camera, target: Frustum) =>
     target.setFromProjectionMatrix(
@@ -767,14 +769,18 @@ export function createNpcLayer(streets: RoadGraph, options: NpcLayerOptions) {
       for (const { contacts } of touches.values())
         for (const [id, at] of contacts) if (time - at > REARM_SECONDS) contacts.delete(id);
       keepPoses();
+      // REQ-026: nothing new appears in view, and nothing in view is removed.
       const eyes = cameras.map(({ position }) => position);
       const sights = cameras.map((camera) => seenBy(camera, new Frustum()));
-      const seesUpTo = (distance: number) => (x: number, z: number) =>
-        eyes.some((eye, i) => {
-          if (Math.hypot(x - eye.x, z - eye.z) > distance) return false;
-          probe.center.set(x, options.heightAt(x, z) + 1, z);
-          return (sights[i] as Frustum).intersectsSphere(probe);
-        });
+      const seesUpTo =
+        (distance: number) =>
+        (x: number, z: number, halfLength = 0) =>
+          eyes.some((eye, i) => {
+            if (Math.hypot(x - eye.x, z - eye.z) > distance) return false;
+            probe.radius = halfLength > CAR_RADIUS ? MENU_RADIUS : CAR_RADIUS;
+            probe.center.set(x, options.heightAt(x, z) + 1, z);
+            return (sights[i] as Frustum).intersectsSphere(probe);
+          });
       const canSee = seesUpTo(DRAW_DISTANCE);
       const canSeeCar = seesUpTo(CAR_DRAW_DISTANCE);
       simulation.step(seconds, { ...view, guests: guests?.(), canSee, canSeeCar });

@@ -303,6 +303,39 @@ describe("when the ride ends early (REQ-090)", () => {
     expect(scene.state()?.adopted?.slice().sort()).toEqual([...ids].sort());
   });
 
+  it.each([1, 5])(
+    "another bus: they walk on from the first one and do not jump into it (%s steps)",
+    { timeout: SLOW },
+    async (steps) => {
+      const scene = setup();
+      const { ids } = await scene.rides();
+      const { x, z } = scene.play.car;
+      const other = newBus();
+      const nextStops = () => scene.texts().filter((text) => text.includes("Next bus stop")).length;
+      const told = nextStops();
+      scene.play.vehicle = other.vehicle;
+      scene.place(z - 60);
+      // A picture without a step moves nobody.
+      scene.picture(0);
+      expect(other.seated()).toBe(0);
+      expect(scene.state()?.aboard).toHaveLength(ids.length);
+      scene.picture(steps);
+      expect(scene.bus.seated()).toBe(0);
+      expect(scene.bus.doors()).toEqual([0, 0]);
+      expect(scene.state()?.aboard).toEqual([]);
+      const out = scene.state()?.guests?.filter(({ id }) => ids.includes(id)) ?? [];
+      expect(out).toHaveLength(ids.length);
+      for (const one of out) expect(Math.hypot(one.x - x, one.z - z)).toBeLessThan(12);
+      scene.run(1);
+      expect(other.seated()).toBe(0);
+      expect(other.doors()).toEqual([0, 0]);
+      expect(nextStops()).toBe(told);
+      // Once people wait again, the driver of the new bus hears where.
+      scene.now.sees = false;
+      scene.until(() => nextStops() > told, 300);
+    },
+  );
+
   it("the bus explodes: everybody stands outside, away from it", { timeout: SLOW }, async () => {
     const scene = setup();
     const { ids } = await scene.rides();

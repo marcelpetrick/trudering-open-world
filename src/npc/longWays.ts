@@ -46,13 +46,21 @@ export function placeOn(lanes: readonly Lane[], s: number): Pose {
   return lanePose(lanes[k] as Lane, left);
 }
 
+/** The same, but before the first lane it is on the straight line that leads to it. */
+export function placeFrom(lanes: readonly Lane[], s: number): Pose {
+  const { x, z, heading } = placeOn(lanes, s);
+  const before = Math.min(s, 0);
+  return { x: x + before * Math.sin(heading), z: z + before * Math.cos(heading), heading };
+}
+
 /** The pose of a long vehicle whose middle is so far (m) along these lanes: both axles are on them. */
 export function longPose(
   lanes: readonly Lane[],
   s: number,
   { front, rear }: Pick<LongBody, "front" | "rear">,
+  axleAt = placeOn,
 ): Pose {
-  const [a, b] = [placeOn(lanes, s + front), placeOn(lanes, s + rear)];
+  const [a, b] = [axleAt(lanes, s + front), axleAt(lanes, s + rear)];
   const heading = Math.atan2(a.x - b.x, a.z - b.z);
   return { x: b.x - rear * Math.sin(heading), z: b.z - rear * Math.cos(heading), heading };
 }

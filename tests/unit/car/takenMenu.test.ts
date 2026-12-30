@@ -111,7 +111,11 @@ describe("REQ-103 a vehicle of the menu from the traffic", () => {
 });
 
 describe("REQ-103 the end of a taken vehicle", () => {
-  it.each([9, 10, 11])("frees all that type %s has, and nothing of the others", async (type) => {
+  it.each([
+    [9, 2],
+    [10, 0],
+    [11, 0],
+  ])("frees all that type %s has, and nothing of the others", async (type, pictures) => {
     const { taken } = menu();
     await taken.loadBus();
     const menus = createVehicleModel("hatchback");
@@ -129,11 +133,23 @@ describe("REQ-103 the end of a taken vehicle", () => {
       [...materialsOf(model)].flatMap((one) => ("envMap" in one && one.envMap ? [one.envMap] : [])),
     );
     const skies = freed(maps as Set<Freeable>);
+    // The cracks and the scratches of the damage are its own.
+    const picturesOf = (one: VehicleModel) =>
+      new Set(
+        [...materialsOf(one)].flatMap((each) =>
+          "map" in each && each.map ? [each.map as Freeable] : [],
+        ),
+      );
+    expect(picturesOf(model).size).toBe(pictures);
+    const own = freed(picturesOf(model));
+    const theirs = freed([...picturesOf(menus), ...picturesOf(next)]);
     expect(maps.size).toBe(1);
     model.dispose?.();
     expect(Math.min(...mine())).toBeGreaterThan(0);
     expect([...others(), ...spare()].every((times) => times === 0)).toBe(true);
     expect(skies()).toEqual([0]);
+    expect(own().every((times) => times > 0)).toBe(true);
+    expect(theirs().every((times) => times === 0)).toBe(true);
     expect(model.root.parent).toBeNull();
   });
 });

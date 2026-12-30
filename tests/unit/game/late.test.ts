@@ -62,6 +62,32 @@ describe("REQ-045 the queue of the late parts", () => {
     expect(late.left).toBe(0);
   });
 
+  it("work beside the game is still to come, but nothing waits for it (REQ-103)", async () => {
+    const { late, failed, rest } = queue();
+    late.start();
+    const [traffic, menus] = [load(), vi.fn()];
+    const done = late.beside("traffic", traffic.work);
+    expect([late.left, late.toCome]).toEqual([0, 1]);
+    // The shaders that it needs count as all others do.
+    const shaders = load();
+    const built = late.during(shaders.work());
+    expect([late.left, late.toCome]).toEqual([1, 2]);
+    await shaders.end();
+    await built;
+    late.add("menus", menus);
+    await rest();
+    expect(menus).toHaveBeenCalledOnce();
+    expect([late.left, late.toCome]).toEqual([0, 1]);
+    await traffic.end();
+    await done;
+    expect([late.left, late.toCome]).toEqual([0, 0]);
+
+    const offline = new Error("offline");
+    await late.beside("traffic", () => Promise.reject(offline));
+    expect(failed.mock.calls).toEqual([["traffic", offline]]);
+    expect(late.toCome).toBe(0);
+  });
+
   it("loads one part per idle turn, in order, each after the one before", async () => {
     const { late, idle, rest } = queue();
     const [first, second] = [load(), load()];

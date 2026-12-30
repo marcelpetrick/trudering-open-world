@@ -136,6 +136,7 @@ import { createLaneRoom, keepsMark, newSplash, reacts, type Splash } from "./spl
 import {
   carPose,
   createCar,
+  halfLength,
   lightsOff,
   stepTraffic,
   viewAhead,
@@ -314,11 +315,12 @@ export interface NpcView {
   readonly guests?: readonly Guest[] | undefined;
   /**
    * True where a camera sees a place, that of any player. Nothing new appears there and nothing in view is
-   * removed (REQ-026). Without it, every place counts as out of view.
+   * removed (REQ-026). Without it, every place counts as out of view. `halfLength` (m) is that of
+   * the vehicle there: a bus is in view when one end of it is.
    */
-  readonly canSee?: ((x: number, z: number) => boolean) | undefined;
+  readonly canSee?: ((x: number, z: number, halfLength?: number) => boolean) | undefined;
   /** The same for a car, which is drawn farther away than a person; `canSee` without it. */
-  readonly canSeeCar?: ((x: number, z: number) => boolean) | undefined;
+  readonly canSeeCar?: ((x: number, z: number, halfLength?: number) => boolean) | undefined;
 }
 
 /** REQ-098: a car of the street that the player can take. */
@@ -607,8 +609,8 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     return event;
   }
 
-  const seesCar = ({ canSee, canSeeCar = canSee }: NpcView, x: number, z: number) =>
-    canSeeCar?.(x, z) ?? false;
+  const seesCar = ({ canSee, canSeeCar = canSee }: NpcView, x: number, z: number, half?: number) =>
+    canSeeCar?.(x, z, half) ?? false;
 
   const isMain = ({ share }: Pick<CarSlot, "share">) => share === TRAFFIC_SHARE.main;
   /** A car in another street than a main street. */
@@ -1000,7 +1002,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     const from = city.parties > 1 ? LEAVE_APART : LEAVE_FROM;
     const free = own.cars.flatMap((car): Leaver[] => {
       const pose = carPose(graph, car);
-      const away = awayOf(car.id, pose, seesCar(view, pose.x, pose.z), from);
+      const away = awayOf(car.id, pose, seesCar(view, pose.x, pose.z, halfLength(car)), from);
       return away !== undefined && isPlainTraffic(car) ? [{ ids: [car.id], away }] : [];
     });
     const gone = leave("cars", free);
@@ -1032,7 +1034,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
       const pose = carPose(graph, car);
       const isNear = ({ player, despawn }: (typeof rings)[number]) =>
         awayFrom([player], pose) <= despawn(pose, car.lane);
-      return rings.some(isNear) || seesCar(view, pose.x, pose.z);
+      return rings.some(isNear) || seesCar(view, pose.x, pose.z, halfLength(car));
     });
     people = people.filter((person) => {
       const pose = writePose(graph.walk, person, spot);

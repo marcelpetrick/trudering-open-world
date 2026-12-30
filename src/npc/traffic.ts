@@ -18,7 +18,7 @@ import {
   type RoadGraph,
 } from "./graph";
 import { IDM, idmAcceleration } from "./idm";
-import { longPose } from "./longWays";
+import { longPose, placeFrom } from "./longWays";
 import { SMALL, createTrafficGrid } from "./trafficGrid";
 
 /** What a traffic car does (REQ-028). */
@@ -356,7 +356,8 @@ function poseOfLong(graph: RoadGraph, car: TrafficCar, trail: readonly number[])
   const behind = trail.map((at) => laneAt(graph, at));
   const lanes = [...behind, ...[car.lane, ...car.route].map((at) => laneAt(graph, at))];
   const start = behind.reduce((sum, { length }) => sum + length, 0);
-  return longPose(lanes, start + car.s, GEARS[car.variant] as Gear);
+  // After a crash it can join the traffic where no lane is behind it yet.
+  return longPose(lanes, start + car.s, GEARS[car.variant] as Gear, placeFrom);
 }
 
 /** The car's place: on its lane, moved `shift` metres to the left while it passes. */

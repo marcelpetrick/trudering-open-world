@@ -97,6 +97,25 @@ describe("REQ-103 the menu's vehicles in the picture of the traffic", () => {
     expect(drawn()).toEqual([]);
   });
 
+  it.each([
+    [3.5, 1],
+    [6, 0],
+  ])("a far bus that drives stays while one end is in view: %s m, %s left", (ahead, left) => {
+    const { layer, simulation, car } = street(BUS, {
+      carRing: { min: 20, max: 40, despawn: 60, target: 0 },
+    });
+    const camera = new PerspectiveCamera(60, 1, 0.1, 100);
+    // The camera goes along with it and looks to the north, as the bus does.
+    for (let t = 0; t < 1; t += DT) {
+      const { x, z } = carPose(graph, car);
+      camera.position.set(x, 1.5, z - ahead);
+      camera.lookAt(x, 1.5, z - 90);
+      camera.updateMatrixWorld();
+      picture(layer, DT, { x: 0, z: 900 }, camera);
+    }
+    expect(simulation.cars).toHaveLength(left);
+  });
+
   it("shines at night with the lamps of the menu's vehicle", () => {
     expect([RED, BUGGY, BUS].map((type) => STREET_LAMPS[type])).toEqual([
       ...[LAMPS_OF.hatchback, LAMPS_OF.buggy, LAMPS_OF.bus],
@@ -129,6 +148,31 @@ describe("REQ-103 the menu's vehicles after a hit", () => {
       lit.add(numbers("instanceLamps")?.[1] ?? NaN);
     }
     expect([...lit].toSorted()).toEqual([0, 1]);
+  });
+
+  it("a wrecked bus stays while one end of it is in view (REQ-026)", () => {
+    const { layer, simulation, run, hit } = street(BUS);
+    run(DT);
+    hit(90);
+    const wreck = simulation.wrecks[0];
+    if (!wreck) throw new Error("no wreck");
+    for (let i = 0; i < 1200 && !wreck.body.resting; i++) run(DT);
+    expect(wreck.body.resting).toBe(true);
+    const [{ x, z, heading } = { x: 0, z: 0, heading: 0 }] = simulation.wreckBoxes();
+    const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+    const camera = new PerspectiveCamera(60, 1, 0.1, 100);
+    /** Looks along the bus from so far (m) ahead of its middle. */
+    const look = (ahead: number, seconds: number) => {
+      camera.position.set(x + ahead * sin, 1.5, z + ahead * cos);
+      camera.lookAt(x + 90 * sin, 1.5, z + 90 * cos);
+      camera.updateMatrixWorld();
+      for (let t = 0; t < seconds; t += DT) picture(layer, DT, { x: 0, z: 30 }, camera);
+    };
+    // Its middle is 3.6 m outside the picture, and its front reaches 5 m.
+    look(3.5, 30);
+    expect(simulation.wrecks.map(({ id }) => id)).toEqual([wreck.id]);
+    look(12, 30);
+    expect(simulation.wrecks).toEqual([]);
   });
 
   it("its driver gets out, and nobody is drawn in it then (REQ-068)", () => {

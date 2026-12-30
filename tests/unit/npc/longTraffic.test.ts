@@ -107,6 +107,30 @@ describe("REQ-103 the bus on its lane", () => {
     expect(carPose(bent, gone as TrafficCar).heading).toBeCloseTo(Math.PI / 2, 9);
   });
 
+  it.each([0, 0.5, 1, 2, 2.5, 4])("is at its place %s m after the start of a lane", (s) => {
+    // After a crash it can join the traffic there, and no lane is behind it.
+    const north = carPose(straight(400), put(straight(400), 1, BUS, 0, s));
+    expect(north.x).toBeCloseTo(0, 9);
+    expect(north.z).toBeCloseTo(-s, 9);
+    expect(north.heading).toBeCloseTo(Math.PI, 9);
+    const aslant = graphOf([
+      lane(
+        [
+          [0, 0],
+          [30, 40],
+          [90, 40],
+        ],
+        30,
+        [],
+        { to: 0 },
+      ),
+    ]);
+    const pose = carPose(aslant, put(aslant, 1, BUS, 0, s));
+    expect(pose.x).toBeCloseTo(0.6 * s, 9);
+    expect(pose.z).toBeCloseTo(0.8 * s, 9);
+    expect(pose.heading).toBeCloseTo(Math.atan2(3, 4), 9);
+  });
+
   it("turns less than a car while it moves aside, as its ends would swing far out", () => {
     const graph = straight(200);
     const aside = { shift: 1, drift: 1.5, speed: 2 };

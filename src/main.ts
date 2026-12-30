@@ -1306,7 +1306,7 @@ async function start() {
       return taking.state;
     },
     get loading() {
-      return late.left;
+      return late.toCome;
     },
     get grass() {
       const mesh = meadow.now?.mesh;
@@ -1365,10 +1365,11 @@ async function start() {
   if (!manual)
     late.add("the menu's vehicles in the traffic", async () => {
       const { openMenuTraffic } = await import("./game/menuTraffic");
-      // It counts as loading until its end, also on a slow machine (MOST_WAIT).
-      await late.during(
+      // Only its shaders count as loading: the crowd and the picture adapt during the rest.
+      void late.beside("the menu's vehicles in the traffic", () =>
         openMenuTraffic({
-          ...{ people: npcs, page: window, compile },
+          ...{ people: npcs, page: window },
+          compile: (group) => late.during(compile(group)),
           models: takenMenu,
           surfaceAt: (x, z) => world.roads?.surfaceAt(x, z) ?? "carriageway",
           failed: (error) => {

@@ -79,6 +79,8 @@ export function openRiders(
   /** The bus that shows the guests, and who sits in it as shown. */
   let model: VehicleModel | undefined;
   let shown = "";
+  /** The bus of the last step. */
+  let known: VehicleModel | undefined;
 
   const busNow = () => (play.vehicle.spec.id === "bus" ? play.vehicle : undefined);
 
@@ -90,9 +92,8 @@ export function openRiders(
   }
   /** The garage keeps the models: a bus that is not the vehicle of now has nobody in it. */
   function show() {
-    const bus = busNow();
-    if (bus !== model) empty();
-    model = bus;
+    if (known !== model) empty();
+    model = known;
     const { doors, inUse } = crew.state;
     // With less motion a door is open or shut.
     const share = game.calm() ? Math.ceil(doors) : doors;
@@ -137,10 +138,14 @@ export function openRiders(
       adopt: (guest, edge, t, forward) => people.adopt(guest, edge, t, forward),
     };
     for (let i = 0; i < steps; i++) {
-      const events = crew.step(view);
+      // From one bus to another there is none for a step: the guests get out and do not come along.
+      const isOther = known !== undefined && busNow() !== known;
+      known = isOther ? undefined : busNow();
+      const now: CrewView = isOther ? { ...view, bus: undefined, driven: false } : view;
+      const events = crew.step(now);
       const { stage, here, wanted, aboard } = crew.state;
       const hint = hints.step({
-        ...{ bus: view.bus, driven: view.driven, stage, here, wanted, events },
+        ...{ bus: now.bus, driven: now.driven, stage, here, wanted, events },
         ...{ riders: aboard.length, next: (from) => crew.nextStop(from) },
       });
       if (hint) player.notes.show("bus", wordsOf(hint));

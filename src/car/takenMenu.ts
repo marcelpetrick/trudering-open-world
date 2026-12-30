@@ -5,7 +5,7 @@
  * guests of the bus. To build it takes too long for the moment of the taking, so one of each kind waits
  * ready (REQ-073).
  */
-import { Mesh } from "three";
+import { Mesh, type MeshBasicMaterial } from "three";
 import type { RideSound } from "../audio/rideSound";
 import { BUGGY, BUS, RED_CAR } from "../cars/carShapes";
 import { idly } from "../guard/later";
@@ -24,7 +24,11 @@ function free({ root }: VehicleModel) {
     if (!(part instanceof Mesh)) return;
     const { geometry, material } = part as Mesh;
     geometry.dispose();
-    for (const one of [material].flat()) one.dispose();
+    for (const one of [material].flat()) {
+      // The cracks and the scratches of its damage.
+      (one as Partial<MeshBasicMaterial>).map?.dispose();
+      one.dispose();
+    }
   });
 }
 

@@ -350,13 +350,14 @@ export function createPileup(
      */
     sweep(
       seconds: number,
-      canSee: (x: number, z: number) => boolean,
+      canSee: (x: number, z: number, halfLength: number) => boolean,
       stays: (id: number) => boolean = () => false,
     ): number[] {
       const gone: number[] = [];
       for (const wreck of wrecks) {
         const { id, body } = wreck;
-        wreck.unseen = canSee(body.x, body.z) || stays(id) ? 0 : wreck.unseen + seconds;
+        const seen = canSee(body.x, body.z, body.halfLength) || stays(id);
+        wreck.unseen = seen ? 0 : wreck.unseen + seconds;
         if (body.resting && wreck.unseen > UNSEEN_SECONDS) gone.push(id);
       }
       wrecks = wrecks.filter(({ id }) => !gone.includes(id));

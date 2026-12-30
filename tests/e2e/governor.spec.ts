@@ -110,3 +110,27 @@ test("REQ-091 more people and cars come while there is time, and leave again und
     expect((next?.at ?? 0) - (last?.at ?? 0)).toBeGreaterThanOrEqual(60);
   });
 });
+
+test("REQ-103 the crowd adapts while the menu's vehicles are made, also without idle callbacks", async ({
+  page,
+}) => {
+  await drawsOnDemand(page);
+  // Safari does not tell when the page has nothing to do.
+  await page.addInitScript(() => {
+    Reflect.deleteProperty(window, "requestIdleCallback");
+  });
+  await open(page, "?npc=1&crowd=auto&quality=low&volume=0");
+  expect(await page.evaluate(() => "requestIdleCallback" in window)).toBe(false);
+  // The governor reads its first times while these vehicles are still to come.
+  const first = await page.waitForFunction(
+    () => {
+      const { crowd, loading } = window.__game ?? {};
+      return crowd?.reading && { loading };
+    },
+    null,
+    SLOW,
+  );
+  expect((await first.jsonValue())?.loading).toBe(1);
+  // They need some hundred turns: seconds, not minutes.
+  await page.waitForFunction(() => window.__game?.loading === 0, null, { timeout: 120_000 });
+});

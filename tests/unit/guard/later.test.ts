@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-073, REQ-080: a part of the game that loads after the start.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createLater, IDLE_WAIT, idly, whenIdle, WORK } from "../../../src/guard/later";
+import { createLater, IDLE_WAIT, idly, TURN_WAIT, whenIdle, WORK } from "../../../src/guard/later";
 
 /** A part whose loads the test ends by hand. */
 function part() {
@@ -112,6 +112,28 @@ describe("work in idle turns (REQ-073)", () => {
     expect(await idly(page, work())).toBe("done");
     // Two steps of half the time in each turn.
     expect(turns).toEqual([0, 1, 3]);
+  });
+
+  it("waits only a moment between the turns, with and without idle callbacks (REQ-103)", async () => {
+    let time = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => time);
+    function* work() {
+      for (let i = 0; i < 3; i++) {
+        time += WORK;
+        yield;
+      }
+    }
+    const setTimeout = vi.fn((done: () => void) => (queueMicrotask(done), 0));
+    await idly({ setTimeout }, work());
+    expect(setTimeout.mock.calls).toEqual(Array(4).fill([expect.any(Function), TURN_WAIT]));
+
+    const requestIdleCallback = vi.fn((done: () => void) => (queueMicrotask(done), 0));
+    const page = { setTimeout: vi.fn(), requestIdleCallback } as unknown as Window;
+    await idly(page, work());
+    const wait = [expect.any(Function), { timeout: TURN_WAIT }];
+    expect(requestIdleCallback.mock.calls).toEqual(Array(4).fill(wait));
+    // The menu's vehicles need about 460 turns: that is half a minute and not 23.
+    expect((460 * (TURN_WAIT + WORK)) / 1000).toBeLessThan(30);
   });
 
   it("fails with the error of a step", async () => {

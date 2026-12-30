@@ -60,20 +60,25 @@ export const IDLE_WAIT = 3000;
 
 type Page = Pick<Window, "setTimeout"> & Partial<Pick<Window, "requestIdleCallback">>;
 
-/** Runs work when the page has nothing to do. Safari does not tell, so there it waits instead. */
-export function whenIdle(page: Page, work: () => void) {
-  if (page.requestIdleCallback) page.requestIdleCallback(work, { timeout: IDLE_WAIT });
-  else page.setTimeout(work, IDLE_WAIT);
+/**
+ * Runs work when the page has nothing to do, at the latest after `wait` ms. Safari does not tell, so
+ * there it always waits so long.
+ */
+export function whenIdle(page: Page, work: () => void, wait = IDLE_WAIT) {
+  if (page.requestIdleCallback) page.requestIdleCallback(work, { timeout: wait });
+  else page.setTimeout(work, wait);
 }
 
 /** So long (ms) `idly` works in one idle turn. */
 export const WORK = 5;
+/** So long at most (ms) `idly` waits for its next turn: long work has hundreds of them. */
+export const TURN_WAIT = 50;
 
 /** Does the steps in idle turns, so that no picture waits for them. */
 export async function idly<T>(page: Page, steps: Steps<T>): Promise<T> {
   for (;;) {
     await new Promise<void>((done) => {
-      whenIdle(page, done);
+      whenIdle(page, done, TURN_WAIT);
     });
     const end = performance.now() + WORK;
     do {
