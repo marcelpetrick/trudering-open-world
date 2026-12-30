@@ -1,0 +1,414 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// REQ-104: what is drawn in a picture: the effects, the pose of the figure, the shade below everything
+// that touches the ground, and the world.
+import { Group, Mesh, Object3D, PerspectiveCamera, Scene } from "three";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { poseCharacter } from "../../../src/character";
+import { createFigurePose } from "../../../src/character/pose";
+import { redHatchback } from "../../../src/car/spec";
+import { createParts } from "../../../src/guard/parts";
+import { createContactShade } from "../../../src/look/contact";
+import { emptyStreetLife } from "../../../src/street/furniture";
+import {
+  createPicture,
+  openContact,
+  openEffects,
+  openMarks,
+  type PictureParts,
+} from "../../../src/views/picture";
+import { fakePlayer, fakeView } from "../game/players";
+
+const undone = vi.hoisted(() => [] as string[]);
+vi.mock("../../../src/character", () => ({ poseCharacter: vi.fn() }));
+vi.mock("../../../src/car/tank", () => ({ rehearseTank: () => () => undone.push("tank") }));
+vi.mock("../../../src/car/taken", () => ({ rehearseTaken: () => () => undone.push("taken") }));
+
+beforeEach(() => {
+  vi.mocked(poseCharacter).mockClear();
+  undone.length = 0;
+});
+
+const guardOf = () => ({ ...createParts(() => undefined), missing: vi.fn() });
+
+describe("the effects", () => {
+  it("are in the scene, and all of them hide after an error", () => {
+    const [scene, guard] = [new Scene(), guardOf()];
+    const { effects, groups, part } = openEffects(guard, scene);
+    expect(scene.children).toEqual([effects.group]);
+    const more = new Object3D();
+    groups.push(more);
+    guard.breakNext("effects");
+    expect(effects.shake()).toEqual({ x: 0, y: 0, z: 0 });
+    expect([part.on, effects.group.visible, more.visible]).toEqual([false, false, false]);
+  });
+
+  it("have pieces, sparks and the marks of the tyres, but no marks in the scenes of the tests", () => {
+    const scene = new Scene();
+    const fx = openEffects(guardOf(), scene);
+    const ground = { heightAt: () => 0, softAt: () => 0, eye: { x: 0, y: 0, z: 0 } };
+    const marks = openMarks({ ...ground, scene, fx, scenes: false });
+    expect(fx.groups).toEqual([fx.effects.group, marks.stunts?.mesh]);
+    expect(scene.children).toContain(marks.stunts?.mesh);
+    const { length } = scene.children;
+    const plain = new Scene();
+    const none = openMarks({ ...ground, scene: plain, fx, scenes: true });
+    expect(none.stunts).toBeUndefined();
+    // Without the effects themselves and without the marks.
+    expect(plain.children.length).toBeLessThan(length - 1);
+    expect(plain.children.length).toBeGreaterThan(0);
+  });
+
+  it("after an error a landing has no strength", () => {
+    const guard = guardOf();
+    const fx = openEffects(guard, new Scene());
+    const ground = { heightAt: () => 0, softAt: () => 0, eye: { x: 0, y: 0, z: 0 } };
+    const { stunts } = openMarks({ ...ground, scene: new Scene(), fx, scenes: false });
+    guard.breakNext("effects");
+    expect(stunts?.land({} as never, {} as never, {} as never)).toBe(0);
+  });
+});
+
+describe("REQ-079 the contact shade", () => {
+  const street = {
+    ...emptyStreetLife(),
+    hedges: [
+      {
+        p: [
+          [0, 0],
+          [10, 0],
+        ] as [number, number][],
+        h: 1,
+      },
+    ],
+    fences: [
+      {
+        p: [
+          [0, 5],
+          [10, 5],
+        ] as [number, number][],
+        h: 1,
+      },
+    ],
+  };
+  const world = { trees: [], outlines: [], heightAt: () => 0 };
+
+  it("is in the scene with its shadows, and hides after an error", () => {
+    const [scene, guard] = [new Scene(), guardOf()];
+    const make = vi.fn(createContactShade);
+    const { contact, part } = openContact({
+      ...{ shade: { createContactShade: make }, guard, scene, world, street },
+    });
+    expect(scene.children).toEqual([contact?.mesh, contact?.casters]);
+    const { barriers = [], hedges = [] } = make.mock.calls[0]?.[0] ?? {};
+    expect(barriers.map(({ kind }) => kind)).toEqual(["hedge", "fence"]);
+    expect(hedges).toEqual([barriers[0]]);
+    part.fail(new Error("broken"));
+    expect([contact?.mesh.visible, contact?.casters.visible]).toEqual([false, false]);
+  });
+
+  it("is not there on low", () => {
+    const scene = new Scene();
+    const { contact, part } = openContact({
+      ...{ shade: undefined, guard: guardOf(), scene, world, street },
+    });
+    expect(contact).toBeUndefined();
+    expect(scene.children).toEqual([]);
+    part.fail(new Error("broken"));
+    expect(part.on).toBe(false);
+  });
+});
+
+/** Everything that a picture reads, as little as it needs. */
+function setup(more: object = {}, play: object = {}) {
+  const scene = new Scene();
+  const guard = guardOf();
+  const character = { group: new Group() };
+  const contact = {
+    ...{ begin: vi.fn(), vehicle: vi.fn(), person: vi.fn(), cat: vi.fn(), herds: vi.fn() },
+    update: vi.fn(),
+  };
+  const police = {
+    part: guard.part("police", { off: vi.fn() }),
+    arrested: undefined as { pose: object } | undefined,
+  };
+  const effects = { update: vi.fn(), shake: vi.fn(() => ({ x: 1, y: 2, z: 3 })) };
+  const parts = {
+    ...{ scenes: false, scene, effects, contact, police, character, profile: undefined },
+    renderer: { info: { render: { calls: 7, triangles: 90 } } },
+    look: { render: vi.fn() },
+    sunShadows: { pending: vi.fn(() => false) },
+    world: { heightAt: () => 5, layers: { terrain: {} } },
+    streetLife: undefined,
+    policeModel: undefined,
+    arrestStage: undefined,
+    npcs: { now: undefined },
+    cats: { group: Object.assign(new Group(), { visible: false }) },
+    taking: { left: [] },
+    walkerFrame: { pose: "walking" },
+    pogoFrame: { spring: 0 },
+    air: { pose: vi.fn() },
+    yard: () => undefined,
+    takeBlast: () => false,
+    ...more,
+  };
+  const player = fakePlayer(0, {
+    play: {
+      car: { x: 10, z: 20, heading: Math.PI / 2 },
+      session: { damage: { health: 80 }, wreck: undefined },
+      vehicle: { spec: redHatchback, root: new Object3D(), mount: undefined },
+      picnic: { phase: "idle", tick: 0 },
+      ...play,
+    },
+  });
+  const camera = new PerspectiveCamera();
+  const view = fakeView(player, { camera });
+  const picture = createPicture(parts as unknown as PictureParts);
+  return { ...parts, parts, picture, player, view, camera, guard };
+}
+const NOW = {
+  ...{ seconds: 0, steps: 0, rest: 0, ticks: 120, first: false, view: "walk" as const },
+  indoors: false,
+};
+
+describe("smoke and fire", () => {
+  it("rise from the engine for the time since the last picture", () => {
+    const { picture, player, effects } = setup();
+    picture.pass(0.25);
+    picture.pass(0.5);
+    picture.drawEffects(player);
+    const { ahead, height } = redHatchback.engineAt;
+    expect(effects.update.mock.calls).toEqual([
+      [
+        0.75,
+        {
+          ...{ x: 10 + ahead, y: 5 + height, z: expect.closeTo(20, 9) as number },
+          ...{ health: 80, wreck: false },
+        },
+      ],
+    ]);
+    picture.drawEffects(player);
+    expect(effects.update.mock.lastCall?.[0]).toBe(0);
+  });
+
+  it("show the flash of an explosion in the first picture, however long it took", () => {
+    const { picture, player, effects } = setup(
+      { takeBlast: () => true },
+      { session: { damage: { health: 0 }, wreck: 3 } },
+    );
+    picture.pass(2);
+    picture.drawEffects(player);
+    expect(effects.update).toHaveBeenCalledExactlyOnceWith(
+      ...[0, expect.objectContaining({ health: 0, wreck: true })],
+    );
+  });
+});
+
+describe("the shake of the camera", () => {
+  it("is there for the picture only", () => {
+    const { picture, view, camera } = setup();
+    picture.shake({ ...NOW, view: "car" }, view);
+    expect(camera.position.toArray()).toEqual([1, 2, 3]);
+    picture.steady(view);
+    expect(camera.position.toArray()).toEqual([0, 0, 0]);
+  });
+
+  it("leaves the fly camera without an airplane alone", () => {
+    const still = setup();
+    still.picture.shake({ ...NOW, view: "fly" }, still.view);
+    still.picture.steady(still.view);
+    expect(still.camera.position.toArray()).toEqual([0, 0, 0]);
+    const plane = setup({}, { flight: {} });
+    plane.picture.shake({ ...NOW, view: "fly" }, plane.view);
+    expect(plane.camera.position.toArray()).toEqual([1, 2, 3]);
+  });
+});
+
+describe("the pose of the figure", () => {
+  const pose = (more: object, play: object, view: "walk" | "car" | "fly" = "walk") => {
+    const { picture, player } = setup(more, play);
+    picture.poseFigure({ ...NOW, view }, player);
+    return vi.mocked(poseCharacter).mock.calls.at(-1)?.slice(1);
+  };
+
+  it("is that of the walk, or of somebody who feeds the crows", () => {
+    expect(pose({}, {})).toEqual(["walking"]);
+    expect(pose({ yard: () => ({ pose: (of: string) => `${of} and throwing` }) }, {})).toEqual([
+      "walking and throwing",
+    ]);
+  });
+
+  it("is that of the arrest before that of the throw, and that before the parachute", () => {
+    const air = { pose: () => "hanging" };
+    const police = { ...setup().police, arrested: { pose: "caught" } };
+    const toss = { figure: { pose: (of: string) => `${of} in the air` } };
+    expect(pose({ air, police }, { toss })).toEqual(["caught"]);
+    expect(pose({ air }, { toss })).toEqual(["walking in the air"]);
+    expect(pose({ air }, { toss: { figure: undefined } })).toEqual(["hanging"]);
+  });
+
+  it("sits at the picnic with the knees apart, but not in a vehicle", () => {
+    const walkerFrame = { pose: createFigurePose() };
+    const picnic = { phase: "sitting", tick: 0, site: { x: 0, z: 0, yaw: 0 } };
+    const [seated, knees] = pose({ walkerFrame }, { picnic }) ?? [];
+    expect(seated).not.toBe(walkerFrame.pose);
+    expect(knees).toBeGreaterThan(0);
+    expect(pose({ walkerFrame }, { picnic }, "car")).toEqual([walkerFrame.pose]);
+  });
+
+  it("rides the bicycle, which has a pose of its own", () => {
+    const mount = vi.fn();
+    const { picture, player, character } = setup({}, { vehicle: { spec: redHatchback, mount } });
+    picture.poseFigure({ ...NOW, view: "car" }, player);
+    expect(mount).toHaveBeenCalledExactlyOnceWith(character);
+    expect(poseCharacter).not.toHaveBeenCalled();
+    picture.poseFigure({ ...NOW, view: "walk" }, player);
+    expect(mount).toHaveBeenCalledOnce();
+  });
+
+  it("holds the pogo stick, also when it is thrown with it", () => {
+    const [riding] = pose({}, { pogo: {} }) as [object];
+    expect(riding).toHaveProperty("pelvis");
+    const toss = { figure: { pose: (of: object) => of } };
+    const [thrown] = pose({}, { pogo: {}, toss }) as [object];
+    expect(thrown).toHaveProperty("pelvis");
+  });
+});
+
+describe("the shade of what stands and moves", () => {
+  it("is not drawn on low", () => {
+    const { picture, view } = setup({ contact: undefined });
+    expect(() => {
+      picture.shadeContacts(view);
+    }).not.toThrow();
+  });
+
+  it("is below the vehicles and the figure, and then goes to the picture", () => {
+    const left = { vehicle: { root: new Object3D(), spec: redHatchback }, box: { heading: 2 } };
+    const { picture, view, contact, camera, character, player, scene } = setup({
+      taking: { left: [left] },
+    });
+    picture.shadeContacts(view);
+    expect(contact.begin).toHaveBeenCalledExactlyOnceWith(camera.position);
+    const { car, vehicle } = player.play;
+    expect(contact.vehicle.mock.calls).toEqual([
+      [vehicle.root.position, car.heading, redHatchback],
+      [left.vehicle.root.position, 2, redHatchback],
+    ]);
+    expect(contact.person.mock.calls).toEqual([[character.group.position]]);
+    expect(contact.cat).not.toHaveBeenCalled();
+    // Nobody in the street, and no meshes of the parked cars: only what is in the scene itself.
+    expect(contact.herds.mock.calls).toEqual([[scene.children], [[]]]);
+    expect(contact.update).toHaveBeenCalledOnce();
+    character.group.visible = false;
+    picture.shadeContacts(view);
+    expect(contact.person).toHaveBeenCalledOnce();
+  });
+
+  it("is below cats, officers, people and all cars that are there", () => {
+    const cat = new Object3D();
+    const cats = { group: new Group().add(cat) };
+    const officers = [true, false].map((visible) => Object.assign(new Object3D(), { visible }));
+    const arrestStage = { group: new Group(), officers };
+    const people = { object3d: new Group() };
+    const mesh = new Mesh();
+    const streetLife = { group: new Group(), carHost: { meshes: [{ mesh }] } };
+    const policeModel = { group: new Group() };
+    const { picture, view, contact, character, scene } = setup({
+      ...{ cats, arrestStage, streetLife, policeModel, npcs: { now: people } },
+    });
+    picture.shadeContacts(view);
+    expect(contact.cat.mock.calls).toEqual([[cat.position]]);
+    expect(contact.person.mock.calls).toEqual([
+      [character.group.position],
+      [officers[0]?.position],
+    ]);
+    const herds = () => contact.herds.mock.calls.map(([of]) => of as unknown);
+    // New people have no shade before they are in the scene (REQ-080).
+    expect(herds()).toEqual([
+      ...[scene.children, [mesh], streetLife.group.children, policeModel.group.children],
+    ]);
+    scene.add(people.object3d);
+    contact.herds.mockClear();
+    [arrestStage.group.visible, policeModel.group.visible] = [false, false];
+    picture.shadeContacts(view);
+    expect(herds()).toHaveLength(4);
+    expect(herds()[0]).toBe(people.object3d.children);
+    expect(contact.person).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("REQ-073 the first picture", () => {
+  it("draws every kind of car once, and takes them away also after an error", () => {
+    const rehearse = (name: string) => () => () => undone.push(name);
+    const { picture } = setup({
+      streetLife: { rehearse: rehearse("street") },
+      npcs: { now: { rehearse: rehearse("people") } },
+      policeModel: { rehearse: rehearse("police") },
+    });
+    const all = ["tank", "taken", "street", "people", "police"];
+    picture.withEveryCar(() => expect(undone).toEqual([]), true);
+    expect(undone).toEqual(all);
+    undone.length = 0;
+    expect(() => {
+      picture.withEveryCar(() => {
+        throw new Error("lost");
+      }, true);
+    }).toThrow("lost");
+    expect(undone).toEqual(all);
+  });
+
+  it("needs none of them, and later pictures and the scenes of the tests draw what is there", () => {
+    const work = vi.fn();
+    const { picture } = setup();
+    picture.withEveryCar(work, true);
+    expect(undone).toEqual(["tank", "taken"]);
+    undone.length = 0;
+    picture.withEveryCar(work, false);
+    setup({ scenes: true }).picture.withEveryCar(work, true);
+    expect(work).toHaveBeenCalledTimes(3);
+    expect(undone).toEqual([]);
+  });
+});
+
+describe("the world", () => {
+  it("is drawn with the look at the time of the steps", () => {
+    const updateVisibility = vi.fn();
+    const world = { layers: { terrain: { updateVisibility } } };
+    const { picture, view, camera, look, parts } = setup({ world, profile: "profile" });
+    picture.draw(NOW, view);
+    expect(updateVisibility).toHaveBeenCalledExactlyOnceWith(camera);
+    expect(look.render).toHaveBeenCalledExactlyOnceWith(parts.world, 2, "profile");
+    // The ground of format 2 has no such function.
+    const plain = setup();
+    plain.picture.draw(NOW, plain.view);
+    expect(plain.look.render).toHaveBeenCalledOnce();
+  });
+
+  it("counts the cached shadows that a picture drew again", () => {
+    const { picture, view, sunShadows } = setup();
+    picture.draw(NOW, view);
+    expect(picture.staticShadowUpdates).toBe(0);
+    sunShadows.pending.mockReturnValueOnce(true).mockReturnValueOnce(true);
+    picture.draw(NOW, view);
+    expect(picture.staticShadowUpdates).toBe(0);
+    sunShadows.pending.mockReturnValueOnce(true).mockReturnValueOnce(false);
+    picture.draw(NOW, view);
+    expect(picture.staticShadowUpdates).toBe(1);
+  });
+
+  it("says what the picture had, for the tests and the profile", () => {
+    const profile = { add: vi.fn() };
+    const { picture, player, character } = setup({ profile });
+    expect(picture.shadow).toBeUndefined();
+    character.group.visible = false;
+    picture.count(player);
+    expect(profile.add.mock.calls).toEqual([
+      ["calls", 7],
+      ["triangles", 90],
+    ]);
+    expect(picture.shadow).toEqual({ x: 10, z: 20, heading: Math.PI / 2, walkerVisible: false });
+    const plain = setup();
+    plain.picture.count(plain.player);
+    expect(plain.picture.shadow).toMatchObject({ walkerVisible: true });
+  });
+});

@@ -94,7 +94,7 @@ export function installLook(
     shine();
     return letGo;
   }
-  // The scene's hemisphere fill (main.ts) is kept; the sky light replaces most of it on high.
+  // The scene's hemisphere fill (views/open.ts) is kept; the sky light replaces most of it on high.
   const fills: HemisphereLight[] = [];
   scene.traverse((object) => {
     if (object instanceof HemisphereLight) fills.push(object);
