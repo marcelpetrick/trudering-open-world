@@ -1421,6 +1421,26 @@ The work is now spread, so 99 of 100 pictures of the race spend up to 0.79 ms on
 - **The vehicles of the menu** are built in the page while the game is idle, about 12 s of work in small pieces. A worker could do it, but that is a large change for no visible gain: nobody waits for it.
 - **The height of the ground under each person** is asked anew in each step, 0.4 ms at most. A memory for it could change the ways of the people by the last digit, and with them all recorded runs.
 
+### v0.42.0 against v0.41.0
+
+On 2026-12-30 both builds ran on the same laptop with its graphics card, one after the other, once in each scene, at 1280 × 720 (load 1 to 2, nothing else ran). v0.41.0 is the build of 0.40.41, and v0.42.0 that of 0.41.23. In ms per picture, and the draw calls of a picture:
+
+| Scene | Graphics card | Processor, mean | Processor, 99 of 100 below | Draw calls |
+|---|---|---|---|---|
+| start | 10.2 → 10.4 | 5.17 → 5.08 | 9.1 → 8.9 | 164 → 119 |
+| drive50 | 10.1 → 10.1 | 5.25 → 5.37 | 9.6 → 10.0 | 147 → 101 |
+| drive120 | 9.9 → 9.8 | 5.10 → 5.01 | 9.9 → 9.2 | 155 → 107 |
+| junction | 10.7 → 10.6 | 5.08 → 5.14 | 9.1 → 8.9 | 94 → 94 |
+| police | 10.0 → 9.7 | 5.37 → 5.21 | 9.2 → 8.6 | 152 → 106 |
+| tenCars | 10.6 → 10.5 | 6.36 → 5.84 | 9.9 → 9.1 | 154 → 108 |
+| planeLow | 9.8 → 9.8 | 4.54 → 4.59 | 8.7 → 8.8 | 86 → 82 |
+| forest | 10.0 → 10.7 | 4.04 → 4.02 | 6.8 → 6.6 | 52 → 52 |
+| crash | 9.9 → 10.2 | 5.33 → 5.19 | 12.5 → 10.4 | 155 → 116 |
+| race, by day | 11.2 → 11.2 | 7.19 → 6.49 | 10.3 → 9.3 | 376 → 236 |
+| race, at night | 11.3 → 11.3 | 7.86 → 7.27 | 12.3 → 10.3 | 384 → 244 |
+
+Both builds hold 60 pictures per second in all scenes. The race for two needs about a tenth less of the processor by day and 8 % less at night. The graphics card needs the same time: the differences go both ways. Earlier runs on this day, while clips were recorded on the same computer, gave numbers up to twice as high for both builds, so they do not count here.
+
 ### v0.41.0 against v0.40.0
 
 On 2026-12-30 both builds ran in turn on the same laptop with its graphics card, three runs each by day and one at night (load 1 to 10, because tests of another task ran in some of them). v0.41.0 is the build of 0.40.39. The columns are as in the [section on v0.38.0](#v0380-against-v0370), in ms per picture:
