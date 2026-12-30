@@ -68,39 +68,49 @@ export const en = {
     speed: ({ kmh }: { kmh: number }) => `${num(kmh)} km/h`,
     repairing: "Repairing",
   },
-  /** The line of keys: the key cap, and what it does there. An entry without a cap has no key. */
+  /** The words on keys (REQ-106). The keys with a sign on them have none here. */
+  keyNames: {
+    ...{ Space: "Space", Enter: "Enter", Backspace: "Backspace" },
+    ...{ Shift: "Shift", ShiftLeft: "Left Shift", ShiftRight: "Right Shift" },
+    ...{ Insert: "Insert", Home: "Home", End: "End" },
+    ...{ PageUp: "Page up", PageDown: "Page down" },
+  },
+  /**
+   * The line of keys: what each does there. Its key cap comes from src/ui/keyLine.ts. A text names a key
+   * by its action, as {use}: the name of the key that is set goes in there (fillKeys.ts).
+   */
   line: {
-    walk: { key: "WASD", words: "walk" },
-    drive: { key: "W/S", words: "drive" },
-    flight: { key: "WASD", words: "fly" },
-    steer: { key: "A/D", words: "steer" },
-    run: { key: "Shift", words: "run" },
-    faster: { key: "Shift", words: "faster" },
-    look: { key: "", words: "drag to look" },
-    handbrake: { key: "Space", words: "handbrake" },
-    climb: { key: "Space", words: "up" },
-    sink: { key: "C", words: "down" },
-    repair: { key: "R", words: "repair" },
-    enter: { key: "F", words: "car" },
-    leave: { key: "F", words: "leave" },
-    vehicles: { key: "G", words: "vehicles" },
-    pogo: { key: "J", words: "pogo" },
-    picnic: { key: "P", words: "picnic" },
-    fly: { key: "V", words: "fly" },
-    land: { key: "V", words: "land" },
-    sound: { key: "U", words: "sound" },
-    map: { key: "M", words: "map" },
-    help: { key: "H", words: "help" },
-    hop: { key: "WASD", words: "steer" },
-    bounce: { key: "Shift", words: "fast" },
-    jump: { key: "", words: "hold Space big jump" },
-    getOff: { key: "J", words: "get off" },
-    goOut: { key: "E", words: "at the door go out" },
-    boost: { key: "Shift", words: "boost" },
-    honk: { key: "B", words: "horn" },
-    fire: { key: "T", words: "fire" },
-    drop: { key: "T", words: "drop" },
-    load: { key: "X", words: "load" },
+    walk: "walk",
+    drive: "drive",
+    flight: "fly",
+    steer: "steer",
+    run: "run",
+    faster: "faster",
+    look: "drag to look",
+    handbrake: "handbrake",
+    climb: "up",
+    sink: "down",
+    repair: "repair",
+    enter: "car",
+    leave: "leave",
+    vehicles: "vehicles",
+    pogo: "pogo",
+    picnic: "picnic",
+    fly: "fly",
+    land: "land",
+    sound: "sound",
+    map: "map",
+    help: "help",
+    hop: "steer",
+    bounce: "fast",
+    jump: "hold {jump} big jump",
+    getOff: "get off",
+    goOut: "at the door go out",
+    boost: "boost",
+    honk: "horn",
+    fire: "fire",
+    drop: "drop",
+    load: "load",
   },
   health: {
     name: "Car health",
@@ -158,26 +168,26 @@ export const en = {
   },
   /** The hint beside a car of the street (REQ-098). */
   take: {
-    keys: "Press F to take this car",
+    keys: "Press {enter} to take this car",
     touch: "Tap Take car to take this car",
   } satisfies Press,
   /** At the tank garage (REQ-105). */
   garage: {
     open: {
-      keys: "Press E to open the tank garage",
+      keys: "Press {use} to open the tank garage",
       touch: "Tap Garage to open the tank garage",
     } satisfies Press,
     waits: "Clear the way: the tank comes out",
   },
   /** The hint box at a door and at the crows (REQ-065, REQ-070). */
   door: {
-    in: { keys: "Press E to go in", touch: "Tap Door to go in" } satisfies Press,
-    out: { keys: "Press E to go out", touch: "Tap Door to go out" } satisfies Press,
+    in: { keys: "Press {use} to go in", touch: "Tap Door to go in" } satisfies Press,
+    out: { keys: "Press {use} to go out", touch: "Tap Door to go out" } satisfies Press,
     /** An errand waits for the same key. */
-    inFirst: "Press E to go in · step away from the door for the errand",
-    outFirst: "Press E to go out · step away from the door for the errand",
+    inFirst: "Press {use} to go in · step away from the door for the errand",
+    outFirst: "Press {use} to go out · step away from the door for the errand",
     feed: {
-      keys: "Press E to feed the crows",
+      keys: "Press {use} to feed the crows",
       touch: "Tap Feed to feed the crows",
     } satisfies Press,
     stuck: "The door is stuck. Try again",
@@ -200,7 +210,7 @@ export const en = {
     nowPaint: "Paint balloons",
     missing: "The balloons did not load. Try again.",
   },
-  chute: "A/D steer · W/S faster, slower",
+  chute: "{left}/{right} steer · {forward}/{back} faster, slower",
   bus: {
     stop: "Stop completely to let people on and off.",
     riders: ({ riders }: { riders: number }) =>
@@ -262,8 +272,11 @@ export const en = {
   race: {
     names: { short: "Short round", long: "Long round", field: "Field round" },
     gates: ({ gates }: { gates: number }) => plural(gates, { one: "# gate", other: "# gates" }),
-    start: { keys: "Press E to start the race", touch: "Tap Race to start" } satisfies Press,
-    stop: { keys: "Press E to stop the race", touch: "Tap Stop to end the race" } satisfies Press,
+    start: { keys: "Press {use} to start the race", touch: "Tap Race to start" } satisfies Press,
+    stop: {
+      keys: "Press {use} to stop the race",
+      touch: "Tap Stop to end the race",
+    } satisfies Press,
     best: ({ time }: { time: string }) => `best time ${time}`,
     gate: ({ gate, gates }: { gate: number; gates: number }) =>
       `Gate ${num(gate)} of ${num(gates)}`,
@@ -293,37 +306,37 @@ export const en = {
     },
     home: "Home",
     points: ({ points }: { points: number }) => pointsOf(points),
-    accept: { keys: "Press E to accept", touch: "Tap Errand to accept" } satisfies Press,
+    accept: { keys: "Press {use} to accept", touch: "Tap Errand to accept" } satisfies Press,
     stop: {
-      keys: "Press E again to stop the errand",
+      keys: "Press {use} again to stop the errand",
       touch: "Tap Stop again to stop the errand",
     } satisfies Press,
     paint: {
-      keys: "Press C to paint the car",
+      keys: "Press {paint} to paint the car",
       touch: "Tap Paint to paint the car",
     } satisfies Press,
-    /** What a screen reader reads out; `door`: E is the door there. */
+    /** What a screen reader reads out; `door`: the key is the door there. */
     news: {
       offer: {
-        keys: ({ task }: { task: string }) => `New errand: ${task} Press E to accept.`,
+        keys: ({ task }: { task: string }) => `New errand: ${task} Press {use} to accept.`,
         touch: ({ task }: { task: string }) => `New errand: ${task} Tap Errand to accept.`,
         door: ({ task }: { task: string }) =>
-          `New errand: ${task} Step away from the door and press E to accept.`,
+          `New errand: ${task} Step away from the door and press {use} to accept.`,
       },
       start: ({ next }: { next: string }) => `The errand has started. Next: ${next}.`,
       reached: ({ place, next }: { place: string; next: string }) =>
         `${place} reached. Next: ${next}.`,
       confirm: {
-        keys: "Press E again within 3 seconds to stop the errand.",
+        keys: "Press {use} again within 3 seconds to stop the errand.",
         touch: "Tap Stop again within 3 seconds to stop the errand.",
-        door: "Step away from the door and press E again within 3 seconds to stop the errand.",
+        door: "Step away from the door and press {use} again within 3 seconds to stop the errand.",
       },
       stopped: "The errand has stopped.",
       done: ({ time, points }: { time: string; points: number }) =>
         `Errand done in ${time}: ${pointsOf(points)}.`,
       workshop: {
         keys: ({ place }: { place: string }) =>
-          `${place} can paint your car. Press C to choose a colour.`,
+          `${place} can paint your car. Press {paint} to choose a colour.`,
         touch: ({ place }: { place: string }) =>
           `${place} can paint your car. Tap Paint to choose a colour.`,
       },

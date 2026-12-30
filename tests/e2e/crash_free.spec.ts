@@ -382,8 +382,8 @@ test("REQ-080 the game runs without roads, trees, rooms and crows, with blocked 
   await open(page, "?teleport&volume=0&quality=low");
   await allLoaded(page);
   expect([...asked].sort()).toEqual(start);
-  // Without them there are no races and no red line at the edge of the map.
-  expect(modules.size).toBe(2);
+  // Without them there are no races, no red line at the edge of the map and no tank garage.
+  expect(modules.size).toBe(3);
   const atStart = await caught(page, "files");
   expect(atStart).toBeGreaterThanOrEqual(start.length);
 

@@ -31,7 +31,8 @@ function texts({ start, menus }: Pick<Spoken, "start" | "menus">): Map<string, T
 }
 
 /** These values are texts; the others are numbers. A length on the map has its unit already. */
-const WORDS = /^(key|goal|street|place|next|task|time|version|day|month|year|clock|zone)$/;
+const WORDS =
+  /^(key|keys|action|actions|others|goal|street|place|next|task|time|version|day|month|year|clock|zone)$/;
 /** The values that a text asks for: what it reads, and what it then says. */
 function shown(key: string, text: Text, numberOf: (index: number) => number) {
   if (typeof text === "string") return { said: text, values: [] };
@@ -61,8 +62,7 @@ describe.each(ALL.map((one) => [one.language, one] as const))("%s (REQ-084)", (_
         const { said } = shown(key, text, () => number);
         expect(said, key).not.toMatch(/#|NaN|undefined|null|\n| {2}/);
         expect(said, key).toBe(said.normalize("NFC"));
-        // The entry without a key cap is the only empty one.
-        if (!/\.line\.(look|jump)\.key$/.test(key)) expect(said.trim(), key).not.toBe("");
+        expect(said.trim(), key).not.toBe("");
       }
   });
 
@@ -136,11 +136,13 @@ describe.each(OTHERS)("%s beside English (REQ-084)", (name, language) => {
   /** Words that are the same there, signs, units, and names. */
   const SAME: Readonly<Record<string, RegExp>> = {
     hr: /\.(buggy|bakery)$|touch\.(accelerate|stop|pogo)\.name$|supermarket$/,
-    de: /mode\.bus$|\.buggy$|touch\.accelerate\.name$|touch\.(garage|pogo)\.name$|(vibration)$|colours\.orange$|about\.version$/,
+    de: /mode\.bus$|\.buggy$|touch\.accelerate\.name$|touch\.(garage|pogo)\.name$|(vibration)$|colours\.orange$|about\.version$|actions\.pause$/,
     zh: /^$/,
   };
+  /** Keys that have the English word on them there too. */
+  const KEYS = /^start\.keyNames\.(Enter|Backspace|Shift|Insert|Home|End)$/;
   const EVERYWHERE =
-    /\.key$|\.keys$|\.north$|\.unit$|cend\.name$|mode\.speed$|dial\.total$|map\.way$|options\.percent$/;
+    /\.key$|\.keys$|\.north$|\.unit$|cend\.name$|mode\.speed$|dial\.total$|map\.way$|options\.percent$|menus\.keys\.done$/;
 
   it("has no English text left", () => {
     const own = texts(ENGLISH);
@@ -150,7 +152,7 @@ describe.each(OTHERS)("%s beside English (REQ-084)", (name, language) => {
         return say(text) === say(own.get(key) as Text);
       })
       .map(([key]) => key)
-      .filter((key) => !EVERYWHERE.test(key) && !SAME[name]?.test(key));
+      .filter((key) => !KEYS.test(key) && !EVERYWHERE.test(key) && !SAME[name]?.test(key));
     expect(left).toEqual([]);
   });
 });
@@ -280,7 +282,7 @@ describe("the Chinese texts keep one way of writing (REQ-084)", () => {
 it("says in Chinese what the English text means", () => {
   const { start, menus } = zh;
   // X changes what is in the balloons; it does not load them again.
-  expect(start.line.load.words).toBe("切换气球");
+  expect(start.line.load).toBe("切换气球");
   // To step on the gas, not to fill up the tank.
   expect(menus?.help.rows.move.car).toBe("踩油门、刹车和倒车");
   // The number of frames is not small, its letters are.
@@ -302,7 +304,7 @@ it("says in Chinese what the English text means", () => {
 
 it("writes German sentences by its rules", () => {
   const { start, menus } = de;
-  expect(start.line.load.words).toBe("Ladung");
+  expect(start.line.load).toBe("Ladung");
   expect(menus?.help.rows.call.walk).toContain("rufen: Es fährt zu dir;");
   // No comma before "oder" between two parts of one sentence.
   expect(menus?.police.start.rule({ hits: 4, seconds: 30 })).toBe(

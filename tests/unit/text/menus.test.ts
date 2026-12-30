@@ -7,7 +7,6 @@ import { DEFAULT_DISPLAY, DEFAULT_OPTIONS } from "../../../src/game/options";
 import { CAR_COLOURS } from "../../../src/missions/paint";
 import { policeMarkdown } from "../../../src/police/table";
 import { LANGUAGE_NAMES } from "../../../src/text/choice";
-import { enMenus } from "../../../src/text/enMenus";
 import { setLanguage } from "../../../src/text/language";
 import { sayMenu } from "../../../src/text/sayMenu";
 import { ABOUT } from "../../../src/ui/about";
@@ -39,7 +38,8 @@ function inMarked(mount: (container: HTMLElement) => HTMLDialogElement, known: s
 }
 
 it("asks for the English texts until the language has its own (REQ-084)", () => {
-  expect(sayMenu()).toBe(enMenus);
+  expect(sayMenu().help.title).toBe("Help");
+  expect(sayMenu()).toBe(sayMenu());
   setLanguage(MARKED);
   expect(sayMenu().help.title).toBe("⟦Help⟧");
 });

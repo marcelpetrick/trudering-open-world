@@ -1,0 +1,84 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* The keys of the player (REQ-106). Its base is the look of the options in index.html. */
+dialog.keys {
+  width: min(34rem, calc(100vw - 1.5rem));
+}
+/* One column in a low window too: a row is a sentence of its own. */
+dialog.options.keys[open] {
+  display: block;
+}
+dialog.options.keys p {
+  margin: 0.5rem 0 0;
+  padding: 0;
+}
+dialog.keys form {
+  flex-wrap: wrap;
+}
+/* What the dialog says stays in view while the list scrolls. */
+dialog.options.keys p[role="status"] {
+  flex: 1 1 100%;
+  margin: 0;
+  padding: 0.4rem 0 0;
+  color: #ffdc72;
+  font-size: 0.95rem;
+}
+/* It takes no room, but a screen reader still knows it. */
+dialog.options.keys p[role="status"]:empty {
+  padding: 0;
+}
+dialog.keys form > span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+dialog.keys form > span:not(:empty) {
+  flex-basis: 100%;
+  padding-top: 0.4rem;
+}
+dialog.keys ul {
+  margin: 0.6rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+dialog.keys .key-rows li {
+  display: flex;
+  gap: 0.4rem;
+  margin: 0.25rem 0;
+}
+dialog.keys .key-row {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+  min-width: 0;
+  /* The focus never lies under the bar. */
+  scroll-margin: 9rem 0 1rem;
+  text-align: start;
+}
+dialog.keys .key-row span:last-child {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.3rem;
+}
+dialog.keys .key-row.waiting {
+  background: #9fd8c4;
+  border-color: #9fd8c4;
+  color: #10191c;
+  font-weight: 700;
+}
+dialog.keys button:focus-visible {
+  outline: 0.1875rem solid #ffdc72;
+  outline-offset: 0.125rem;
+}
+dialog.keys .key-fixed {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+}
+dialog.keys .key-fixed li {
+  display: flex;
+  gap: 0.4rem;
+  margin: 0;
+}

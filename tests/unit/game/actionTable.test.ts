@@ -8,13 +8,13 @@ import {
   MOTOR_VEHICLES,
   SEATS,
   TOUCH_GROUPS,
-  actionOf,
-  tapOf,
   type ActionId,
   type ActionRow,
 } from "../../../src/game/actionTable";
+import { STANDARD_KEYS } from "../../../src/input/keyTable";
 import { textAt } from "../../../src/text/page";
 
+const { rowAt: actionOf, tapAt: tapOf } = STANDARD_KEYS;
 const ROWS = Object.entries(ACTIONS) as [ActionId, ActionRow][];
 const idsOf = (press: ActionRow["press"]) =>
   ROWS.filter(([, row]) => row.press === press).map(([id]) => id);

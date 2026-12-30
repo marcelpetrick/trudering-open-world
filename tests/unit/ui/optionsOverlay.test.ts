@@ -17,6 +17,20 @@ import type { SizeNote } from "../../../src/ui/textSize";
 import { MARKED } from "../text/marked";
 import { TestElement, all, textOf } from "./testDom";
 
+/** The dialog of the keys comes in a file of its own, which may not load. */
+const keysPart = vi.hoisted(() => ({
+  fails: false,
+  open: vi.fn(),
+  closed: undefined as (() => void) | undefined,
+}));
+vi.mock("../../../src/ui/keysDialog", () => ({
+  createKeysDialog: (_page: Window, onClose: () => void) => {
+    if (keysPart.fails) throw new Error("offline");
+    keysPart.closed = onClose;
+    return { open: keysPart.open };
+  },
+}));
+
 afterEach(() => setLanguage());
 
 const checkboxes = (element: TestElement) =>
@@ -436,5 +450,68 @@ describe("the language (REQ-084, CR-06)", () => {
     choose(element, "zh");
     await vi.waitFor(() => expect(checked(element)).toEqual(["de"]));
     expect(note(element)?.textContent).toMatch(/^⟦The language did not load/);
+  });
+});
+
+describe("the keys of the player (REQ-106)", () => {
+  const keysOf = (element: TestElement) => {
+    const set = group(element, "Keys");
+    const [open] = all(set, "button");
+    const [status] = all(set, "p");
+    if (!open || !status) throw new Error("no button");
+    return { open, status };
+  };
+  const click = async (button: TestElement) => {
+    button.listeners.get("click")?.();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+
+  it("have a dialog of their own that a button opens, and that gives the focus back", async () => {
+    const { element } = render();
+    Object.assign(element, { open: true, querySelectorAll: () => [] });
+    const { open } = keysOf(element);
+    expect([open.textContent, open.attributes.get("type")]).toEqual(["Change the keys", "button"]);
+    await click(open);
+    await vi.waitFor(() => expect(keysPart.open).toHaveBeenCalledOnce());
+    await click(open);
+    expect(keysPart.open).toHaveBeenCalledTimes(2);
+    // Another key fills the options anew, so the button of now gets the focus.
+    setLanguage(MARKED);
+    const focus = vi.fn();
+    Object.assign(
+      all(element, "button").find((one) => one.textContent === "⟦Change the keys⟧") ?? {},
+      {
+        focus,
+      },
+    );
+    keysPart.closed?.();
+    expect(focus).toHaveBeenCalledOnce();
+  });
+
+  it("stay closed when the options were closed before the dialog was there", async () => {
+    keysPart.open.mockClear();
+    const { element } = render();
+    await click(keysOf(element).open);
+    await vi.dynamicImportSettled();
+    expect(keysPart.open).not.toHaveBeenCalled();
+  });
+
+  it("say when the dialog does not load, until the next try", async () => {
+    keysPart.open.mockClear();
+    keysPart.fails = true;
+    const { element } = render();
+    Object.assign(element, { open: true, querySelectorAll: () => [] });
+    const { open, status } = keysOf(element);
+    expect([status.attributes.get("role"), status.textContent]).toEqual(["status", ""]);
+    await click(open);
+    await vi.waitFor(() =>
+      expect(status.textContent).toBe(
+        "The page with the keys did not load. Check the connection and open it again.",
+      ),
+    );
+    keysPart.fails = false;
+    await click(open);
+    await vi.waitFor(() => expect(keysPart.open).toHaveBeenCalledOnce());
+    expect(status.textContent).toBe("");
   });
 });

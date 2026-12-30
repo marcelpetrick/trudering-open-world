@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { doorHint, errandWaits, useKey } from "../../../src/inside/doorKey";
 import { enMenus } from "../../../src/text/enMenus";
+import { sayMenu } from "../../../src/text/sayMenu";
 import { KEY_LINES } from "../../../src/ui/controls";
 import { lineText } from "../text/lines";
 
@@ -53,7 +54,7 @@ describe("the key E (REQ-065, A-64)", () => {
   });
 
   it("is explained in the help and in the key help of the house", () => {
-    expect(enMenus.help.rows.errand.walk).toContain("E is only the door");
+    expect(sayMenu().help.rows.errand.walk).toContain("E is only the door");
     expect(lineText(KEY_LINES.inside)).toContain("E at the door go out");
   });
 });

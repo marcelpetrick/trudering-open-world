@@ -29,11 +29,11 @@ export function fileBytes(root: string, suffix = ""): number {
 
 /**
  * REQ-104: the most bytes of the code that loads at the start. It had 1,593,228 in v0.40.0. The tank
- * garage (REQ-105) added 3,189 and the menu vehicles in the traffic (REQ-103) 16,665. All tasks of the
- * race together may add 3 KB: the race itself loads later.
+ * garage (REQ-105) added 3,189, the menu vehicles in the traffic (REQ-103) 16,665 and the own keys (REQ-106) 4,618.
+ * All tasks of the race together may add 3 KB: the race itself loads later.
  * docs/perf.md says how to raise it.
  */
-export const START_JS_LIMIT = 1_593_228 + 3_189 + 16_665 + 3 * 1024;
+export const START_JS_LIMIT = 1_593_228 + 3_189 + 16_665 + 4_618 + 3 * 1024;
 
 /** The most bytes of one part of the code that loads later, for example the rooms. */
 export const LATER_JS_LIMIT = 200_000;

@@ -124,13 +124,13 @@ describe("the start (REQ-084)", () => {
   it("is ready at once in English and loads nothing", async () => {
     const { files, ready, root } = setup("en");
     await ready;
-    expect([files.length, say(), root.lang]).toEqual([0, en, "en"]);
+    expect([files.length, say().close, root.lang]).toEqual([0, "Close", "en"]);
   });
 
   it("is in English when a translator of the browser has changed the language of the page", async () => {
     const { files, ready } = setup("fr");
     await ready;
-    expect([files.length, say(), language()]).toEqual([0, en, "en"]);
+    expect([files.length, say().close, language()]).toEqual([0, "Close", "en"]);
   });
 
   it("waits for the language of the page, and writes the texts of the page in it", async () => {
@@ -164,7 +164,7 @@ describe("the start (REQ-084)", () => {
     const { files, ready, root, missing } = setup("hr");
     files[0]?.fail();
     await ready;
-    expect([say(), root.lang]).toEqual([en, "en"]);
+    expect([say().close, root.lang]).toEqual(["Close", "en"]);
     expect(missing.mock.calls).toEqual([['The texts of the language "hr" did not load: offline']]);
   });
 });
@@ -176,7 +176,7 @@ describe("a choice (REQ-084)", () => {
     const stop = onLanguage(() => heard.push(`${language()} ${storage.size}`));
     const chosen = chooseLanguage("hr");
     await settle();
-    expect([say(), storage.size]).toEqual([en, 0]);
+    expect([say().close, storage.size]).toEqual(["Close", 0]);
     files[0]?.arrive();
     expect(await chosen).toBe(true);
     stop();
@@ -186,8 +186,8 @@ describe("a choice (REQ-084)", () => {
     ]);
     // English is part of the game.
     expect(await chooseLanguage("en")).toBe(true);
-    expect([say(), root.lang, storage.get(LANGUAGE_KEY), files.length]).toEqual([
-      en,
+    expect([say().close, root.lang, storage.get(LANGUAGE_KEY), files.length]).toEqual([
+      "Close",
       "en",
       "en",
       1,

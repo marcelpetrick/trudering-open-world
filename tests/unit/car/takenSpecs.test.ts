@@ -8,8 +8,8 @@ import { takenSpec, type TakenType } from "../../../src/car/taken";
 import { isMenuSpec, TAKEN_TYPES } from "../../../src/car/takenSpecs";
 import { CAR_DESIGNS } from "../../../src/cars/carDesigns";
 import { BUGGY, BUS, CAR_SHAPES, POLICE_VARIANT, RED_CAR } from "../../../src/cars/carShapes";
-import { actionOf } from "../../../src/game/actionTable";
 import { seatOf } from "../../../src/game/play";
+import { STANDARD_KEYS } from "../../../src/input/keyTable";
 import { braking, cornering, laneChange, leftAlone, sprint, topSpeed } from "./takenDrive";
 
 const [HATCHBACK, SALOON, ESTATE, VAN, SMALL, SUV, DELIVERY, TAXI] = [0, 1, 2, 3, 4, 5, 6, 7];
@@ -125,7 +125,9 @@ describe("REQ-098 the numbers of a taken car", () => {
       expect(spec.taken).toBe(type);
       expect(VEHICLES).not.toContain(spec);
       const seat = seatOf("car", spec.id);
-      const keys = ["KeyF", "KeyB", "KeyR", "ShiftLeft"].map((key) => actionOf(key, seat));
+      const keys = ["KeyF", "KeyB", "KeyR", "ShiftLeft"].map((key) =>
+        STANDARD_KEYS.rowAt(key, seat),
+      );
       expect(keys).toEqual(["enter", "honk", "repair", "boost"]);
     }
     expect(redHatchback.taken).toBeUndefined();

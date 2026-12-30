@@ -6,9 +6,10 @@
  * fade are in index.html.
  */
 import type { Mode } from "../game/mode";
+import { ownKeys } from "../input/keyStore";
 import { onLanguage } from "../text/language";
-import { KEY_ROWS, type LineEntry } from "./controls";
-import { createKeyLine } from "./keyLine";
+import type { LineEntry } from "./controls";
+import { actionsOf, createKeyLine } from "./keyLine";
 
 /** Entries of the key line of each state (controls.ts); the last one ends the state. */
 export const FIRST_KEYS: Readonly<Record<Mode, readonly LineEntry[]>> = {
@@ -45,8 +46,8 @@ export function createKeyHint(footer: HTMLElement, { storage, touch }: KeyHintOp
   let started = false;
   let mode: Mode | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  /** The keys of each entry that the player has not used yet. */
-  let unused: (readonly string[])[] = [];
+  /** The entries with a key that the player has not used yet. */
+  let unused: readonly LineEntry[] = [];
 
   function hide() {
     clearTimeout(timer);
@@ -65,17 +66,15 @@ export function createKeyHint(footer: HTMLElement, { storage, touch }: KeyHintOp
     }
     entries = FIRST_KEYS[state];
     write(entries);
-    const wanted = entries.slice(0, -1);
-    unused = KEY_ROWS.flatMap(({ codes, hud }) => {
-      const entry = hud?.[state];
-      return codes.length > 0 && entry && wanted.includes(entry) ? [codes] : [];
-    });
+    unused = entries.slice(0, -1).filter((entry) => actionsOf(entry).length > 0);
     element.className = "";
     timer = setTimeout(hide, KEY_HINT_MS);
   }
   document.defaultView?.addEventListener("keydown", ({ code }) => {
     if (unused.length === 0) return;
-    unused = unused.filter((codes) => !codes.includes(code));
+    const uses = (entry: LineEntry) =>
+      actionsOf(entry).some((id) => ownKeys().keysOf("alone", id).includes(code));
+    unused = unused.filter((entry) => !uses(entry));
     if (unused.length === 0) hide();
   });
   hide();

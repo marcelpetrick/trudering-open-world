@@ -56,6 +56,8 @@ const TONGUES = {
   },
 } as const satisfies Record<string, Tongue>;
 
+/** The sentence with the standard key of the errands and the doors. */
+const withKey = (text: string) => text.replace("{use}", "E");
 const pageLanguage = (page: Page) => page.evaluate(() => document.documentElement.lang);
 const mode = (page: Page) => page.evaluate(() => window.__game?.mode);
 
@@ -110,6 +112,8 @@ function wordsOf(texts: unknown): string[] {
 }
 const lettersOf = (text: string) =>
   text
+    // The place of a key is no word.
+    .replaceAll(/\{\w+\}/g, " ")
     .replaceAll("\u00ad", "")
     .toLowerCase()
     .match(/\p{Script=Latin}{2,}/gu) ?? [];
@@ -263,13 +267,21 @@ for (const [language, tongue] of Object.entries(TONGUES)) {
 
       const line = page.locator("#mission");
       const news = page.locator("#mission-news");
-      await expect(line).toContainText(start.mission.accept.keys);
-      await expect(page.locator("#key-hint")).toContainText(start.line.look.words);
+      await expect(line).toContainText(withKey(start.mission.accept.keys));
+      await expect(page.locator("#key-hint")).toContainText(start.line.look);
       const left = () => (tag === "en" ? Promise.resolve([]) : englishLeft(page, tongue));
       await eachDialog(page, tongue, async (dialog) => {
         expect(await cutTexts(page, "dialog[open]"), dialog).toEqual([]);
         expect(await left(), dialog).toEqual([]);
       });
+      await page.keyboard.press("KeyO");
+      await page.getByRole("button", { name: menus.keys.open, exact: true }).click();
+      await expect(dialogOf(page, menus.keys.title)).toBeVisible();
+      expect(await cutTexts(page, "dialog.keys[open]"), menus.keys.title).toEqual([]);
+      expect(await left(), menus.keys.title).toEqual([]);
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+      await expect(page.locator("dialog[open]")).toHaveCount(0);
 
       await page.keyboard.press("KeyE");
       await expect(line).toContainText(" → ");
@@ -281,7 +293,7 @@ for (const [language, tongue] of Object.entries(TONGUES)) {
 
       await page.keyboard.press("KeyF");
       await expect.poll(() => mode(page)).toBe("car");
-      await expect(page.locator("#key-hint")).toContainText(start.line.handbrake.words);
+      await expect(page.locator("#key-hint")).toContainText(start.line.handbrake);
       await expect(page.locator("#speedometer")).toContainText(start.dial.trip({ km: 0 }));
       expect(await cutTexts(page, ".hud"), "in the car").toEqual([]);
       expect(await left(), "in the car").toEqual([]);
@@ -346,13 +358,13 @@ test.describe("a German browser without a choice", () => {
 
     await page.getByText(TONGUES.de.name, { exact: true }).click();
     await expectLanguage(page, TONGUES.de);
-    await expect(page.locator("#mission")).toContainText(de.start.mission.accept.keys);
+    await expect(page.locator("#mission")).toContainText(withKey(de.start.mission.accept.keys));
     // The radio buttons are one stop of Tab; the arrows go from one to the next.
     await page.keyboard.press("ArrowLeft");
     await expectLanguage(page, TONGUES.zh);
     await page.keyboard.press("ArrowLeft");
     await expectLanguage(page, TONGUES.hr);
-    await expect(page.locator("#mission")).toContainText(hr.start.mission.accept.keys);
+    await expect(page.locator("#mission")).toContainText(withKey(hr.start.mission.accept.keys));
     await expect(page.locator("#minimap")).toHaveAttribute("aria-label", hr.start.map.aroundTurned);
     await page.keyboard.press("Escape");
     // A dialog that was built before the change.
@@ -363,7 +375,7 @@ test.describe("a German browser without a choice", () => {
     await page.reload();
     await ready(page);
     expect(await pageLanguage(page)).toBe("hr");
-    await expect(page.locator("#mission")).toContainText(hr.start.mission.accept.keys);
+    await expect(page.locator("#mission")).toContainText(withKey(hr.start.mission.accept.keys));
     // And back to the language that is part of the game.
     await page.keyboard.press("KeyO");
     await page.getByText(TONGUES.en.name, { exact: true }).click();
@@ -410,7 +422,7 @@ const notesOf = ({ police, ticket, jump, load, bus, door, call, mission }: Texts
     "#police-banner": police.stop,
     "#ticket": "",
     "#jump-notice": "",
-    "#door-hint": door.in.keys,
+    "#door-hint": withKey(door.in.keys),
     "#call-hint": longest(call),
   },
   car: {

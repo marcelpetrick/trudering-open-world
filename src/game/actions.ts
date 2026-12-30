@@ -5,12 +5,11 @@
  * action, and only while it is allowed; a key repeat and a finger that stays down are no press. An
  * action that is held gets exactly one release for its press, whatever ends it.
  */
+import { ownKeys } from "../input/keyStore";
 import {
-  actionOf,
   actionOfButton,
   rowOf,
   spotsOf,
-  tapOf,
   type ActionId,
   type BuiltId,
   type ButtonText,
@@ -124,14 +123,14 @@ export function createActions({ seat, held: caught }: ActionsOptions) {
       if (tapped?.code === code) return;
       if (!repeat) {
         endTap(true);
-        const short = tapOf(code);
+        const short = ownKeys().tapAt(code);
         if (short && time !== undefined && still() && ready(short) && works.get(short)?.tap?.()) {
           tapped = { id: short, code };
           tap.down(time);
           return;
         }
       }
-      const id = actionOf(code, seat());
+      const id = ownKeys().rowAt(code, seat());
       const press = id && rowOf(id).press;
       if (id && press !== "read" && !repeat) begin(id, code);
       if (press !== "once") pressed.add(code);

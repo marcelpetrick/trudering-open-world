@@ -9,14 +9,14 @@ afterEach(() => setLanguage());
 
 describe("the language of now (REQ-084)", () => {
   it("is English until another one comes in, and again after it", () => {
-    expect(say()).toBe(en);
+    expect(say().close).toBe("Close");
     expect(numbers().num(1.5, 1)).toBe("1.5");
     setLanguage(MARKED);
     expect(say().close).toBe("⟦Close⟧");
     expect(say().dial.trip({ km: 1.5 })).toBe("⟦trip 1.5⟧");
     expect(numbers().num(1.5, 1)).toBe("1,5");
     setLanguage();
-    expect(say()).toBe(en);
+    expect(say().close).toBe("Close");
   });
 
   it("tells everybody who listens, until they stop", () => {
@@ -47,8 +47,7 @@ describe("the English texts", () => {
     const all = texts(en);
     expect(all.length).toBeGreaterThan(150);
     for (const [key, text] of all) {
-      // The entry without a key cap is the only empty one.
-      if (!/^line\.(look|jump)\.key$/.test(key)) expect(text, key).not.toBe("");
+      expect(text, key).not.toBe("");
       expect(text, key).toBe(text.trim().normalize("NFC"));
     }
   });

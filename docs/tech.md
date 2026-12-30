@@ -186,6 +186,7 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 | `riders/` | who waits at the bus stops, boards the school bus and gets off ([B60](#b60-guests-of-the-school-bus-req-090)) |
 | `sport/` | the sports ground of the Feldbergschule and the yards of the three schools; the road worker lays them on the terrain ([B34a](#b34a-the-sports-ground-and-the-school-req-069)) |
 | `crows/` | the crows there, and the peanuts ([B49](#b49-the-crows-of-the-sports-ground-req-070)) |
+| `input/` | the keys of a player alone and of the two racers, those that the player chose and where the browser keeps them, and their names; the dialog to change them is in `ui/` ([design](split-screen-design.md#53-own-keys-req-106), REQ-106) |
 | `guard/` | keeps an error inside one part of the game ([B51](#b51-the-game-does-not-crash-req-080)) |
 | `map/` | the shortest way over the streets, and the pictures, marks and names of the big map ([B44](#b44-big-map-and-route-req-063)) |
 | `roads/`, `signs/`, `street/`, `trees/`, `look/` | roads, street-name signs, street furniture and what breaks, trees, houses, ground, sky and light |

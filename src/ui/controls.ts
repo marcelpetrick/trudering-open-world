@@ -9,7 +9,7 @@ import type { Mode } from "../game/mode";
 import type { Seat } from "../game/play";
 import type { en } from "../text/en";
 
-/** An entry of the line of keys; src/text has its key cap and its words. */
+/** An entry of the line of keys; src/text has its words, and keyLine.ts its key cap. */
 export type LineEntry = keyof (typeof en)["line"];
 
 export interface KeyRow {
@@ -24,7 +24,9 @@ export interface KeyRow {
 }
 
 const FEET: readonly Seat[] = ["walk", "pogo", "chute", "inside"];
-const modeOf = (seat: Seat): Mode => (seat === "fly" ? seat : FEET.includes(seat) ? "walk" : "car");
+/** The column of the help for a seat. */
+export const modeOf = (seat: Seat): Mode =>
+  seat === "fly" ? seat : FEET.includes(seat) ? "walk" : "car";
 
 /** Rows in HUD order: that of the first action with the key. */
 export const KEY_ROWS: readonly KeyRow[] = (() => {

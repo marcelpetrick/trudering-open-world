@@ -23,9 +23,11 @@ export const NAMES_KEYS = [
   // The tests name the keys that they hold down: a type.
   "src/env.d.ts",
   "src/main.ts",
-  // The names that the player reads, until they come from the table of the keys (REQ-106).
+  // The words that stand on some keys, in each language (REQ-106). These stay.
+  "src/text/de.ts",
   "src/text/en.ts",
-  "src/text/enMenus.ts",
+  "src/text/hr.ts",
+  "src/text/zh.ts",
   // A text field: it reads what is written, not a key of the game. This one stays.
   "src/ui/quizWindow.ts",
 ];
@@ -41,6 +43,8 @@ export const READS_KEYS = [
   "src/touch/dom.ts",
   "src/ui/bigMap.ts",
   "src/ui/keyHint.ts",
+  // It waits for the key that the player chooses. This one stays.
+  "src/ui/keysDialog.ts",
   "src/ui/minimap.ts",
   "src/ui/overlayKeys.ts",
   // A text field. This one stays.

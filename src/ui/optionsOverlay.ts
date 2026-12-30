@@ -2,6 +2,7 @@
 // The Options overlay (REQ-052, A-49): the language and each choice of the player. O, the Options
 // button in the help or the Game options button of the touch settings opens it.
 import { DISPLAY_CHOICES, type DisplayOptions, type GameOptions } from "../game/options";
+import { createLater } from "../guard/later";
 import { TIMES, type TimeOfDay } from "../night/timeOfDay";
 import { POLICE } from "../police/rules";
 import { chooseLanguage, LANGUAGE_NAMES, LANGUAGES, tagOf } from "../text/choice";
@@ -67,6 +68,19 @@ export function renderOptions(container: HTMLElement, model: OptionsModel): HTML
   const sizeLine = statusLine();
   const languageLine = statusLine();
   const timeLine = statusLine();
+  const keysLine = statusLine();
+  let keysButton: HTMLElement | undefined;
+  /** REQ-106: the dialog of the keys loads when the player asks for it. */
+  const keysDialog = createLater({
+    async load() {
+      const { createKeysDialog } = await import("./keysDialog");
+      // Another key fills the options anew, so the browser cannot give the focus back.
+      return createKeysDialog(container.ownerDocument.defaultView as Window, () => {
+        keysButton?.focus();
+      });
+    },
+    failed: () => (keysLine.textContent = sayMenu().keys.failed),
+  });
   let languageButtons: readonly HTMLInputElement[] = [];
   let timeButtons: readonly HTMLInputElement[] = [];
   let time = model.time?.now;
@@ -180,6 +194,18 @@ export function renderOptions(container: HTMLElement, model: OptionsModel): HTML
         timeLine,
       );
     timeButtons = times?.buttons ?? [];
+    const keys = make("fieldset");
+    keys.setAttribute("class", "segments");
+    keysButton = make("button", sayMenu().keys.open);
+    keysButton.setAttribute("type", "button");
+    keysButton.addEventListener("click", () => {
+      keysLine.textContent = "";
+      keysDialog.use((keys) => {
+        // The player may have closed the options while it loaded.
+        if (dialog.open) keys.open();
+      });
+    });
+    keys.append(make("legend", sayMenu().keys.legend), keysButton, keysLine);
     sizeLine.textContent = size ? sizeText(size) : "";
     const details = make("p", text.details({ version: model.version }));
     return {
@@ -189,6 +215,7 @@ export function renderOptions(container: HTMLElement, model: OptionsModel): HTML
         looks("textSize", text.textSize, DISPLAY_CHOICES.textSize, sizeLine),
         ...(times ? [times.set] : []),
         ...rows,
+        keys,
         looks("fpsBox", text.fpsBox, DISPLAY_CHOICES.fpsBox, details),
       ],
     };

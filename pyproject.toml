@@ -48,7 +48,7 @@ extend-exclude = [
   "src/text/spoken/*.ts",
   "src/text/{de,hr,zh}*.ts",
   "src/modes/cityRace/view/texts.ts",
-  "tests/unit/text/{languages,spoken}.test.ts",
+  "tests/unit/text/{fillKeys,languages,spoken}.test.ts",
 ]
 
 [tool.typos.default]

@@ -1,24 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import type { CarInput } from "../car/physics";
-import { ACTIVATE, HELP_KEY, TAB, WAYS } from "../input/keys";
-import { ACTIONS, ACTION_IDS, rowOf } from "./actionTable";
+import { ACTIVATE, HELP_KEY, TAB } from "../input/keys";
+import { ownKeys } from "../input/keyStore";
+import { STANDARD_KEYS, placesOf, type Keys, type OwnId } from "../input/keyTable";
 import type { MoveInput } from "./walker";
 
 /** Below this speed (m/s) the brake key drives the other way instead of braking. */
 const STANDSTILL = 0.1;
 
-const MOVE_KEYS: ReadonlySet<string> = new Set(Object.values(WAYS).flat());
-
-/** The menus and the sound read their own keys; the help opens from the game too. */
-const GAME_KEYS = new Set([
-  ...ACTION_IDS.map(rowOf).flatMap(({ codes, press, coming }) =>
-    press === "menu" || coming ? [] : codes,
-  ),
-  HELP_KEY,
-]);
-
-/** Every key code the game handles; the help table must list each one (src/ui/controls.ts). */
-export const GAME_KEY_CODES: readonly string[] = [...GAME_KEYS];
+/** The keys that the game reads; the menus and the sound read theirs, but the help opens here too. */
+const gameKeys = (keys: Keys) => [
+  ...new Set([...placesOf("alone").flatMap((place) => keys.at(place)), HELP_KEY]),
+];
+/** Every standard key code of the game; the help table must list each one (src/ui/controls.ts). */
+export const GAME_KEY_CODES: readonly string[] = gameKeys(STANDARD_KEYS);
 
 /** Touch controls (REQ-015): the stick (x right, y down, length up to 1) and held buttons. */
 export interface TouchInput {
@@ -33,16 +28,21 @@ export const NO_TOUCH: TouchInput = Object.freeze({
 
 const clampUnit = (value: number) => Math.min(1, Math.max(-1, value));
 
-const any = (pressed: ReadonlySet<string>, codes: readonly string[]) =>
-  codes.some((code) => pressed.has(code));
+/** True while a key of the action is down, one that the player chose or a standard one (REQ-106). */
+const any = (pressed: ReadonlySet<string>, id: OwnId) =>
+  ownKeys()
+    .keysOf("alone", id)
+    .some((code) => pressed.has(code));
 
 /** True for keys the game handles, so the page does not scroll on them. */
 export function isGameKey(code: string): boolean {
-  return GAME_KEYS.has(code);
+  return gameKeys(ownKeys()).includes(code);
 }
 
 export function isMoveKey(code: string): boolean {
-  return MOVE_KEYS.has(code);
+  return (["forward", "back", "left", "right"] as const).some((way) =>
+    ownKeys().keysOf("alone", way).includes(code),
+  );
 }
 
 /** A plain press of H (no repeat, no modifier: Ctrl+H and Cmd+H belong to the browser). */
@@ -62,32 +62,32 @@ export function isHelpToggle(key: {
  */
 export function moveInput(pressed: ReadonlySet<string>, touch: TouchInput = NO_TOUCH): MoveInput {
   return {
-    forward: Number(any(pressed, WAYS.forward)) - Number(any(pressed, WAYS.back)) - touch.stick.y,
-    strafe: Number(any(pressed, WAYS.right)) - Number(any(pressed, WAYS.left)) + touch.stick.x,
-    run: any(pressed, ACTIONS.run.codes) || touch.held.has("run"),
+    forward: Number(any(pressed, "forward")) - Number(any(pressed, "back")) - touch.stick.y,
+    strafe: Number(any(pressed, "right")) - Number(any(pressed, "left")) + touch.stick.x,
+    run: any(pressed, "run") || touch.held.has("run"),
   };
 }
 
 /** True while R or the touch repair button is held (REQ-030). */
 export function repairPressed(pressed: ReadonlySet<string>, touch: TouchInput = NO_TOUCH): boolean {
-  return any(pressed, ACTIONS.repair.codes) || touch.held.has("repair");
+  return any(pressed, "repair") || touch.held.has("repair");
 }
 
 /** True while Q is held: from a vehicle the player looks straight back (REQ-061). */
 export function looksBack(pressed: ReadonlySet<string>): boolean {
-  return any(pressed, ACTIONS.back.codes);
+  return any(pressed, "lookBack");
 }
 
 /** True while Space or the touch Jump button is held: charges the pogo jump (REQ-047). */
 export function jumpHeld(pressed: ReadonlySet<string>, touch: TouchInput = NO_TOUCH): boolean {
-  return any(pressed, ACTIONS.jump.codes) || touch.held.has("jump");
+  return any(pressed, "jump") || touch.held.has("jump");
 }
 
 /** The airplane (REQ-057): 1 rises, -1 sinks (Space and C, or the touch up and down buttons). */
 export function flyRise(pressed: ReadonlySet<string>, touch: TouchInput = NO_TOUCH): number {
   return (
-    Number(any(pressed, ACTIONS.climb.codes) || touch.held.has("ascend")) -
-    Number(any(pressed, ACTIONS.sink.codes) || touch.held.has("descend"))
+    Number(any(pressed, "climb") || touch.held.has("ascend")) -
+    Number(any(pressed, "sink") || touch.held.has("descend"))
   );
 }
 
@@ -118,15 +118,13 @@ export function carInput(
   touch: TouchInput = NO_TOUCH,
 ): CarInput {
   const pedal =
-    Number(any(pressed, WAYS.forward) || touch.held.has("accelerate")) -
-    Number(any(pressed, WAYS.back) || touch.held.has("brake"));
+    Number(any(pressed, "forward") || touch.held.has("accelerate")) -
+    Number(any(pressed, "back") || touch.held.has("brake"));
   const brake = pedal * speed < 0 && Math.abs(speed) > STANDSTILL;
   return {
     throttle: brake ? 0 : pedal,
-    steer: clampUnit(
-      Number(any(pressed, WAYS.left)) - Number(any(pressed, WAYS.right)) - touch.stick.x,
-    ),
+    steer: clampUnit(Number(any(pressed, "left")) - Number(any(pressed, "right")) - touch.stick.x),
     brake,
-    handbrake: any(pressed, ACTIONS.handbrake.codes) || touch.held.has("handbrake"),
+    handbrake: any(pressed, "handbrake") || touch.held.has("handbrake"),
   };
 }

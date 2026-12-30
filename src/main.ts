@@ -84,6 +84,7 @@ import "./ui/fpsBox.css";
 import { createKeyHint } from "./ui/keyHint";
 import { KEY_LINES } from "./ui/controls";
 import { createKeyLine } from "./ui/keyLine";
+import { openKeys } from "./input/keyStore";
 import { onLanguage, say } from "./text/language";
 import { startLanguage } from "./text/choice";
 import { createTextScale } from "./ui/textSize";
@@ -239,6 +240,8 @@ function requireElement(selector: string): HTMLElement {
   return element;
 }
 
+// REQ-106: the keys that the player chose, before the first text names one.
+void openKeys(window);
 const versionLabel = requireElement("#version");
 const progress = createProgress(
   requireElement("#status"),

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
- * REQ-006, REQ-015, REQ-048: every key and every touch button of the game, in one table. The live part
- * (actions.ts), the rules of the pressed keys (input.ts), the help with the line of keys
- * (src/ui/controls.ts) and the touch layer (src/touch/dom.ts) all read it, so a key has one place.
+ * REQ-006, REQ-015, REQ-048: every key and every touch button of the game, in one table. The help with
+ * the line of keys (src/ui/controls.ts) and the touch layer (src/touch/dom.ts) read it. The keys here
+ * are the standard ones: what a key does now, with the choices of the player, src/input says
+ * (REQ-106), and the live part (actions.ts) and the rules of the pressed keys (input.ts) ask there.
  *
  * A feature adds a key like this: its row stands here, its texts stand in src/text, and its file calls
  * `game.actions.give(id, { press, release, allowed })`. A row that is `coming` has no feature yet and
@@ -164,16 +165,6 @@ export type BuiltId = {
 /** The row with the same shape for every action. */
 export const rowOf = (id: ActionId): ActionRow => ACTIONS[id];
 export const ACTION_IDS = Object.keys(ACTIONS) as readonly ActionId[];
-
-/** What a key does in a seat. */
-export const actionOf = (code: string, seat: Seat): ActionId | undefined =>
-  ACTION_IDS.find((id) => {
-    const { codes, press, seats } = rowOf(id);
-    return press !== "tap" && codes.includes(code) && seats.includes(seat);
-  });
-/** What a short tap of a key does. */
-export const tapOf = (code: string): ActionId | undefined =>
-  ACTION_IDS.find((id) => rowOf(id).press === "tap" && rowOf(id).codes.includes(code));
 
 /** The keys of src/text/en.ts for the word on a button and for its name for screen readers. */
 export interface ButtonText {

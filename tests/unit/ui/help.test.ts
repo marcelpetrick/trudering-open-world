@@ -2,13 +2,13 @@
 import { describe, expect, it } from "vitest";
 import { ABOUT } from "../../../src/ui/about";
 import { policeRows } from "../../../src/police/table";
-import { enMenus } from "../../../src/text/enMenus";
+import { sayMenu } from "../../../src/text/sayMenu";
 import { renderHelp } from "../../../src/ui/help";
 import { controlRows, settingRows, touchRows } from "../../../src/ui/helpTables";
 import { TestElement, all, button, section, textOf } from "./testDom";
 
-const { summary: PROJECT_SUMMARY, decals: DECAL_NOTE } = enMenus.help;
-const { heads: POLICE_HEADS, note: POLICE_NOTE } = enMenus.police;
+const { summary: PROJECT_SUMMARY, decals: DECAL_NOTE } = sayMenu().help;
+const { heads: POLICE_HEADS, note: POLICE_NOTE } = sayMenu().police;
 const CONTROL_ROWS = controlRows();
 
 const rowsOf = (table: TestElement) =>

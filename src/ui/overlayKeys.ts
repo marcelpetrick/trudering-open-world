@@ -2,7 +2,8 @@
 // The keys of the dialogs, and which dialog a key opens or closes. The dialogs themselves load after
 // the start (REQ-073, dialogs.ts), so nothing here may import them.
 import { isHelpToggle } from "../game/input";
-import { ABOUT_KEY, CHANGELOG_KEY, OPTIONS_KEY, PAINT_KEY, VEHICLES_KEY } from "../input/keys";
+import { ABOUT_KEY, CHANGELOG_KEY, OPTIONS_KEY, VEHICLES_KEY } from "../input/keys";
+import { ownKeys } from "../input/keyStore";
 import { isBigMapToggle } from "./bigMap";
 
 interface KeyPress {
@@ -22,7 +23,11 @@ const plain =
 export const isAboutToggle = plain(ABOUT_KEY);
 export const isOptionsToggle = plain(OPTIONS_KEY);
 export const isChangelogToggle = plain(CHANGELOG_KEY);
-export const isPaintToggle = plain(PAINT_KEY);
+/** The player may choose this one (REQ-106). */
+export const isPaintToggle = (key: KeyPress) =>
+  ownKeys()
+    .keysOf("alone", "paint")
+    .some((code) => plain(code)(key));
 export const isVehiclesToggle = plain(VEHICLES_KEY);
 
 /** The overlay that is open now, if any. */

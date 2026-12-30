@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-079, A-82: the short line with the most important keys, the first time in each state.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { saveKeys } from "../../../src/input/keyStore";
 import { KEY_ROWS } from "../../../src/ui/controls";
 import { FIRST_KEYS, KEYS_SEEN, KEY_HINT_MS, createKeyHint } from "../../../src/ui/keyHint";
 import { TestElement, all, textOf } from "./testDom";
@@ -93,6 +94,19 @@ describe("createKeyHint", () => {
     press("Space");
     vi.advanceTimersByTime(KEY_HINT_MS);
     expect(seen()).toBeUndefined();
+  });
+
+  it("waits for the keys of now, which the player may have changed (REQ-106)", () => {
+    saveKeys({ alone: { back: ["KeyK"], handbrake: ["Digit1"] } });
+    const { hint, seen, press } = setup();
+    hint.start();
+    hint.mode("car");
+    expect(seen()).toBe("W/K drive · A/D steer · 1 handbrake · F leave");
+    press("KeyS", "KeyA", "Space", "KeyK");
+    expect(seen()).toBeDefined();
+    press("Digit1");
+    expect(seen()).toBeUndefined();
+    saveKeys({});
   });
 
   it("shows each state once, and the new state in place of the old one with a time of its own", () => {

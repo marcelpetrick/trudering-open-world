@@ -41,7 +41,7 @@ describe("the texts that the code asks for (REQ-084)", () => {
     for (const mode of ["walk", "car", "fly"] as const)
       for (const pogo of [false, true]) {
         expect(unmarked(modeText(modeWords(mode, 9, pogo, "tank")))).toEqual([]);
-        for (const entry of keysOf(mode, pogo)) expect(say().line[entry].words).toMatch(/^⟦/);
+        for (const entry of keysOf(mode, pogo)) expect(say().line[entry]).toMatch(/^⟦/);
       }
     expect(modeWords("car", 10, false, "buggy")).toEqual({ name: "⟦Buggy⟧", speed: "⟦36 km/h⟧" });
   });
@@ -184,7 +184,10 @@ describe("the parts that stay on the page (REQ-084)", () => {
     hint.start();
     hint.mode("fly");
     const [line] = added as [TestElement];
-    expect(change(line)).toBe("⟦WASD⟧ ⟦fly⟧ · ⟦Space⟧ ⟦up⟧ · ⟦C⟧ ⟦down⟧ · ⟦V⟧ ⟦land⟧");
+    // The signs on the keys are the same in every language, the words on them are not.
+    expect(change(line, ["WASD", "C", "V"])).toBe(
+      "WASD ⟦fly⟧ · ⟦Space⟧ ⟦up⟧ · C ⟦down⟧ · V ⟦land⟧",
+    );
     vi.useRealTimers();
   });
 });
