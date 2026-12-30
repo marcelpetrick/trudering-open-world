@@ -6,6 +6,7 @@
  * that is on it.
  */
 import {
+  BackSide,
   Bone,
   Matrix4,
   Mesh,
@@ -129,6 +130,12 @@ export function createCarDrawing({ root, shell, wheels, rig }: DrawnCar) {
   paint.mesh.castShadow = true;
   paint.mesh.onBeforeShadow = () => paint.mesh.geometry.setDrawRange(0, count);
   paint.mesh.onAfterShadow = () => paint.mesh.geometry.setDrawRange(0, Infinity);
+
+  // The wheels have bones, so their shadows have a shader of their own. The ramps, the tank and others need
+  // the plain one. The steering wheel brings it at the start, and its shadow is inside that of the body:
+  // without it the first ramp in sight would stop the picture while the shader is made.
+  rig.steering.castShadow = true;
+  (rig.steering.material as MeshStandardMaterial).shadowSide = BackSide;
 
   const partsOf = new Map(PANEL_NAMES.map((name) => [name, meshesOf(rig.panels[name].hinge)]));
   let apart: ReadonlySet<Mesh> | undefined;

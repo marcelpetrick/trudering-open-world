@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-073: the red car in few draw calls, and with the same triangles as its parts.
 import {
+  BackSide,
   Box3,
   Mesh,
   MeshStandardMaterial,
@@ -103,10 +104,12 @@ describe("REQ-073 the draw calls of the red car", () => {
     expect(meshes.filter(isJoined)).toEqual([]);
   });
 
-  it("casts the shadow of the body without its panels, and of the tyres", () => {
+  it("casts the shadow of the body without its panels, of the tyres and of the steering wheel", () => {
     const car = shownCar();
     const casters = drawnMeshes(car.root).filter(({ castShadow }) => castShadow);
-    expect(casters.map(({ name }) => name)).toEqual(["joined paint", "joined tires"]);
+    expect(casters.map(({ name }) => name)).toEqual([
+      ...["steering wheel", "joined paint", "joined tires"],
+    ]);
     const paint = joined(car, "paint");
     const { count } = (car.root.getObjectByName("paint") as Mesh).geometry.getAttribute("position");
     const { drawRange } = paint.geometry;
@@ -115,6 +118,16 @@ describe("REQ-073 the draw calls of the red car", () => {
     expect(drawRange).toEqual({ start: 0, count });
     paint.onAfterShadow(...pass);
     expect(drawRange).toEqual({ start: 0, count: Infinity });
+  });
+
+  it("has a plain caster with one side: its shader is that of the ramps, which come later", () => {
+    const casters = drawnMeshes(shownCar().root).filter(({ castShadow }) => castShadow);
+    const plain = casters.filter((mesh) => {
+      const { shadowSide } = mesh.material as MeshStandardMaterial;
+      return !(mesh instanceof SkinnedMesh) && shadowSide === BackSide;
+    });
+    expect(plain.map(({ name }) => name)).toEqual(["steering wheel"]);
+    expect(plain[0]?.geometry.hasAttribute("normal")).toBe(true);
   });
 
   it("frees the places of its wheels with the geometries of the car", () => {

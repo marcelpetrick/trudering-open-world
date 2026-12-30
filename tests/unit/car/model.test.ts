@@ -97,6 +97,7 @@ describe("red hatchback model", () => {
     }
     expect(meshes.filter((mesh) => mesh.castShadow).map(({ name }) => name)).toEqual([
       "paint",
+      "steering wheel",
       "joined paint",
       ...Array<string>(4).fill("tire"),
       "joined tires",
