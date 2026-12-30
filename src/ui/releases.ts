@@ -18,6 +18,39 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.41.0",
+    changes: [
+      "New: a race for two on one computer, with a split picture, by day and at night.",
+      "Ram each other, boost, take a car, a bicycle or the tank. The police come for both.",
+      "Choose your own keys in the options. Your browser keeps them.",
+      "Red cars, buggies, school buses and larger vans drive in the traffic. F takes them.",
+      "A garage beside Kästlenstraße has a tank in it. Press E there.",
+    ],
+    texts: {
+      hr: [
+        "Novo: utrka udvoje na jednom računalu, s podijeljenom slikom, danju i noću.",
+        "Zabijajte se, uzmite auto, bicikl ili tenk. Policija dolazi po oboje.",
+        "U opcijama odaberi svoje tipke. Preglednik ih pamti.",
+        "U prometu voze crveni auti, buggyji, školski autobusi i veći kombiji. Uzmi ih tipkom F.",
+        "U garaži pokraj ulice Kästlenstraße stoji tenk. Ondje pritisni E.",
+      ],
+      zh: [
+        "新增：两个人在一台电脑上比赛，画面分成上下两半，白天夜晚都能玩。",
+        "可以互相撞车、加速，换汽车、自行车或坦克。警察会追你们两个。",
+        "在选项里可以选择自己的按键，浏览器会记住。",
+        "红色小车、沙滩车、校车和大货车也在路上行驶。按 F 就能开走。",
+        "Kästlenstraße 旁边的车库里有一辆坦克。在那里按 E。",
+      ],
+      de: [
+        "Neu: ein Rennen zu zweit an einem Computer, mit geteiltem Bild, bei Tag und Nacht.",
+        "Rammt euch, nehmt Autos, Fahrräder oder den Panzer. Die Polizei kommt für beide.",
+        "Wähle in den Optionen eigene Tasten. Dein Browser merkt sie sich.",
+        "Rote Autos, Buggys, Schulbusse und große Transporter fahren im Verkehr. Nimm sie mit F.",
+        "Neben der Kästlenstraße steht ein Panzer in einer Garage. Drücke dort E.",
+      ],
+    },
+  },
+  {
     version: "0.40.0",
     released: "2026-12-29T18:54:29Z",
     changes: [
