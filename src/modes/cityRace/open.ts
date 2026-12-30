@@ -35,6 +35,13 @@ const keyNames = Object.fromEntries(
   ]),
 ) as unknown as Both<KeyName>;
 
+/** The race wants keys: then src/touch/dom.ts keeps the touch controls off. */
+const KEYS_ONLY = "keys-only";
+/** The browser asks before it closes the page: with Ctrl for blue and W for red, a slip closes it. */
+const ask = (event: Event) => {
+  event.preventDefault();
+};
+
 const tenths = (seconds: number) => raceTime(seconds, 1, numbers());
 const exact = (seconds: number) => raceTime(seconds, 3, numbers());
 
@@ -52,34 +59,48 @@ export function openCityRace(game: Game, page: Window) {
   const halves = createHalves(body, keyNames, tenths);
   let run: Run | undefined;
   let starts = false;
+  let broken = false;
   let cast: Cast | undefined;
 
   const startScreen = createStartScreen(body, {
     ...{ keyNames, times: rows, clock: exact, onBack: back },
     problem: () =>
-      problemOf({
-        touch: body.classList.contains("touch-active"),
-        ...{ width: page.innerWidth, height: page.innerHeight },
-      }),
+      broken
+        ? "load"
+        : problemOf({
+            touch: body.classList.contains("touch-active"),
+            ...{ width: page.innerWidth, height: page.innerHeight },
+          }),
     onStart() {
       if (starts) return;
       starts = true;
+      keysOnly();
+      page.addEventListener("beforeunload", ask);
       startScreen.close();
       game.audio.unlock();
     },
   });
   const results = createResultScreen(body, {
     ...{ clock: exact, cutName, times: rows, onAgain: again, onBack: back },
+    stored: () => times.stored,
     onName(name, seconds) {
       times.add({ course: CITY_COURSE.id, name, seconds });
     },
   });
+  /** There is a keyboard: a finger only presses the buttons of the race from now on. */
+  function keysOnly() {
+    if (body.classList.contains(KEYS_ONLY)) return;
+    body.classList.add(KEYS_ONLY);
+    // The touch controls look again, and then the start screen.
+    page.dispatchEvent(new Event("resize"));
+  }
   const keys = createRaceKeys(page, {
     key(set, id, isDown) {
       if (starts) {
         run?.key(set, id, isDown);
         return;
       }
+      keysOnly();
       const key = keyOf(id);
       if (key) startScreen.key(set, key, isDown);
     },
@@ -90,6 +111,8 @@ export function openCityRace(game: Game, page: Window) {
     },
   });
   page.addEventListener("resize", startScreen.refresh);
+  // A finger or a mouse switches the touch controls on or off: a class of the page tells.
+  new MutationObserver(startScreen.refresh).observe(body, { attributeFilter: ["class"] });
   startScreen.open();
 
   async function load() {
@@ -111,6 +134,7 @@ export function openCityRace(game: Game, page: Window) {
       },
       ...{ leaveRoad, endChase },
       done: (standings) => {
+        page.removeEventListener("beforeunload", ask);
         // The last picture may be some steps old.
         people.forEach((_, at) => {
           halves.show(at, now.hud(at));
@@ -137,7 +161,9 @@ export function openCityRace(game: Game, page: Window) {
         const state = now.hud(at);
         halves.show(at, state);
         scene.light(now.racers.map(({ next }) => next));
-        scene.point(at, (people[at] as (typeof people)[number]).person, view, state.racer.next);
+        // Nothing covers the numbers of the countdown: the arrow comes with START.
+        const next = state.seconds > 0 ? state.racer.next : undefined;
+        scene.point(at, (people[at] as (typeof people)[number]).person, view, next);
       },
     });
   }
@@ -185,5 +211,15 @@ export function openCityRace(game: Game, page: Window) {
     const { patrol, arrest, busy } = game.police.of({ play });
     return { chase: patrol?.phase ?? "idle", act: busy ? arrest?.act : undefined };
   }
-  return load();
+  /** The start screen says so, also after Start, and has the way back to the city. */
+  function giveUp(error: unknown): never {
+    broken = true;
+    page.removeEventListener("beforeunload", ask);
+    if (starts) {
+      starts = false;
+      startScreen.open();
+    } else startScreen.refresh();
+    throw error;
+  }
+  return load().catch(giveUp);
 }

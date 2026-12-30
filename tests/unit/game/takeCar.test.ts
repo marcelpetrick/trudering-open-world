@@ -669,6 +669,115 @@ describe("REQ-104 two players in one city", () => {
     expect([dispose.mock.calls.length, red.group.children.includes(model.root)]).toEqual([0, true]);
   });
 
+  /** As in the race: each keeps the car of the start, and no vehicle goes away. */
+  function racers() {
+    const all = two();
+    for (const { play, own, game } of [all.red, all.blue]) {
+      play.keeps = own;
+      Object.assign(game, { rules: { ...FREE_ROAM, clearsCars: false, newCarAfterWreck: false } });
+    }
+    return all;
+  }
+
+  it.each([
+    ["whole", undefined],
+    ["burnt", 9],
+  ])(
+    "an empty one is nobody's: red only gets out, and blue takes it; the own one is %s",
+    (_, wreck) => {
+      const { red, blue, left } = racers();
+      red.play.session = { ...red.play.session, wreck };
+      const { model, dispose } = park(red, NEXT);
+      // While red sits in it, it is not there for blue.
+      blue.stand(NEXT + 2);
+      red.run(0.1);
+      blue.run(0.1);
+      expect([blue.take.offers, left.cars.map(({ vehicle }) => vehicle)]).toEqual([
+        false,
+        [red.own],
+      ]);
+      red.stand(NEXT + 20);
+      red.run(0.1);
+      // The own car is that of red again, where and how it stood.
+      expect([red.play.vehicle, red.play.car.x, red.play.session.wreck]).toEqual([
+        red.own,
+        0,
+        wreck,
+      ]);
+      expect(red.play.mode.ground).toBe("walk");
+      expect(left.cars).toMatchObject([{ vehicle: model, box: { x: NEXT } }]);
+      blue.run(0.1);
+      expect(blue.take.offers).toBe(true);
+      expect(blue.take.press()).toBe(true);
+      expect([blue.play.vehicle, blue.play.mode.ground]).toEqual([model, "car"]);
+      red.run(0.1);
+      expect(dispose).not.toHaveBeenCalled();
+    },
+  );
+
+  it("who got out gets in again, when nobody was faster", () => {
+    const { red } = racers();
+    const { model } = park(red, NEXT);
+    red.stand(NEXT + 2);
+    red.run(0.1);
+    expect([red.play.vehicle, red.take.offers]).toEqual([red.own, true]);
+    red.take.press();
+    expect([red.play.vehicle, red.play.mode.ground]).toEqual([model, "car"]);
+  });
+
+  it("an empty one that still rolls, flies or burns waits with its last driver", () => {
+    const { red } = racers();
+    const { model } = park(red, NEXT);
+    red.stand(NEXT + 20);
+    const { car } = red.play;
+    const flight = {} as NonNullable<typeof car.flight>;
+    for (const session of [
+      { car: { ...car, speed: -0.3 } },
+      { car: { ...car, flight } },
+      { car, wreck: 1 },
+    ]) {
+      red.play.session = { ...red.play.session, wreck: undefined, ...session };
+      red.run(0.1);
+      expect(red.play.vehicle).toBe(model);
+    }
+    red.play.session = { ...red.play.session, wreck: undefined, car: { ...car, speed: -0.29 } };
+    red.run(0.1);
+    expect(red.play.vehicle).toBe(red.own);
+  });
+
+  it("in the game for one player the vehicle stays that of the player who got out", () => {
+    const { red } = two();
+    const { model } = park(red, NEXT);
+    red.stand(NEXT + 20);
+    red.run(0.1);
+    expect(red.play.vehicle).toBe(model);
+  });
+
+  it("who is done in the race gets no car that they waited for; a pause changes nothing", () => {
+    const { take, play, queue, street, run, simulation } = setup();
+    let holds = false;
+    play.race = {
+      get holds() {
+        return holds;
+      },
+    } as NonNullable<typeof play.race>;
+    queue();
+    take.press();
+    run(0.1);
+    // The race stands still: its pictures have no step.
+    holds = true;
+    take.step(0);
+    expect(take.waits).toBe(true);
+    holds = false;
+    run(0.1);
+    expect(take.waits).toBe(true);
+    street.out = true;
+    holds = true;
+    run(2);
+    expect([take.waits, play.mode.ground]).toEqual([false, "walk"]);
+    expect(simulation.letGo).toHaveBeenCalledOnce();
+  });
+
   it("nobody takes one that belongs to the other", () => {
     const { red, blue, left } = two();
     park(red, NEXT);

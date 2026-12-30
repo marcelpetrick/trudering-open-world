@@ -63,6 +63,8 @@ describe("the best times", () => {
     best.add(time("far", 999, "long"));
     for (let count = 1; count <= 10; count++) best.add(time(`${count}`, 100 + count));
     expect(best.add(time("slow", 111))).toBeUndefined();
+    // It is not among the ten, but nothing got lost.
+    expect(best.stored).toBe(true);
     // As fast as the last one: the older one stays.
     expect(best.add(time("same", 110))).toBeUndefined();
     expect(best.add(time("new", 109.5))).toBe(10);
@@ -139,6 +141,7 @@ describe("a storage that is not as it should be", () => {
     expect(best.list("city")).toEqual([]);
     expect(best.add(time("new", 100))).toBe(1);
     expect(names(best.list("city"))).toEqual(["new"]);
+    expect(best.stored).toBe(false);
     expect(storage.getItem(CITY_TIMES_KEY)).toBe(text);
   });
 
@@ -149,6 +152,7 @@ describe("a storage that is not as it should be", () => {
     expect(best.add(time("a", 100))).toBe(1);
     expect(best.add(time("b", 90))).toBe(1);
     expect(names(best.list("city"))).toEqual(["b", "a"]);
+    expect(best.stored).toBe(false);
   });
 
   it("writes the times of a full storage as soon as there is room", () => {
@@ -161,11 +165,14 @@ describe("a storage that is not as it should be", () => {
         storage.setItem(key, value);
       },
     }));
+    expect(best.stored).toBe(true);
     best.add(time("a", 100));
+    expect(best.stored).toBe(false);
     expect(names(best.list("city"))).toEqual(["a"]);
     expect(times().list("city")).toEqual([]);
     full = false;
     best.add(time("b", 90));
+    expect(best.stored).toBe(true);
     expect(names(best.list("city"))).toEqual(["b", "a"]);
     expect(names(times().list("city"))).toEqual(["b", "a"]);
   });

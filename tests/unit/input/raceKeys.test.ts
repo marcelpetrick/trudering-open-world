@@ -79,6 +79,33 @@ describe("the keys of the race", () => {
     expect(key).not.toHaveBeenCalled();
   });
 
+  it("work after the other one lets go of Ctrl or Alt: a key that is still down then counts", () => {
+    const { keys, key, down, up } = setup();
+    down("KeyS", { ctrlKey: true });
+    down("KeyD", { altKey: true });
+    // It goes up before Ctrl does.
+    up("KeyD");
+    expect(key).not.toHaveBeenCalled();
+    expect(down("KeyS", { repeat: true })).toBe(true);
+    expect(key.mock.calls).toEqual([["red", "back", true]]);
+    down("KeyS", { repeat: true });
+    down("KeyD", { repeat: true });
+    expect([key.mock.calls.length, keys.held("red")]).toEqual([1, ["back"]]);
+    up("KeyS");
+    expect(key).toHaveBeenLastCalledWith("red", "back", false);
+    // Its next repeat is none of a press that got lost.
+    down("KeyS", { repeat: true });
+    expect(key).toHaveBeenCalledTimes(2);
+  });
+
+  it("do not count from before the window lost the focus", () => {
+    const { key, down, page } = setup();
+    down("KeyS", { ctrlKey: true });
+    page.dispatchEvent(new Event("blur"));
+    down("KeyS", { repeat: true });
+    expect(key).not.toHaveBeenCalled();
+  });
+
   it("are letters in a text field, and press the button that has the focus", () => {
     const { key, down } = setup();
     expect(down("KeyW", { target: new Field() })).toBe(false);

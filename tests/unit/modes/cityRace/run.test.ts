@@ -290,6 +290,20 @@ describe("the pause", () => {
     expect(run.racers[0]?.status).toBe("racing");
   });
 
+  it("gives no key back to who has given up", () => {
+    const { run, red, blue, begin, held, steps } = setup();
+    begin();
+    run.key("red", "giveUp", true);
+    steps(181);
+    expect(run.racers.map(({ status }) => status)).toEqual(["gaveUp", "racing"]);
+    held.red.push("forward");
+    held.blue.push("forward");
+    run.pause();
+    red.act.mockClear();
+    run.pause();
+    expect([red.act.mock.calls, blue.act.mock.calls]).toEqual([[], [["forward", true]]]);
+  });
+
   it("comes by itself when the window loses the focus, and does not end by that", () => {
     const { run, begin, host } = setup();
     run.lost();

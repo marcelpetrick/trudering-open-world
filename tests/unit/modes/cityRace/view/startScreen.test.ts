@@ -68,6 +68,7 @@ describe("where the race is possible", () => {
   it.each([
     ["touch", /touch device/],
     ["small", /900 × 600/],
+    ["load", /did not load/],
   ] as const)("says why not: %s, and does not start", (problem, reason) => {
     const { dialog, screen, start, onStart } = setup(problem);
     const [alert] = classed(dialog, "race-problem") as [PageElement];

@@ -107,9 +107,11 @@ export function createRun(course: Course, racers: readonly Racer[], host: RunHos
     givingUp.clear();
     for (const { player } of racers) player.actions.clear();
   }
-  /** What is down already counts from now on. */
+  /** What is down already counts from now on, for who still races. */
   function takeKeys() {
-    for (const { set, player } of racers) resume(player.actions, host.keys.held(set));
+    racers.forEach(({ set, player }, at) => {
+      if (free(at)) resume(player.actions, host.keys.held(set));
+    });
   }
   function keepStartFree() {
     const traffic = host.traffic();

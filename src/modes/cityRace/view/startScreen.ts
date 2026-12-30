@@ -19,10 +19,11 @@ import { button, createScreen, timesList } from "./screen";
 import { cityTexts } from "./texts";
 
 /** Why the race is not possible here. */
-export type Problem = "touch" | "small";
+export type Problem = "touch" | "small" | "load";
 /** The smallest window for two pictures, in pixels of the page. */
 const SMALLEST = { width: 900, height: 600 } as const;
 
+/** What the page itself is not right for; `load` comes from the one who loads the race. */
 export function problemOf(page: {
   readonly touch: boolean;
   readonly width: number;

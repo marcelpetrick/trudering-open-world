@@ -93,6 +93,10 @@ export function createCityTimes(storage: () => Pick<Storage, "getItem" | "setIte
 
   return {
     list,
+    /** False while a time holds only until the page closes. */
+    get stored(): boolean {
+      return unsaved.length === 0;
+    },
     /** Keeps the time of a finisher and returns its place, or undefined when ten are at least as fast. */
     add({ course, name, seconds }: BestTime): number | undefined {
       if (!isTime(seconds)) return undefined;

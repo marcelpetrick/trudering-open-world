@@ -54,8 +54,14 @@ function setup(lines = linesOf(260.5, 262)) {
         place: 1 + all.filter((other) => other.seconds < row.seconds).length,
       }));
   });
+  const storage = { works: true };
   const screen = createResultScreen(parent as unknown as HTMLElement, {
-    ...{ times: () => rows, clock: (seconds) => `<${seconds}>`, cutName },
+    ...{
+      stored: () => storage.works,
+      times: () => rows,
+      clock: (seconds) => `<${seconds}>`,
+      cutName,
+    },
     ...{ onName, onAgain, onBack },
   });
   const dialog = one(tagged(parent, "dialog"));
@@ -68,7 +74,8 @@ function setup(lines = linesOf(260.5, 262)) {
     input(at).fire("input", { isComposing: false });
   };
   const save = (at: number) => (forms()[at] as PageElement).fire("submit");
-  return { parent, screen, dialog, onAgain, onBack, onName, forms, inputs, input, type, save };
+  const all = { parent, screen, dialog, storage, onAgain, onBack, onName };
+  return { ...all, forms, inputs, input, type, save };
 }
 
 describe("the result", () => {
@@ -141,6 +148,19 @@ describe("the names", () => {
     expect(PageElement.focused).toBe(dialog);
     save(1);
     expect(onName).toHaveBeenCalledTimes(2);
+  });
+
+  it("say so when the browser does not keep them, until it does", () => {
+    const { dialog, type, save, storage } = setup();
+    const said = () => classed(dialog, "race-saved").map(textOf);
+    storage.works = false;
+    type(0, "Zoë");
+    save(0);
+    expect(said()).toEqual([TEXTS.en.results.notKept]);
+    // Both times go out together, as soon as the storage takes them.
+    storage.works = true;
+    save(1);
+    expect(said()).toEqual(["Saved", "Saved"]);
   });
 
   it("mark the new ones of equal times, which share a place", () => {

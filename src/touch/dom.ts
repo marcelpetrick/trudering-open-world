@@ -231,7 +231,9 @@ export function mountTouchControls(
 
   function updateDisplay(): void {
     if (signal.aborted) return;
-    const nextEnabled = touchEnabled(displayMode, lastInput, coarse.matches);
+    // The race of two (REQ-104) has keys only: src/modes/cityRace/open.ts says so with this class.
+    const display = root.classList.contains("keys-only") ? "Keyboard" : displayMode;
+    const nextEnabled = touchEnabled(display, lastInput, coarse.matches);
     const disabling = enabled && !nextEnabled;
     enabled = nextEnabled;
     panel.hidden = !enabled;

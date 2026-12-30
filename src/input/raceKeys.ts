@@ -30,6 +30,8 @@ const pressesButton = ({ target, code }: KeyboardEvent) =>
 export function createRaceKeys(page: Window, { key, pause, lost }: RaceKeysOptions) {
   /** The keys that are down, and what each of them does. */
   const down = new Map<string, readonly [set: RaceSet, id: OwnId]>();
+  /** Those that went down while somebody held Ctrl, Alt or the system key: a repeat counts later. */
+  const missed = new Set<string>();
   const stop = new AbortController();
   const options = { capture: true, signal: stop.signal };
 
@@ -43,7 +45,10 @@ export function createRaceKeys(page: Window, { key, pause, lost }: RaceKeysOptio
       return;
     }
     // The browser keeps its own keys, and the sound has one key for all.
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.ctrlKey || event.metaKey || event.altKey) {
+      missed.add(code);
+      return;
+    }
     if (ownKeys().actionOf("red", code) === "sound") return;
     event.stopImmediatePropagation();
     for (const set of RACE_SETS) {
@@ -51,20 +56,22 @@ export function createRaceKeys(page: Window, { key, pause, lost }: RaceKeysOptio
       if (!id) continue;
       // The page neither scrolls nor goes back.
       event.preventDefault();
-      if (repeat || down.has(code)) return;
+      const isNew = !repeat || missed.delete(code);
+      if (!isNew || down.has(code)) return;
       down.set(code, [set, id]);
       key(set, id, true);
       return;
     }
   }
   function release({ code }: KeyboardEvent) {
+    missed.delete(code);
     const held = down.get(code);
     if (!held) return;
     down.delete(code);
     key(...held, false);
   }
   function letGo() {
-    for (const code of [...down.keys()]) release({ code } as KeyboardEvent);
+    for (const code of [...down.keys(), ...missed]) release({ code } as KeyboardEvent);
     lost();
   }
 

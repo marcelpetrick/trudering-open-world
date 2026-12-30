@@ -14,9 +14,10 @@ import {
   Mesh,
   MeshBasicMaterial,
   PlaneGeometry,
+  Quaternion,
   Shape,
   Vector3,
-  type Camera,
+  type PerspectiveCamera,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Point } from "./contract";
@@ -28,7 +29,7 @@ export const arrowLayer = (racer: number) => FIRST_LAYER + racer;
  * So high above the roof or the head of the racer (m): the eye looks down on it, so an arrow that
  * points away from the eye still shows its whole shape.
  */
-export const ARROW_ABOVE = 1;
+export const ARROW_ABOVE = 1.45;
 export const ARROW_COLOUR = 0x39ff14;
 const EDGE_COLOUR = 0x041a02;
 
@@ -37,13 +38,15 @@ const SIZE = { long: 2, head: 1.05, shaft: 0.4, neck: -0.35, thick: 0.1, edge: 0
 /** The halo of the night (m), and how strong it is in the middle. */
 const HALO = { radius: 2.3, light: 0.12, parts: 24 } as const;
 /** From so far (m) the arrow has its own size; nearer to the eye it is smaller, but not below LEAST. */
-const FULL_FROM = 19;
-const LEAST = 0.2;
+const FULL_FROM = 28.5;
+const LEAST = 0.13;
 /**
  * The arrow is never nearer than this (radians) to the line of the eye, where nobody could read it. One
  * that points away from the eye lifts its tip, and one that points at the eye lowers it.
  */
 const LEAST_ANGLE = 0.7;
+/** So far it reaches up from its middle on a way ahead, with some room: the tangent for the eye. */
+const REACH = (SIZE.long * Math.sin(LEAST_ANGLE) + 0.3) / FULL_FROM;
 const UP = new Vector3(0, 1, 0);
 
 /** Turns a way out of the line of the eye. Both are 1 m long; `away` goes from the eye to the arrow. */
@@ -59,6 +62,18 @@ function readable(way: Vector3, away: Vector3) {
     .addScaledVector(away, -way.dot(away))
     .normalize();
   way.multiplyScalar(Math.sin(LEAST_ANGLE)).addScaledVector(away, side * limit);
+}
+
+/** The eye of a racer. */
+type Eye = Pick<PerspectiveCamera, "position" | "quaternion" | "projectionMatrix">;
+const [seen, turn] = [new Vector3(), new Quaternion()];
+/** Lowers a place until the picture shows all of the arrow there: above a tank or a bus it is too high. */
+function keepInside(place: Vector3, { position, quaternion, projectionMatrix }: Eye) {
+  seen.copy(place).sub(position).applyQuaternion(turn.copy(quaternion).invert());
+  const top = 1 / projectionMatrix.elements[5] - REACH;
+  const over = seen.y + seen.z * top;
+  if (seen.z < 0 && over > 0)
+    place.addScaledVector(seen.copy(UP).applyQuaternion(quaternion), -over);
 }
 
 /** The share of the depth that the arrow takes, at the very front. */
@@ -159,15 +174,11 @@ export function createArrow(racer: number, materials: ArrowMaterials) {
      * Once per picture: from the top of the vehicle or of the head to the next arch, for the eye of
      * that racer. Without an arch the arrow is away.
      */
-    point(
-      roof: Point,
-      to: Point | undefined,
-      camera: Pick<Camera, "position" | "quaternion">,
-      night: boolean,
-    ) {
+    point(roof: Point, to: Point | undefined, camera: Eye, night: boolean) {
       group.visible = to !== undefined;
       if (!to) return;
       group.position.set(roof.x, roof.y + ARROW_ABOVE, roof.z);
+      keepInside(group.position, camera);
       // It rolls about its way, so that the eye sees its flat side.
       group.up.subVectors(camera.position, group.position);
       group.scale.setScalar(Math.max(group.up.length() / FULL_FROM, LEAST));

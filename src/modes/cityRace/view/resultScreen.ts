@@ -26,6 +26,8 @@ export interface ResultModel {
   readonly cutName: (text: string) => string;
   /** The best times of now, the fastest first. */
   readonly times: () => readonly TimeRow[];
+  /** The browser keeps all times of now; false when they hold only until the page closes. */
+  readonly stored: () => boolean;
   /** Keeps the time of a finisher (s) with this name, which is empty when nobody typed one. */
   readonly onName: (name: string, seconds: number, side: Side) => void;
   readonly onAgain: () => void;
@@ -43,7 +45,7 @@ const newEntries = (): Record<Side, Entry> => ({
 });
 
 export function createResultScreen(container: HTMLElement, model: ResultModel) {
-  const { clock, cutName, times, onName, onAgain, onBack } = model;
+  const { clock, cutName, times, stored, onName, onAgain, onBack } = model;
   let lines: readonly RaceLine[] = [];
   let entries = newEntries();
   const fields = new Map<Side, HTMLInputElement>();
@@ -114,7 +116,8 @@ export function createResultScreen(container: HTMLElement, model: ResultModel) {
       screen.fill();
       focusNext();
     });
-    form.append(input, entry.saved ? make("strong", "race-saved", results.saved) : submit);
+    const said = stored() ? results.saved : results.notKept;
+    form.append(input, entry.saved ? make("strong", "race-saved", said) : submit);
     return form;
   }
 

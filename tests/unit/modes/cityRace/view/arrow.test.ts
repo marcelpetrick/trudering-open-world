@@ -84,12 +84,34 @@ describe("the arrow", () => {
       return arrow.group.scale.x / metres;
     };
     expect(sizeFrom(8)).toBeCloseTo(sizeFrom(6), 6);
-    // A quarter of a half picture: large, and the road ahead stays in sight.
-    expect(sizeFrom(8)).toBeCloseTo(1 / 19, 6);
+    // A sixth of the height of a half: large, and the road ahead stays in sight.
+    expect(sizeFrom(8)).toBeCloseTo(1 / 28.5, 6);
     // A camera in the arrow would leave nothing of it.
     camera.position.set(ROOF.x, ROOF.y + ARROW_ABOVE, ROOF.z);
     arrow.point(ROOF, { x: 10, y: 6, z: 90 }, camera, false);
     expect(arrow.group.scale.x).toBeGreaterThan(0.1);
+  });
+
+  it.each([
+    ["the car of the start", 1.45, false],
+    ["a tank", 2.4, true],
+    ["a bus", 3.2, true],
+  ])("is whole in the half above %s, in its upper part", (_name, height, lowered) => {
+    const { arrow } = built();
+    // Half a picture of 1280 x 800 behind the vehicle; the far edges of the road meet in its middle.
+    const eye = new PerspectiveCamera(28, 1280 / 400);
+    eye.position.set(10, 2.45, 11);
+    eye.lookAt(10, 1.22, 20);
+    eye.updateMatrixWorld();
+    const roof = { x: 10, y: height, z: 20 };
+    // Straight ahead its tip is up, and that is its longest way in the picture.
+    arrow.point(roof, { x: 10, y: 3, z: 200 }, eye, false);
+    arrow.group.updateMatrixWorld();
+    const seen = (z: number) => arrow.group.localToWorld(new Vector3(0, 0, z)).project(eye).y;
+    expect(seen(2.1)).toBeLessThan(1);
+    expect(seen(-2.1)).toBeGreaterThan(0.4);
+    expect(arrow.group.position.y < height + ARROW_ABOVE - 1e-9).toBe(lowered);
+    expect(arrow.group.position.x).toBeCloseTo(10, 9);
   });
 
   it("has its tip in front and its widest part behind the tip", () => {

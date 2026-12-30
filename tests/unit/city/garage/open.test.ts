@@ -16,7 +16,7 @@ import type { Player } from "../../../../src/players/player";
 import { createBreakables } from "../../../../src/street/breakables";
 import { emptyStreetLife, LENS_HEIGHT } from "../../../../src/street/furniture";
 import { asVehicle, fakeVehicle, flatGame, GROUND, heightAt } from "../../game/flatGame";
-import { gameOfOne, lawOf } from "../../game/players";
+import { fakePlayer, gameOfOne, lawOf } from "../../game/players";
 
 type Shown = NonNullable<Window["__game"]>;
 const FRONT = HOUSE.length / 2;
@@ -296,6 +296,21 @@ describe("REQ-105 the garage in the game", () => {
     await run(16, 3);
     expect(now()?.phase).toBe("out");
     stand(FAR);
+  });
+
+  it("nor for the figure of red, who drives, while blue walks there (REQ-104)", async () => {
+    const all = setup();
+    const players = [
+      ...all.game.players,
+      fakePlayer(1, { seat: () => "walk", place: () => BESIDE, play: {} }),
+    ];
+    openGarage(Object.assign(all.game, { players }));
+    all.stand(BEFORE);
+    await all.run(1);
+    all.host.desk?.press(BESIDE);
+    all.state.seat = "hatchback";
+    await all.run(16, 3);
+    expect(all.state.view.garage?.phase).toBe("out");
   });
 
   it("opens at once for a press from afar in time, but the tank rolls only when it is built", async () => {

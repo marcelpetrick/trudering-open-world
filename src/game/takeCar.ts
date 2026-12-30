@@ -41,6 +41,8 @@ const SIT_DOWN = 0.7;
 /** Who goes this far (m) from the car, or waits so long (s) for its driver, does not want it. */
 const GIVES_UP = ENTER_DISTANCE + 1.5;
 const PATIENCE = 5;
+/** A vehicle below this speed (m/s) stands. */
+const STANDS = 0.3;
 /** So near (m) to a car the page says that F takes it. */
 const HINT = 2.5;
 const TAKE_TEXT: ButtonText = { name: "touch.takeCar.name", label: "touch.takeCar.label" };
@@ -308,14 +310,17 @@ export function createTakeCar(game: TakeGame, options: TakeOptions) {
 
   /** The driver gets out, or the player goes away. */
   function wait(seconds: number) {
-    if (!waiting) return;
+    // A picture without a step, as in a pause of the race, changes nothing.
+    if (!waiting || seconds === 0) return;
     const { target: wanted, people } = waiting;
     const { id, box } = wanted;
     const same = npcs.now?.simulation === people;
     const now = same && people.takeable(box.x, box.z, 1).find((car) => car.id === id);
     waiting.seconds += seconds;
     if (now && people.aftermath.isOut(id)) waiting.out += seconds;
-    const wants = afoot() && gapTo(play.walker, box) <= GIVES_UP && waiting.seconds < PATIENCE;
+    const near = gapTo(play.walker, box) <= GIVES_UP;
+    // Who is done in the race of two takes no car any more (REQ-104).
+    const wants = afoot() && !play.race?.holds && near && waiting.seconds < PATIENCE;
     if (!now || !wants) {
       if (same) people.letGo(id, game.who);
       waiting = undefined;
@@ -331,6 +336,17 @@ export function createTakeCar(game: TakeGame, options: TakeOptions) {
     return ended;
   }
 
+  /**
+   * REQ-104, A-410: an empty vehicle belongs to nobody. Once it stands, a racer on foot has the car
+   * that they keep again, and whoever comes may take the other one.
+   */
+  function handOver() {
+    const { keeps, car, session } = play;
+    const own = left.cars.find(({ vehicle }) => vehicle === keeps);
+    if (!own || session.wreck !== undefined || !afoot()) return;
+    if (!car.flight && Math.abs(car.speed) < STANDS) pickUp(own);
+  }
+
   /** The left cars that are too many or that somebody has again, and the models that nobody has. */
   function tidy() {
     if (loan && loan.bicycle !== play.vehicle) {
@@ -340,6 +356,7 @@ export function createTakeCar(game: TakeGame, options: TakeOptions) {
       back(undefined);
     }
     for (const one of left.cars) if (one.vehicle === play.vehicle) forget(one);
+    handOver();
     const many = game.rules.clearsCars ? left.cars.filter(({ stays }) => !stays) : [];
     for (const one of carsToGo(many, play.walker, game.sight.canSee)) {
       forget(one);

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-104: the race from its start screen to its results, with the screens and the city as stand-ins.
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Game } from "../../../../src/game/features";
 import type { RaceKeysOptions } from "../../../../src/input/raceKeys";
 import { CITY_COURSE } from "../../../../src/modes/cityRace/course";
@@ -35,9 +35,22 @@ vi.mock("../../../../src/input/raceKeys", async (original) => ({
 }));
 vi.mock("../../../../src/modes/goTo", () => ({ goTo: made.goTo }));
 
+/** What tells about a change of the page: the test calls it. */
+const watch = vi.hoisted(() => ({ changed: () => undefined as unknown, observe: vi.fn() }));
 beforeEach(() => {
   for (const one of Object.values(made)) one.mockReset();
+  watch.observe.mockReset();
+  vi.stubGlobal(
+    "MutationObserver",
+    class {
+      readonly observe = watch.observe;
+      constructor(changed: () => void) {
+        watch.changed = changed;
+      }
+    },
+  );
 });
+afterEach(() => vi.unstubAllGlobals());
 
 interface Shown {
   readonly phase: string | undefined;
@@ -68,7 +81,10 @@ function setup(touch = false) {
   made.halves.mockReturnValue(halves);
   made.keys.mockReturnValue({ held: () => [] });
   let ready: () => void = () => undefined;
-  made.cast.mockReturnValue(new Promise((done) => (ready = () => done(cast))));
+  let fail: (error: Error) => void = () => undefined;
+  made.cast.mockReturnValue(
+    new Promise((done, broken) => ([ready, fail] = [() => done(cast), broken])),
+  );
   const slots = new Map<string, (...now: unknown[]) => void>();
   const shown: Shown[] = [];
   const garage = { press: vi.fn(() => true), offers: vi.fn(() => false) };
@@ -85,16 +101,26 @@ function setup(touch = false) {
     view: { add: ({ twoPlayers }: { twoPlayers: Shown }) => void shown.push(twoPlayers) },
   };
   const values = new Map<string, string>();
-  const page = {
-    ...{ innerWidth: 1280, innerHeight: 720, addEventListener: vi.fn() },
-    document: {
-      body: { classList: { contains: (name: string) => touch && name === "touch-active" } },
-    },
+  const classes = new Set(touch ? ["touch-active"] : []);
+  const classList = {
+    contains: (name: string) => classes.has(name),
+    add: (name: string) => void classes.add(name),
+  };
+  const page = Object.assign(new EventTarget(), {
+    ...{ innerWidth: 1280, innerHeight: 720 },
+    document: { body: { classList } },
     localStorage: {
       getItem: (key: string) => values.get(key) ?? null,
       setItem: (key: string, value: string) => void values.set(key, value),
     },
-  };
+  });
+  // As src/touch/dom.ts does it.
+  const resized = vi.fn(() => {
+    if (classes.has("keys-only")) classes.delete("touch-active");
+  });
+  page.addEventListener("resize", resized);
+  /** Somebody closes the page. True when the browser asks first. */
+  const asks = () => !page.dispatchEvent(new Event("beforeunload", { cancelable: true }));
   const loaded = openCityRace(game as unknown as Game, page as unknown as Window);
   const [, start] = made.start.mock.lastCall as [object, StartModel];
   const [, result] = made.results.mock.lastCall as [object, ResultModel];
@@ -111,7 +137,20 @@ function setup(touch = false) {
     await loaded;
   };
   const [test] = shown as [Shown];
+  const lose = async (error: Error) => {
+    fail(error);
+    await expect(loaded).rejects.toBe(error);
+  };
+  /** From Start to START. */
+  const begin = () => {
+    start.onStart();
+    for (let at = 0; at < 12; at++) {
+      picture();
+      step(30);
+    }
+  };
   return {
+    ...{ classes, resized, asks, lose, begin },
     ...{ people, screen, results, halves, cast, game, page, start, result, keys, views, garage },
     ...{ step, picture, load, test, slots },
   };
@@ -121,7 +160,8 @@ it("opens the start screen at once, under the rules of the race", () => {
   const { screen, game, page, start, test } = setup();
   expect(game.mode.enter).toHaveBeenCalledExactlyOnceWith(CITY_RACE_RULES);
   expect(screen.open).toHaveBeenCalledOnce();
-  expect(page.addEventListener.mock.calls).toEqual([["resize", screen.refresh]]);
+  page.dispatchEvent(new Event("resize"));
+  expect(screen.refresh).toHaveBeenCalledOnce();
   expect(start.problem()).toBeUndefined();
   page.innerWidth = 600;
   expect(start.problem()).toBe("small");
@@ -206,8 +246,25 @@ it("begins with the first picture after Start, and nobody misses a number", asyn
 });
 
 it("each view shows its racer: the half and the arrow; the arches are for both", async () => {
-  const { load, picture, halves, cast, views, people, test } = setup();
+  const { load, start, keys, begin, step, picture, halves, cast, views, people, test } = setup();
   await load();
+  picture();
+  const aims = () => cast.scene.point.mock.calls.map(([, , , next]) => next as unknown);
+  // No arrow before the numbers of the countdown, and none in a pause of it.
+  expect(aims()).toEqual([undefined, undefined]);
+  start.onStart();
+  picture();
+  step(20);
+  picture();
+  expect(test.phase).toBe("countdown");
+  keys.pause();
+  picture();
+  keys.pause();
+  expect(new Set(aims())).toEqual(new Set([undefined]));
+  begin();
+  expect(test.phase).toBe("running");
+  halves.show.mockClear();
+  cast.scene.point.mockClear();
   picture();
   expect(halves.show.mock.calls.map(([at]) => at as number)).toEqual([0, 1]);
   expect(cast.scene.light).toHaveBeenLastCalledWith([0, 0]);
@@ -271,6 +328,83 @@ it("keeps the names and the times, and goes on from the results", () => {
     [page, true],
     [page, false],
   ]);
+});
+
+it("on a device with a touch screen a key switches the touch controls off, for the whole race", () => {
+  const { keys, start, screen, classes, resized } = setup(true);
+  expect(start.problem()).toBe("touch");
+  // A mouse or a finger changes the class of the page, and the screen looks again.
+  expect(watch.observe).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+    attributeFilter: ["class"],
+  });
+  watch.changed();
+  expect(screen.refresh).toHaveBeenCalledOnce();
+  keys.key("blue", "forward", true);
+  expect([classes.has("touch-active"), start.problem()]).toEqual([false, undefined]);
+  expect([resized.mock.calls.length, screen.refresh.mock.calls.length]).toEqual([1, 2]);
+  expect(screen.key).toHaveBeenCalledExactlyOnceWith("blue", "forward", true);
+  // Once is enough.
+  keys.key("blue", "forward", false);
+  start.onStart();
+  expect(resized).toHaveBeenCalledOnce();
+});
+
+it("a click on Start switches them off too", () => {
+  const { start, classes, resized } = setup();
+  start.onStart();
+  expect([classes.has("keys-only"), resized.mock.calls.length]).toEqual([true, 1]);
+});
+
+it("the browser asks before it closes a race, from the countdown until the results", async () => {
+  const { asks, load, begin, keys, step, results } = setup();
+  await load();
+  expect(asks()).toBe(false);
+  begin();
+  expect(asks()).toBe(true);
+  keys.pause();
+  expect(asks()).toBe(true);
+  keys.pause();
+  results.open.mockImplementation(() => {
+    // "Race again" and "Back to the city" leave from here.
+    expect(asks()).toBe(false);
+  });
+  keys.key("red", "giveUp", true);
+  keys.key("blue", "giveUp", true);
+  step(200);
+  expect(results.open).toHaveBeenCalledOnce();
+});
+
+it("says that the race does not load, after Start too, and offers the way back", async () => {
+  const { start, screen, lose, asks, keys, page } = setup();
+  start.onStart();
+  screen.open.mockClear();
+  await lose(new Error("offline"));
+  expect([start.problem(), asks()]).toEqual(["load", false]);
+  expect(screen.open).toHaveBeenCalledOnce();
+  // The keys and Esc belong to the screen again.
+  keys.key("red", "enter", true);
+  expect(screen.key).toHaveBeenCalledExactlyOnceWith("red", "enter", true);
+  expect(keys.pause()).toBe(false);
+  start.onBack();
+  expect(made.goTo.mock.calls).toEqual([[page, false]]);
+});
+
+it("says so before Start as well", async () => {
+  const { start, screen, lose } = setup();
+  await lose(new Error("offline"));
+  expect(start.problem()).toBe("load");
+  expect([screen.open.mock.calls.length, screen.refresh.mock.calls.length]).toEqual([1, 1]);
+});
+
+it("the result knows whether the browser keeps the times", () => {
+  const { result, page } = setup();
+  result.onName("Ana", 200, "red");
+  expect(result.stored()).toBe(true);
+  page.localStorage.setItem = () => {
+    throw new Error("blocked");
+  };
+  result.onName("Bo", 210, "blue");
+  expect(result.stored()).toBe(false);
 });
 
 it("the test view shows both cars, and puts one somewhere", async () => {

@@ -55,6 +55,7 @@ const en = {
     hold: "or hold",
     touch: "This race needs a keyboard for two people. It does not work on a touch device.",
     small: "The window is too small for two pictures. Make it at least 900 × 600.",
+    load: "The race did not load. Go back to the city and try again.",
     back: "Back to the city",
   },
   results: {
@@ -67,6 +68,7 @@ const en = {
     nameOf: ({ name }: { name: string }) => `Name of ${name}`,
     save: "Save",
     saved: "Saved",
+    notKept: "The browser does not keep this time. It holds until you leave the page.",
     best: "Best times",
     again: "Race again",
     back: "Back to the city",
@@ -122,6 +124,7 @@ const de: CityTexts = {
     hold: "oder halten:",
     touch: "Dieses Rennen braucht eine Tastatur für zwei. Auf einem Touch-Gerät geht es nicht.",
     small: "Das Fenster ist zu klein für zwei Bilder. Mach es mindestens 900 × 600 groß.",
+    load: "Das Rennen wurde nicht geladen. Geht zurück in die Stadt und versucht es noch einmal.",
     back: "Zurück in die Stadt",
   },
   results: {
@@ -134,6 +137,7 @@ const de: CityTexts = {
     nameOf: ({ name }) => `Name von ${name}`,
     save: "Speichern",
     saved: "Gespeichert",
+    notKept: "Der Browser speichert diese Zeit nicht. Sie gilt, bis ihr die Seite verlasst.",
     best: "Bestzeiten",
     again: "Noch ein Rennen",
     back: "Zurück in die Stadt",
@@ -187,6 +191,7 @@ const hr: CityTexts = {
     hold: "ili držite",
     touch: "Ova utrka treba tipkovnicu za dvoje. Na uređaju na dodir ne radi.",
     small: "Prozor je premalen za dvije slike. Neka bude barem 900 × 600.",
+    load: "Utrka se nije učitala. Vratite se u grad i pokušajte ponovno.",
     back: "Natrag u grad",
   },
   results: {
@@ -199,6 +204,7 @@ const hr: CityTexts = {
     nameOf: ({ name }) => `Ime (${name})`,
     save: "Spremi",
     saved: "Spremljeno",
+    notKept: "Preglednik ne čuva ovo vrijeme. Vrijedi dok ne napustite stranicu.",
     best: "Najbolja vremena",
     again: "Nova utrka",
     back: "Natrag u grad",
@@ -251,6 +257,7 @@ const zh: CityTexts = {
     hold: "或按住",
     touch: "这个比赛需要两个人共用一个键盘，不能在触摸设备上玩。",
     small: "窗口太小，放不下两个画面。请至少放大到 900 × 600。",
+    load: "比赛未能载入。请回到城市再试一次。",
     back: "回到城市",
   },
   results: {
@@ -263,6 +270,7 @@ const zh: CityTexts = {
     nameOf: ({ name }) => `${name}的名字`,
     save: "保存",
     saved: "已保存",
+    notKept: "浏览器不会保存这个成绩。它在你们离开页面之前有效。",
     best: "最佳时间",
     again: "再赛一次",
     back: "回到城市",

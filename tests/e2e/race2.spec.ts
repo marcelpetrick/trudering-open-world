@@ -251,6 +251,10 @@ test("REQ-105 blue opens the garage with their own key, and red takes the tank",
   await page.keyboard.press("Backspace");
   await expect.poll(async () => (await garage())?.phase).toBe("out");
   await expect(half(page, "Blue")).not.toContainText("Open the garage");
+  // The own car of blue is far away: what they can get into here is the tank.
+  await beforeGate(page, BLUE, 1);
+  await steps(page, 10);
+  await expect(half(page, "Blue")).toContainText("Get in");
 
   await page.keyboard.press("KeyF");
   await expect.poll(async () => (await car(page, RED)).seat).toBe("walk");
@@ -258,6 +262,21 @@ test("REQ-105 blue opens the garage with their own key, and red takes the tank",
   await expect(half(page, "Red")).toContainText("Get in");
   await page.keyboard.press("KeyF");
   await expect.poll(async () => (await car(page, RED)).vehicle).toBe("tank");
+
+  // Red only gets out: the empty tank is nobody's, and blue, who still stands there, takes it.
+  await expect(half(page, "Blue")).not.toContainText("Get in");
+  await page.keyboard.press("KeyF");
+  await expect.poll(async () => (await car(page, RED)).seat).toBe("walk");
+  await put(page, "walker", { ...placeAt(TANK_OUT + 20, 3), heading: GARAGE.heading });
+  await expect.poll(async () => (await car(page, RED)).vehicle).toBe("hatchback");
+  await expect(half(page, "Blue")).toContainText("Get in");
+  await page.keyboard.press("Enter");
+  await expect
+    .poll(async () => {
+      const { vehicle, seat } = await car(page, BLUE);
+      return [vehicle, seat];
+    })
+    .toEqual(["tank", "car"]);
 });
 
 test("REQ-104 both finish at night, their names and times stay, and they race again", async ({
@@ -297,6 +316,63 @@ test("REQ-104 both finish at night, their names and times stay, and they race ag
   await start.getByRole("button", { name: "Back to the city" }).click();
   await page.waitForFunction(() => window.__ready === true && !window.__game?.twoPlayers);
   await expect(page.locator(".race-half")).toHaveCount(0);
+});
+
+test("REQ-104 the browser asks before it closes a race that runs", async ({ page }) => {
+  await toStart(page);
+  const asked = page.waitForEvent("dialog");
+  await page.close({ runBeforeUnload: true });
+  const dialog = await asked;
+  expect(dialog.type()).toBe("beforeunload");
+  await dialog.dismiss();
+  await phase(page, "running");
+});
+
+test("REQ-104 a race that does not load says so after Start, and there is a way back", async ({
+  page,
+  missing,
+}) => {
+  missing.push("The race does not load");
+  // The cars come late enough for a click on Start.
+  let lose: () => void = () => undefined;
+  const clicked = new Promise<void>((done) => (lose = done));
+  await page.route(/\/cast-[^/]*\.js$/, async (route) => {
+    await clicked;
+    await route.abort();
+  });
+  await page.goto("./?race2&volume=0");
+  await page.getByRole("button", { name: "Start", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  lose();
+  await expect(page.getByRole("alert")).toContainText("The race did not load");
+  await expect(page.getByRole("button", { name: "Start", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Back to the city" })).toBeEnabled();
+});
+
+test.describe("on a device with a touch screen and a keyboard", () => {
+  test.use({ hasTouch: true });
+  const controls = (page: Page) => page.locator(".touch-controls");
+  const start = (page: Page) => page.getByRole("button", { name: "Start", exact: true });
+
+  test("REQ-104 a finger brings no touch buttons into the race", async ({ page }) => {
+    await toGrid(page);
+    await page.mouse.move(300, 300);
+    await page.mouse.click(5, 5);
+    await expect(start(page)).toBeEnabled();
+    // A finger says that this is a touch device, and a key says that there is a keyboard.
+    await page.touchscreen.tap(5, 5);
+    await expect(page.getByRole("alert")).toContainText("needs a keyboard");
+    await expect(start(page)).toBeDisabled();
+    await page.keyboard.press("KeyW");
+    await expect(page.getByRole("alert")).toBeHidden();
+    await start(page).tap();
+    await phase(page, "running");
+    await page.touchscreen.tap(700, 500);
+    await steps(page, 10);
+    await expect(controls(page)).toBeHidden();
+    await expect(page.locator("body")).not.toHaveClass(/touch-active/);
+    expect((await car(page, RED)).seat).toBe("car");
+  });
 });
 
 test("REQ-104 a small window says why the race is not possible", async ({ page }) => {

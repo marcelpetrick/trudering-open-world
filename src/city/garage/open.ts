@@ -106,8 +106,9 @@ export function openGarage(game: Game) {
     function whoIsThere(): (along: number) => boolean {
       let bodies: readonly Box[] | undefined;
       return (along) => {
-        // The figure of a player who drives or flies stays where they got in.
-        const afoot = game.players.some((player) => ["walk", "pogo"].includes(player.seat()));
+        // The figure of a player who drives or flies stays where they got in. `walker` is that of the
+        // first one; the others are bodies only while they walk (src/game/others.ts).
+        const afoot = ["walk", "pogo"].includes(soloPlayer(game).seat());
         bodies ??= game.bodiesNow({ without: afoot ? [] : ["walker"] });
         const way = wayOut(along);
         return bodies.some((one) => boxContact(way, one) !== undefined);
