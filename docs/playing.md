@@ -126,7 +126,7 @@ Two people race through the city at one keyboard, each with a picture of their o
 - **The boost** belongs to the vehicle. Another vehicle has a charge of its own.
 - **Hits.** Ram the other car: the lighter one takes more damage. There is no repair in the race. A wreck burns out, and nobody brings a new car. Walk on, or take another vehicle.
 - **The tank garage** is beside Kästlenstraße, near the round. The first press opens it, and whoever gets in first has the tank. It fires paint, at your rival too: that costs no health. The bar **Reload** shows when the gun is ready again.
-- **The police** chase each of you on your own: with four hits, a speed check or a police car that you take. After a catch you lose the time of the arrest and then go on, without a question. To race without police, clear **Police chases** in the options.
+- **The police** chase each of you on your own: with four hits, a speed check or a police car that you take. If both of you are wanted, more police cars go after the one who has done more damage. After a catch you lose the time of the arrest and then go on, without a question. To race without police, clear **Police chases** in the options.
 - **Not in the race:** the airplane, the pogo stick, errands, maps, houses and the menus.
 
 Whoever has finished or given up rolls to a stop, and the car goes off the road. The other one races on.

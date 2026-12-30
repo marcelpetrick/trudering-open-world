@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * The police of the city (REQ-051, REQ-061, REQ-104): a case for each player (case.ts), and what they
- * share: ten police cars at most, the speed checks, and the sirens. A police car belongs to one case
+ * share: ten police cars at most, the speed checks, and the sirens. While both of two players are wanted,
+ * the worse one gets more of the ten cars (record.ts). A police car belongs to one case
  * and stays there; for the other players it is solid. An error stays here (REQ-080): the players are
  * free where they are, and the police start again.
  */
@@ -26,6 +27,7 @@ import type { PolicePose } from "./drive";
 import { apart } from "./footpath";
 import type { createPoliceModel } from "./model";
 import type { Parked, Patrol } from "./patrol";
+import { createShares } from "./record";
 import { POLICE } from "./rules";
 import { bodyOf, PARKED_SLOT, withParked, type Others } from "./squad";
 
@@ -71,6 +73,7 @@ export function createPoliceScene(game: PoliceGame, { model, ...parts }: PoliceP
   let makeOfficer: (() => TankOfficer) | undefined;
   /** The room for the officers of the checks is that of this step. */
   let fresh = false;
+  const shares = createShares();
   const part = game.guard.part("police", {
     off() {
       // The cars of whoever has left are gone too.
@@ -189,16 +192,29 @@ export function createPoliceScene(game: PoliceGame, { model, ...parts }: PoliceP
    */
   function lookBeside(now: readonly Running[]) {
     const isActive = ([, patrol]: Running) => patrol.phase !== "idle" || patrol.poses.length > 0;
+    const given = shares.step(
+      now.filter(isActive).map(([{ who }, patrol]) => {
+        return { id: who.id, points: patrol.points, wanted: patrol.flashing };
+      }),
+    );
     const others = now.map((entry): Others | undefined => {
       const [one] = entry;
       const beside = now.filter((other) => other !== entry);
       const active = beside.filter(isActive).length;
-      const cars = placesBeside(one).filter((pose) => pose !== undefined);
+      const places = placesBeside(one);
+      const cars = places.filter((pose) => pose !== undefined);
       if (active === 0 && cars.length === 0) return undefined;
+      // Who has no chase and no car needs no share yet.
+      const { share, more } = given.get(one.who.id) ?? { share: POLICE.most, more: 0 };
+      const theirs = beside.flatMap(([, patrol]) =>
+        patrol.poses.filter(({ dead }) => !dead),
+      ).length;
       return {
         cars,
-        taken: (slot) => placesBeside(one)[slot] !== undefined,
-        share: Math.floor(POLICE.most / (active + 1)),
+        // Also a place that another case leaves in this step: the model still has the dents of its car.
+        taken: (slot) => places[slot] !== undefined || placesBeside(one)[slot] !== undefined,
+        share,
+        least: more > 0 ? more + theirs : 0,
         first: (one.who.id * Math.floor(POLICE.most / 2)) % POLICE.most,
       };
     });

@@ -119,7 +119,7 @@ describe("REQ-104 a case at the police for each of two players", () => {
     expect(all.caseOf(all.RED).holds).toBe(false);
   });
 
-  it("gives each of two at most five of the ten cars, and no place to both", () => {
+  it("gives each of two with equal records at most five of the ten cars, and no place to both", () => {
     const all = city({ red: -600, blue: -100 });
     all.alert(all.RED);
     all.alert(all.BLUE);
@@ -149,6 +149,42 @@ describe("REQ-104 a case at the police for each of two players", () => {
       { red: 30, blue: 30 },
     );
     expect(most).toEqual({ red: 5, blue: 5, city: 10 });
+  });
+
+  it("leaves a place empty for a step before the other case gets it, as the model keeps the dents", () => {
+    const all = city({ red: -600, blue: -100 });
+    const { RED, BLUE, caseOf } = all;
+    all.alert(RED);
+    let step = 0;
+    let calm = 0;
+    const has = (whom: Person, slot: number) => caseOf(whom).patrol?.own[slot] !== undefined;
+    const slots = Array.from({ length: POLICE.most }, (_, slot) => slot);
+    until(
+      all,
+      () => {
+        step += 1;
+        const count = posesOf(all, RED).length;
+        // Red rams until all ten are there. Then blue is wanted too, and red has to give some away.
+        if (calm === 0 && count === POLICE.most) {
+          all.alert(BLUE);
+          calm = step;
+        } else if (calm === 0 && step % 150 === 149) {
+          const boxes = caseOf(RED).patrol?.boxes ?? [];
+          const [mine] = posesOf(all, RED);
+          caseOf(RED).land(
+            boxes.findIndex(({ x, z }) => x === mine?.x && z === mine.z),
+            5,
+          );
+        }
+        const before = slots.filter((slot) => has(RED, slot));
+        all.police.step();
+        expect(before.filter((slot) => has(BLUE, slot))).toEqual([]);
+        return calm > 0 && posesOf(all, BLUE).length > 1;
+      },
+      { red: 30, blue: 30 },
+      8000,
+    );
+    expect(posesOf(all, RED).length).toBeLessThan(POLICE.most);
   });
 
   it("goes the same way when the list is turned round, to the last bit", () => {
@@ -284,6 +320,159 @@ describe("REQ-104 a case at the police for each of two players", () => {
     expect(all.all()).toEqual([]);
     all.alert(BLUE);
     expect(phaseOf(all, BLUE)).toBe("chasing");
+  });
+});
+
+describe("REQ-104 the police hunt the worse of two harder", () => {
+  const cars = (all: City) => [all.RED, all.BLUE].map((whom) => posesOf(all, whom).length);
+  /** So many different things hit. */
+  const hits = ({ caseOf }: City, whom: Person, count: number, from = 1) => {
+    for (let id = from; id < from + count; id++) caseOf(whom).hit("traffic", id);
+  };
+  /** They ram the nearest car that is after them, without an end to it. */
+  const ram = ({ police, caseOf }: City, whom: Person) => {
+    const [mine] = caseOf(whom).patrol?.nearestTo(whom.play.car) ?? [];
+    caseOf(whom).land(
+      police.boxes.findIndex(({ x, z }) => x === mine?.x && z === mine.z),
+      5,
+    );
+  };
+  const pointsOf = ({ caseOf }: City, whom: Person) => caseOf(whom).patrol?.points;
+  const FLEE = { red: 30, blue: 30 };
+
+  it.each([
+    ["much worse", 20, 7, 3],
+    ["a little worse", 11, 6, 4],
+  ])(
+    "who is %s has more cars, also when the other one rams police cars",
+    (_, count, most, least) => {
+      for (const turned of [false, true]) {
+        const all = city({ red: -600, blue: -100, turned });
+        const { RED, BLUE } = all;
+        hits(all, RED, count);
+        hits(all, BLUE, 4);
+        let step = 0;
+        const seen = { red: 0, blue: 0 };
+        until(
+          all,
+          () => {
+            step += 1;
+            // Two rams of blue would call four more cars for them.
+            if (step === steps(5) || step === steps(8)) ram(all, BLUE);
+            const [red = 0, blue = 0] = cars(all);
+            seen.red = Math.max(seen.red, red);
+            seen.blue = Math.max(seen.blue, blue);
+            expect(red + blue).toBeLessThanOrEqual(POLICE.most);
+            // The first ones come one after the other; then nobody helps the worse one.
+            if (step > steps(20)) expect(red).toBeGreaterThan(blue);
+            return step === steps(30);
+          },
+          FLEE,
+        );
+        expect(pointsOf(all, RED)).toBe(count);
+        expect(pointsOf(all, BLUE)).toBe(4 + 2 * POLICE.deeds.ram);
+        expect([seen.red <= most, seen.blue]).toEqual([true, least]);
+      }
+    },
+  );
+
+  it("who has done more in all, but too slowly for a chase, is not hunted; the other one is", () => {
+    const all = city();
+    const { RED, BLUE } = all;
+    const wait = (seconds: number) => {
+      let step = 0;
+      until(all, () => (step += 1) === steps(seconds), { red: 5, blue: 5 });
+    };
+    hits(all, RED, 3);
+    wait(POLICE.hitWindow + 1);
+    hits(all, RED, 3, 11);
+    hits(all, BLUE, 4);
+    expect([pointsOf(all, RED), pointsOf(all, BLUE)]).toEqual([6, 4]);
+    expect([phaseOf(all, RED), phaseOf(all, BLUE)]).toEqual(["idle", "chasing"]);
+    until(all, () => cars(all)[1] === 2, FLEE);
+    expect(cars(all)).toEqual([0, 2]);
+    // The fourth thing within 30 s brings them after red too, and the chase of blue goes on.
+    hits(all, RED, 1, 21);
+    expect([phaseOf(all, RED), phaseOf(all, BLUE)]).toEqual(["chasing", "chasing"]);
+    until(all, () => (cars(all)[0] ?? 0) > (cars(all)[1] ?? 0), FLEE);
+  });
+
+  it("an arrest clears the record, so the cars go to the one who is still wanted", () => {
+    const all = city();
+    const { RED, BLUE, caseOf } = all;
+    hits(all, RED, 20);
+    hits(all, BLUE, 4);
+    until(all, () => cars(all)[1] === 2, { red: 0, blue: 40 });
+    for (let i = 0; i < 3; i++) {
+      ram(all, BLUE);
+      until(all, () => true, { red: 0, blue: 40 });
+      let step = 0;
+      until(all, () => (step += 1) === steps(3), { red: 0, blue: 40 });
+    }
+    expect(caseOf(BLUE).patrol?.wanted).toBe(3);
+    until(all, () => caseOf(RED).busy, { red: 0, blue: 40 });
+    until(all, () => phaseOf(all, RED) === "leaving", { red: 0, blue: 40 });
+    expect(pointsOf(all, RED)).toBe(0);
+    all.police.step();
+    expect([phaseOf(all, BLUE), caseOf(BLUE).patrol?.wanted]).toEqual(["chasing", 7]);
+  });
+
+  it("who wrecks a car that is after the other one has done it", () => {
+    const all = city();
+    const { RED, BLUE, police, caseOf } = all;
+    all.alert(RED);
+    until(all, () => posesOf(all, RED).length === 1, { red: 40, blue: 40 });
+    const [{ x, z }] = posesOf(all, RED) as [PolicePose];
+    const id = police.boxes.findIndex((box) => box.x === x && box.z === z);
+    caseOf(BLUE).land(id, POLICE.wreckSpeed);
+    const { ram: rammed, wreck } = POLICE.deeds;
+    expect([pointsOf(all, RED), pointsOf(all, BLUE)]).toEqual([4, rammed + wreck]);
+  });
+
+  it("the record outlives an error of the police", () => {
+    const all = city();
+    all.alert(all.RED);
+    all.parts.breakNext("police");
+    all.police.step();
+    expect([phaseOf(all, all.RED), pointsOf(all, all.RED)]).toEqual(["idle", 4]);
+  });
+
+  it("stops, beats and frees both at the same time, without a question, beside their vehicles", () => {
+    const all = city();
+    const { RED, BLUE, police, caseOf } = all;
+    const both = [RED, BLUE];
+    const ask = vi.fn();
+    const quiz = { ask, open: false, still: false, away: false, impounded: false, reset: vi.fn() };
+    for (const { who } of both) police.attachQuiz(quiz, who);
+    all.alert(RED);
+    all.alert(BLUE);
+    const vehicles = both.map(({ play }) => play.vehicle);
+    const stand = { red: 0, blue: 0 };
+    const acts = both.map(() => new Set<string | undefined>());
+    let together = 0;
+    const watch = (done: () => boolean) =>
+      until(
+        all,
+        () => {
+          both.forEach((whom, at) => acts[at]?.add(caseOf(whom).arrest?.act));
+          if (both.every((whom) => caseOf(whom).out)) together += 1;
+          return done();
+        },
+        stand,
+      );
+    watch(() => both.every((whom) => caseOf(whom).busy));
+    const held = both.map(({ play }) => play.car);
+    watch(() => both.every((whom) => phaseOf(all, whom) === "leaving"));
+    expect(together).toBeGreaterThan(steps(1));
+    for (const act of acts) expect(act).toContain("beat");
+    expect(ask).not.toHaveBeenCalled();
+    expect(police.asks).toBe(false);
+    both.forEach((whom, at) => {
+      expect(whom.placeWalker).toHaveBeenCalledOnce();
+      expect(whom.setMode).toHaveBeenCalledExactlyOnceWith(START_MODE);
+      expect([whom.play.vehicle, whom.play.car]).toEqual([vehicles[at], held[at]]);
+      expect([caseOf(whom).holds, caseOf(whom).tookVehicle]).toEqual([false, false]);
+    });
   });
 });
 

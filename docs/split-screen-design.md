@@ -6,6 +6,7 @@ Status: design of 2026-12-29, built for v0.41.0. It stays as it was planned, so 
 
 - The keys are in [keyTable.ts](../src/input/keyTable.ts) and [keyStore.ts](../src/input/keyStore.ts), and the dialog is in [keysDialog.ts](../src/ui/keysDialog.ts); there is no `src/input/actions.ts` and no `src/input/dialog.ts`.
 - The results are in [resultScreen.ts](../src/modes/cityRace/view/resultScreen.ts), and "Race again" is in [goTo.ts](../src/modes/goTo.ts); there is no `cityRace/results` and no `cityRace/again.ts`.
+- The two wanted racers do not have five police cars each (A-416): the worse one gets up to seven of the ten (owner, 2026-12-30).
 - Both racers can fire the garage tank (owner, 2026-12-30): red with T, blue with the comma key. The key tables below do not have it.
 - [main.ts](../src/main.ts) has 1,464 lines. The plan was less than 600.
 - Not built: the question before the page closes in a race (section 5.2), the red flash in the view of blue (section 11, point 10), and the empty tank that either racer may take at once (section 10, question 6). [tech.md B70](tech.md#b70-the-race-for-two-req-104) lists them.

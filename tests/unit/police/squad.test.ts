@@ -339,7 +339,7 @@ describe("the police cars of a chase (REQ-061)", () => {
 });
 
 describe("REQ-104 the cars of a case while another player has a case too", () => {
-  const NONE: Others = { cars: [], taken: () => false, share: 5, first: 0 };
+  const NONE: Others = { cars: [], taken: () => false, share: 5, first: 0, least: 0 };
   function beside(others: Partial<Others>, seconds: number, incidents = 0) {
     const police = squad();
     let poses: readonly (PolicePose | undefined)[] = [];
@@ -368,6 +368,38 @@ describe("REQ-104 the cars of a case while another player has a case too", () =>
       police.step("chasing", near, 9, undefined, { ...NONE, share: 3 }),
     );
     expect(Math.max(...later.map((poses) => poses.filter(Boolean).length))).toBe(3);
+  });
+
+  it("are at least so many for the worse one, one after the other, and within the share", () => {
+    const { police, slots } = beside({ share: 7, least: 5 }, 12);
+    expect([police.wanted, slots]).toEqual([5, [0, 1, 2, 3, 4]]);
+    // They come one after the other, not all in one step.
+    expect(beside({ share: 7, least: 5 }, 1).slots).toHaveLength(1);
+    expect(beside({ share: 4, least: 9 }, 12).slots).toHaveLength(4);
+    // Who rams more than that gets more.
+    expect(beside({ share: 7, least: 5 }, 12, 2).police.wanted).toBe(6);
+    // The rule ends with the chase: then only those count that came by time.
+    const wanted = (["caught", "leaving", "idle"] as const).map((phase) => {
+      const others = { ...NONE, share: 7, least: 7 };
+      police.step(phase, view({ player: fleeing(steps(12)) }), 0, undefined, others);
+      return police.wanted;
+    });
+    expect(wanted).toEqual([2, 2, 0]);
+  });
+
+  it("the first four for the worse one also come where the players see all; a fifth waits", () => {
+    const police = squad();
+    const run = (seconds: number, canSee: () => boolean) => {
+      let poses: readonly (PolicePose | undefined)[] = [];
+      for (let i = 0; i < steps(seconds); i++) {
+        const others = { ...NONE, share: 7, least: 6 };
+        poses = police.step("chasing", view({ player: PLAYER, canSee }), 0, undefined, others);
+      }
+      return poses.filter(Boolean).length;
+    };
+    expect(run(0.1, () => true)).toBe(1);
+    expect(run(10, () => true)).toBe(4);
+    expect(run(5, () => false)).toBe(6);
   });
 
   it("the ones beyond the share go once nobody looks, so the other player gets theirs", () => {

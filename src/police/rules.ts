@@ -70,6 +70,18 @@ export const POLICE = {
   perIncident: 2,
   most: 10,
   /**
+   * REQ-104: what each deed weighs in the record of a player (record.ts). While two are wanted, the one
+   * with more points has more police cars. A hit is the measure. What hurts the police weighs more: a
+   * rammed police car, and most of all its end, which counts on top of the ram. An arrest clears the
+   * record: the player has paid with the beating and the lost time, and the cars go to the other one. The
+   * rammed police cars begin anew after an arrest too.
+   */
+  deeds: { hit: 1, ticket: 2, camera: 2, theft: 2, ram: 3, wreck: 5 },
+  /** Of two wanted players the worse one gets at most so many of the ten cars; the rest is for the other. */
+  shareMost: 7,
+  /** The shares stay for so many seconds. */
+  shareTime: 10,
+  /**
    * The player rams a police car at this closing speed, with this speed of their own towards it. The
    * same car counts again after so many seconds without a contact.
    */

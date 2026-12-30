@@ -36,6 +36,7 @@ import { BUMPER_HEIGHT } from "../cars/pileup";
 import type { WreckHit } from "../cars/wrecks";
 import type { ParkedCar, PolicePose, PoliceView } from "./drive";
 import { createIncidents } from "./incidents";
+import { createRecord, type Deed, type PoliceRecord } from "./record";
 import { POLICE, steps } from "./rules";
 import { peopleBoxes } from "./space";
 import { bodyOf, withParked, type Others, type Squad } from "./squad";
@@ -104,7 +105,7 @@ export type ChaseSquad = Pick<Squad, "step" | "begin" | "leave" | "stall" | "wan
 /**
  * `enabled` reads the choice of REQ-052 each time it counts, and `parked` the speed checks of now.
  * `wreck` makes a wreck of a police car (REQ-039), or says false without room for one more. `fellows`
- * are the police cars after other players (REQ-104).
+ * are the police cars after other players, and `record` is what the player has done (REQ-104).
  */
 export function createPatrol(
   squad: ChaseSquad,
@@ -112,6 +113,7 @@ export function createPatrol(
   parked: () => Parked | undefined = () => undefined,
   wreck: (pose: PolicePose) => boolean = () => false,
   fellows: Fellows = ALONE,
+  record: PoliceRecord = createRecord(),
 ) {
   let chase = NO_CHASE;
   const incidents = createIncidents();
@@ -125,6 +127,10 @@ export function createPatrol(
   /** So many cars this case may have. */
   let share: number = POLICE.most;
   const parkedCar = () => parked()?.car;
+  /** REQ-104: the player has done this. While chases are off nobody writes it down. */
+  const note = (deed: Deed, key?: string) => {
+    if (enabled()) record.count(deed, key);
+  };
   /** All that stand or drive, also the parked one and those after other players. */
   const everyPlace = () => {
     const own = withParked(places, parkedCar());
@@ -151,7 +157,14 @@ export function createPatrol(
     const calls = chase.phase === "chasing" && squad.wanted < share;
     if (calls) moreUntil = clock + steps(POLICE.noticeTime);
     chase = recordIncident(chase);
+    note("ram");
     return true;
+  }
+
+  /** The player ends a police car, also one that is after somebody else; a dead one had its end before. */
+  function finish(slot: number, pose: PolicePose): boolean {
+    if (!pose.dead) note("wreck", `police:${slot}`);
+    return giveUp(slot, pose);
   }
 
   /** A police car that cannot go on is a wreck. Without room for one it stands dead: then false. */
@@ -175,7 +188,7 @@ export function createPatrol(
     const ends = pose.dead
       ? closing >= POLICE.ramClosing
       : rams(slot, closing, own) && incidents.isDone(slot);
-    return ends && giveUp(slot, pose);
+    return ends && finish(slot, pose);
   }
 
   /** The hits on police cars since the last look. */
@@ -188,6 +201,10 @@ export function createPatrol(
     /** Counted hits of the last 30 s; a chase uses them up. */
     get hits(): number {
       return chase.hits.length;
+    },
+    /** REQ-104: how much the player has done since the last arrest (record.ts). */
+    get points(): number {
+      return record.points;
     },
     /** The police car nearest to the player, or undefined while there is none. */
     get pose(): PolicePose | undefined {
@@ -252,7 +269,11 @@ export function createPatrol(
     },
     /** The player's car hit something; see hitKey for the `id`. */
     hit(kind: HitKind, id: number, driving: boolean): void {
-      chase = recordHit(chase, hitKey(kind, id), { enabled, driving });
+      const key = hitKey(kind, id);
+      // A chase needs no more hits (recordHit), and the record goes on until the catch.
+      if (key && driving && chase.phase !== "caught")
+        note(kind === "camera" ? "camera" : "hit", key);
+      chase = recordHit(chase, key, { enabled, driving });
     },
     /**
      * REQ-098: the police cars that stand and have nobody in them, with their places in the list: the
@@ -281,10 +302,12 @@ export function createPatrol(
     /** REQ-098: an officer sees the player take a car: a chase starts, also while they drive off. */
     alarm(): void {
       if (enabled()) chase = recordIncident(chase);
+      note("theft");
     },
     /** REQ-094: a ticket of a speed check starts a chase at once. */
     call(): void {
       chase = callPolice(chase, enabled);
+      note("ticket");
     },
     /** One fixed step of 1/60 s. */
     step(view: PatrolView): void {
@@ -297,6 +320,7 @@ export function createPatrol(
       const rests = idle && enabled() && poses.length > 0;
       clock += 1;
       incidents.step();
+      record.step();
       if (idle) incidents.reset();
       // The model keeps the dents of a car whose place is never empty, so the squad takes it here.
       const first = phase === "chasing" ? parked()?.takeCar() : undefined;
@@ -340,7 +364,10 @@ export function createPatrol(
         grab: view.grab,
       });
       // Who was caught begins anew: the next police car that they ram counts as the first (REQ-061).
-      if (held && chase.phase !== "caught") incidents.reset();
+      if (held && chase.phase !== "caught") {
+        incidents.reset();
+        record.clear();
+      }
       const bodies = poses.map(bodyOf);
       if (bodies.length === 0) {
         gap = undefined;
@@ -376,7 +403,7 @@ export function createPatrol(
       everyPlace().forEach((pose, slot) => {
         if (!pose || isOver(tank, bodyOf(pose)) || !boxContact(hull, bodyOf(pose))) return;
         if (!pose.dead) rams(slot, POLICE.wreckSpeed, Infinity);
-        giveUp(slot, pose);
+        finish(slot, pose);
       });
     },
     /** REQ-067: the player's vehicle comes down on the car with this place in `boxes`, so fast. */

@@ -37,6 +37,7 @@ import type { PolicePose } from "./drive";
 import { apart } from "./footpath";
 import type { Grab, GrabView } from "./grab";
 import { createPatrol, type Fellows, type Parked, type Patrol } from "./patrol";
+import { createRecord } from "./record";
 import { POLICE, steps } from "./rules";
 import { longerBy } from "./space";
 import { bodyOf, type Others, type Squad } from "./squad";
@@ -218,6 +219,8 @@ export function createCase(
   let phase: ChasePhase = "idle";
   /** The player has left the game, and the police cars drive off. */
   let closed = false;
+  /** What the player has done (REQ-104): an error of the police does not clear it. */
+  const record = createRecord();
   // The first player has the scenes that the game had with one.
   const arrest = createArrest({ heightAt: world.heightAt, seed: 3 + game.who.id });
 
@@ -469,6 +472,7 @@ export function createCase(
           city.parked,
           city.wreck,
           city.fellows,
+          record,
         ),
         {
           nearestTo: () => [],

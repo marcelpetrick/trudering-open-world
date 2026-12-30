@@ -801,3 +801,95 @@ describe("a patrol of several cars (REQ-061)", () => {
     expect(patrol.phase).toBe("leaving");
   });
 });
+
+describe("REQ-104 what the police know of their player", () => {
+  const { hit, ticket, camera, theft, ram, wreck } = POLICE.deeds;
+  const ROLLS = { x: 0, z: 0.2, heading: 0, speed: 3 };
+
+  it("counts each object, also during a chase, but no bollard and nobody on foot", () => {
+    const { patrol, view, start } = setup();
+    expect(patrol.points).toBe(0);
+    start();
+    expect([patrol.phase, patrol.points]).toEqual(["chasing", 4 * hit]);
+    // The chase needs no more hits, and the record goes on.
+    patrol.hit("traffic", 4, true);
+    patrol.hit("bollard", 7, true);
+    patrol.hit("lamp", 8, false);
+    expect(patrol.points).toBe(4 * hit);
+    patrol.hit("lamp", 8, true);
+    expect(patrol.points).toBe(5 * hit);
+    for (let i = 0; i < steps(POLICE.sameObjectAgain); i++)
+      patrol.step({ ...view, player: { ...view.player, speed: 20 } });
+    patrol.hit("traffic", 4, true);
+    expect(patrol.points).toBe(6 * hit);
+  });
+
+  it("counts a ticket, a speed camera and a car taken before an officer", () => {
+    const { patrol } = setup();
+    patrol.hit("camera", 0, true);
+    expect(patrol.points).toBe(camera);
+    patrol.call();
+    expect(patrol.points).toBe(camera + ticket);
+    patrol.alarm();
+    expect(patrol.points).toBe(camera + ticket + theft);
+  });
+
+  it("a rammed police car counts once for each contact, and its end on top", () => {
+    const { patrol, pile } = chased();
+    const before = patrol.points;
+    // A slow touch is none.
+    patrol.land(0, POLICE.ramClosing - 1);
+    expect(patrol.points).toBe(before);
+    patrol.land(0, 5);
+    patrol.land(0, 5);
+    expect([patrol.points, pile.wrecks]).toEqual([before + ram, []]);
+    const other = chased();
+    other.patrol.land(0, POLICE.wreckSpeed);
+    expect([other.patrol.points, other.pile.wrecks]).toEqual([before + ram + wreck, [POSE]]);
+  });
+
+  it("a car that a tank crushes counts once, also when it stands dead without room for a wreck", () => {
+    const { patrol, pile, view, stalled } = chased();
+    const before = patrol.points;
+    pile.room = false;
+    patrol.rollOver(ROLLS, tank);
+    expect([patrol.points, stalled]).toEqual([before + ram + wreck, [1]]);
+    patrol.step(view);
+    patrol.rollOver(ROLLS, tank);
+    patrol.land(0, POLICE.wreckSpeed);
+    pile.room = true;
+    patrol.rollOver(ROLLS, tank);
+    expect([patrol.points, pile.wrecks.length]).toEqual([before + ram + wreck, 1]);
+  });
+
+  it("knows nothing new while the chases are off, or while the police hold the player", () => {
+    const { patrol, world, view } = chased();
+    const before = patrol.points;
+    world.enabled = false;
+    patrol.hit("lamp", 8, true);
+    patrol.call();
+    patrol.alarm();
+    patrol.rollOver(ROLLS, tank);
+    expect(patrol.points).toBe(before);
+    world.enabled = true;
+    const held = chased();
+    for (let i = 0; i < steps(POLICE.catchTime); i++) held.patrol.step(view);
+    expect(held.patrol.phase).toBe("caught");
+    held.patrol.hit("traffic", 9, true);
+    expect(held.patrol.points).toBe(before);
+  });
+
+  it("an arrest clears the record, and an escape does not", () => {
+    const { patrol, view } = chased();
+    const go = (seconds: number) => {
+      for (let i = 0; i < steps(seconds); i++) patrol.step(view);
+      return [patrol.phase, patrol.points];
+    };
+    expect(go(POLICE.catchTime)).toEqual(["caught", 4 * hit]);
+    expect(go(POLICE.holdTime)).toEqual(["leaving", 0]);
+    const free = chased();
+    const far = { ...view, player: { ...view.player, x: 900, speed: 20 } };
+    for (let i = 0; i < steps(POLICE.escapeTime); i++) free.patrol.step(far);
+    expect([free.patrol.phase, free.patrol.points]).toEqual(["leaving", 4 * hit]);
+  });
+});

@@ -62,6 +62,8 @@ export interface Others {
   readonly share: number;
   /** The slot where this case begins to look for an empty one: each case has another one. */
   readonly first: number;
+  /** While this player is the worse of two, at least so many cars come after them; 0 for no such rule. */
+  readonly least: number;
 }
 
 const drivesOn = (pose: PolicePose | undefined): pose is PolicePose =>
@@ -142,11 +144,15 @@ export function createSquad(world: PoliceWorld, cars: readonly SquadCar[] = POLI
         chasing = nextAt = 0;
         parkedCame = false;
       } else if (phase === "chasing") chasing += 1;
+      const least = phase === "chasing" ? (others?.least ?? 0) : 0;
       wanted = Math.min(
         others?.share ?? POLICE.most,
-        wantedCars(slots.filter(isDue).length, phase === "idle" ? 0 : incidents),
+        Math.max(least, wantedCars(slots.filter(isDue).length, phase === "idle" ? 0 : incidents)),
       );
-      const crowded = incidents > 0;
+      // The first cars for the worse one come as those by time, only sooner. A crowd begins after them:
+      // its cars come only where nobody looks, so the first one could wait for ever.
+      const crowded =
+        incidents > 0 || (least > 0 && poses.filter(drivesOn).length >= POLICE.cars.length);
       office.crowd(crowded);
       // A dead car can stand in the slot of the first car, or one of another case, so another empty
       // slot gets it.

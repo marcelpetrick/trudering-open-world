@@ -338,6 +338,77 @@ test("REQ-102, REQ-070 the edge of the map throws blue back too, and the crows s
   await expect.poll(crows).toBe(false);
 });
 
+test("REQ-104 the police hunt both, the worse one harder, and beat and free both", async ({
+  page,
+}) => {
+  await toStart(page);
+  await expect
+    .poll(() => page.evaluate(() => window.__game?.loading), { timeout: 240_000 })
+    .toBe(0);
+  await beforeGate(page, BLUE, 0, { metres: 30 });
+  await beforeGate(page, RED, 2);
+  // Red has done more than blue.
+  await page.evaluate(() => {
+    const { alarm } = window.__game?.twoPlayers ?? {};
+    for (const racer of [1, 0, 0, 0, 0]) alarm?.(racer);
+  });
+  await expect
+    .poll(async () => (await race(page)).cars.map(({ chase }) => chase))
+    .toEqual(["chasing", "chasing"]);
+  // `cars` has the police cars of red, and `slots` those of the city.
+  const cars = () =>
+    page.evaluate(() => {
+      const { cars = [], slots = [] } = window.__game?.police ?? {};
+      const all = slots.filter((slot) => slot === "car").length;
+      return { ahead: cars.length > all - cars.length, blue: all > cars.length };
+    });
+  const { seconds } = await race(page);
+  /** The keys of a racer who is held do nothing. */
+  async function heldAndFreed(racer: number, gas: string, enter: string) {
+    // The page looks at each picture, as the beating is short.
+    await page.waitForFunction(
+      (racer) => window.__game?.twoPlayers?.cars[racer]?.act === "beat",
+      racer,
+      { timeout: 180_000 },
+    );
+    const held = await car(page, racer);
+    await page.keyboard.down(gas);
+    await steps(page, 20);
+    await page.keyboard.up(gas);
+    expect(apart(await car(page, racer), held)).toBeLessThan(0.01);
+    await expect.poll(async () => (await car(page, racer)).seat, { timeout: 180_000 }).toBe("walk");
+    const freed = await car(page, racer);
+    expect(freed).toMatchObject({ act: undefined, vehicle: "hatchback", wreck: false });
+    expect(apart(freed, held)).toBeLessThan(0.01);
+    await page.keyboard.press(enter);
+    await expect.poll(async () => (await car(page, racer)).seat).toBe("car");
+  }
+  // All at once: a slow machine may see the cars only when the first racer is caught.
+  await Promise.all([
+    expect.poll(cars, { timeout: 180_000 }).toEqual({ ahead: true, blue: true }),
+    heldAndFreed(RED, "KeyW", "KeyF"),
+    heldAndFreed(BLUE, "ArrowUp", "Enter"),
+  ]);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const { phase: now, seconds: later } = await race(page);
+  expect(now).toBe("running");
+  expect(later).toBeGreaterThan(seconds + 5);
+});
+
+test("REQ-029 one half shows the frame rate, and the bars have their names", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("trudering-open-world.fps-box", "large");
+  });
+  await toStart(page);
+  const box = page.locator("#fps");
+  await expect(box).toHaveCount(1);
+  await expect(box).toBeVisible();
+  const [place, blue] = [await box.boundingBox(), await half(page, "Blue").boundingBox()];
+  expect((place?.y ?? 0) + (place?.height ?? 0)).toBeLessThan(blue?.y ?? 0);
+  for (const name of ["Red", "Blue"])
+    await expect(half(page, name)).toContainText(/Speed.*km\/h.*Boost.*Health/s);
+});
+
 /** The car of blue stands across the lane of the traffic, until a car waits before it. */
 async function stopOne(page: Page) {
   const cars = () => page.evaluate(() => window.__game?.npc?.states.cars ?? []);
