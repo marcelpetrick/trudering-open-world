@@ -17,13 +17,12 @@ import { inTurns, type Steps } from "../guard/steps";
 import type { HouseDoor } from "../inside/doors";
 import { CAR_COLOURS } from "../missions/paint";
 import type { Place } from "../missions/places";
-import { soloPlayer } from "../players/player";
+import type { Player } from "../players/player";
 import { markMovers } from "../shadows";
 import type { Breakables } from "../street/breakables";
 import { createBikeMesh, sphereAt, standingMatrix, type DrawnBike } from "../street/bikeMesh";
 import { BIKE, placeBikes, type BikePlace } from "../street/bikes";
 import { takeAway } from "../takeAway";
-import { soloView } from "../views/view";
 import { BORROW, boards, goBack } from "./borrowRules";
 import type { Game } from "./features";
 import type { Moment } from "./frame";
@@ -31,18 +30,25 @@ import type { CarPose } from "./mode";
 import type { TakeCar } from "./takeCar";
 import { gapTo } from "./takeRules";
 
+/** Who can ride one. */
+export interface Rider {
+  readonly player: Player;
+  readonly taking: Pick<TakeCar, "borrow" | "giveBack" | "waits">;
+  /** Puts the player on foot beside the bicycle that they ride. */
+  readonly getOff: () => void;
+  /** The player walks, and nothing else goes on: no dialog, no picnic, no pogo stick, no police. */
+  readonly strolls: () => boolean;
+}
+
 /** What the bicycles need besides the game that every feature gets. */
 export interface BorrowHost {
-  readonly taking: Pick<TakeCar, "borrow" | "giveBack" | "waits">;
+  /** Live: a player may join later (REQ-104). */
+  readonly riders: Rider[];
   readonly breakables: Pick<Breakables, "standBike">;
   /** The doors of the houses; nobody leaves a bicycle in front of one. */
   readonly doors: () => readonly HouseDoor[];
   readonly places: readonly Place[];
   readonly start: { readonly x: number; readonly z: number };
-  /** Puts the player on foot beside the bicycle that they ride. */
-  readonly getOff: () => void;
-  /** The player walks, and nothing else goes on: no dialog, no picnic, no pogo stick, no police. */
-  readonly strolls: () => boolean;
 }
 
 /** The way onto the saddle takes so long (s), with a hop of this height (m). */
@@ -62,7 +68,6 @@ interface Bike extends DrawnBike {
   readonly name: string;
   readonly home: BikePlace;
   at: CarPose;
-  ready: boolean;
   down: boolean;
   /** Since when it stands or lies there (s of the game). */
   since: number;
@@ -128,45 +133,64 @@ function findPlaces(game: Game, host: BorrowHost): Steps<readonly BikePlace[]> |
 
 export async function openBikes(game: Game, host: BorrowHost): Promise<void> {
   const { guard, frame } = game;
-  const player = soloPlayer(game);
-  const { play } = player;
   const steps = findPlaces(game, host);
   if (!steps) return;
   const homes = await inTurns(steps);
-  const ride = await inTurns(
-    buildBicycleRide((sound) => {
-      game.audio.ride(sound);
-    }),
-  );
+  const build = () =>
+    inTurns(
+      buildBicycleRide((sound) => {
+        game.audio.ride(sound);
+      }),
+    );
+  const ride = await build();
   const part = guard.part("bicycles to borrow", {
     off() {
-      if (riding) host.getOff();
+      for (const [{ getOff }, saddle] of saddles) if (saddle?.riding) getOff();
       close();
     },
   });
-  const saddle = borrowed(ride, () => game.calm());
-  // An error of its model ends the bicycles, not the game.
-  const model = part.wrap(saddle.model, {});
-  markMovers(model.root);
   const groundAt = (x: number, z: number) => game.groundAt(x, z);
-
-  /** The walker of the step before. */
-  let last = { x: play.walker.x, z: play.walker.z };
-  let clock = 0;
-  let riding: Bike | undefined;
-  /** Takes all of it out of the game, once it is there. */
-  let close: () => void = () => undefined;
-  /** Those away from their places, the oldest first. */
-  let moved: readonly Bike[] = [];
-
   const bikes = homes.map((home, index): Bike => {
     const matrix = standingMatrix(home, groundAt);
     return {
       ...{ home, matrix, ...sphereAt(matrix), at: home, name: `bicycle:${index}` },
       hex: COLOURS[(index * COLOUR_STEP) % COLOURS.length] as number,
-      ...{ ready: false, down: false, since: 0, clear: undefined },
+      ...{ down: false, since: 0, clear: undefined },
     };
   });
+  /** What a rider needs: a model that nobody else sits on. */
+  function createSaddle({ player: { play } }: Rider, built: BicycleModel) {
+    const { model: whole, ...way } = borrowed(built, () => game.calm());
+    // An error of its model ends the bicycles, not the game.
+    const model = part.wrap(whole, {});
+    markMovers(model.root);
+    return {
+      ...{ ...way, model, riding: undefined as Bike | undefined },
+      /** The walker of the step before. */
+      last: { x: play.walker.x, z: play.walker.z },
+      cards: bikes.map((bike) => ({ bike, ready: false })),
+    };
+  }
+  type Saddle = ReturnType<typeof createSaddle>;
+  const [one] = host.riders as [Rider];
+  const first = createSaddle(one, ride);
+  /** Undefined while the model of a rider is not ready. */
+  const saddles = new Map<Rider, Saddle | undefined>([[one, first]]);
+  const { model } = first;
+  /** REQ-104: somebody has joined. */
+  async function welcome(rider: Rider) {
+    saddles.set(rider, undefined);
+    const built = await build();
+    await game.compile(built.root);
+    saddles.set(rider, createSaddle(rider, built));
+  }
+
+  let clock = 0;
+  /** Takes all of it out of the game, once it is there. */
+  let close: () => void = () => undefined;
+  /** Those away from their places, the oldest first. */
+  let moved: readonly Bike[] = [];
+
   // How it stands in the street: a pedal low, and the bar a little to the side.
   ride.pose({ crank: 2.4, lean: 0.07, bar: 0.25 });
   const mesh = createBikeMesh(model.root, ride.cat, bikes);
@@ -196,19 +220,20 @@ export async function openBikes(game: Game, host: BorrowHost): Promise<void> {
     draw(bike);
   }
 
-  function getOn(bike: Bike) {
-    const { x, y, z } = play.walker;
+  function getOn(bike: Bike, { player, taking }: Rider, saddle: Saddle) {
+    const { x, y, z } = player.play.walker;
+    const { model } = saddle;
     bike.clear?.();
-    Object.assign(bike, { gone: true, ready: false, clear: undefined });
+    Object.assign(bike, { gone: true, clear: undefined });
     moved = moved.filter((one) => one !== bike);
     draw(bike);
-    riding = bike;
+    saddle.riding = bike;
     model.repair();
     model.paint(bike.hex);
     model.wear.decals.show("none");
     saddle.begin(x, y, z);
-    host.taking.borrow(model, bike.at, (pose) => {
-      riding = undefined;
+    taking.borrow(model, bike.at, (pose) => {
+      saddle.riding = undefined;
       // The paint shop may have given it another colour.
       const [paint] = model.wear.looks as [Wear["looks"][number]];
       bike.hex = paint.material.color.getHex();
@@ -218,32 +243,46 @@ export async function openBikes(game: Game, host: BorrowHost): Promise<void> {
     game.audio.ride("bump");
   }
 
+  function lookFor(rider: Rider, saddle: Saddle) {
+    const { player, taking, strolls } = rider;
+    const { play } = player;
+    const { walker } = play;
+    const { last } = saddle;
+    const jumped = Math.hypot(walker.x - last.x, walker.z - last.z) > BORROW.jump;
+    saddle.last = { x: walker.x, z: walker.z };
+    if (saddle.riding) return;
+    const free =
+      !jumped &&
+      player.place().state !== "inside" &&
+      strolls() &&
+      !taking.waits &&
+      // Where a new car comes after an explosion, the player waits for it.
+      (play.session.wreck === undefined || !game.rules.newCarAfterWreck) &&
+      Math.abs(play.car.speed) < STANDS &&
+      !play.car.flight &&
+      // Nobody rides off while the edge of the map throws them or their vehicle back (REQ-102).
+      !play.toss?.figure &&
+      !play.toss?.vehicle;
+    // Another rider may be away from a bicycle, so each has a list of those that are ready.
+    const standing = saddle.cards.filter(({ bike: { down, gone } }) => !down && !gone);
+    const gaps = standing.map(({ bike: { at } }) => gapTo(walker, boxAt(at)));
+    const next = boards(standing, gaps, free);
+    if (!next) return;
+    next.ready = false;
+    getOn(next.bike, rider, saddle);
+  }
+
   function step({ steps: count }: Moment) {
     if (count === 0) return;
     clock += count / 60;
-    const { walker } = play;
-    const jumped = Math.hypot(walker.x - last.x, walker.z - last.z) > BORROW.jump;
-    last = { x: walker.x, z: walker.z };
-    if (!riding) {
-      const free =
-        !jumped &&
-        player.place().state !== "inside" &&
-        host.strolls() &&
-        !host.taking.waits &&
-        play.session.wreck === undefined &&
-        Math.abs(play.car.speed) < STANDS &&
-        !play.car.flight &&
-        // Nobody rides off while the edge of the map throws them or their vehicle back (REQ-102).
-        !play.toss?.figure &&
-        !play.toss?.vehicle;
-      const standing = bikes.filter(({ down }) => !down);
-      const gaps = standing.map(({ at }) => gapTo(walker, boxAt(at)));
-      const next = boards(standing, gaps, free);
-      if (next) getOn(next);
+    for (const rider of host.riders) {
+      if (!saddles.has(rider)) void welcome(rider);
+      const saddle = saddles.get(rider);
+      if (saddle) lookFor(rider, saddle);
     }
     const back = goBack(
       moved.filter(({ down, since }) => !down || clock - since > LIES),
-      player.place(),
+      game.players.map((player) => player.place()),
       (x, z) => game.canSee(x, z),
     );
     for (const bike of back) {
@@ -262,8 +301,8 @@ export async function openBikes(game: Game, host: BorrowHost): Promise<void> {
   const stop = frame.give("step", "bikes", { guard: part, run: step });
   const look = frame.give("picture", "bikes", {
     guard: part,
-    run: () => {
-      mesh.look(soloView(game).camera.getWorldPosition(new Vector3()), (x, z) => game.canSee(x, z));
+    run: (_, { camera }) => {
+      mesh.look(camera.getWorldPosition(new Vector3()), (x, z) => game.canSee(x, z));
     },
   });
   close = () => {
@@ -288,7 +327,7 @@ export async function openBikes(game: Game, host: BorrowHost): Promise<void> {
             home: at === home,
           };
         }),
-        riding: riding && bikes.indexOf(riding),
+        riding: first.riding && bikes.indexOf(first.riding),
         moved: moved.map((bike) => bikes.indexOf(bike)),
         drawn: { near: drawn("bicycle paint"), far: drawn("bicycles far away") },
       };

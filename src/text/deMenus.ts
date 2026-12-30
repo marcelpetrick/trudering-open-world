@@ -387,6 +387,11 @@ export const deMenus: MenuTexts = {
         `${num(seconds)} s lang mehr als ${num(metres)} m von allen entfernt oder ${num(minutes)} Minuten nach dem Beginn oder deinem letzten Treffer an einem Polizeiauto`,
     },
   },
+  twoPlayers: {
+    legend: "Zu zweit",
+    open: "Stadtrennen für zwei",
+    note: "Rot und Blau fahren an einer Tastatur im geteilten Bild. Die Seite lädt dafür neu.",
+  },
   keys: {
     title: "Eigene Tasten",
     legend: "Tasten",

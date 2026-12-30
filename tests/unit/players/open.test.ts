@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-104: a player is made by a function, so there can be two; and how they change their seat.
-import { Scene } from "three";
+import { BoxGeometry, Float32BufferAttribute, Scene } from "three";
 import { describe, expect, it, vi } from "vitest";
 import { bicycle } from "../../../src/car/bicycleSpec";
 import { newCarSession, WRECK_SECONDS } from "../../../src/car/session";
@@ -143,6 +143,16 @@ describe("the figure of a player", () => {
     figure.stand();
     expect(group.position.toArray()).toEqual([5, 6, 7]);
     expect(group.rotation.toArray().slice(0, 3)).toEqual([0, 2, 0]);
+  });
+
+  it("may wear clothes of its own (REQ-104)", () => {
+    const { made, audio } = setup();
+    const body = new BoxGeometry();
+    for (const name of ["skinIndex", "skinWeight"])
+      body.setAttribute(name, new Float32BufferAttribute(new Array(4 * 24).fill(0), 4));
+    const { character } = openFigure(made, { scene: new Scene(), audio }, body);
+    expect(character.rig.mesh.geometry).toBe(body);
+    expect(setup().figure.character.rig.mesh.geometry).not.toBe(body);
   });
 
   it("shows on foot and on the bicycle, and the engine runs in a car", () => {

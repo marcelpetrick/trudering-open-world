@@ -33,6 +33,7 @@ const sources: BodySources = {
   people: () => [{ x: 60, z: 6 }],
   walker: () => ({ x: 65, z: 5 }),
   picnic: () => picnic,
+  others: () => [{ ...box(80), speed: 6 }],
 };
 
 /** What the list has of each kind. */
@@ -48,6 +49,7 @@ const EXPECTED: Record<BodyKind, object> = {
   people: { x: 60, z: 6, heading: 0, speed: 0, halfLength: 0.3, halfWidth: 0.3, round: true },
   walker: { x: 65, z: 5, heading: 0, speed: 0, halfLength: 0.3, halfWidth: 0.3 },
   picnic: { x: 70, z: 7, heading: 0.5, speed: 0, halfLength: 0.8, halfWidth: 0.8 },
+  others: { ...box(80), speed: 6 },
 };
 const KINDS = Object.keys(EXPECTED) as BodyKind[];
 

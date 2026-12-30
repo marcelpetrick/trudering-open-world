@@ -13,7 +13,11 @@ export const ownerOf = (players: readonly Player[], vehicle: VehicleModel): Play
   players.find((player) => player.play.vehicle === vehicle && player.place().state === "car");
 
 /** Whether a player may get into a vehicle: it is theirs or nobody's. */
-export function mayTake(players: readonly Player[], vehicle: VehicleModel, player: Player) {
+export function mayTake(
+  players: readonly Player[],
+  vehicle: VehicleModel,
+  player: Pick<Player, "play">,
+) {
   const owner = ownerOf(players, vehicle);
   return owner === undefined || owner === player;
 }

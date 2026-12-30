@@ -55,11 +55,12 @@ export function goBack<
   Bike extends { readonly at: Spot; readonly home: Spot; readonly down: boolean },
 >(
   moved: readonly Bike[],
-  player: Spot,
+  players: readonly Spot[],
   canSee: (x: number, z: number) => boolean,
 ): readonly Bike[] {
   const unseen = ({ x, z }: Spot) =>
-    Math.hypot(x - player.x, z - player.z) > BORROW.goes && !canSee(x, z);
+    players.every((player) => Math.hypot(x - player.x, z - player.z) > BORROW.goes) &&
+    !canSee(x, z);
   const tooMany = moved.length - BORROW.most;
   return moved.filter(
     ({ at, home, down }, index) => (down || index < tooMany) && unseen(at) && unseen(home),

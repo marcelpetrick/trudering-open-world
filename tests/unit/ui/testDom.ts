@@ -16,6 +16,7 @@ export class TestElement {
   /** The state of a checkbox or a radio button. */
   checked = false;
   hidden = false;
+  readonly style: { width?: string } = {};
 
   constructor(readonly tag: string) {}
 
@@ -51,6 +52,10 @@ export class TestElement {
 
   setAttribute(name: string, value: string) {
     this.attributes.set(name, value);
+  }
+
+  getAttribute(name: string): string | null {
+    return this.attributes.get(name) ?? null;
   }
 
   addEventListener(type: string, listener: () => void) {

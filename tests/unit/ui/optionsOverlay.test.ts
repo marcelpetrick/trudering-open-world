@@ -253,7 +253,7 @@ describe("the choices about the looks (REQ-072)", () => {
 
   it("offers the text sizes first, with Automatic checked", () => {
     const { element } = render();
-    const [, , first] = element.children;
+    const [, , , first] = element.children;
     const set = group(element, "Text size");
     expect(first).toBe(set);
     expect(set.attributes.get("class")).toBe("segments");
@@ -345,7 +345,7 @@ describe("day and night (REQ-075)", () => {
       set: () => Promise.resolve(true),
     });
     const set = group(element, "Time of day");
-    expect(element.children[3]).toBe(set);
+    expect(element.children[4]).toBe(set);
     expect(all(set, "label").map(textOf)).toEqual(["Day", "Night"]);
     expect(checked(element)).toEqual(["night"]);
     expect(line(element)?.attributes.get("role")).toBe("status");
@@ -450,6 +450,29 @@ describe("the language (REQ-084, CR-06)", () => {
     choose(element, "zh");
     await vi.waitFor(() => expect(checked(element)).toEqual(["de"]));
     expect(note(element)?.textContent).toMatch(/^⟦The language did not load/);
+  });
+});
+
+describe("the race for two (REQ-104)", () => {
+  it("has a button that loads the page anew for it, below the languages", () => {
+    const { container, element } = render();
+    const set = group(element, "Two players");
+    expect(element.children[2]).toBe(set);
+    const [open] = all(set, "button");
+    expect([open?.textContent, open?.attributes.get("type")]).toEqual([
+      ...["Race for two in the city", "button"],
+    ]);
+    expect(all(set, "p").map(textOf)).toEqual([
+      "Red and blue race at one keyboard in a split picture. The page loads anew for it.",
+    ]);
+    const page = {
+      location: { href: "https://example.org/", replace: vi.fn() },
+      sessionStorage: { setItem: vi.fn() },
+    };
+    Object.assign(container.ownerDocument, { defaultView: page });
+    open?.listeners.get("click")?.();
+    expect(page.sessionStorage.setItem).toHaveBeenCalledOnce();
+    expect(page.location.replace).toHaveBeenCalledExactlyOnceWith(new URL("https://example.org/"));
   });
 });
 

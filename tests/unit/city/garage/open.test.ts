@@ -11,7 +11,8 @@ import { tankGarage } from "../../../../src/city/garage/feature";
 import { OLIVE, openGarage } from "../../../../src/city/garage/open";
 import { DOOR_REACH, GARAGE, HOUSE, placeAt, TANK_OUT } from "../../../../src/city/garage/site";
 import type { Moment, Work } from "../../../../src/game/frame";
-import { createTakeCar } from "../../../../src/game/takeCar";
+import { createLeftCars, createTakeCar } from "../../../../src/game/takeCar";
+import type { Player } from "../../../../src/players/player";
 import { createBreakables } from "../../../../src/street/breakables";
 import { emptyStreetLife, LENS_HEIGHT } from "../../../../src/street/furniture";
 import { asVehicle, fakeVehicle, flatGame, GROUND, heightAt } from "../../game/flatGame";
@@ -50,7 +51,7 @@ function setup({ compiled = Promise.resolve() } = {}) {
       ...{ carSpawn: { x: 0, z: 0, heading: 0 }, porch: () => undefined, cancelCall: vi.fn() },
       placeCar: vi.fn(),
       makeOfMenu: () => undefined,
-      who: base,
+      ...{ who: base, players: [{ play } as Player], left: createLeftCars() },
       police: lawOf({
         ...{ holds: false, tookVehicle: false, empty: () => [], takeAway: vi.fn() },
         ...{ officers: () => [], alarm: vi.fn() },

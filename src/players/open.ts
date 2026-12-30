@@ -3,7 +3,7 @@
  * REQ-104: makes a player: their state, their keys and their place, their figure, and the way from one
  * seat to another. Each function takes or gives one player, so a second one is a second call.
  */
-import type { Scene } from "three";
+import type { BufferGeometry, Scene } from "three";
 import { soundMode } from "../audio/bridge";
 import type { GameAudio } from "../audio/facade";
 import { newCarSession } from "../car/session";
@@ -107,8 +107,10 @@ export const isThrown = ({ toss }: Pick<Play, "toss">) =>
 export function openFigure(
   { play, place, walkerFrame }: Pick<Person, "play" | "place" | "walkerFrame">,
   game: { readonly scene: Pick<Scene, "add">; readonly audio: Pick<GameAudio, "setMode"> },
+  /** Their own clothes; without it those of the first player. */
+  body?: BufferGeometry,
 ) {
-  const character = createCharacter();
+  const character = createCharacter(body);
   const { group } = character;
   markMovers(group);
   game.scene.add(group);

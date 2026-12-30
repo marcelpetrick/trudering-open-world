@@ -139,7 +139,7 @@ export function createCarEvents(game: EventGame, options: EventOptions) {
       const travel = travelOf(play.car);
       const impactSpeed = crushPush(kind, speed);
       const index = breakables.drop(obstacle);
-      effects.bump(crashStrength(speed) / 2);
+      effects.bump(crashStrength(speed) / 2, game.who);
       if (kind === "post") {
         const post = posts.at(x, z);
         if (!post) return;
@@ -156,7 +156,7 @@ export function createCarEvents(game: EventGame, options: EventOptions) {
     },
     /** REQ-067: it came down on another car; its own share of the hit is a crash event. */
     roof({ roof: { kind, id }, point, speed }) {
-      effects.bump(crashStrength(speed));
+      effects.bump(crashStrength(speed), game.who);
       if (kind === "police") {
         police.land(id, speed);
         return;
@@ -177,7 +177,8 @@ export function createCarEvents(game: EventGame, options: EventOptions) {
       const { spec } = play.vehicle;
       explosions += 1;
       play.vehicle.burn();
-      effects.explode({ x: car.x, y: world.heightAt(car.x, car.z), z: car.z }, world.heightAt);
+      const at = { x: car.x, y: world.heightAt(car.x, car.z), z: car.z };
+      effects.explode(at, world.heightAt, game.who);
       blast = true;
       if (play.mode.ground !== "car") return;
       // The blast ends the arrest scene; the player is thrown out as in any explosion.
@@ -243,7 +244,7 @@ export function createCarEvents(game: EventGame, options: EventOptions) {
     /** The vehicle and a car of the traffic hit each other (REQ-026, REQ-039). */
     hitTraffic(crash: WindowEventMap["traffic-crash"]["detail"]) {
       // A strong hit shakes the camera, briefly and a little.
-      effects.bump(crashStrength(crash.impactSpeed));
+      effects.bump(crashStrength(crash.impactSpeed), game.who);
       if (crash.id !== undefined) police.hit("traffic", crash.id);
       mark();
       const { carDamage } = game.gameOptions.current;

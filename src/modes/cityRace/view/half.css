@@ -14,6 +14,7 @@
 .race-half.blue {
   --side: #2f7bff;
 }
+.race-half[hidden],
 .race-half [hidden] {
   display: none;
 }
@@ -98,6 +99,10 @@
   align-items: center;
   gap: 0.4rem;
 }
+/* Below it is the line with the owners of the map (halves.css). */
+.race-half.blue .race-foot {
+  bottom: 1.6rem;
+}
 .race-prompts {
   display: flex;
   flex-wrap: wrap;
@@ -118,6 +123,48 @@
 .race-give-up progress {
   width: 6em;
   accent-color: var(--side);
+}
+
+/* The speed, the charge of the boost (green) and the health of the vehicle (in the colour of the half). */
+.race-dash {
+  position: absolute;
+  right: 0.6rem;
+  bottom: 0.7rem;
+  width: 8.5em;
+  padding: 0.3em 0.75em 0.55em;
+  background: var(--glass);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  font-size: clamp(0.9rem, 4.6cqh, 1.4rem);
+}
+.race-speed {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 0.35em;
+}
+.race-speed b {
+  font-size: 2em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+.race-meter {
+  height: 0.5em;
+  margin-top: 0.3em;
+  overflow: hidden;
+  background: rgb(255 255 255 / 22%);
+  border-radius: 0.25em;
+}
+.race-meter span {
+  display: block;
+  height: 100%;
+  background: var(--side);
+}
+.race-meter.boost span {
+  background: #39ff14;
+}
+.race-dash[data-boost="empty"] .boost span {
+  background: #f0a830;
 }
 
 .race-divider {

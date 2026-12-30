@@ -6,6 +6,7 @@
  */
 import type { Clock, HudState, KeyName, PromptId, Side } from "./contract";
 import { maker, reveal, write } from "./page";
+import { say } from "../../../text/language";
 import { cityTexts } from "./texts";
 import "./half.css";
 
@@ -62,7 +63,30 @@ export function createHalf(parent: HTMLElement, { side, keyName, clock }: HalfMo
   giveUp.append(giveUpKey, giveUpText, held);
   const foot = make("div", "race-foot");
   foot.append(giveUp, prompts);
-  root.append(bar, big, foot);
+  const dash = make("div", "race-dash");
+  const speed = make("p", "race-speed");
+  const number = make("b");
+  speed.append(number, make("small", "", "km/h"));
+  /** A flat bar with the share of something in percent. */
+  const meter = (look: string) => {
+    const box = make("div", `race-meter ${look}`);
+    const fill = make("span");
+    box.setAttribute("role", "meter");
+    box.append(fill);
+    dash.append(box);
+    return (name: string, percent: number) => {
+      if (box.getAttribute("aria-label") !== name) box.setAttribute("aria-label", name);
+      const now = String(percent);
+      if (box.getAttribute("aria-valuenow") === now) return;
+      box.setAttribute("aria-valuenow", now);
+      fill.style.width = `${now}%`;
+    };
+  };
+  dash.append(speed);
+  const [showBoost, showHealth] = [meter("boost"), meter("health")];
+  root.append(bar, big, foot, dash);
+  // It is empty until the first picture.
+  root.hidden = true;
   parent.append(root);
 
   /** What the prompts say now. */
@@ -85,6 +109,7 @@ export function createHalf(parent: HTMLElement, { side, keyName, clock }: HalfMo
   return {
     /** Once per picture. */
     show(state: HudState) {
+      reveal(root, true);
       const { hud, sides } = cityTexts();
       const { racer } = state;
       const name = sides[side];
@@ -107,6 +132,16 @@ export function createHalf(parent: HTMLElement, { side, keyName, clock }: HalfMo
         word.setAttribute("data-kind", words[2]);
       }
 
+      const { vehicle } = state;
+      reveal(dash, vehicle !== undefined);
+      if (vehicle) {
+        write(number, String(Math.round(vehicle.speed)));
+        const { boost, health } = say();
+        // Steps of two percent: the page changes less often.
+        showBoost(boost.charge, 2 * Math.round(50 * (vehicle.boost?.share ?? 0)));
+        showHealth(health.name, Math.round(vehicle.health));
+        dash.setAttribute("data-boost", vehicle.boost?.state ?? "empty");
+      }
       showPrompts(state.prompts);
       reveal(giveUp, racer.givingUp > 0);
       write(giveUpKey, keyName("giveUp"));

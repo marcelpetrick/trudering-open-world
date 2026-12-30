@@ -88,19 +88,25 @@ describe("REQ-101 the bicycles that the player has left", () => {
   const far = Array.from({ length: 7 }, (_, index) => bike(200 + index));
 
   it("stay while they are six; of seven the oldest goes back", () => {
-    expect(goBack(far.slice(1), { x: 0, z: 0 }, nobody)).toEqual([]);
-    expect(goBack(far, { x: 0, z: 0 }, nobody)).toEqual([far[0]]);
+    expect(goBack(far.slice(1), [{ x: 0, z: 0 }], nobody)).toEqual([]);
+    expect(goBack(far, [{ x: 0, z: 0 }], nobody)).toEqual([far[0]]);
   });
 
   it("go only more than 80 m away, and when nobody sees the old and the new place", () => {
-    expect(goBack(far, { x: 120, z: 0 }, nobody)).toEqual([]);
-    expect(goBack(far, { x: 119.9, z: 0 }, nobody)).toEqual([far[0]]);
-    expect(goBack(far, { x: 0, z: 0 }, (_x, z) => z === 0)).toEqual([]);
-    expect(goBack(far, { x: 0, z: 0 }, (_x, z) => z === 5)).toEqual([]);
+    expect(goBack(far, [{ x: 120, z: 0 }], nobody)).toEqual([]);
+    expect(goBack(far, [{ x: 119.9, z: 0 }], nobody)).toEqual([far[0]]);
+    expect(goBack(far, [{ x: 0, z: 0 }], (_x, z) => z === 0)).toEqual([]);
+    expect(goBack(far, [{ x: 0, z: 0 }], (_x, z) => z === 5)).toEqual([]);
+  });
+
+  it("REQ-104 go only when they are far from every player", () => {
+    const [here, there, near] = [0, 400, 120].map((x) => ({ x, z: 0 }));
+    expect(goBack(far, [here, there] as never, nobody)).toEqual([far[0]]);
+    expect(goBack(far, [here, near] as never, nobody)).toEqual([]);
   });
 
   it("go back also when they are few, once somebody has knocked them over", () => {
     const fallen = bike(200, true);
-    expect(goBack([bike(150), fallen], { x: 0, z: 0 }, nobody)).toEqual([fallen]);
+    expect(goBack([bike(150), fallen], [{ x: 0, z: 0 }], nobody)).toEqual([fallen]);
   });
 });

@@ -226,7 +226,7 @@ describe("the tank rolls over something (REQ-058)", () => {
     const all = setup();
     all.send(crush("parked"));
     expect(all.breakables.drop).toHaveBeenCalledExactlyOnceWith(obstacle);
-    expect(all.effects.bump).toHaveBeenCalledExactlyOnceWith(crashStrength(6) / 2);
+    expect(all.effects.bump).toHaveBeenCalledExactlyOnceWith(crashStrength(6) / 2, { id: 0 });
     expect(all.effects.dust).toHaveBeenCalledExactlyOnceWith({ x: 1, y: GROUND, z: 5 }, 14);
     expect(all.audio.impact.mock.calls).toEqual([["crash", crushPush("parked", 6)]]);
     expect(all.streetLife.showShoved).toHaveBeenCalledExactlyOnceWith(["shoved"], 2);
@@ -279,7 +279,7 @@ describe("a jump (REQ-067)", () => {
     all.send(roof("police"));
     expect(all.police.hit).toHaveBeenCalledTimes(2);
     expect(all.police.land.mock.calls).toEqual([[9, 7]]);
-    expect(all.effects.bump.mock.calls).toEqual(Array(3).fill([crashStrength(7)]));
+    expect(all.effects.bump.mock.calls).toEqual(Array(3).fill([crashStrength(7), { id: 0 }]));
   });
 
   it("is heard at its end, and its length is on the page", () => {
@@ -366,7 +366,9 @@ describe("an explosion (REQ-020)", () => {
     const { send, vehicle, effects, play, setMode, placeWalker, custody, events } = setup();
     send(EXPLODE);
     expect(vehicle.burn).toHaveBeenCalledOnce();
-    expect(effects.explode).toHaveBeenCalledExactlyOnceWith({ x: 0, y: GROUND, z: 0 }, heightAt);
+    expect(effects.explode).toHaveBeenCalledExactlyOnceWith(
+      ...[{ x: 0, y: GROUND, z: 0 }, heightAt, { id: 0 }],
+    );
     expect(events.explosions).toBe(1);
     expect(placeWalker).toHaveBeenCalledOnce();
     expect(distanceToCar(play.walker, play.car, redHatchback)).toBeGreaterThan(RADIUS);
@@ -438,7 +440,7 @@ describe("a car of the traffic (REQ-026)", () => {
     events.hitTraffic({ ...hit, id: 8 });
     expect(play.session.damage.health).toBeLessThan(100);
     expect(vehicle.dent).toHaveBeenCalledOnce();
-    expect(effects.bump).toHaveBeenCalledExactlyOnceWith(crashStrength(9));
+    expect(effects.bump).toHaveBeenCalledExactlyOnceWith(crashStrength(9), { id: 0 });
     expect(police.hit.mock.calls).toEqual([["traffic", 8]]);
   });
 

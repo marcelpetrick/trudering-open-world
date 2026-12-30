@@ -325,6 +325,11 @@ export const zhMenus: MenuTexts = {
         `离所有警察超过 ${num(metres)} m 并保持 ${num(seconds)} 秒，或者从追捕开始或最后一次撞到警车算起过了 ${num(minutes)} 分钟`,
     },
   },
+  twoPlayers: {
+    legend: "双人",
+    open: "双人城市赛",
+    note: "红方和蓝方共用一个键盘，在分屏画面里比赛。页面会为此重新载入。",
+  },
   keys: {
     title: "自定义按键",
     legend: "按键",

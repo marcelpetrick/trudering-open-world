@@ -70,6 +70,7 @@ export interface PoliceGame {
   readonly bodiesNow: BodiesNow;
   readonly footing: Pick<Footing, "hasRoom" | "canReach">;
   readonly gameOptions: { readonly current: Pick<GameOptions, "policeChases" | "arrestScene"> };
+  readonly rules: { readonly police: boolean };
   /** The sound of now: after an error there is a new one. */
   readonly audio: Pick<GameAudio, "siren" | "setMode" | "crash" | "shout">;
   /** How loud a sound from a place is for the player, 0 to 1. */
@@ -237,7 +238,7 @@ export function createPoliceScene(game: PoliceGame, { squad, model, stage, banne
     patrol = part.wrap(
       createPatrol(
         squad,
-        () => game.gameOptions.current.policeChases,
+        () => game.rules.police && game.gameOptions.current.policeChases,
         () => checks,
         toWreck,
       ),

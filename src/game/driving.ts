@@ -55,7 +55,7 @@ export interface DrivingGame extends EventGame {
   readonly player: () => PlayerPlace;
   readonly solids: Pick<Solids, "prepare" | "touch" | "wall">;
   /** What the mode of now allows. */
-  readonly rules: Pick<Rules, "repair" | "newCarAfterWreck">;
+  readonly rules: Pick<Rules, "repair" | "newCarAfterWreck" | "police" | "chase">;
 }
 
 /** The car that comes to the player by itself (REQ-071). */
@@ -235,6 +235,7 @@ export function createDriving(game: DrivingGame, options: DrivingOptions) {
 
   /** The speed trap sees who drives past it. */
   function passTrap() {
+    if (!game.rules.police) return;
     const hit = options.streetLife?.observeCar(
       start,
       play.car,
@@ -368,7 +369,8 @@ export function createDriving(game: DrivingGame, options: DrivingOptions) {
      */
     chase: ({ seconds }: Pick<PlayerMoment, "seconds">) => {
       const { car, chase, vehicle } = play;
-      const rear = updateChaseCamera(car, vehicle.root.position.y, seconds, chase, vehicle.spec);
+      const spec = game.rules.chase(vehicle.spec);
+      const rear = updateChaseCamera(car, vehicle.root.position.y, seconds, chase, spec);
       const { atTank } = own;
       if (atTank === undefined || atTank === "back") aside = undefined;
       else if (aside === undefined) {

@@ -1,0 +1,172 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/**
+ * REQ-104: the city race from its start screen to its results. It loads when somebody chooses the race, on
+ * a page that has just loaded, so the city is new. Everything that draws comes with `import()`.
+ */
+import type { Game } from "../../game/features";
+import { createRaceKeys } from "../../input/raceKeys";
+import type { OwnId } from "../../input/keyTable";
+import { ownKeys } from "../../input/keyStore";
+import { NO_KEY, namesNow, numbers } from "../../text/language";
+import { goTo } from "../goTo";
+import { createCityTimes } from "./bestTimes";
+import { CITY_COURSE } from "./course";
+import { cutName } from "./name";
+import { CITY_RACE_RULES } from "./rules";
+import { createRun, type Run } from "./run";
+import { raceTime } from "./time";
+import type { Cast } from "./view/cast";
+import { RACE_KEYS, SIDES, type Both, type KeyName, type RaceKey } from "./view/contract";
+import { createHalves } from "./view/halves";
+import { createResultScreen } from "./view/resultScreen";
+import { createStartScreen, problemOf } from "./view/startScreen";
+
+/** The countdown goes on for so many steps after a picture: nobody misses a number on a slow machine. */
+const UNSEEN = 30;
+
+/** The screens call the key of the garage by what it does there. */
+const idOf = (key: RaceKey | "pause") => (key === "garage" ? "use" : key);
+const keyOf = (id: OwnId) => RACE_KEYS.find((key) => idOf(key) === id);
+const keyNames = Object.fromEntries(
+  SIDES.map((side) => [
+    side,
+    (key: Parameters<KeyName>[0]) => namesNow(ownKeys().keysOf(side, idOf(key)))[0] ?? NO_KEY,
+  ]),
+) as unknown as Both<KeyName>;
+
+const tenths = (seconds: number) => raceTime(seconds, 1, numbers());
+const exact = (seconds: number) => raceTime(seconds, 3, numbers());
+
+export function openCityRace(game: Game, page: Window) {
+  game.mode.enter(CITY_RACE_RULES);
+  const again = () => {
+    goTo(page, true);
+  };
+  const back = () => {
+    goTo(page, false);
+  };
+  const { body } = page.document;
+  const times = createCityTimes(() => page.localStorage);
+  const rows = () => times.list(CITY_COURSE.id);
+  const halves = createHalves(body, keyNames, tenths);
+  let run: Run | undefined;
+  let starts = false;
+  let cast: Cast | undefined;
+
+  const startScreen = createStartScreen(body, {
+    ...{ keyNames, times: rows, clock: exact, onBack: back },
+    problem: () =>
+      problemOf({
+        touch: body.classList.contains("touch-active"),
+        ...{ width: page.innerWidth, height: page.innerHeight },
+      }),
+    onStart() {
+      if (starts) return;
+      starts = true;
+      startScreen.close();
+      game.audio.unlock();
+    },
+  });
+  const results = createResultScreen(body, {
+    ...{ clock: exact, cutName, times: rows, onAgain: again, onBack: back },
+    onName(name, seconds) {
+      times.add({ course: CITY_COURSE.id, name, seconds });
+    },
+  });
+  const keys = createRaceKeys(page, {
+    key(set, id, isDown) {
+      if (starts) {
+        run?.key(set, id, isDown);
+        return;
+      }
+      const key = keyOf(id);
+      if (key) startScreen.key(set, key, isDown);
+    },
+    pause: () => starts && (run?.pause() ?? false),
+    lost() {
+      if (starts) run?.lost();
+      else startScreen.letGo();
+    },
+  });
+  page.addEventListener("resize", startScreen.refresh);
+  startScreen.open();
+
+  async function load() {
+    const { castRace } = await import("./view/cast");
+    cast = await castRace(game, halves.boxes);
+    const { people, scene, leaveRoad, nearOwn } = cast;
+    const racers = people.map(({ person, taking }, at) => ({
+      ...{ set: SIDES[at] as (typeof SIDES)[number], player: person, taking },
+      nearOwn: () => nearOwn(at),
+    }));
+    const now = createRun(CITY_COURSE, racers, {
+      ...{ keys, traffic: game.people },
+      garage: () => game.tankGarage.desk,
+      sound: (sound) => {
+        game.audio.race(sound);
+      },
+      freeze: (still) => {
+        game.mode.paused = still;
+      },
+      leaveRoad,
+      done: (standings) => {
+        // The last picture may be some steps old.
+        people.forEach((_, at) => {
+          halves.show(at, now.hud(at));
+        });
+        results.open(standings);
+      },
+    });
+    run = now;
+    /** The steps since the last picture. */
+    let unseen = 0;
+    game.frame.give("step", "mode", {
+      run: ({ steps }) => {
+        if (steps === 0) return;
+        unseen += 1;
+        if (now.phase !== "countdown" || unseen <= UNSEEN) now.step();
+      },
+    });
+    game.frame.give("picture", "mode", {
+      run(_, view) {
+        unseen = 0;
+        // Not before both cars are there and the first picture shows them.
+        if (starts) now.start();
+        const at = people.findIndex(({ person }) => person === view.player);
+        const state = now.hud(at);
+        halves.show(at, state);
+        scene.light(now.racers.map(({ next }) => next));
+        scene.point(at, (people[at] as (typeof people)[number]).person, view, state.racer.next);
+      },
+    });
+  }
+  game.view.add({
+    twoPlayers: {
+      put(at, pose, speed = 0, health = 100) {
+        const { driving, person } = cast?.people[at] as Cast["people"][number];
+        driving.reset(pose, speed);
+        const { session } = person.play;
+        person.play.session = { ...session, damage: { ...session.damage, health } };
+        person.play.chase = undefined;
+      },
+      get phase() {
+        return run?.phase;
+      },
+      get racers() {
+        return run?.racers;
+      },
+      get seconds() {
+        return run?.seconds;
+      },
+      get cars() {
+        return game.players.map(({ play: { car, session, vehicle, mode, walker, boost } }) => ({
+          ...{ x: car.x, z: car.z, heading: car.heading, speed: car.speed },
+          ...{ health: session.damage.health, wreck: session.wreck !== undefined },
+          ...{ vehicle: vehicle.spec.id, seat: mode.ground, walker: { x: walker.x, z: walker.z } },
+          ...{ boost: boost !== undefined, onStreet: cast?.onStreet(car) ?? false },
+        }));
+      },
+    },
+  });
+  return load();
+}

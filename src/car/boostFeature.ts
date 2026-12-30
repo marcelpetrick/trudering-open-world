@@ -88,6 +88,9 @@ export const boost: Feature = (game) => {
           text: () => WORDS[boostReading(charge()).state],
         });
         play.boost = {
+          get reading() {
+            return boostReading(charge());
+          },
           get gas() {
             return finger && holds();
           },

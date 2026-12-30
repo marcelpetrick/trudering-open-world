@@ -3,6 +3,7 @@
 // button in the help or the Game options button of the touch settings opens it.
 import { DISPLAY_CHOICES, type DisplayOptions, type GameOptions } from "../game/options";
 import { createLater } from "../guard/later";
+import { goTo } from "../modes/goTo";
 import { TIMES, type TimeOfDay } from "../night/timeOfDay";
 import { POLICE } from "../police/rules";
 import { chooseLanguage, LANGUAGE_NAMES, LANGUAGES, tagOf } from "../text/choice";
@@ -206,12 +207,26 @@ export function renderOptions(container: HTMLElement, model: OptionsModel): HTML
       });
     });
     keys.append(make("legend", sayMenu().keys.legend), keysButton, keysLine);
+    // REQ-104: the start screen of the race says what it needs, also on a touch device.
+    const two = make("fieldset");
+    two.setAttribute("class", "segments");
+    const race = make("button", sayMenu().twoPlayers.open);
+    race.setAttribute("type", "button");
+    race.addEventListener("click", () => {
+      goTo(container.ownerDocument.defaultView as Window, true);
+    });
+    two.append(
+      make("legend", sayMenu().twoPlayers.legend),
+      race,
+      make("p", sayMenu().twoPlayers.note),
+    );
     sizeLine.textContent = size ? sizeText(size) : "";
     const details = make("p", text.details({ version: model.version }));
     return {
       title: text.title,
       content: [
         languages.set,
+        two,
         looks("textSize", text.textSize, DISPLAY_CHOICES.textSize, sizeLine),
         ...(times ? [times.set] : []),
         ...rows,

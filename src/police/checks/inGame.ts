@@ -66,6 +66,7 @@ export function bringChecks(game: Game, graph: RoadGraph, seed: number, start: S
         officer: () => now.live?.site.officer,
         flash: () => now.flash(calm.matches),
         step(view) {
+          if (!game.rules.police) return undefined;
           const news = now.step(view);
           if (news?.ticket) {
             const { kmh: speed, limit } = news.ticket;

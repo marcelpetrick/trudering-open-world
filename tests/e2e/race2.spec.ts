@@ -1,0 +1,279 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// REQ-104, REQ-106: the race of two people at one keyboard, with real keys: the start, two cars at once,
+// a ram and a wreck, another car, the pause, and a whole race with names and best times.
+import { test, type Page } from "./helpers/test";
+import {
+  apart,
+  beforeGate,
+  BLUE,
+  expect,
+  GATES,
+  phase,
+  race,
+  RED,
+  throughAll,
+} from "./helpers/race2";
+import { toGrid, toStart } from "./helpers/race2";
+import { ticks, ticksPassed } from "./helpers/simTime";
+import { put } from "./helpers/street";
+import { GARAGE, HOUSE, placeAt, TANK_OUT } from "../../src/city/garage/site";
+
+test.use({ viewport: { width: 960, height: 640 } });
+test.beforeEach(() => {
+  test.setTimeout(400_000);
+});
+
+/** What the page says in one half. */
+const half = (page: Page, name: "Red" | "Blue") =>
+  page.getByRole("group", { name: `Race of ${name}` });
+const car = async (page: Page, racer: number) => {
+  const found = (await race(page)).cars[racer];
+  if (!found) throw new Error("no such racer");
+  return found;
+};
+const steps = async (page: Page, count: number) => ticksPassed(page, await ticks(page), count);
+
+test("REQ-104 blue starts, the countdown holds both, and both drive at once and apart", async ({
+  page,
+}) => {
+  await toGrid(page);
+  await expect(page.getByRole("heading", { name: "City race for two" })).toBeVisible();
+  const grid = (await race(page)).cars;
+  expect(grid.map(({ vehicle, health, seat }) => [vehicle, health, seat])).toEqual([
+    ["hatchback", 100, "car"],
+    ["hatchback", 100, "car"],
+  ]);
+
+  // The page itself looks at each picture of the countdown: nobody moves before START.
+  const held = page.evaluate(async () => {
+    const { twoPlayers } = window.__game ?? {};
+    const cars = () => twoPlayers?.cars ?? [];
+    const from = cars();
+    const words = new Set<string>();
+    let moved = 0;
+    while (twoPlayers?.phase !== "running") {
+      cars().forEach(({ x, z }, at) => {
+        moved = Math.max(moved, Math.hypot(x - (from[at]?.x ?? 0), z - (from[at]?.z ?? 0)));
+      });
+      words.add(document.querySelector(".race-half.blue .race-word")?.textContent ?? "");
+      await new Promise(requestAnimationFrame);
+    }
+    return { moved, words: [...words].filter(Boolean).join() };
+  });
+  // A long press of Enter by blue starts the race for both.
+  await page.keyboard.down("Enter");
+  await phase(page, "countdown");
+  await page.keyboard.up("Enter");
+  // Red forwards, blue backwards.
+  await page.keyboard.down("KeyW");
+  await page.keyboard.down("ArrowDown");
+  const { moved, words } = await held;
+  expect(moved).toBe(0);
+  // On a slow machine too: the countdown waits for the pictures.
+  expect(words).toBe("5,4,3,2,1");
+
+  // The keys that are down count from START on.
+  await phase(page, "running");
+  await expect.poll(async () => (await car(page, RED)).speed).toBeGreaterThan(5);
+  await expect.poll(async () => (await car(page, BLUE)).speed).toBeLessThan(-2);
+  // Red has crossed the line, blue has not.
+  await expect.poll(async () => (await race(page)).racers.map(({ next }) => next)).toEqual([1, 0]);
+  await expect(half(page, "Red")).toContainText("Checkpoint 1/5");
+  await expect(half(page, "Blue")).toContainText("Start line");
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+
+  // Esc stops everything for both, and goes on with the keys that are down.
+  await page.keyboard.press("Escape");
+  await phase(page, "paused");
+  await expect(half(page, "Red")).toContainText("Paused");
+  await expect(half(page, "Blue")).toContainText("Paused");
+  const still = await race(page);
+  await page.waitForTimeout(500);
+  expect(await race(page)).toEqual(still);
+  await page.keyboard.press("Escape");
+  await phase(page, "running");
+  await expect.poll(async () => (await race(page)).seconds).toBeGreaterThan(still.seconds + 0.5);
+
+  // The checkpoint counts from the other side too, and only for who crosses it.
+  await page.keyboard.up("KeyW");
+  await page.keyboard.up("ArrowDown");
+  await beforeGate(page, RED, 1, { metres: 4, speed: 12, turned: true });
+  await expect.poll(async () => (await race(page)).racers.map(({ next }) => next)).toEqual([2, 0]);
+});
+
+test("REQ-104 a ram damages both, and after a wreck another car or a bicycle goes on", async ({
+  page,
+}) => {
+  await toStart(page, "&npc=1");
+  await expect
+    .poll(() => page.evaluate(() => window.__game?.loading), { timeout: 240_000 })
+    .toBe(0);
+  await beforeGate(page, BLUE, 0, { metres: -14 });
+  const stood = await car(page, BLUE);
+  await beforeGate(page, RED, 0, { metres: -4, speed: 22, health: 8 });
+  await expect.poll(async () => (await car(page, RED)).wreck).toBe(true);
+  const hit = await car(page, BLUE);
+  expect(hit.health).toBeLessThan(100);
+  // The ram pushes the car of blue.
+  await expect.poll(async () => apart(await car(page, BLUE), stood)).toBeGreaterThan(0.5);
+  await expect
+    .poll(async () =>
+      Number(await half(page, "Blue").getByRole("meter").last().getAttribute("aria-valuenow")),
+    )
+    .toBeLessThan(100);
+  // Red stands on foot beside the wreck, and no new car comes.
+  await expect.poll(async () => (await car(page, RED)).seat).toBe("walk");
+  expect(await page.evaluate(() => window.__game?.car.wreck)).toBeDefined();
+
+  // Blue gets out. Their car is not for red, although it stands empty.
+  await expect.poll(async () => Math.abs((await car(page, BLUE)).speed)).toBeLessThan(0.1);
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await car(page, BLUE)).seat).toBe("walk");
+  const { x, z, heading, walker } = await car(page, BLUE);
+  await put(page, "walker", { x: 2 * x - walker.x, z: 2 * z - walker.z, heading });
+  await steps(page, 30);
+  await page.keyboard.press("KeyF");
+  await steps(page, 60);
+  expect((await car(page, RED)).seat).toBe("walk");
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await car(page, BLUE)).seat).toBe("car");
+
+  // A car of the traffic stops before the car of blue. Red takes it, and its driver gets out.
+  const target = await stopOne(page);
+  const side = {
+    x: target.x + 2.2 * Math.cos(target.heading),
+    z: target.z - 2.2 * Math.sin(target.heading),
+  };
+  await put(page, "walker", { ...side, heading: target.heading });
+  await expect.poll(() => page.evaluate(() => window.__game?.take?.offers)).toBe("traffic");
+  await expect(half(page, "Red")).toContainText("Get in");
+  await page.keyboard.press("KeyF");
+  await expect.poll(async () => (await car(page, RED)).seat).toBe("car");
+  expect(await car(page, RED)).toMatchObject({ wreck: false });
+
+  // Out again, and onto a bicycle.
+  await page.keyboard.press("KeyF");
+  await expect.poll(async () => (await car(page, RED)).seat).toBe("walk");
+  const bike = await page.evaluate(() =>
+    window.__game?.bikes?.places.find(({ kind }) => kind === "station"),
+  );
+  if (!bike) throw new Error("no bicycle at the station");
+  await put(page, "walker", {
+    x: bike.x + 4.5 * Math.sin(bike.heading),
+    z: bike.z + 4.5 * Math.cos(bike.heading),
+    heading: bike.heading + Math.PI,
+  });
+  await steps(page, 30);
+  await page.keyboard.down("KeyW");
+  await expect.poll(async () => (await car(page, RED)).vehicle).toBe("bicycle");
+  await page.keyboard.up("KeyW");
+});
+
+/** The car of blue stands across the lane of the traffic, until a car waits before it. */
+async function stopOne(page: Page) {
+  const cars = () => page.evaluate(() => window.__game?.npc?.states.cars ?? []);
+  const tried = new Set<number>();
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const [next] = (await cars()).filter(
+      ({ id, speed, room }) => !tried.has(id) && speed > 3 && room > 60,
+    );
+    if (!next) {
+      await steps(page, 120);
+      continue;
+    }
+    tried.add(next.id);
+    const { x, z, heading } = next;
+    const pose = {
+      x: x + 25 * Math.sin(heading),
+      z: z + 25 * Math.cos(heading),
+      heading: heading + Math.PI / 2,
+    };
+    await page.evaluate((pose) => window.__game?.twoPlayers?.put(1, pose), pose);
+    for (let look = 0; look < 20; look++) {
+      await steps(page, 30);
+      const same = (await cars()).find(({ id }) => id === next.id);
+      if (!same) break;
+      if (same.speed < 0.2) return same;
+    }
+  }
+  throw new Error("no car of the traffic stopped");
+}
+
+test("REQ-105 blue opens the garage with their own key, and red takes the tank", async ({
+  page,
+}) => {
+  await toStart(page);
+  await expect
+    .poll(() => page.evaluate(() => window.__game?.loading), { timeout: 240_000 })
+    .toBe(0);
+  const garage = () => page.evaluate(() => window.__game?.garage);
+  // Blue stops beside the way of the tank, and gets out near the door.
+  const pose = { ...placeAt(HOUSE.length / 2 + 3, -4.4), heading: GARAGE.heading };
+  await page.evaluate((pose) => window.__game?.twoPlayers?.put(1, pose), pose);
+  await expect.poll(async () => (await garage())?.built).toBe(true);
+  await expect(half(page, "Blue")).toContainText("Get out");
+  await page.keyboard.press("Enter");
+  await expect(half(page, "Blue")).toContainText("Open the garage");
+  // E is the key of red, who is far away.
+  await page.keyboard.press("KeyE");
+  await steps(page, 30);
+  expect((await garage())?.phase).toBe("shut");
+  await page.keyboard.press("Backspace");
+  await expect.poll(async () => (await garage())?.phase).toBe("out");
+  await expect(half(page, "Blue")).not.toContainText("Open the garage");
+
+  await page.keyboard.press("KeyF");
+  await expect.poll(async () => (await car(page, RED)).seat).toBe("walk");
+  await put(page, "walker", { ...placeAt(TANK_OUT, 3), heading: GARAGE.heading });
+  await expect(half(page, "Red")).toContainText("Get in");
+  await page.keyboard.press("KeyF");
+  await expect.poll(async () => (await car(page, RED)).vehicle).toBe("tank");
+});
+
+test("REQ-104 both finish at night, their names and times stay, and they race again", async ({
+  page,
+}) => {
+  await toStart(page, "&time=night");
+  await throughAll(page, BLUE);
+  const first = (await race(page)).racers;
+  expect(first.map(({ status, laps }) => [status, laps])).toEqual([
+    ["racing", 0],
+    ["finished", 3],
+  ]);
+  await expect(half(page, "Blue")).toContainText("Finished!");
+  // Blue goes off the road, so red gets through.
+  const surfaceOf = () => page.evaluate(() => window.__game?.twoPlayers?.cars[1]?.onStreet);
+  await expect.poll(surfaceOf).toBe(false);
+  expect(apart(await car(page, BLUE), GATES[0] as (typeof GATES)[number])).toBeLessThan(80);
+  await throughAll(page, RED);
+  await phase(page, "results");
+
+  const result = page.getByRole("dialog");
+  await expect(result).toContainText("Blue wins!");
+  // The keys of the race write names now.
+  await result.getByRole("textbox", { name: "Name of Blue" }).fill("Zoë 🚲");
+  await result.getByRole("textbox", { name: "Name of Blue" }).press("Enter");
+  await result.getByRole("textbox", { name: "Name of Red" }).click();
+  await page.keyboard.type("wasd");
+  await page.keyboard.press("Enter");
+  await expect(result.getByRole("listitem")).toHaveCount(2);
+  await result.getByRole("button", { name: "Race again" }).click();
+
+  // A new page, a new city, and the start screen with the best times.
+  await phase(page, "grid");
+  const start = page.getByRole("dialog");
+  await expect(start.getByRole("listitem").first()).toContainText("Zoë 🚲");
+  await expect(start.getByRole("listitem").last()).toContainText("wasd");
+  await start.getByRole("button", { name: "Back to the city" }).click();
+  await page.waitForFunction(() => window.__ready === true && !window.__game?.twoPlayers);
+  await expect(page.locator(".race-half")).toHaveCount(0);
+});
+
+test("REQ-104 a small window says why the race is not possible", async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 560 });
+  await page.goto("./?race2&volume=0");
+  await expect(page.getByRole("alert")).toContainText("The window is too small");
+  await expect(page.getByRole("button", { name: "Start", exact: true })).toBeDisabled();
+  await page.setViewportSize({ width: 960, height: 640 });
+  await expect(page.getByRole("button", { name: "Start", exact: true })).toBeEnabled();
+});

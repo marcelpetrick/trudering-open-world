@@ -48,6 +48,8 @@ export interface BodySources {
   /** The player's figure. */
   readonly walker: () => Spot;
   readonly picnic: () => PicnicState;
+  /** REQ-104: the vehicles and the figures of the other players (others.ts). */
+  readonly others?: () => readonly Body[];
 }
 
 export type BodyKind = keyof BodySources;
@@ -61,27 +63,27 @@ export function blanketOf(picnic: PicnicState): Box | undefined {
 }
 
 const standing = (box: Box): Body => ({ ...box, speed: 0 });
+export const vehicleBox = ({ car: { x, z, heading, speed }, spec }: OwnVehicle): Body => ({
+  ...{ x, z, heading, speed, halfLength: spec.length / 2, halfWidth: spec.width / 2 },
+});
+export const figureBox = ({ x, z }: Spot): Body => ({
+  ...{ x, z, heading: 0, speed: 0, halfLength: RADIUS, halfWidth: RADIUS },
+});
 
 export function createBodies(sources: BodySources): BodiesNow {
   const kinds: Record<BodyKind, () => readonly Body[]> = {
     traffic: sources.traffic,
     wrecks: () => sources.wrecks().filter(({ low, flat }) => low && !flat),
-    vehicle() {
-      const { car, spec } = sources.vehicle();
-      const { x, z, heading, speed } = car;
-      return [{ x, z, heading, speed, halfLength: spec.length / 2, halfWidth: spec.width / 2 }];
-    },
+    vehicle: () => [vehicleBox(sources.vehicle())],
     parked: () => sources.parked().map(standing),
     police: sources.police,
     people: () => peopleBoxes(sources.people()),
-    walker() {
-      const { x, z } = sources.walker();
-      return [{ x, z, heading: 0, speed: 0, halfLength: RADIUS, halfWidth: RADIUS }];
-    },
+    walker: () => [figureBox(sources.walker())],
     picnic() {
       const blanket = blanketOf(sources.picnic());
       return blanket ? [standing(blanket)] : [];
     },
+    others: sources.others ?? (() => []),
   };
   return ({ without } = { without: [] }) =>
     (Object.keys(kinds) as BodyKind[])

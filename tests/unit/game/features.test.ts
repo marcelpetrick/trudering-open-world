@@ -13,6 +13,7 @@ import { crowdGovernor } from "../../../src/npc/governorFeature";
 import { streetLife } from "../../../src/npc/street/feature";
 import { subtitles } from "../../../src/ui/subtitlesFeature";
 import { policeFeature } from "../../../src/police/feature";
+import { twoPlayers } from "../../../src/modes/twoPlayers";
 import { races } from "../../../src/race/scene";
 import { busRiders } from "../../../src/riders/scene";
 import { installThrows } from "../../../src/throws/scene";
@@ -30,6 +31,7 @@ it("gives the same game to each feature, once and in the order of the list", () 
 
 it("takes the list of the game when it gets no other, each feature once", () => {
   const all = [
+    twoPlayers,
     installRampCheers,
     wildlife,
     subtitles,

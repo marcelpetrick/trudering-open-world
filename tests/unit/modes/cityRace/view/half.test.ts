@@ -11,7 +11,7 @@ import { createDivider } from "../../../../../src/modes/cityRace/view/divider";
 import { createHalf } from "../../../../../src/modes/cityRace/view/half";
 import { TEXTS } from "../../../../../src/modes/cityRace/view/texts";
 import { en } from "../../../../../src/text/en";
-import { setLanguage } from "../../../../../src/text/language";
+import { say, setLanguage } from "../../../../../src/text/language";
 import { words } from "../../../../../src/text/words";
 import { all, TestElement, textOf } from "../../../ui/testDom";
 
@@ -109,6 +109,40 @@ describe("the bar", () => {
     half.show({ ...RACING, seconds: 43 });
     half.show({ ...RACING, seconds: 43 });
     expect(writes).toEqual(["<43>"]);
+  });
+});
+
+it("shows nothing before the first picture of the race", () => {
+  const { half, root } = setup();
+  expect(root.hidden).toBe(true);
+  half.show(RACING);
+  expect(root.hidden).toBe(false);
+});
+
+describe("the display of the vehicle", () => {
+  const VEHICLE = { speed: 47.6, health: 63.4, boost: { share: 0.507, state: "active" } };
+
+  it("has the speed, the charge and the health of the vehicle, and is away on foot", () => {
+    const { half, part, said } = setup();
+    half.show(RACING);
+    expect(part("race-dash").hidden).toBe(true);
+    half.show({ ...RACING, vehicle: VEHICLE });
+    expect(part("race-dash").hidden).toBe(false);
+    expect(said("race-speed")).toBe("48km/h");
+    const meter = (name: string) => {
+      const { attributes, children } = part(`race-meter ${name}`);
+      const [fill] = children as [TestElement];
+      const label = ["role", "aria-label", "aria-valuenow"].map((key) => attributes.get(key));
+      return [...label, fill.style.width];
+    };
+    // The charge moves in steps of two percent.
+    expect(meter("boost")).toEqual(["meter", say().boost.charge, "50", "50%"]);
+    expect(meter("health")).toEqual(["meter", say().health.name, "63", "63%"]);
+    expect(part("race-dash").attributes.get("data-boost")).toBe("active");
+    half.show({ ...RACING, vehicle: { ...VEHICLE, boost: undefined } });
+    expect([meter("boost")[2], part("race-dash").attributes.get("data-boost")]).toEqual([
+      ...["0", "empty"],
+    ]);
   });
 });
 

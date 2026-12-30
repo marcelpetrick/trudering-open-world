@@ -514,8 +514,9 @@ describe("REQ-045 the open slots, which a feature fills from its own file", () =
     "checks",
     "wildlife",
     "governor",
+    "mode",
   ] as const;
-  const PICTURE_SLOTS = ["throws", "gauges", "subtitles", "race"] as const;
+  const PICTURE_SLOTS = ["throws", "gauges", "subtitles", "race", "mode"] as const;
 
   /** A game in which every open slot has work. */
   function full(options?: { scenes?: boolean }) {
@@ -534,13 +535,19 @@ describe("REQ-045 the open slots, which a feature fills from its own file", () =
     frame.step(STEP, 1, 0);
     expect(places(take())).toEqual([
       ...["input (honk)", "solids (boost)", "vehicles (riders)", "(riders) (throws)"],
-      ...["(throws) (race)", "police (checks)"],
+      ...["(throws) (race)", "arrestView (mode)", "police (checks)"],
       ...["people (wildlife)", "mix (governor)"],
     ]);
     frame.draw();
     const picture = take();
     expect(places(picture)).toEqual([
-      ...["effects (throws)", "dial (gauges)", "(gauges) (subtitles)", "(subtitles) (race)"],
+      ...[
+        "effects (throws)",
+        "dial (gauges)",
+        "(gauges) (subtitles)",
+        "(subtitles) (race)",
+        "(race) (mode)",
+      ],
     ]);
     // The contact shade needs the figure where it is drawn.
     expect(picture.indexOf("contact")).toBeGreaterThan(picture.indexOf("pose"));
@@ -551,11 +558,18 @@ describe("REQ-045 the open slots, which a feature fills from its own file", () =
     now.indoors = true;
     frame.step(STEP, 1, 0);
     expect(places(take())).toEqual([
-      ...["input (honk)", "(honk) (boost)", "vehicles (race)", "police (checks)", "mix (governor)"],
+      ...[
+        "input (honk)",
+        "(honk) (boost)",
+        "vehicles (race)",
+        "rooms (mode)",
+        "police (checks)",
+        "mix (governor)",
+      ],
     ]);
     frame.draw();
     expect(places(take())).toEqual([
-      ...["dial (gauges)", "(gauges) (subtitles)", "(subtitles) (race)"],
+      ...["dial (gauges)", "(gauges) (subtitles)", "(subtitles) (race)", "(race) (mode)"],
     ]);
   });
 
@@ -779,6 +793,26 @@ describe("REQ-104 one pass of the list for each step", () => {
 });
 
 describe("REQ-104 for whom a part runs", () => {
+  it("a player who joined later runs works of their own, and those of the game that they name", () => {
+    const { frame, players, blue, take } = two();
+    const second = players[1] as Player;
+    const [seen, world] = [vi.fn(), vi.fn()];
+    // The moment is one object whose values change.
+    const car = (now: PlayerMoment, whom: Player) => void seen({ ...now }, whom);
+    frame.own(second, { step: { car, solids: true }, picture: { world, pose: true } });
+    blue.view = "car";
+    frame.step(STEP, 1, 0);
+    const stepped = take();
+    expect(stepped.filter((name) => name.endsWith(" 1"))).toEqual(["solids 1"]);
+    expect(stepped).toEqual(expect.arrayContaining(["car 0", "solids 0", "walker 0", "people"]));
+    expect(seen.mock.calls).toEqual([[expect.objectContaining({ steps: 1, view: "car" }), second]]);
+    frame.draw();
+    const drawn = take();
+    expect(drawn.filter((name) => name.endsWith(" 1"))).toEqual(["pose 1"]);
+    expect(drawn).toContain("world 0");
+    expect(world).toHaveBeenCalledOnce();
+  });
+
   /** Two people, each with a view of their own. Every part writes down whom it gets. */
   function two() {
     const [red, blue] = [fakePlayer(0), fakePlayer(1)];

@@ -77,6 +77,37 @@ describe("an action that happens once", () => {
   });
 });
 
+describe("REQ-104 an action by its name, for a player with other keys", () => {
+  it("is held until it ends, and works once at the press", () => {
+    const enter = work();
+    actions.give("enter", enter);
+    actions.act("enter", true);
+    expect([calls(enter), [...actions.pressed]]).toEqual([[1, 0], ["enter"]]);
+    actions.act("enter", false);
+    expect([...actions.pressed]).toEqual([]);
+    actions.act("enter", true);
+    expect(enter.press).toHaveBeenCalledTimes(2);
+  });
+
+  it("gets one release for its press", () => {
+    const honk = work();
+    seat = "hatchback";
+    actions.give("honk", honk);
+    actions.act("honk", true);
+    expect(calls(honk)).toEqual([1, 0]);
+    actions.act("honk", false);
+    expect(calls(honk)).toEqual([1, 1]);
+  });
+
+  it("is only read when it is a way or a key without a row in the table", () => {
+    actions.act("forward", true);
+    actions.act("handbrake", true);
+    expect([...actions.pressed]).toEqual(["forward", "handbrake"]);
+    actions.act("forward", false);
+    expect([...actions.pressed]).toEqual(["handbrake"]);
+  });
+});
+
 describe("an action that is held", () => {
   let honk: ReturnType<typeof work>;
   beforeEach(() => {

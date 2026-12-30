@@ -4,7 +4,12 @@
 import { Group } from "three";
 import { expect, it, vi } from "vitest";
 import { FLIGHT_STEPS } from "../../../src/border/arc";
-import { createTakeCar, type TakeGame, type TakeOptions } from "../../../src/game/takeCar";
+import {
+  createLeftCars,
+  createTakeCar,
+  type TakeGame,
+  type TakeOptions,
+} from "../../../src/game/takeCar";
 import { FREE_ROAM } from "../../../src/modes/rules";
 import type { TakeableCar } from "../../../src/npc/simulation";
 import { asVehicle, fakeVehicle } from "../game/flatGame";
@@ -41,7 +46,8 @@ async function crossing(crossAt: number) {
       ...{ otherShapes: () => 0, porch: () => undefined, cancelCall: vi.fn(), placeCar: vi.fn() },
       police: lawOf({ holds: false, tookVehicle: false, empty: () => [], officers: () => [] }),
       breakables: { standVehicle: () => () => undefined, parkedCars: () => [] },
-      ...{ streetLife: undefined, makeOfMenu: () => undefined },
+      ...{ streetLife: undefined, makeOfMenu: () => undefined, left: createLeftCars() },
+      players: [{ play }],
       getIn: () => (play.mode = DRIVING),
     } as unknown as TakeOptions,
   );

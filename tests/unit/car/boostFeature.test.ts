@@ -68,8 +68,10 @@ function setup(spec: VehicleSpec = redHatchback, scenes = false) {
 
 describe("the key", () => {
   it.each([redHatchback, buggy, tank, bus, bicycle])("boosts $id while Shift is down", (spec) => {
-    const { shift, drive, reading, button } = setup(spec);
+    const { play, shift, drive, reading, button } = setup(spec);
     expect([drive(10), reading(), button()?.button]).toEqual([0, full, "boost"]);
+    // The display of a mode reads it from the pedal.
+    expect(play.boost?.reading).toEqual(full);
     shift(true);
     expect([drive(150), reading()]).toEqual([150, { share: 0.5, state: "active" }]);
     shift(false);

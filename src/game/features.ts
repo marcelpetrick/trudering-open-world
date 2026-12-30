@@ -30,7 +30,8 @@ import { streetLife } from "../npc/street/feature";
 import type { Solids } from "../plane/solids";
 import { policeFeature } from "../police/feature";
 import { busRiders } from "../riders/scene";
-import type { Rules } from "../modes/rules";
+import type { ModeOfNow, Rules } from "../modes/rules";
+import { twoPlayers } from "../modes/twoPlayers";
 import type { Player } from "../players/player";
 import type { PoliceScene } from "../police/scene";
 import type { WayHome } from "../police/sendHome";
@@ -53,6 +54,7 @@ import type { TestView } from "./debug";
 import type { Frame } from "./frame";
 import { installHonk } from "./honk";
 import type { LateQueue } from "./late";
+import type { Crew } from "./secondPlayer";
 
 export interface Game {
   /** The scenes of the tests run by hand. A feature that would change their pictures stays away. */
@@ -63,14 +65,17 @@ export interface Game {
   onPlayer(listener: (player: Player) => void): void;
   /** The rectangles of the canvas, one for each player. Ask each time: one may join later. */
   readonly views: readonly View[];
-  /** What the mode of now allows: ask when you need it, do not keep it. */
+  /** What the mode of now allows: the object stays, and its values change with the mode. */
   readonly rules: Rules;
+  /** REQ-104: the mode of now, and what one more player is made of (secondPlayer.ts). */
+  readonly mode: ModeOfNow;
+  readonly crew: Crew;
   /** Lets go of every key and touch control, before a dialog opens. */
   letGo(): void;
   /** Back to the start on foot, without the vehicle (REQ-100). */
   readonly wayHome: WayHome;
 
-  readonly frame: Pick<Frame, "give" | "now" | "load">;
+  readonly frame: Pick<Frame, "give" | "now" | "load" | "own">;
   readonly view: TestView;
   readonly guard: Pick<ReturnType<typeof createGuard>, "part" | "missing">;
   /** Loads parts after the first picture, one per idle turn. */
@@ -84,9 +89,9 @@ export interface Game {
 
   readonly scene: Scene;
   /** Builds the shaders of a group beside the game. It ends also when the graphics card is gone. */
-  compile(group: Object3D): Promise<void>;
+  readonly compile: (group: Object3D) => Promise<void>;
   /** Adds a late group to the scene once its shaders are built; the result takes it out. */
-  join(group: Object3D): () => void;
+  readonly join: (group: Object3D) => () => void;
   readonly effects: Pick<CarEffects, "puff" | "dust" | "bump">;
   /** The computer asks for calm: less motion, and quieter surprises. */
   calm(): boolean;
@@ -101,7 +106,7 @@ export interface Game {
   };
 
   /** The ground with the roads and the ramps (m). */
-  groundAt(x: number, z: number): number;
+  readonly groundAt: (x: number, z: number) => number;
   /** A view sees a car that stands there; houses in between do not count. */
   canSee(x: number, z: number): boolean;
   /** Houses and trunks on the ground, and as solids in the air. */
@@ -110,9 +115,9 @@ export interface Game {
   /** Everything solid that moves or can be moved. */
   readonly bodiesNow: BodiesNow;
   /** What a vehicle can run into. */
-  grid(): CarCollisionGrid;
+  readonly grid: () => CarCollisionGrid;
   /** The people and the traffic; undefined without them. A restart makes new ones: do not keep it. */
-  people(): NpcSimulation | undefined;
+  readonly people: () => NpcSimulation | undefined;
   /**
    * The people and the traffic for a part that attaches to them: `listener` gets the layer of now at
    * once, and each new one after a restart. Run it in the guard of the part (`part.run`).
@@ -147,6 +152,8 @@ export type Feature = (game: Game) => void;
 
 /** One line for each feature. */
 export const FEATURES: readonly Feature[] = [
+  // First: its rules hold for all that loads late.
+  twoPlayers,
   installRampCheers,
   wildlife,
   subtitles,

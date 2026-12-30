@@ -13,7 +13,7 @@ import {
   Group,
   Mesh,
   MeshBasicMaterial,
-  RingGeometry,
+  PlaneGeometry,
   Shape,
   Vector3,
   type Camera,
@@ -28,17 +28,39 @@ export const arrowLayer = (racer: number) => FIRST_LAYER + racer;
  * So high above the roof or the head of the racer (m): the eye looks down on it, so an arrow that
  * points away from the eye still shows its whole shape.
  */
-export const ARROW_ABOVE = 1.3;
+export const ARROW_ABOVE = 1;
 export const ARROW_COLOUR = 0x39ff14;
 const EDGE_COLOUR = 0x041a02;
 
 /** The arrow (m): half its length and widths, where the head begins, how thick it is, and its edge. */
 const SIZE = { long: 2, head: 1.05, shaft: 0.4, neck: -0.35, thick: 0.1, edge: 0.06 } as const;
 /** The halo of the night (m), and how strong it is in the middle. */
-const HALO = { radius: 2.3, light: 0.12, rings: 8 } as const;
+const HALO = { radius: 2.3, light: 0.12, parts: 24 } as const;
 /** From so far (m) the arrow has its own size; nearer to the eye it is smaller, but not below LEAST. */
-const FULL_FROM = 12;
-const LEAST = 0.3;
+const FULL_FROM = 15;
+const LEAST = 0.25;
+/**
+ * The arrow is never nearer than this (radians) to the line of the eye, where nobody could read it. One
+ * that points away from the eye lifts its tip, and one that points at the eye lowers it.
+ */
+const LEAST_ANGLE = 0.7;
+const UP = new Vector3(0, 1, 0);
+
+/** Turns a way out of the line of the eye. Both are 1 m long; `away` goes from the eye to the arrow. */
+function readable(way: Vector3, away: Vector3) {
+  const [along, limit] = [way.dot(away), Math.cos(LEAST_ANGLE)];
+  const over = Math.abs(along) - limit;
+  if (over <= 0) return;
+  const side = Math.sign(along);
+  // What the eye sees of it, and more and more of "up" or "down" the less that is.
+  way
+    .addScaledVector(away, -along)
+    .addScaledVector(UP, (side * over) / (1 - limit))
+    .addScaledVector(away, -way.dot(away))
+    .normalize();
+  way.multiplyScalar(Math.sin(LEAST_ANGLE)).addScaledVector(away, side * limit);
+}
+
 /** The share of the depth that the arrow takes, at the very front. */
 const FRONT = 0.05;
 
@@ -83,14 +105,18 @@ function edge(): BufferGeometry {
   return painted(hull, EDGE_COLOUR, () => 1);
 }
 
-/** A round glow that gets darker to its rim. */
+/**
+ * A round glow that gets darker to its rim. It is a square, as a ring would be one more shape of three.js
+ * in the code that loads at the start.
+ */
 function halo(): BufferGeometry {
-  const { radius, light, rings } = HALO;
-  const disc = new RingGeometry(0, radius, 32, rings);
+  const { radius, light, parts } = HALO;
+  const disc = new PlaneGeometry(2 * radius, 2 * radius, parts, parts);
   const places = disc.getAttribute("position");
   const paint = new Color(ARROW_COLOUR);
   const colours = Array.from({ length: places.count }, (_, corner) => {
-    const share = 1 - Math.hypot(places.getX(corner), places.getY(corner)) / radius;
+    const away = Math.hypot(places.getX(corner), places.getY(corner)) / radius;
+    const share = Math.max(1 - away, 0);
     return paint.toArray().map((part) => part * light * share * share);
   });
   return disc.setAttribute("color", new Float32BufferAttribute(colours.flat(), 3));
@@ -126,7 +152,7 @@ export function createArrow(racer: number, materials: ArrowMaterials) {
     mesh.renderOrder = 20 + index;
     mesh.frustumCulled = false;
   });
-  const target = new Vector3();
+  const [target, away] = [new Vector3(), new Vector3()];
   return {
     group,
     /**
@@ -145,7 +171,9 @@ export function createArrow(racer: number, materials: ArrowMaterials) {
       // It rolls about its way, so that the eye sees its flat side.
       group.up.subVectors(camera.position, group.position);
       group.scale.setScalar(Math.max(group.up.length() / FULL_FROM, LEAST));
-      group.lookAt(target.set(to.x, to.y, to.z));
+      target.set(to.x, to.y, to.z).sub(group.position).normalize();
+      readable(target, away.copy(group.up).negate().normalize());
+      group.lookAt(target.add(group.position));
       glow.visible = night;
       glow.quaternion.copy(group.quaternion).invert().multiply(camera.quaternion);
     },

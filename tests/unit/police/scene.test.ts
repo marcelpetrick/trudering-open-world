@@ -48,6 +48,7 @@ function setup({
   const overrun = vi.fn();
   const now = { simulation: { alarm, wreckRoom }, overrun };
   const options = { policeChases: true, arrestScene: true };
+  const rules = { police: true };
   const cars = { step: vi.fn(), poses };
   cars.step.mockImplementation((phase: string) => (phase === "idle" ? [undefined] : cars.poses));
   const begin = vi.fn();
@@ -73,7 +74,7 @@ function setup({
       ...game,
       ...{ npcs, level, knock, dismount, watch: watched, sight: { canSee } },
       solids: { prepare: prepare ?? vi.fn(), touch: () => (solid ? 1 : 0) },
-      gameOptions: { current: options },
+      ...{ gameOptions: { current: options }, rules },
     } as never,
     (parts || {}) as unknown as PoliceParts,
   );
@@ -91,7 +92,7 @@ function setup({
   };
   return {
     ...{ ...game, police, alarm, options, cars, stage, model, banner, watched, level, knock },
-    ...{ dismount, canSee, everybody, alert, until, begin, npcs, wreckRoom, overrun },
+    ...{ dismount, canSee, everybody, alert, until, begin, npcs, wreckRoom, overrun, rules },
   };
 }
 
@@ -121,6 +122,18 @@ describe("REQ-104 the case of each player", () => {
     );
     expect([other.atTank, other.custody]).toEqual([undefined, undefined]);
     expect([other.empty(), other.officers()]).toEqual([[], []]);
+  });
+
+  it("chases nobody where the rules have no police", () => {
+    const { police, alert, rules } = setup();
+    rules.police = false;
+    alert();
+    police.step();
+    police.alarm();
+    expect(police.patrol?.phase).toBe("idle");
+    rules.police = true;
+    police.alarm();
+    expect(police.patrol?.phase).toBe("chasing");
   });
 
   it("holds nobody without the lanes of the streets", () => {

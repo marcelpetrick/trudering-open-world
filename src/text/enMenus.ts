@@ -404,6 +404,11 @@ export const enMenus = {
     },
   },
   /** The dialog with the player's own keys (REQ-106). */
+  twoPlayers: {
+    legend: "Two players",
+    open: "Race for two in the city",
+    note: "Red and blue race at one keyboard in a split picture. The page loads anew for it.",
+  },
   keys: {
     title: "Own keys",
     legend: "Keys",

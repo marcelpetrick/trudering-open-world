@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/**
+ * REQ-104: the keys of red and blue on one keyboard. While it runs, this reader stands before every
+ * other one of the page: a key of the race goes to its racer, and no other key does anything in the
+ * game. It loads with the race.
+ */
+import type { LiveActions } from "../game/actions";
+import { ACTIVATE } from "./keys";
+import { ownKeys } from "./keyStore";
+import type { OwnId } from "./keyTable";
+
+export const RACE_SETS = ["red", "blue"] as const;
+export type RaceSet = (typeof RACE_SETS)[number];
+
+export interface RaceKeysOptions {
+  /** A key of a racer goes down or up; a key that repeats is told once. */
+  readonly key: (set: RaceSet, id: OwnId, isDown: boolean) => void;
+  /** Esc. True when the race does something with it; else it stays with the page. */
+  readonly pause: () => boolean;
+  /** No key is down any more: the window has lost the focus, or nobody sees it. */
+  readonly lost: () => void;
+}
+
+/** Somebody types a name, and the page has to get the letters. */
+const typing = ({ target }: Event) => target instanceof HTMLInputElement;
+/** Enter and Space press a button that has the focus. */
+const pressesButton = ({ target, code }: KeyboardEvent) =>
+  target instanceof HTMLButtonElement && ACTIVATE.some((key) => key === code);
+
+export function createRaceKeys(page: Window, { key, pause, lost }: RaceKeysOptions) {
+  /** The keys that are down, and what each of them does. */
+  const down = new Map<string, readonly [set: RaceSet, id: OwnId]>();
+  const stop = new AbortController();
+  const options = { capture: true, signal: stop.signal };
+
+  function press(event: KeyboardEvent) {
+    const { code, repeat } = event;
+    if (typing(event) || pressesButton(event)) return;
+    if (code === "Escape") {
+      if (!repeat && !pause()) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      return;
+    }
+    // The browser keeps its own keys, and the sound has one key for all.
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (ownKeys().actionOf("red", code) === "sound") return;
+    event.stopImmediatePropagation();
+    for (const set of RACE_SETS) {
+      const id = ownKeys().actionOf(set, code) as OwnId | undefined;
+      if (!id) continue;
+      // The page neither scrolls nor goes back.
+      event.preventDefault();
+      if (repeat || down.has(code)) return;
+      down.set(code, [set, id]);
+      key(set, id, true);
+      return;
+    }
+  }
+  function release({ code }: KeyboardEvent) {
+    const held = down.get(code);
+    if (!held) return;
+    down.delete(code);
+    key(...held, false);
+  }
+  function letGo() {
+    for (const code of [...down.keys()]) release({ code } as KeyboardEvent);
+    lost();
+  }
+
+  page.addEventListener("keydown", press, options);
+  page.addEventListener("keyup", release, options);
+  page.addEventListener("blur", letGo, options);
+  page.document.addEventListener(
+    "visibilitychange",
+    () => {
+      if (page.document.hidden) letGo();
+    },
+    options,
+  );
+  return {
+    /** What a racer holds down now. */
+    held: (set: RaceSet): readonly OwnId[] =>
+      [...down.values()].flatMap(([one, id]) => (one === set ? [id] : [])),
+    /** The page has its keys again. */
+    stop: () => {
+      stop.abort();
+    },
+  };
+}
+export type RaceKeys = ReturnType<typeof createRaceKeys>;
+
+/** Those that work once at the press: a key that is still down when the race goes on does not count. */
+const ONCE: ReadonlySet<OwnId> = new Set(["enter", "use"]);
+
+/** Hands the keys of a racer to their player; the key of the boost also runs on foot (A-412). */
+export function steer(actions: Pick<LiveActions, "act">, id: OwnId, isDown: boolean) {
+  actions.act(id, isDown);
+  if (id === "boost") actions.act("run", isDown);
+}
+
+/** The race goes on: what the racer holds down since before counts from here on. */
+export function resume(actions: Pick<LiveActions, "act">, held: readonly OwnId[]) {
+  for (const id of held) if (!ONCE.has(id)) steer(actions, id, true);
+}

@@ -57,12 +57,23 @@ interface Left {
 }
 
 /** REQ-101: a bicycle that the player rides, and their own vehicle, which waits for them. */
-interface Loan {
+export interface Loan {
   readonly bicycle: VehicleModel;
   readonly own: Left;
   /** Gets the pose in which the player left it; none when they changed it for another vehicle. */
   readonly back: (pose: CarPose | undefined) => void;
 }
+
+/** REQ-104: what stands in the street of all players. Whoever comes may take it. */
+export const createLeftCars = () => ({
+  cars: [] as readonly Left[],
+  loans: new Set<Loan>(),
+  /** The models that were made for a taking: they go when nobody has them any more. */
+  made: new Set<VehicleModel>(),
+  /** One player may take each of them; the rule for more of them comes with secondPlayer.ts. */
+  mayTake: (() => true) as (vehicle: VehicleModel, who: Pick<Player, "play">) => boolean,
+});
+export type LeftCars = ReturnType<typeof createLeftCars>;
 
 type Kind = "left" | "traffic" | "parked" | "police";
 
@@ -87,7 +98,7 @@ interface Waiting {
 }
 
 export interface TakeGame {
-  readonly rules: Pick<Rules, "newCarAfterWreck">;
+  readonly rules: Pick<Rules, "newCarAfterWreck" | "clearsCars">;
   /** REQ-104: the player who takes the cars. */
   readonly who: Who;
   readonly guard: Pick<ReturnType<typeof createGuard>, "part">;
@@ -107,6 +118,8 @@ export interface TakeOptions {
   readonly group: Group;
   /** REQ-104: who takes the cars. */
   readonly who: Pick<Player, "play">;
+  readonly players: readonly Player[];
+  readonly left: LeftCars;
   readonly police: {
     of(
       who: Pick<Player, "play">,
@@ -136,21 +149,19 @@ const isLeft = (car: TakenCar | Left): car is Left => "vehicle" in car;
 
 export function createTakeCar(game: TakeGame, options: TakeOptions) {
   const { play, npcs } = game;
-  const { breakables, streetLife, group } = options;
+  const { breakables, streetLife, group, players, left } = options;
+  const { made } = left;
   const police = options.police.of(options.who);
   const { insideFootprint } = game.world.collider;
-  let left: readonly Left[] = [];
   let loan: Loan | undefined;
-  /** The models that were made here: they go when nobody has them any more. */
-  const made = new Set<VehicleModel>();
   let waiting: Waiting | undefined;
   let target: Target | undefined;
   const part = game.guard.part("taking cars", {
     off() {
       // The driver does not wait for ever beside a car that nobody takes.
-      const left = waiting;
+      const wait = waiting;
       waiting = target = undefined;
-      left?.people.letGo(left.target.id, game.who);
+      wait?.people.letGo(wait.target.id, game.who);
     },
     restart: () => undefined,
   });
@@ -198,8 +209,10 @@ export function createTakeCar(game: TakeGame, options: TakeOptions) {
     },
   };
   const leftOnes = () =>
-    left
-      .filter(({ session }) => session.wreck === undefined)
+    left.cars
+      .filter(
+        ({ session, vehicle }) => session.wreck === undefined && left.mayTake(vehicle, options.who),
+      )
       .map((car, id): Target => ({ kind: "left", id, box: car.box, car }));
 
   /**
@@ -249,7 +262,7 @@ export function createTakeCar(game: TakeGame, options: TakeOptions) {
   /** It is none of the left ones any more. */
   function forget(one: Left) {
     one.clear();
-    left = left.filter((other) => other !== one);
+    left.cars = left.cars.filter((other) => other !== one);
   }
 
   /** This one is the vehicle of the player from now on. */
@@ -265,7 +278,7 @@ export function createTakeCar(game: TakeGame, options: TakeOptions) {
   function change(vehicle: VehicleModel, session: CarSession) {
     options.cancelCall();
     const before = leave();
-    if (!police.tookVehicle) left = [...left, before];
+    if (!police.tookVehicle) left.cars = [...left.cars, before];
     seat(vehicle, session);
   }
 
@@ -309,25 +322,32 @@ export function createTakeCar(game: TakeGame, options: TakeOptions) {
     } else if (waiting.out >= SIT_DOWN) take(wanted);
   }
 
+  /** All vehicles without a driver. */
+  const standing = (): readonly Left[] => [...left.cars, ...[...left.loans].map(({ own }) => own)];
+  function endLoan(ended: Loan): Loan {
+    loan = play.parked = undefined;
+    left.loans.delete(ended);
+    ended.own.clear();
+    return ended;
+  }
+
   /** The left cars that are too many or that somebody has again, and the models that nobody has. */
   function tidy() {
     if (loan && loan.bicycle !== play.vehicle) {
       // The player has chosen another vehicle in the menu: it takes the place of the own one.
-      const { own, back } = loan;
-      loan = play.parked = undefined;
-      own.clear();
+      const { own, back } = endLoan(loan);
       if (own.vehicle !== play.vehicle) group.remove(own.vehicle.root);
       back(undefined);
     }
-    for (const one of left) if (one.vehicle === play.vehicle) forget(one);
-    const many = left.filter(({ stays }) => !stays);
+    for (const one of left.cars) if (one.vehicle === play.vehicle) forget(one);
+    const many = game.rules.clearsCars ? left.cars.filter(({ stays }) => !stays) : [];
     for (const one of carsToGo(many, play.walker, game.sight.canSee)) {
       forget(one);
       group.remove(one.vehicle.root);
     }
     for (const model of made) {
-      if (model === play.vehicle || model === loan?.own.vehicle) continue;
-      if (left.some(({ vehicle }) => vehicle === model)) continue;
+      if (players.some((one) => one.play.vehicle === model)) continue;
+      if (standing().some(({ vehicle }) => vehicle === model)) continue;
       made.delete(model);
       model.root.removeFromParent();
       // The menu has freed it already when it gave another vehicle for it; a second time does nothing.
@@ -341,7 +361,7 @@ export function createTakeCar(game: TakeGame, options: TakeOptions) {
     if (!game.rules.newCarAfterWreck || wreck === undefined || wreck < WRECK_SECONDS - 0.5) return;
     const { length, width } = play.vehicle.spec;
     const spawn = { ...options.carSpawn, halfLength: length / 2, halfWidth: width / 2 };
-    const there = left.find(({ box }) => boxContact(spawn, box));
+    const there = left.cars.find(({ box }) => boxContact(spawn, box));
     if (!there) return;
     if (there.session.wreck === undefined) pickUp(there);
     else {
@@ -386,12 +406,14 @@ export function createTakeCar(game: TakeGame, options: TakeOptions) {
       made.add(vehicle);
       group.add(vehicle.root);
       const clear = breakables.standVehicle(box);
-      left = [...left, { vehicle, session: newCarSession(pose), box, clear, stays: true }];
+      const session = newCarSession(pose);
+      left.cars = [...left.cars, { vehicle, session, box, clear, stays: true }];
     },
     /** REQ-101: the player rides this bicycle now; `back` hears where they leave it. */
     borrow(bicycle: VehicleModel, pose: CarPose, back: Loan["back"]) {
       options.cancelCall();
       loan = { bicycle, own: leave(), back };
+      left.loans.add(loan);
       play.parked = loan.own.session;
       seat(bicycle, newCarSession(pose));
       options.getIn();
@@ -399,10 +421,8 @@ export function createTakeCar(game: TakeGame, options: TakeOptions) {
     /** The player is on foot or in the air: a borrowed bicycle stays, and theirs is the own vehicle. */
     giveBack() {
       if (loan?.bicycle !== play.vehicle) return;
-      const { bicycle, own, back } = loan;
       const pose = poseOf(play.car);
-      loan = play.parked = undefined;
-      own.clear();
+      const { bicycle, own, back } = endLoan(loan);
       group.remove(bicycle.root);
       seat(own.vehicle, own.session);
       back(pose);
@@ -426,14 +446,14 @@ export function createTakeCar(game: TakeGame, options: TakeOptions) {
     },
     /** The vehicles that stand without the player, for the shade under them. */
     get left(): readonly Left[] {
-      return loan ? [...left, loan.own] : left;
+      return standing();
     },
     /** For the tests. */
     get state() {
       return {
         offers: target?.kind,
         waits: waiting?.target.id,
-        left: left.map(({ box, vehicle, session }) => ({
+        left: left.cars.map(({ box, vehicle, session }) => ({
           ...poseOf(box),
           vehicle: vehicle.spec.id,
           health: session.damage.health,

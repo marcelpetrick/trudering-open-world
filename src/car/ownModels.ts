@@ -7,11 +7,12 @@
  */
 import type { Group, Object3D } from "three";
 import type { Play } from "../game/play";
+import { allAtOnce } from "../guard/steps";
 import { colourOf, type CarColour, type ColourId } from "../missions/paint";
 import { markMovers } from "../shadows";
 import { newCarSession, type CarPose } from "./session";
 import type { VehicleModel } from "./vehicleModel";
-import { createVehicleModel, type EarlyVehicleId } from "./vehicles";
+import { buildVehicle, type EarlyVehicleId } from "./vehicles";
 
 export interface OwnModelsOptions {
   /** The vehicles of the players are in it. */
@@ -38,7 +39,7 @@ export function createOwnModels({ group, compile, heightAt }: OwnModelsOptions) 
       const name = `${owner} ${id}`;
       let vehicle = models.get(name);
       if (!vehicle) {
-        vehicle = createVehicleModel(id);
+        vehicle = allAtOnce(buildVehicle(id));
         models.set(name, vehicle);
         markMovers(vehicle.root);
         await compile(vehicle.root);

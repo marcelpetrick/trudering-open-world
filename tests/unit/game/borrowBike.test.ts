@@ -7,25 +7,28 @@ import { createCarCollisionGrid, collideCar } from "../../../src/car/collision";
 import { redHatchback } from "../../../src/car/spec";
 import type { VehicleModel } from "../../../src/car/vehicleModel";
 import { createCharacter } from "../../../src/character";
-import { openBikes, type BorrowHost } from "../../../src/game/borrowBike";
+import { openBikes, type BorrowHost, type Rider } from "../../../src/game/borrowBike";
 import { bikesToBorrow } from "../../../src/game/borrowNear";
 import type { Game } from "../../../src/game/features";
-import type { Moment, Work } from "../../../src/game/frame";
+import type { PlayerMoment, Work } from "../../../src/game/frame";
 import { START_MODE, type ModeState } from "../../../src/game/mode";
-import { createTakeCar } from "../../../src/game/takeCar";
+import { createLeftCars, createTakeCar } from "../../../src/game/takeCar";
+import type { Play } from "../../../src/game/play";
 import type { Place } from "../../../src/missions/places";
+import { FREE_ROAM } from "../../../src/modes/rules";
+import type { Player } from "../../../src/players/player";
 import { createBreakables } from "../../../src/street/breakables";
 import { createBreakScene } from "../../../src/street/breakScene";
 import { emptyStreetLife } from "../../../src/street/furniture";
 import { soloView } from "../../../src/views/view";
-import { gameOfOne, lawOf } from "./players";
+import { DRIVING as RIDE, flatPerson } from "../players/people";
+import { fakePlayer, gameOfOne, lawOf } from "./players";
 import { asVehicle, fakeVehicle, flatGame, GROUND, heightAt } from "./flatGame";
 
 vi.setConfig({ testTimeout: 60_000 });
 beforeEach(() => vi.stubGlobal("matchMedia", () => ({ matches: false })));
 afterEach(() => vi.unstubAllGlobals());
 
-const RIDE: ModeState = { ground: "car", flying: false };
 const SCHOOLS = [-120, 0, 120].map((x) => ({ kind: "school", x, z: 9, visit: { x, z: 9 } }));
 
 async function open({ roads = true, calm = false } = {}) {
@@ -61,7 +64,7 @@ async function open({ roads = true, calm = false } = {}) {
       placeCar: () => {
         play.vehicle.place(play.car, heightAt, 0);
       },
-      who: base,
+      ...{ who: base, players: [{ play } as Player], left: createLeftCars() },
       police: lawOf({
         holds: false,
         tookVehicle: false,
@@ -83,19 +86,17 @@ async function open({ roads = true, calm = false } = {}) {
     zs: Float64Array.of(0, 0),
     edges: [{ a: 0, b: 1, crossing: false, length: 400 }],
   };
+  const riders: Rider[] = [];
   const host: BorrowHost = {
-    ...{ taking, breakables, places: SCHOOLS as unknown as Place[], start: { x: 0, z: 300 } },
-    getOff: () => {
-      play.walker = { ...play.walker, x: play.car.x, z: play.car.z };
-      setMode(START_MODE);
-    },
-    ...{ doors: () => [], strolls: () => state.strolls && play.mode.ground === "walk" },
+    ...{ riders, breakables, places: SCHOOLS as unknown as Place[], start: { x: 0, z: 300 } },
+    doors: () => [],
   };
   const ride = vi.fn();
+  const compile = vi.fn(() => Promise.resolve());
   const game = gameOfOne({
     ...{ play, guard: base.parts, groundAt: heightAt, canSee: () => state.seen, calm: () => calm },
     ...{ camera: new Object3D(), grid: () => breakables.grid, street: emptyStreetLife() },
-    ...{ lanes: { walk }, audio: { ride }, compile: () => Promise.resolve() },
+    ...{ lanes: { walk }, audio: { ride }, compile },
     place: () => ({
       ...(play.mode.ground === "car" ? play.car : play.walker),
       state: state.indoors ? "inside" : "foot",
@@ -117,11 +118,20 @@ async function open({ roads = true, calm = false } = {}) {
       },
     },
   });
+  riders.push({
+    player: game.players[0] as Player,
+    taking,
+    getOff: () => {
+      play.walker = { ...play.walker, x: play.car.x, z: play.car.z };
+      setMode(START_MODE);
+    },
+    strolls: () => state.strolls && play.mode.ground === "walk",
+  });
   await openBikes(game, host);
   const run = (list: "step" | "picture", steps = 1) => {
-    const work = slots.get(`${list} bikes`);
+    const work = slots.get(`${list} bikes`) as Work<"view"> | undefined;
     work?.guard?.run(() => {
-      work.run({ steps } as Moment);
+      work.run({ steps } as PlayerMoment, soloView(game));
     }, undefined);
   };
   const shown = () => {
@@ -157,7 +167,7 @@ async function open({ roads = true, calm = false } = {}) {
   };
   return {
     ...{ ...base, own, breakables, taking, state, group, scene, slots, ride, setMode, game },
-    ...{ run, shown, bike, at, board, leaveAt },
+    ...{ run, shown, bike, at, board, leaveAt, host, compile },
   };
 }
 type Shown = Partial<Pick<NonNullable<Window["__game"]>, "bikes">>;
@@ -339,6 +349,97 @@ describe("REQ-101 a bicycle to borrow", () => {
     run("step");
     expect(shown().moved).toEqual([1, 2, 3, 4, 5, 6]);
     expect(bike(0).home).toBe(true);
+  });
+});
+
+describe("REQ-104 two riders", () => {
+  /** Blue joins when the bicycles are there already. */
+  function join({ game, host, own, group }: All) {
+    const { play, flat } = flatPerson(1);
+    const taking = {
+      ...{ waits: false, giveBack: vi.fn() },
+      borrow: vi.fn<Rider["taking"]["borrow"]>((bicycle) => {
+        play.vehicle = bicycle;
+        play.mode = RIDE;
+      }),
+    };
+    const place = () => ({ ...play.walker, state: "foot" });
+    const player = fakePlayer(1, { play, place });
+    const strolls = vi.fn(() => play.mode.ground === "walk");
+    const getOff = vi.fn();
+    (game.players as Player[]).push(player);
+    const rider: Rider = { player, taking, getOff, strolls };
+    host.riders.push(rider);
+    return { play, flat, taking, getOff, strolls, own, group };
+  }
+  const walkTo = (all: All, play: Play, index: number, metres: number) => {
+    const { x, z, heading } = all.bike(index);
+    const reach = metres + 0.75;
+    play.walker = {
+      ...play.walker,
+      ...{ x: x + reach * Math.sin(heading), z: z + reach * Math.cos(heading) },
+    };
+    all.run("step");
+  };
+  /** The bicycle of blue is built in turns. */
+  const built = async (all: All, compile: ReturnType<typeof vi.fn>) => {
+    all.run("step");
+    await vi.waitFor(() => expect(compile).toHaveBeenCalledOnce());
+    await Promise.resolve();
+  };
+
+  it("each sits on a model of their own, and both ride at once", async () => {
+    const all = await open();
+    const blue = join(all);
+    all.compile.mockClear();
+    await built(all, all.compile);
+    all.board(1);
+    for (const metres of [30, 5, 3.5, 1]) walkTo(all, blue.play, 4, metres);
+    expect(blue.taking.borrow).toHaveBeenCalledOnce();
+    const [bicycle, at, back] = blue.taking.borrow.mock.calls[0] ?? [];
+    expect(at).toMatchObject({ x: all.bike(4).x, z: all.bike(4).z });
+    expect(bicycle).not.toBe(all.play.vehicle);
+    expect([bicycle?.spec.id, all.play.vehicle.spec.id]).toEqual(["bicycle", "bicycle"]);
+    expect([all.shown().riding, all.breakables.standingCars().length]).toEqual([1, 10]);
+    // It stands where blue leaves it.
+    back?.({ x: 30, z: 60, heading: 0 });
+    expect(all.bike(4)).toMatchObject({ x: 30, z: 60, home: false });
+  });
+
+  it("nobody takes the bicycle under the other one, and a new rider waits for the model", async () => {
+    const all = await open();
+    const blue = join(all);
+    all.compile.mockClear();
+    for (const metres of [30, 5, 3.5, 1]) walkTo(all, blue.play, 4, metres);
+    expect(blue.taking.borrow).not.toHaveBeenCalled();
+    await built(all, all.compile);
+    all.board(1);
+    for (const metres of [30, 5, 3.5, 1]) walkTo(all, blue.play, 1, metres);
+    // The next one in the row is free.
+    const [, at] = blue.taking.borrow.mock.calls[0] ?? [];
+    expect(all.shown().riding).toBe(1);
+    expect(Math.hypot((at?.x ?? 0) - all.bike(1).x, (at?.z ?? 0) - all.bike(1).z)).toBeGreaterThan(
+      0.3,
+    );
+  });
+
+  it("an error puts those on foot who ride, and only them (REQ-080)", async () => {
+    const all = await open();
+    const blue = join(all);
+    all.board(1);
+    all.parts.breakNext("bicycles to borrow");
+    all.run("step");
+    expect([all.play.mode, blue.getOff.mock.calls.length]).toEqual([START_MODE, 0]);
+  });
+
+  it("who has a wreck may ride where no new car comes", async () => {
+    const all = await open();
+    all.play.session = { ...all.play.session, wreck: 1 };
+    all.board(1);
+    expect(all.play.mode.ground).toBe("walk");
+    Object.assign(all.game, { rules: { ...FREE_ROAM, newCarAfterWreck: false } });
+    all.board(1);
+    expect(all.play.mode).toEqual(RIDE);
   });
 });
 

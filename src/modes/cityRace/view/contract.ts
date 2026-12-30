@@ -65,6 +65,17 @@ export interface HudState {
   /** This racer is done, and the other one still races. */
   readonly waiting: boolean;
   readonly prompts: readonly PromptId[];
+  /** The vehicle that this racer sits in. */
+  readonly vehicle?: VehicleView | undefined;
+}
+
+export interface VehicleView {
+  /** In km/h. */
+  readonly speed: number;
+  /** From 0 to 100 percent. */
+  readonly health: number;
+  /** The charge of the boost, from 0 to 1; undefined for a vehicle without one. */
+  readonly boost?: { readonly share: number; readonly state: string } | undefined;
 }
 
 /** One line of the end: the number of the racer (0 is red), and no place and time for who gave up. */

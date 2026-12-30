@@ -32,6 +32,8 @@ export const FULL_BOOST: BoostState = { charge: BOOST.full, active: false, locke
 export interface BoostPedal {
   /** A finger holds the touch button. That is full gas too: one thumb cannot hold two buttons. */
   readonly gas: boolean;
+  /** What the display shows of the charge. */
+  readonly reading: ReturnType<typeof boostReading>;
   /** One step at the wheel: the input, with the boost while it runs. */
   step(car: CarState, input: CarInput): CarInput;
 }

@@ -6,7 +6,9 @@
  * action that is held gets exactly one release for its press, whatever ends it.
  */
 import { ownKeys } from "../input/keyStore";
+import type { OwnId } from "../input/keyTable";
 import {
+  ACTIONS,
   actionOfButton,
   rowOf,
   spotsOf,
@@ -145,6 +147,19 @@ export function createActions({ seat, held: caught }: ActionsOptions) {
       }
       pressed.delete(code);
       lift(code);
+    },
+    /**
+     * REQ-104: an action by its name, for a player whose keys are not those of a player alone
+     * (src/input/raceKeys.ts). The rules of input.ts find the name among the pressed keys.
+     */
+    act(id: OwnId, down: boolean) {
+      if (!down) {
+        pressed.delete(id);
+        lift(id);
+        return;
+      }
+      pressed.add(id);
+      if (id in ACTIONS && rowOf(id as ActionId).press !== "read") begin(id as ActionId, id);
     },
     touch(button: TouchButton, down: boolean) {
       const id = actionOfButton(button);

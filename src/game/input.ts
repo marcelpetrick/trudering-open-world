@@ -34,8 +34,12 @@ export interface KeyHolder {
 
 const clampUnit = (value: number) => Math.min(1, Math.max(-1, value));
 
-/** True while a key of the action is down, one that the player chose or a standard one (REQ-106). */
+/**
+ * True while a key of the action is down, one that the player chose or a standard one (REQ-106), or
+ * while the race says so by its name (REQ-104).
+ */
 const any = (pressed: ReadonlySet<string>, id: OwnId) =>
+  pressed.has(id) ||
   ownKeys()
     .keysOf("alone", id)
     .some((code) => pressed.has(code));

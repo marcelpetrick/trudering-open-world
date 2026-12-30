@@ -23,6 +23,7 @@ import {
 } from "../../../src/game/vehicles";
 import type { Play } from "../../../src/game/play";
 import { STEP } from "../../../src/game/walker";
+import { FREE_ROAM } from "../../../src/modes/rules";
 import type { Solids } from "../../../src/plane/solids";
 import type { RoadSurface } from "../../../src/roads/height";
 import { say } from "../../../src/text/language";
@@ -153,7 +154,7 @@ function setup(from: Setup = {}) {
     },
     npcs: { now, of: (read: (all: unknown) => unknown[]) => (now ? read(now) : []) },
     gameOptions: { current: { carDamage: true } },
-    rules: { repair: true, newCarAfterWreck: true, ...from.rules },
+    rules: { ...FREE_ROAM, ...from.rules },
   };
   const driving = createDriving(game as unknown as DrivingGame, parts as unknown as DrivingOptions);
   const vehicles = createVehicles(
@@ -465,6 +466,12 @@ describe("what the vehicle runs into", () => {
       roof("traffic", 7),
     );
     expect(landing([], [], [{ ...at, height: 1.5 }])).toEqual(roof("police", 0));
+  });
+
+  it("passes no speed trap where the rules have no police (REQ-104)", () => {
+    const { move, streetLife } = setup({ speed: 20, rules: { police: false } });
+    move(1);
+    expect(streetLife.observeCar).not.toHaveBeenCalled();
   });
 
   it("is told by the speed trap (REQ-043)", () => {
@@ -828,7 +835,7 @@ describe("the bicycle (REQ-093)", () => {
 
 describe("the boost (REQ-085)", () => {
   const boosted = (gas = false) => ({
-    gas,
+    ...{ gas, reading: { share: 1, state: "ready" } as const },
     step: vi.fn((_car: unknown, input: CarInput) => ({ ...input, boost: true })),
   });
 
@@ -953,6 +960,19 @@ describe("the chase view", () => {
       farthest = Math.max(farthest, Math.hypot(car.x, car.z));
     }
     expect(farthest).toBeGreaterThan(50);
+  });
+
+  it("goes by what the rules make of the vehicle (REQ-104)", () => {
+    const chase = vi.fn<DrivingGame["rules"]["chase"]>(({ maxSpeed, camera }) => ({
+      maxSpeed,
+      camera: { ...camera, distance: 2 * camera.distance, height: camera.height + 1 },
+    }));
+    const [plain, other] = [setup(), setup({ rules: { chase } })];
+    for (const { driving } of [plain, other]) driving.chase({ seconds: 0.1 });
+    expect(chase).toHaveBeenCalledExactlyOnceWith(other.play.vehicle.spec);
+    const [a, b] = [plain, other].map(({ play }) => play.chase?.position);
+    expect(b?.y).toBeCloseTo((a?.y ?? 0) + 1, 9);
+    expect(b?.z).toBeCloseTo(2 * (a?.z ?? 0), 9);
   });
 
   it("looks round the vehicle after a drag, and goes on behind it from the same place (REQ-061)", () => {

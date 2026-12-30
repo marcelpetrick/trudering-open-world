@@ -1,0 +1,39 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* REQ-104: the page while two play: a box for each half, and nothing of the display of one player. */
+.race-view {
+  position: absolute;
+  z-index: 1;
+  right: 0;
+  left: 0;
+  height: 50%;
+  pointer-events: none;
+}
+.race-view.red {
+  top: 0;
+}
+.race-view.blue {
+  bottom: 0;
+}
+
+/* One mouse for two people would be unfair: each camera follows its racer. */
+body.two-players > canvas {
+  pointer-events: none;
+}
+
+/* The owners of the map ask for this line. It stays small, in the corner that has nothing else. */
+body.two-players .hud footer {
+  position: absolute;
+  bottom: 0.5rem;
+  left: 0.5rem;
+  max-width: calc(100% - 13rem);
+  padding: 0 0.4rem;
+  border: 0;
+  font-size: 0.6rem;
+}
+
+/* What loads, what failed and the owners of the map stay. */
+body.two-players > :is(#gauges, #speedometer, #minimap, #key-hint),
+body.two-players .hud > :not(#status, footer),
+body.two-players .hud .quiet {
+  display: none;
+}

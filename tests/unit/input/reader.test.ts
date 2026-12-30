@@ -43,6 +43,15 @@ describe("the pressed keys (REQ-106)", () => {
     expect([isMoveKey("KeyI"), isMoveKey("KeyW"), isMoveKey("KeyS")]).toEqual([true, false, true]);
   });
 
+  it("may be the names of what they do, for a player of the race (REQ-104)", () => {
+    expect(moveInput(down("forward", "right", "run"))).toEqual({
+      ...{ forward: 1, strafe: 1, run: true },
+    });
+    expect(carInput(down("back", "left", "handbrake"), 0)).toMatchObject({
+      ...{ steer: 1, handbrake: true },
+    });
+  });
+
   it("do everything else that is held", () => {
     saveKeys({
       alone: {

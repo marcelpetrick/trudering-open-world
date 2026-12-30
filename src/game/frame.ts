@@ -16,6 +16,9 @@
  * `scope` says for whom a slot runs: once for the `city`, or for each `player` or `view` of the lists.
  * The slots of a `block` run together for one view and then for the next one.
  *
+ * A player who joins later may bring works of their own (`own`): then the slots that name them run those,
+ * and no work of the first player runs twice.
+ *
  * REQ-045: an `open` slot has its place here and its work from the file of a feature, also from one
  * that loads late: `frame.give`. While it is empty, nothing runs there.
  */
@@ -141,6 +144,8 @@ export const STEP_ORDER = [
   { name: "arrestView", ...VIEW, once: true, ...OUTSIDE, scenes: false },
   // Who has crossed the red line flies from here on, with the camera at the vehicle (REQ-102).
   { name: "border", ...PLAYER, ...OUTSIDE, scenes: false, open: true },
+  // A mode of the game looks at all players once each of them has moved (REQ-104).
+  { name: "mode", ...CITY, scenes: false, open: true },
   { name: "sounds", ...PLAYER, once: true, ...OUTSIDE },
   { name: "police", ...CITY, once: true, scenes: false },
   // The speed checks (REQ-094) go on when nobody drives, as the police do.
@@ -201,6 +206,8 @@ export const PICTURE_ORDER = [
   { name: "subtitles", ...VIEW, scenes: false, section: "map", open: true },
   // The gates, the arrow above the vehicle and the clock of a race (REQ-099).
   { name: "race", ...VIEW, scenes: false, section: "map", open: true },
+  // What a mode of the game shows to each player (REQ-104).
+  { name: "mode", ...VIEW, scenes: false, section: "map", open: true },
   { name: "house", ...VIEW, where: "house" },
   // The people and the traffic where this view sees them between two steps.
   { name: "people", ...DRAWN, section: "npc" },
@@ -248,6 +255,19 @@ interface AllSlots {
 export type OpenWork<L extends keyof OpenSlots, Name extends OpenSlots[L]> = Work<
   ScopeOf<AllSlots[L], Name>
 >;
+
+/** The names of the slots of a list that run for each player or for each view. */
+type NameOf<L extends keyof AllSlots, Whom extends Scope> = Extract<
+  AllSlots[L],
+  { scope: Whom }
+>["name"];
+/** A work of the player's own, or `true`: the work of the game runs for them too. */
+type OwnList<L extends keyof AllSlots> = Readonly<Partial<Record<NameOf<L, "player">, Work<"player">["run"] | true>>> & Readonly<Partial<Record<NameOf<L, "view">, Work<"view">["run"] | true>>>;
+/** REQ-104: what runs for a player who joined later. A slot that is not named does nothing for them. */
+export interface OwnWorks {
+  readonly step: OwnList<"step">;
+  readonly picture: OwnList<"picture">;
+}
 
 /** REQ-091: how busy the computer is. The sums only grow; who reads them keeps the last ones. */
 export interface Load {
@@ -352,6 +372,8 @@ export function createFrame({ step, picture, scenes, profile, loop, ...ask }: Fr
   const rest = inOrder(STEP_ORDER, step);
   const parts = inOrder(PICTURE_ORDER, picture);
   const lists = { step: [...begin, ...rest], picture: parts };
+  /** What runs for a player with works of their own, by the name of the slot. */
+  const own = new Map<Player, Readonly<Record<string, Runs | true | undefined>>>();
   /** The slots that run together: those of a block; every other one is alone. */
   function inBlocks(places: readonly Place[]) {
     const blocks: Place[][] = [];
@@ -396,32 +418,39 @@ export function createFrame({ step, picture, scenes, profile, loop, ...ask }: Fr
   /** Runs the slots of a list with their time; those that are `once` only in the pass that has them. */
   function play(list: readonly (readonly Place[])[], time: typeof share, hasOnce = true) {
     let open: string | undefined;
-    function run({ section, play }: Place, to?: Player | View) {
+    function run({ section }: Place, work: Runs, to?: Player | View) {
       if (profile && section !== open) {
         if (open) profile.end(open);
         if (section) profile.begin(section);
         open = section;
       }
       whom = to;
-      play?.();
+      work(now, to);
     }
-    /** The slot has work in this pass; from here on `now` has its time. */
-    function begins(slot: Place) {
-      if (!slot.play || (slot.once && !hasOnce)) return false;
-      Object.assign(now, slot.once ? whole : time);
-      return true;
+    /** The work of the slot in this pass; from here on `now` has its time. */
+    function begins(slot: Place, player?: Player) {
+      const works = player && own.get(player);
+      const mine = works ? works[slot.name] : true;
+      const work = mine === true ? slot.play : mine;
+      if (work && (!slot.once || hasOnce)) {
+        Object.assign(now, slot.once ? whole : time);
+        return work;
+      }
+      return undefined;
     }
     function runFor(slot: Place, player: Present, to: Player | View) {
-      if (!fits(slot, player) || !begins(slot)) return;
+      const work = fits(slot, player) ? begins(slot, player.player) : undefined;
+      if (!work) return;
       now.view = player.view;
       now.indoors = player.indoors;
-      run(slot, to);
+      run(slot, work, to);
     }
     for (const block of list) {
       const [slot] = block as [Place];
       if (slot.scope === "city") {
         const here = !slot.where || (slot.where === "outside") === present.some(isOut);
-        if (here && begins(slot)) run(slot);
+        const work = here ? begins(slot) : undefined;
+        if (work) run(slot, work);
       } else if (slot.scope === "player") {
         for (const player of present) runFor(slot, player, player.player);
       } else {
@@ -456,6 +485,10 @@ export function createFrame({ step, picture, scenes, profile, loop, ...ask }: Fr
       return () => {
         if (slot.play === given) slot.play = undefined;
       };
+    },
+    /** REQ-104: this player joins with works of their own; call it before they are in the list. */
+    own(player: Player, { step, picture }: OwnWorks) {
+      own.set(player, { ...step, ...picture } as Record<string, Runs | true>);
     },
     /** The game goes on by some fixed steps; `rest` is the time left over after them (s). */
     step(seconds: number, steps: number, rested: number) {

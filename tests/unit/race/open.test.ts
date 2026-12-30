@@ -451,13 +451,19 @@ describe("the late part", () => {
     const game = {
       ...{ scenes: false, late: { add }, guard: { part }, compile, view: { add: vi.fn() } },
       ...{ groundAt: () => 0, players: [fakePlayer(0, { play: {} })], views: [{}] },
+      rules: { races: false },
     };
     races(game as unknown as Game);
     expect(add.mock.calls[0]?.[0]).toBe("races");
     expect(compile).not.toHaveBeenCalled();
     const getItem = vi.fn(() => null);
     vi.stubGlobal("window", { document: {}, localStorage: { getItem } });
-    await (add.mock.calls[0]?.[1] as () => Promise<void>)();
+    const load = add.mock.calls[0]?.[1] as () => Promise<void>;
+    // REQ-104: a mode may have no races.
+    await load();
+    expect(part).not.toHaveBeenCalled();
+    game.rules.races = true;
+    await load();
     expect(part).toHaveBeenCalledOnce();
     expect(getItem).toHaveBeenCalledWith(RACE_TIMES_KEY);
   });

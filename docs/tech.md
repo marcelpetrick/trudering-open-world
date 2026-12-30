@@ -1041,7 +1041,7 @@ The diagrams are Mermaid flowcharts with the C4 level in the text above and the 
 |---|---|---|
 | `Player` | [player.ts](../src/players/player.ts) | One person: `actions` (their keys), `play` (their state), `place()`, `seat()`, `held()`, `called()`, `placeWalker()`, `notes`, `gauges`. `id` is a name for a map or a file. Never compare it with a number. |
 | `View` | [view.ts](../src/views/view.ts) | One rectangle of the canvas: `player` (whom it follows), `camera`, `rectangle` (shares of the canvas), `page` (the box of its display), `setFov()`, `shake()`, `steady()`. |
-| `Rules` | [rules.ts](../src/modes/rules.ts) | What the mode of now allows: `repair`, `newCarAfterWreck`, `boostInVehicle` (the charge of the boost belongs to the vehicle and not to the player), `question`, `seats`, `actions`. `FREE_ROAM` allows everything. |
+| `Rules` | [rules.ts](../src/modes/rules.ts) | What the mode of now allows: `repair`, `newCarAfterWreck`, `boostInVehicle` (the charge of the boost belongs to the vehicle and not to the player), `clearsCars`, `races`, `police`, `question`, `seats`, `actions`, and `chase` (how the camera behind a vehicle stands). `FREE_ROAM` allows everything. `game.mode.enter(rules)` changes the values of the one object `game.rules`, and `game.mode.paused` stops all steps while the pictures go on. |
 | owner | [owner.ts](../src/players/owner.ts) | `ownerOf(players, vehicle)` gives the player whose vehicle it is, and `mayTake(players, vehicle, player)` says who may get in. A vehicle belongs to who sits in it. The one in `play.keeps` is theirs also when it stands empty. |
 
 **How a feature asks.** Each example stands in a function that gets `game: Game`.
@@ -1089,6 +1089,26 @@ The diagrams are Mermaid flowcharts with the C4 level in the text above and the 
 | `createOnFoot` | [onFoot.ts](../src/players/onFoot.ts) | Their steps on foot and in a house, and the view around them |
 | `openPastimes` | [pastimes.ts](../src/players/pastimes.ts) | The cats, the picnic, the pogo stick and the airplane; `addToys` puts the models into the scene |
 | `openDisplay`, `openControls`, `openMenus` | [page.ts](../src/ui/page.ts) | The mode, the health and the dial; the touch controls and the key help; the menus and the maps |
+
+**One more player** ([secondPlayer.ts](../src/game/secondPlayer.ts), loads with the race). `createSecondPlayer(game.crew, options)` calls the functions of this table for them, and gives `{ person, figure, driving, seats, taking, view }`:
+
+- **`game.crew`** is what [main.ts](../src/main.ts) hands over: what the players share, and the first player with their driving.
+- **`seatFirst(game.crew, made)`** puts the first player into a vehicle of [ownModels.ts](../src/car/ownModels.ts).
+- **`game.frame.own(player, { step, picture })`** says what runs for this player in the slots of a player or a view. A function is work of their own, `true` is the work of the game, and a slot without a name does nothing for them. Call it before `players.join`.
+- **The others are solid.** `crew.bodies.others` gives each player the vehicles and figures of the others ([others.ts](../src/game/others.ts)).
+- **Sound.** Only what sounds once is heard, such as a crash or a step (`onceOnly`). The engine and the tyres of this player are silent so far.
+
+**The race for two** ([open.ts](../src/modes/cityRace/open.ts)). [twoPlayers.ts](../src/modes/twoPlayers.ts) is its only part in the start code. It loads the race for the address `?race2` and for the entry in the options.
+
+| File in `src/modes/cityRace/` | What it does |
+|---|---|
+| [open.ts](../src/modes/cityRace/open.ts) | The way from the start screen to the results |
+| [run.ts](../src/modes/cityRace/run.ts) | The race in each step: keys, holds, pause, free start, and what each half shows. Without a picture |
+| [view/cast.ts](../src/modes/cityRace/view/cast.ts) | Both cars, both players and the arches in the city. It is the one late part that draws: several of them would make the start code larger |
+| [view/halves.ts](../src/modes/cityRace/view/halves.ts) | The display of each half on the page |
+| [roadside.ts](../src/modes/cityRace/roadside.ts) | Where the car goes of who is done |
+
+"Race again" and the way back load the page anew ([goTo.ts](../src/modes/goTo.ts)), so each race has a new city. The keys of both come from [raceKeys.ts](../src/input/raceKeys.ts), which stands before every other reader of keys while the race is there.
 
 **The words of a slot** in [frame.ts](../src/game/frame.ts). The lists write `...CITY`, `...PLAYER` or `...VIEW` for the scope, which keeps the start code small:
 

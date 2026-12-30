@@ -6,6 +6,7 @@ import { createCarCollisionGrid } from "../../../../src/car/collision";
 import type { Moment, Work } from "../../../../src/game/frame";
 import { STEP } from "../../../../src/game/walker";
 import { RESTARTS } from "../../../../src/guard/parts";
+import { FREE_ROAM } from "../../../../src/modes/rules";
 import type { ChecksView } from "../../../../src/police/checks/checks";
 import { bringChecks } from "../../../../src/police/checks/inGame";
 import type { StreetChecks } from "../../../../src/police/scene";
@@ -65,7 +66,8 @@ function setup() {
       return () => scene.remove(group);
     },
   };
-  bringChecks(gameOfOne(game), graph, 1, { x: 0, z: -100 });
+  const rules = { ...FREE_ROAM, police: true };
+  bringChecks(Object.assign(gameOfOne(game), { rules }), graph, 1, { x: 0, z: -100 });
   const near: ChecksView = {
     ...{ driven: undefined, vehicles: () => [], people: () => [], phase: "idle" },
     ...{ eye: { x: 0, z: 9000 }, canSee: () => true, hasPlace: true },
@@ -92,7 +94,7 @@ function setup() {
       drawing?.run({ rest } as Moment);
     }, undefined);
   return {
-    ...{ ...flat, scene, show, seen, open, draw, near, groundAt },
+    ...{ ...flat, scene, show, seen, open, draw, near, groundAt, rules },
     checks: () => attached as StreetChecks,
     gone: () => attached === undefined && drawing === undefined && scene.children.length === 0,
   };
@@ -117,6 +119,16 @@ describe("a speed check in the game (REQ-094)", () => {
     expect(checks().flash()).toBe(0.6);
     calm.matches = true;
     expect(checks().flash()).toBeCloseTo(0.25, 9);
+  });
+
+  it("measures nobody where the rules have no police (REQ-104)", () => {
+    const { open, rules, show } = setup();
+    const { pass } = open();
+    rules.police = false;
+    expect(pass(64)).toBeUndefined();
+    rules.police = true;
+    expect(pass(64)?.ticket).toMatchObject({ kmh: 64 });
+    expect(show).toHaveBeenCalledOnce();
   });
 
   it("knocks a camera over without a ticket", () => {

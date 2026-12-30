@@ -362,6 +362,11 @@ export const hrMenus: MenuTexts = {
         `${num(seconds)} s na više od ${num(metres)} m od svih, ili nakon ${plural(minutes, { one: "# minute", few: "# minute", other: "# minuta" })} od početka ili od tvog zadnjeg udarca u policijski auto`,
     },
   },
+  twoPlayers: {
+    legend: "Za dvoje",
+    open: "Gradska utrka za dvoje",
+    note: "Crveni i Plavi voze za jednom tipkovnicom u podijeljenoj slici. Stranica se za to ponovno učita.",
+  },
   keys: {
     title: "Vlastite tipke",
     legend: "Tipke",

@@ -54,6 +54,8 @@ function loads(name: string, seen = new Set<string>()): Set<string> {
   seen.add(name);
   const code = readFileSync(name, "utf8");
   for (const [, from = ""] of code.matchAll(/^(?:import|export)(?! type)\s[^;"]*?"([^"]+)";/gm)) {
+    // A style sheet loads no code.
+    if (from.endsWith(".css")) continue;
     if (from.startsWith(".")) loads(`${join(name, "..", from)}.ts`, seen);
     else seen.add(from);
   }
@@ -94,14 +96,13 @@ describe("REQ-104 the borders of the layers", () => {
 
   it("main.ts gets no longer; each task that splits it lowers the number, 600 at the end", () => {
     const lines = readFileSync("src/main.ts", "utf8").trimEnd().split("\n").length;
-    expect(lines).toBeLessThanOrEqual(1473);
+    expect(lines).toBeLessThanOrEqual(1468);
   });
 
   it("these parts know one player still; the list only gets shorter", () => {
     expect(having(/\bsoloPlayer\(/)).toEqual([
       "src/border/open.ts",
       "src/city/garage/open.ts",
-      "src/game/borrowBike.ts",
       "src/game/honk.ts",
       "src/look/fitPicture.ts",
       "src/npc/governor.ts",
@@ -115,7 +116,6 @@ describe("REQ-104 the borders of the layers", () => {
     ]);
     expect(having(/\bsoloView\(/)).toEqual([
       "src/border/open.ts",
-      "src/game/borrowBike.ts",
       "src/look/fitPicture.ts",
       "src/race/open.ts",
       "src/throws/open.ts",

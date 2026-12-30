@@ -125,6 +125,34 @@ interface Window {
      * ?teleport. Returns its number.
      */
     readonly sendCar?: (type: number, x: number, z: number) => number | undefined;
+    /** REQ-104: the race for two, while the page is for it. */
+    readonly twoPlayers?: {
+      /** Undefined until both cars stand on the grid. */
+      readonly phase: import("./modes/twoPlayers").RunOfTwo["phase"] | undefined;
+      readonly racers: import("./modes/twoPlayers").RunOfTwo["racers"] | undefined;
+      readonly seconds: number | undefined;
+      /** Puts the vehicle of a racer somewhere, whole or with less health. */
+      readonly put: (
+        racer: number,
+        pose: import("./game/mode").CarPose,
+        speed?: number,
+        health?: number,
+      ) => void;
+      readonly cars: readonly {
+        readonly x: number;
+        readonly z: number;
+        readonly heading: number;
+        readonly speed: number;
+        readonly health: number;
+        readonly wreck: boolean;
+        readonly vehicle: string;
+        readonly seat: import("./game/mode").ModeState["ground"];
+        readonly walker: { readonly x: number; readonly z: number };
+        readonly boost: boolean;
+        /** The vehicle stands on the carriageway. */
+        readonly onStreet: boolean;
+      }[];
+    };
     /** "walk", "car" or "fly". */
     readonly mode: import("./game/mode").Mode;
     readonly player: { readonly x: number; readonly z: number };

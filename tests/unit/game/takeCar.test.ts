@@ -12,11 +12,17 @@ import type { VehicleModel } from "../../../src/car/vehicleModel";
 import { plateOf } from "../../../src/cars/carFleet";
 import { BUGGY, BUS, RED_CAR } from "../../../src/cars/carShapes";
 import type { Box } from "../../../src/cars/collision";
-import { createTakeCar, type TakeGame, type TakeOptions } from "../../../src/game/takeCar";
+import {
+  createLeftCars,
+  createTakeCar,
+  type TakeGame,
+  type TakeOptions,
+} from "../../../src/game/takeCar";
 import { createDoorIndex } from "../../../src/inside/doors";
 import { createPorch, FADE, type PorchPhase } from "../../../src/inside/porch";
 import { FREE_ROAM } from "../../../src/modes/rules";
 import type { NpcSimulation, TakeableCar } from "../../../src/npc/simulation";
+import type { Player } from "../../../src/players/player";
 import { POUND } from "../../../src/police/quiz";
 import { ONE } from "../npc/alone";
 import { asVehicle, fakeVehicle, flatGame } from "./flatGame";
@@ -88,6 +94,7 @@ function setup(more: Partial<TakeOptions> = {}) {
   group.add(own.root);
   const take = createTakeCar(game, {
     ...{ on: true, group, carSpawn: SPAWN, otherShapes: () => 0, porch: () => door },
+    ...{ players: [{ play } as Player], left: createLeftCars() },
     ...{ who: base, police, cancelCall: calls.cancelCall, placeCar: calls.placeCar },
     makeOfMenu: () => undefined,
     breakables: {
@@ -624,6 +631,83 @@ describe("REQ-101 a borrowed bicycle", () => {
     queue();
     take.press();
     expect(take.waits).toBe(true);
+  });
+});
+
+describe("REQ-104 two players in one city", () => {
+  /** Red and blue with the same street; blue is far away at first. */
+  function two() {
+    const [left, players] = [createLeftCars(), [] as Player[]];
+    const red = setup({ left, players });
+    const blue = setup({ left, players, group: red.group });
+    red.group.add(blue.own.root);
+    players.push({ play: red.play } as Player, { play: blue.play } as Player);
+    blue.stand(900);
+    return { left, red, blue };
+  }
+  /** The player gets into a parked car of the street here. */
+  function park({ street, stand, take, play }: ReturnType<typeof setup>, x: number) {
+    street.parked = [boxAt(x)];
+    stand(x - 2);
+    take.press();
+    const dispose = vi.fn();
+    return { model: Object.assign(play.vehicle, { dispose }), dispose };
+  }
+
+  it("what one leaves in the street is there for the other, whose model it is then", () => {
+    const { red, blue } = two();
+    const { model, dispose } = park(red, NEXT);
+    park(red, NEXT + 30);
+    expect(red.play.vehicle).not.toBe(model);
+    blue.stand(NEXT + 2);
+    blue.run(0.1);
+    expect(blue.take.offers).toBe(true);
+    blue.take.press();
+    expect(blue.play.vehicle).toBe(model);
+    red.run(0.1);
+    blue.run(0.1);
+    expect([dispose.mock.calls.length, red.group.children.includes(model.root)]).toEqual([0, true]);
+  });
+
+  it("nobody takes one that belongs to the other", () => {
+    const { red, blue, left } = two();
+    park(red, NEXT);
+    blue.stand(1);
+    // The own one of blue stands there too, but it is a wreck.
+    blue.play.session = { ...blue.play.session, wreck: 9 };
+    left.mayTake = vi.fn<typeof left.mayTake>((_vehicle, who) => who.play === red.play);
+    expect(blue.take.press()).toBe(false);
+    expect(left.mayTake).toHaveBeenCalledWith(
+      red.own,
+      expect.objectContaining({ play: blue.play }),
+    );
+    red.stand(1);
+    expect(red.take.press()).toBe(true);
+    expect(red.play.vehicle).toBe(red.own);
+  });
+
+  it("the own vehicle of who rides a bicycle keeps its model, whoever looks", () => {
+    const { red, blue, left } = two();
+    const { model, dispose } = park(red, NEXT);
+    red.take.borrow(red.vehicle(), { x: 40, z: 0, heading: 0 }, vi.fn());
+    blue.run(0.1);
+    expect([dispose.mock.calls.length, left.loans.size]).toEqual([0, 1]);
+    // The shade under it, for both.
+    expect(blue.take.left.map(({ vehicle }) => vehicle)).toEqual([red.own, model]);
+    red.take.giveBack();
+    expect([red.play.vehicle, left.loans.size]).toEqual([model, 0]);
+  });
+
+  it("no vehicle goes away where the rules keep them all", () => {
+    const leaves = (clearsCars: boolean) => {
+      const all = setup();
+      Object.assign(all.game, { rules: { ...FREE_ROAM, clearsCars } });
+      for (const x of [NEXT, NEXT + 30, NEXT + 60, NEXT + 90]) park(all, x);
+      all.stand(5000);
+      all.run(0.1);
+      return all.take.state.left.length;
+    };
+    expect([leaves(true), leaves(false)]).toEqual([2, 4]);
   });
 });
 

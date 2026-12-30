@@ -28,7 +28,7 @@ import { createCrowd } from "./city/crowd";
 import { stepStreets } from "./city/step";
 import { readPitches } from "./crows/pitches";
 import { createYard } from "./crows/yard";
-import { createBodies, stepOut } from "./game/bodies";
+import { createBodies, stepOut, type Body } from "./game/bodies";
 import { OPEN_GARAGE, STOP_ERRAND, STOP_RACE } from "./game/actionTable";
 import { createDriving } from "./game/driving";
 import { flyRise, isGameKey, isMoveKey, moveInput, routeKey } from "./game/input";
@@ -77,7 +77,7 @@ import { caughtUp, shadersReady, uploadSteps } from "./look/rehearsal";
 import { parseView } from "./look/view";
 import { installMissions, type MissionGame } from "./missions/install";
 import { loadShops } from "./missions/load";
-import { FREE_ROAM } from "./modes/rules";
+import { createMode } from "./modes/rules";
 import type { LampSources } from "./night/lamps";
 import { startTime } from "./night/timeOfDay";
 import type { Computer } from "./npc/governor";
@@ -88,7 +88,8 @@ import { rampWorld } from "./street/installRamps";
 import type { Ramp } from "./street/ramps";
 import { createFrameProfile } from "./perf/frameProfile";
 import { createCarCall } from "./game/carCall";
-import { createTakeCar } from "./game/takeCar";
+import type { Rider } from "./game/borrowBike";
+import { createLeftCars, createTakeCar } from "./game/takeCar";
 import { typing } from "./game/shortTap";
 import { createSolids } from "./plane/solids";
 import { createHedgeCrusher } from "./pogo/hedges";
@@ -103,7 +104,7 @@ import {
   type Person,
 } from "./players/open";
 import { addToys, openPastimes } from "./players/pastimes";
-import { createPlayerList, nearestPlayer } from "./players/player";
+import { createPlayerList, nearestPlayer, type Player } from "./players/player";
 import {
   createContacts,
   createProfileHooks,
@@ -292,21 +293,9 @@ async function start() {
     if (graphics.lost) audio.setHidden(true);
   });
 
-  const {
-    scene,
-    sunShadows,
-    camera,
-    views,
-    look,
-    fx,
-    effects,
-    resize,
-    lookAt,
-    fit,
-    setFov,
-    placeCamera,
-    compile,
-  } = openView({ page: window, renderer, gl, guard });
+  const shown = openView({ page: window, renderer, gl, guard });
+  const { scene, sunShadows, camera, views, look, fx, effects } = shown;
+  const { resize, lookAt, fit, setFov, placeCamera, compile } = shown;
   // The picture can also go while the world loads.
   remakes.push(look.restore);
   // REQ-067: the ramps are placed once the streets, the trees and the paths are known.
@@ -474,19 +463,21 @@ async function start() {
   await nextTurn();
   const ownVehicle = () => ({ car: play.car, spec: play.vehicle.spec });
   /** Everything solid beside the map; name the kinds that do not count (src/game/bodies.ts). */
-  const bodiesNow = createBodies({
-    traffic: npcs.cars,
+  const bodies = {
+    ...{ traffic: npcs.cars, people: npcs.everybody, parked: breakables.standingCars },
     wrecks: () => npcs.of((people) => people.simulation.wreckBoxes()),
-    vehicle: ownVehicle,
-    parked: breakables.standingCars,
     police: () => police.patrol?.boxes ?? [],
-    people: npcs.everybody,
-    walker: () => play.walker,
-    picnic: () => play.picnic,
+    /** The other players of this one (REQ-104); secondPlayer.ts fills it. */
+    others: (() => []) as (me: Pick<Player, "play">) => readonly Body[],
+  };
+  const bodiesNow = createBodies({
+    ...{ ...bodies, vehicle: ownVehicle, walker: () => play.walker, picnic: () => play.picnic },
+    others: () => bodies.others(person),
   });
-  const { collider } = world;
+  const { collider, heightAt } = world;
   const { contains } = world.area;
   const { fencesNear, railings } = breakables;
+  const ground = { collider, contains, fencesNear, heightAt };
   /** Where the player can be put on foot: never into a fence or behind one (CR-09). */
   const footing = createFooting({ collider, contains, fencesNear, railings });
   const { canStand, canReach } = footing;
@@ -499,10 +490,7 @@ async function start() {
   const person: Person = createPerson({
     ...{ id: 0, spot: { x: start?.x ?? spawnX, z: start?.z ?? spawnZ, heading }, notes, gauges },
     ...{ vehicle: garage.first, pose: carSpawn },
-    places: {
-      ...{ collider, contains, fencesNear, bodiesNow, heightAt: world.heightAt },
-      observe: contacts?.player,
-    },
+    places: { ...ground, bodiesNow, observe: contacts?.player },
     inside: () => porch?.house !== undefined,
     held: () => police.of(person).holds,
     called: () => call.coming,
@@ -536,6 +524,7 @@ async function start() {
   // vehicle before the police car would compile one more when the police car first shows.
   scene.add(garage.group);
   const solids = createSolids({ ...world.solids, groundAt: world.heightAt });
+  const mode = createMode();
   // What the parts of the game with files of their own share.
   const host = {
     who: { id: person.id },
@@ -556,7 +545,7 @@ async function start() {
       return audio;
     },
     ...{ player: playerNow, figure: character.group, knock: postScene.knock },
-    ...{ dismount, placeWalker, setMode, rules: FREE_ROAM },
+    ...{ dismount, placeWalker, setMode, rules: mode.rules },
     level: (x: number, z: number) => honkGain(earDistance(x, z)),
     watch(view: SceneCamera) {
       setFov(CHASE_BASE_FOV);
@@ -581,7 +570,7 @@ async function start() {
   });
   const home = { x: spawnX, z: spawnZ };
   /** REQ-104: what the mode of now allows. */
-  const rules = () => FREE_ROAM;
+  const rules = () => mode.rules;
   const refuses = refusalOf(person, { police, door: () => porch });
   const pastimes = openPastimes(person, host, {
     ...{ toys, figure, rules, refuses, showControls, crushHedge, canStand, canReach, home },
@@ -607,13 +596,15 @@ async function start() {
   );
   // Asked in each picture, so there is one list for all of them.
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
+  /** What the vehicles of all players stand in and act on (REQ-104). */
+  const streetParts = {
+    ...{ page: window, police, posts: postScene, breakables, breaking, streetLife, otherShapes },
+    ...{ panelDebris, stunts, effectsPart: fx.part, home, policeModel, carSpawn },
+    ...{ readSoftGround: soft.read, calm: () => calm.matches, now: () => streetNow },
+  };
   const driving = createDriving(host, {
-    ...{ page: window, who: person, id: person.id },
-    ...{ police, posts: postScene, breakables, breaking, streetLife, otherShapes },
-    ...{ panelDebris, stunts, effectsPart: fx.part, jumpNotice, notes, home },
+    ...{ ...streetParts, who: person, id: person.id, jumpNotice, notes, setFov, placeCamera, call },
     canStand: (x, z) => canReach(play.car)(x, z),
-    ...{ policeModel, carSpawn, setFov, placeCamera, readSoftGround: soft.read },
-    ...{ call, calm: () => calm.matches, now: () => streetNow },
     observe: contacts?.car,
     showKeys: showControls,
     stepErrands: () => {
@@ -634,11 +625,12 @@ async function start() {
       audio.ride(sound);
     },
   });
+  const left = createLeftCars();
   // REQ-098: the cars of the street. In the scenes of the tests F only gets in as before.
   const taking = createTakeCar(host, {
     who: person,
     makeOfMenu: (car) => takenMenu.make(car),
-    ...{ on: !manual, group: garage.group, police, breakables, streetLife, otherShapes, carSpawn },
+    ...{ ...streetParts, on: !manual, group: garage.group, players: players.all, left },
     porch: () => porch,
     cancelCall: () => {
       call.cancel();
@@ -968,6 +960,7 @@ async function start() {
   let cast: ReturnType<typeof police.show> = [];
   /** The place that the sun, the crows and the people follow. */
   let focus: { x: number; z: number } = play.walker;
+  const focusOf = (player: Player) => (player === person ? focus : player.place());
 
   const outside = {
     ...{ police, world },
@@ -1015,7 +1008,7 @@ async function start() {
 
   for (const player of players.all) views.join({ player, page: hudLayer });
   const crowdNow = createCrowd({
-    ...{ npcs, players: players.all, focus: () => focus, scenes: manual },
+    ...{ npcs, players: players.all, focus: focusOf, scenes: manual },
     cameras: () => views.cameras,
     streets: () => ({
       police: police.patrol && [...police.patrol.boxes, ...cast],
@@ -1104,7 +1097,9 @@ async function start() {
       },
       sun: {
         run({ view }, seen) {
-          const { x, z } = view === "fly" && !play.flight ? seen.camera.position : focus;
+          const { play } = seen.player;
+          const { x, z } =
+            view === "fly" && !play.flight ? seen.camera.position : focusOf(seen.player);
           const ground = world.heightAt(x, z);
           const { vehicle, figure } = play.toss ?? {};
           const thrownUp = view === "car" ? vehicle?.height : figure && figure.y - ground;
@@ -1187,7 +1182,7 @@ async function start() {
     loop: {
       // REQ-100: the world stands still while the police wait for an answer.
       get most() {
-        return police.asks ? 0 : MAX_FRAME;
+        return police.asks || mode.paused ? 0 : MAX_FRAME;
       },
       clock: () => performance.now(),
       // A phone can turn or settle its viewport without a resize event (REQ-015).
@@ -1304,35 +1299,35 @@ async function start() {
     failErrand: () => errandPart.run(() => missions?.fail(), undefined),
     leaveHouse: () => porch?.eject(),
   });
+  const riders: Rider[] = [
+    {
+      ...{ player: person, taking },
+      strolls: () => walking.strolls && !menus.open && !porch?.busy,
+      getOff() {
+        placeWalker(stepOut(play.car, bodiesNow, footing), play.car.heading);
+        setMode(START_MODE);
+      },
+    },
+  ];
   installFeatures({
     ...{ letGo, wayHome },
     join: createJoin(scene, (group) => late.during(compile(group))),
-    ...{ players: players.all, onPlayer: players.onPlayer, views: views.all, rules: FREE_ROAM },
-    ...{
-      police,
-      computer,
-      scenes: manual,
-      frame,
-      view,
-      guard,
-      late,
-      scene,
-      compile,
-      effects,
-      bodiesNow,
+    ...{ players: players.all, onPlayer: players.onPlayer, views: views.all },
+    ...{ mode, rules: mode.rules, scenes: manual },
+    crew: {
+      ...{ host, streetParts, bodies, ground, players, views, vehicles, left },
+      ...{ garage: garage.group, makeOfMenu: (car) => takenMenu.make(car) },
+      first: { person, driving, setMode, taking },
+      night: () => timeOfDay.now === "night",
     },
+    ...{ police, computer, frame, view, guard, late, scene, compile, effects, bodiesNow },
     ...{ collider: world.collider, solids, groundAt: world.heightAt, canSee: sight.canSee },
     ...{ lanes, street: streetObjects, world, ramps },
     ...{ calm: () => matchMedia("(prefers-reduced-motion: reduce)").matches },
     ...{ posts, breaks: breakables.breaks },
     tankGarage,
     borrowing: {
-      ...{ taking, breakables, places, start: home, doors: () => houseWalls.flatMap(readDoors) },
-      strolls: () => walking.strolls && !menus.open && !porch?.busy,
-      getOff() {
-        placeWalker(stepOut(play.car, bodiesNow, footing), play.car.heading);
-        setMode(START_MODE);
-      },
+      ...{ riders, breakables, places, start: home, doors: () => houseWalls.flatMap(readDoors) },
     },
     get audio() {
       return audio;

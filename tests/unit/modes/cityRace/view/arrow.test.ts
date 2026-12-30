@@ -32,8 +32,8 @@ const ROOF = { x: 10, y: 1.5, z: 20 };
 
 describe("the arrow", () => {
   it.each([
-    ["ahead", { x: 10, y: 1.5 + ARROW_ABOVE, z: 90 }],
-    ["behind and aside", { x: -40, y: 2, z: -60 }],
+    ["to the side and ahead", { x: 80, y: 3, z: 60 }],
+    ["behind and to the side", { x: -90, y: 2, z: -10 }],
     ["up a hill", { x: 60, y: 30, z: 20 }],
     ["below", { x: 13, y: -8, z: 24 }],
   ])("stands above the racer and points straight to a gate %s", (_name, to) => {
@@ -48,6 +48,32 @@ describe("the arrow", () => {
     const eye = camera.position.clone().sub(position).normalize();
     expect(new Vector3(1, 0, 0).applyQuaternion(quaternion).dot(eye)).toBeCloseTo(0, 6);
     expect(new Vector3(0, 1, 0).applyQuaternion(quaternion).dot(eye)).toBeGreaterThan(0.2);
+  });
+
+  it.each([
+    ["ahead lifts its tip", 90, 1],
+    ["behind the eye lowers it", -60, -1],
+  ])("of a gate %s, as nobody could read an arrow in the line of the eye", (_name, z, side) => {
+    const { arrow, camera } = built();
+    const wayTo = (x: number, far = z) => {
+      arrow.point(ROOF, { x, y: 1.5 + ARROW_ABOVE, z: far }, camera, false);
+      return new Vector3(0, 0, 1).applyQuaternion(arrow.group.quaternion);
+    };
+    const away = arrow.group.position.clone();
+    const straight = wayTo(10);
+    away.copy(arrow.group.position).sub(camera.position).normalize();
+    expect(side * straight.dot(away)).toBeCloseTo(Math.cos(0.7), 6);
+    expect(side * straight.y).toBeGreaterThan(0.2);
+    expect(straight.x).toBeCloseTo(0, 6);
+    // It still says to which side the way goes, and turns without a jump.
+    expect(wayTo(20).x).toBeGreaterThan(0.05);
+    expect(wayTo(0).x).toBeLessThan(-0.05);
+    let last = wayTo(10);
+    for (let x = 10; x < 300; x += 0.5) {
+      const next = wayTo(x);
+      expect(next.distanceTo(last)).toBeLessThan(0.05);
+      last = next.clone();
+    }
   });
 
   it("is as large in the picture of a walker as in that of a driver", () => {
@@ -75,6 +101,30 @@ describe("the arrow", () => {
     expect(Math.max(...places.map(({ x }) => x))).toBeGreaterThan(0.8);
     // It turns about its middle, so it stays above the racer.
     expect(Math.min(...places.map(({ z }) => z))).toBeCloseTo(-front, 0);
+  });
+
+  it("is closed: a dark edge from inside, and the neon arrow from outside", () => {
+    const { attributes } = built().body.geometry;
+    const [places, colours] = [attributes.position, attributes.color];
+    if (!places || !colours) throw new Error("no arrow");
+    const half = places.count / 2;
+    /** The volume (m³) of the faces of one arrow; below 0 when they look inwards. */
+    const volume = (from: number) => {
+      let sum = 0;
+      const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()];
+      for (let i = from; i < from + half; i += 3) {
+        [a, b, c].forEach((corner, at) => corner.fromBufferAttribute(places, i + at));
+        sum += a.dot(b.clone().cross(c)) / 6;
+      }
+      return sum;
+    };
+    // The head is a triangle of 2.1 m by 2.35 m, the shaft 0.8 m by 1.65 m, and both are 0.1 m thick.
+    expect(volume(half)).toBeCloseTo((2.1 * 2.35 * 0.5 + 0.8 * 1.65) * 0.1, 6);
+    expect(volume(0)).toBeLessThan(-volume(half));
+    const green = (corner: number) => colours.getY(corner);
+    const corners = Array.from({ length: half }, (_, i) => i);
+    expect(Math.max(...corners.map(green))).toBeLessThan(0.02);
+    expect(Math.min(...corners.map((i) => green(half + i)))).toBeGreaterThan(0.35);
   });
 
   it("is seen by the camera of its own racer only, and throws no shadow", () => {
