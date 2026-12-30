@@ -1402,6 +1402,13 @@ By day the whole picture took 11 to 15 % less time in each pair. At night the lo
 
 In 49 pairs of pictures of the red car (day, night, new, dented, wrecked, repaired) at most 20 of 518,400 pixels differ.
 
+**The police look at people and traffic at less cost.** [ahead.ts](../src/police/ahead.ts) asks the cheap distance first and looks for the place of a car on a lane once. In Node.js, with ten police cars, 60 cars and 60 people on the real map, one step of all police cars took 0.59 to 0.73 of the time before (four pairs of runs, load 5 to 40), for example 0.84 → 0.55 ms. In 14 whole chases none of 1.2 million numbers of their poses changed.
+
+**Found and not changed:**
+
+- **The vehicles of the menu** are built in the page while the game is idle, about 12 s of work in small pieces. A worker could do it, but that is a large change for no visible gain: nobody waits for it.
+- **The height of the ground under each person** is asked anew in each step, 0.4 ms at most. A memory for it could change the ways of the people by the last digit, and with them all recorded runs.
+
 ### v0.41.0 against v0.40.0
 
 On 2026-12-30 both builds ran in turn on the same laptop with its graphics card, three runs each by day and one at night (load 1 to 10, because tests of another task ran in some of them). v0.41.0 is the build of 0.40.39. The columns are as in the [section on v0.38.0](#v0380-against-v0370), in ms per picture:

@@ -17,6 +17,7 @@ import { lanePose, nearestOnLane, type Lane, type Pose, type RoadGraph } from ".
 import { idmAcceleration, type IdmParameters } from "../npc/idm";
 import type { Slot } from "../npc/spawn";
 import { oppositeWidth } from "../npc/traffic";
+import { createLookAhead, pushesInto, type Ahead } from "./ahead";
 import type { ChasePhase } from "./chase";
 import { createDetour, followTrail, type Detour, type Trail } from "./detour";
 import { createRoads, LANE_SPACING, type LaneSpot, type Leg, type WayField } from "./route";
@@ -24,7 +25,6 @@ import { POLICE, steps } from "./rules";
 import {
   clearOfBoxes,
   clearOfWalls,
-  gapToBody,
   HALF_LENGTH,
   HALF_WIDTH,
   HEIGHT,
@@ -121,8 +121,6 @@ interface Place {
   readonly x: number;
   readonly z: number;
 }
-/** The end of a lane and the start of the next one are at most this far (m) apart. */
-const LANE_GAP = 2;
 const between = (a: Place, b: Place) => Math.hypot(a.x - b.x, a.z - b.z);
 const solid = ({ x, z, heading, speed }: Motion): CarState => ({
   x,
@@ -147,13 +145,6 @@ const beside = ({ x, z, heading }: Pose, shift: number): Pose => ({
   z: z - Math.sin(heading) * shift,
   heading,
 });
-
-/** A car ahead on the way: the free gap to it and its speed along the way. */
-interface Ahead {
-  readonly box: Solid;
-  readonly gap: number;
-  readonly speed: number;
-}
 
 /** Where a way off the lane leads to. */
 interface Goal extends Place {
@@ -242,6 +233,8 @@ export function createPoliceOffice(graph: RoadGraph) {
   const searches: (() => boolean)[] = [];
   return {
     roads,
+    /** Who is ahead on a way. */
+    boxAhead: createLookAhead(graph),
     searches,
     get crowded(): boolean {
       return crowded;
@@ -277,7 +270,7 @@ export function createPoliceDriver(
   maxSpeed: number = POLICE.maxSpeed,
 ) {
   const { graph } = world;
-  const { roads, wayFor, searches } = office;
+  const { roads, boxAhead, wayFor, searches } = office;
   const laneAt = (index: number) => graph.lanes[index] as Lane;
   let clock = 0;
   let unit: Unit | undefined;
@@ -472,44 +465,6 @@ export function createPoliceDriver(
       choice[world.pick(choice.length)] ??
       places(0, POLICE.leaveMin).sort((a, b) => between(b, player) - between(a, player))[0];
     return new Map(slot && [[slot.ref, slot.at]]);
-  }
-
-  /**
-   * The nearest box within `from`..`to` metres along the way that stands or drives where the
-   * car would, `shift` metres to the left of the lane.
-   */
-  function boxAhead(
-    legs: readonly Leg[],
-    boxes: readonly Solid[],
-    shift: number,
-    from: number,
-    to: number,
-  ): Ahead | undefined {
-    let found: Ahead | undefined;
-    const own = legs[0] as Leg;
-    // The way is never shorter than the straight line, so what is farther away is not on it.
-    const here = lanePose(laneAt(own.lane), -own.start);
-    const reach = Math.max(-from, to) + Math.abs(shift) + HALF_WIDTH + POLICE.sideGap + LANE_GAP;
-    for (const box of boxes) {
-      if (between(box, here) > reach + 2 * (box.halfLength + box.halfWidth)) continue;
-      for (const { lane, start } of legs) {
-        const hit = nearestOnLane(laneAt(lane), box.x, box.z);
-        const at = start + hit.s;
-        const pose = lanePose(laneAt(lane), hit.s);
-        const turn = box.heading - pose.heading;
-        const sin = Math.abs(Math.sin(turn));
-        const cos = Math.abs(Math.cos(turn));
-        const long = box.halfLength * cos + box.halfWidth * sin;
-        const wide = box.halfLength * sin + box.halfWidth * cos;
-        // A box beyond the end of the lane is not on it.
-        if (between(box, pose) > Math.abs(hit.offset) + long) continue;
-        if (Math.abs(-hit.offset - shift) >= wide + HALF_WIDTH + POLICE.sideGap) continue;
-        if (at < from || at > to) continue;
-        const gap = at - long - HALF_LENGTH;
-        if (!found || gap < found.gap) found = { box, gap, speed: box.speed * Math.cos(turn) };
-      }
-    }
-    return found;
   }
 
   /** True when walls and trees leave room `shift` metres to the left for the whole pass. */
@@ -887,8 +842,7 @@ export function createPoliceDriver(
     // It stops at people. From someone whom it touches already it may drive away, not closer. Among
     // many police cars the way out of one can lead into the next, so there it stops at them too.
     const firm = office.crowded ? [...view.people, ...partners] : view.people;
-    const pushes = firm.some((body) => gapToBody(body, car) < Math.min(0, gapToBody(body, before)));
-    if (pushes) car = { ...before, speed: 0 };
+    if (pushesInto(firm, car, before)) car = { ...before, speed: 0 };
     const { x, z, heading, speed } = limitCar(before, car, world.contains);
     state.turned += wrapAngle(heading - before.heading);
     state.car = { x, z, heading: wrapAngle(heading), speed };

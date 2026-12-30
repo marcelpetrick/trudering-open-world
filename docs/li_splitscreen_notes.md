@@ -23,7 +23,7 @@ Each number comes from the code, the tests or a measurement of 2026-12-30. The s
 - A tank stands in a garage beside Kästlenstraße. Whoever opens it and gets in first has it. It fires paint.
 - A tank across a checkpoint is a legal move.
 - You may ram your rival. The car in which your rival started stays theirs. Any other one that they leave empty is free.
-- The police hunt whoever breaks the rules. If both do, they hunt both, and the worse one gets more police cars.
+- The police hunt whoever breaks the rules. If both do, they hunt both, and up to seven of the ten police cars go after the worse one.
 - The clock runs on while the police hold you.
 
 ## How it was built
@@ -41,6 +41,8 @@ Each number comes from the code, the tests or a measurement of 2026-12-30. The s
 
 - 60 pictures per second at 1920 × 1080 with two views, by day and at night, on a laptop with a built-in graphics chip (Intel Iris Xe).
 - Each picture shows the city twice, once for each player.
+- After the release a profile found the worst brakes. The red car now needs 11 drawing commands instead of 55, and it looks the same. A picture of the race needs about 235 commands instead of 379.
+- The first version sent 1.1 MB to the graphics chip in each picture, because each half threw away what the other one had chosen. Now it is 36 kB by day.
 
 ## Honest limits
 
@@ -57,6 +59,6 @@ Each number comes from the code, the tests or a measurement of 2026-12-30. The s
 ## Where the numbers come from
 
 - The course: [split-screen-design.md](split-screen-design.md) and its [test on the shipped map](../tests/unit/race/cityCourse.real.test.ts).
-- Speed: [perf.md](perf.md#v0410-against-v0400).
+- Speed: [perf.md](perf.md#v0410-against-v0400), and [the profile after it](perf.md#the-race-for-two-before-v0420-req-073).
 - Commits and lines: `git rev-list --count v0.40.0..v0.41.0` and `git diff --shortstat v0.40.0 v0.41.0 -- src` (or `tests`).
 - Reviews: [reviews/2026-12-30.md](reviews/2026-12-30.md).

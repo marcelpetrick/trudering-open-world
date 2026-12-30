@@ -2795,6 +2795,7 @@ Four hits within 30 s start a police chase ([REQ-051](requirements.md#requiremen
 | [src/police/chase.ts](../src/police/chase.ts) | The rules: counts hits and goes from idle to chasing, caught and leaving. |
 | [src/police/route.ts](../src/police/route.ts) | The way along the lanes to a place, over the lane data of the traffic. |
 | [src/police/steer.ts](../src/police/steer.ts) | Steering and speed of the police car. |
+| [src/police/ahead.ts](../src/police/ahead.ts) | Whom a police car would push, and who is ahead on its way. The cheap distance comes first, and the place of a body on a lane is found once for all police cars. |
 | [src/police/drive.ts](../src/police/drive.ts) | One police car: appears, follows its way, passes other cars, avoids walls, drives off. |
 | [src/police/squad.ts](../src/police/squad.ts) | The cars of a chase: four by time, and room for ten ([below](#more-police-cars-req-061)). |
 | [src/police/detour.ts](../src/police/detour.ts) | The search for a way off the lane, and steering along it. |
