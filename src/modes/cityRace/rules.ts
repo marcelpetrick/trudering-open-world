@@ -5,7 +5,7 @@ import type { Rules } from "../rules";
 /** The owner lists the keys of the race and the ways to go on; everything else is off. */
 export const CITY_RACE_RULES: Rules = {
   ...{ repair: false, newCarAfterWreck: false, clearsCars: false, boostInVehicle: true },
-  ...{ races: false, police: false, question: false },
+  ...{ races: false, police: true, question: false },
   // In half the height the sky, the arrow and the whole vehicle have room.
   chase: ({ maxSpeed, camera: { rate, distance, height, target } }) => ({
     maxSpeed,

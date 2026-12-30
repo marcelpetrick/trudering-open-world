@@ -19,7 +19,7 @@ import {
 } from "../game/vehicleChoice";
 import { RADIUS } from "../game/walker";
 import { colourOf, createCarPaint, FIRST_COLOUR, type CarColour } from "../missions/paint";
-import type { PoliceScene } from "../police/scene";
+import type { PoliceCase } from "../police/scene";
 import type { Rules } from "../modes/rules";
 import { markMovers } from "../shadows";
 import type { Breakables } from "../street/breakables";
@@ -179,7 +179,7 @@ export interface ChangeGame {
 
 export interface ChangeOptions {
   readonly garage: Garage;
-  readonly police: Pick<PoliceScene, "busy" | "patrol" | "impounded">;
+  readonly police: Pick<PoliceCase, "busy" | "patrol" | "impounded">;
   readonly breakables: Pick<Breakables, "grid" | "gives">;
   readonly breaking: { readonly breaks: Breaks };
   readonly canStand: (x: number, z: number) => boolean;

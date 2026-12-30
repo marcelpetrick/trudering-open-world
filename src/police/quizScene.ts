@@ -26,7 +26,9 @@ const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 export function bringQuiz(game: Game, seed: number, first?: Question) {
   const { frame, police } = game;
-  const { play } = soloPlayer(game);
+  // With two players there is no question, so only the first one can get it (REQ-104).
+  const who = soloPlayer(game);
+  const { play } = who;
   const random = createRng(seed);
   const part = game.guard.part("question", {
     off() {
@@ -121,7 +123,7 @@ export function bringQuiz(game: Game, seed: number, first?: Question) {
       if (view.open) guarded(close);
     },
   };
-  const detach = police.attachQuiz(quiz);
+  const detach = police.attachQuiz(quiz, who);
   // The box that says why the picture is gone has a button, which the window would cover. The event
   // does not bubble.
   window.addEventListener(

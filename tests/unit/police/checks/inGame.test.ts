@@ -7,12 +7,12 @@ import type { Moment, Work } from "../../../../src/game/frame";
 import { STEP } from "../../../../src/game/walker";
 import { RESTARTS } from "../../../../src/guard/parts";
 import { FREE_ROAM } from "../../../../src/modes/rules";
-import type { ChecksView } from "../../../../src/police/checks/checks";
 import { bringChecks } from "../../../../src/police/checks/inGame";
 import type { StreetChecks } from "../../../../src/police/scene";
 import { flatGame, GROUND } from "../../game/flatGame";
 import { gameOfOne } from "../../game/players";
 import { graphOf, lane } from "../../npc/fixtures";
+import { newsOfOne, viewOfOne, type LoneView } from "../alone";
 import { car } from "../street";
 import { wordsOf } from "../../text/lines";
 
@@ -68,19 +68,21 @@ function setup() {
   };
   const rules = { ...FREE_ROAM, police: true };
   bringChecks(Object.assign(gameOfOne(game), { rules }), graph, 1, { x: 0, z: -100 });
-  const near: ChecksView = {
+  const who = { notes: { show } as never };
+  const step = (now: LoneView) => newsOfOne(attached?.step(viewOfOne(now, who)) ?? []);
+  const near: LoneView = {
     ...{ driven: undefined, vehicles: () => [], people: () => [], phase: "idle" },
     ...{ eye: { x: 0, z: 9000 }, canSee: () => true, hasPlace: true },
   };
   const seen = () => view[0]?.police?.checks as Seen | undefined;
   const open = () => {
-    while (!seen()?.ready) attached?.step(near);
+    while (!seen()?.ready) step(near);
     const site = (seen() as Seen).sites[0] as Seen["sites"][number];
     const eye = { x: 0, z: site.z + 210 };
-    attached?.step({ ...near, eye });
+    step({ ...near, eye });
     /** One step over the gate at so many km/h. */
     const pass = (kmh: number) =>
-      attached?.step({
+      step({
         ...{ ...near, eye },
         driven: {
           ...car(0, site.z + 0.1, { speed: kmh / 3.6 }),
@@ -94,7 +96,7 @@ function setup() {
       drawing?.run({ rest } as Moment);
     }, undefined);
   return {
-    ...{ ...flat, scene, show, seen, open, draw, near, groundAt, rules },
+    ...{ ...flat, scene, show, seen, open, draw, near, groundAt, rules, step, who },
     checks: () => attached as StreetChecks,
     gone: () => attached === undefined && drawing === undefined && scene.children.length === 0,
   };
@@ -109,16 +111,16 @@ interface Seen {
 
 describe("a speed check in the game (REQ-094)", () => {
   it("writes the speed and the limit on a ticket, and flashes; at the limit it does neither", () => {
-    const { checks, open, show } = setup();
+    const { checks, open, show, who } = setup();
     const { pass } = open();
     expect(pass(50)).toBeUndefined();
-    expect([show.mock.calls, checks().flash()]).toEqual([[], 0]);
+    expect([show.mock.calls, checks().flash(who)]).toEqual([[], 0]);
     const { pass: again } = open();
     expect(again(64)?.ticket).toEqual({ kmh: 64, limit: 50, site: 0 });
     expect(wordsOf(show)).toEqual([["ticket", "Ticket: 64 km/h, 50 allowed"]]);
-    expect(checks().flash()).toBe(0.6);
+    expect(checks().flash(who)).toBe(0.6);
     calm.matches = true;
-    expect(checks().flash()).toBeCloseTo(0.25, 9);
+    expect(checks().flash(who)).toBeCloseTo(0.25, 9);
   });
 
   it("measures nobody where the rules have no police (REQ-104)", () => {
@@ -132,10 +134,10 @@ describe("a speed check in the game (REQ-094)", () => {
   });
 
   it("knocks a camera over without a ticket", () => {
-    const { checks, open, show, near } = setup();
+    const { step, open, show, near } = setup();
     const { site, eye } = open();
     const driven = { ...car(-2.6, site.z, { speed: 5 }), from: { x: -2.6, z: site.z, speed: 5 } };
-    expect(checks().step({ ...near, eye, driven })).toEqual({ ticket: undefined, felled: true });
+    expect(step({ ...near, eye, driven })).toEqual({ ticket: undefined, felled: true });
     expect(show).not.toHaveBeenCalled();
   });
 
@@ -173,7 +175,7 @@ describe("a speed check in the game (REQ-094)", () => {
 
 describe("an error in the speed checks (REQ-080)", () => {
   it("stays in them: they go out of the game, free what they made and come again", () => {
-    const { parts, scene, checks, open, near, seen } = setup();
+    const { parts, scene, checks, open, near, seen, who } = setup();
     open();
     const freed: string[] = [];
     const old = scene.children[0] as Object3D;
@@ -183,7 +185,7 @@ describe("an error in the speed checks (REQ-080)", () => {
     });
     const before = checks();
     parts.breakNext("speed checks");
-    expect(before.step(near)).toBeUndefined();
+    expect(before.step(viewOfOne(near))).toEqual([]);
     expect(parts.caught).toMatchObject([{ part: "speed checks", count: 1 }]);
     expect(freed).toEqual(expect.arrayContaining(["speed camera", "lamp of the speed camera"]));
     expect(scene.children).toHaveLength(1);
@@ -191,7 +193,7 @@ describe("an error in the speed checks (REQ-080)", () => {
       ...[false, false, false],
     ]);
     // The old ones say nothing any more.
-    expect([before.takeCar(), before.flash()]).toEqual([undefined, 0]);
+    expect([before.takeCar(), before.flash(who)]).toEqual([undefined, 0]);
     // The same places again.
     expect(open().site).toBeDefined();
   });

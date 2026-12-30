@@ -18,7 +18,7 @@ import {
 } from "../../../src/views/picture";
 import { createViews } from "../../../src/views/list";
 import type { View } from "../../../src/views/view";
-import { fakePlayer } from "../game/players";
+import { fakePlayer, lawOf } from "../game/players";
 
 const undone = vi.hoisted(() => [] as string[]);
 vi.mock("../../../src/character", () => ({ poseCharacter: vi.fn() }));
@@ -129,10 +129,10 @@ function setup(more: object = {}, play: object = {}) {
     ...{ begin: vi.fn(), vehicle: vi.fn(), person: vi.fn(), cat: vi.fn(), herds: vi.fn() },
     update: vi.fn(),
   };
-  const police = {
+  const police = lawOf({
     part: guard.part("police", { off: vi.fn() }),
     arrested: undefined as { pose: object } | undefined,
-  };
+  });
   const effects = {
     ...{ update: vi.fn(), shake: vi.fn(() => ({ x: 1, y: 2, z: 3 })), setViewport: vi.fn() },
   };
@@ -250,7 +250,7 @@ describe("the pose of the figure", () => {
 
   it("is that of the arrest before that of the throw, and that before the parachute", () => {
     const air = { pose: () => "hanging" };
-    const police = { ...setup().police, arrested: { pose: "caught" } };
+    const police = lawOf({ ...setup().police, arrested: { pose: "caught" } });
     const toss = { figure: { pose: (of: string) => `${of} in the air` } };
     expect(pose({ air, police }, { toss })).toEqual(["caught"]);
     expect(pose({ air }, { toss })).toEqual(["walking in the air"]);

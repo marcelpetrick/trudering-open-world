@@ -11,6 +11,7 @@ import type { Game } from "../../../game/features";
 import { canEnterCar } from "../../../game/mode";
 import { othersOf } from "../../../game/others";
 import { createSecondPlayer, seatFirst } from "../../../game/secondPlayer";
+import { joinPolice, type JoinedCase } from "../../../police/joinCase";
 import { CITY_COURSE, gridOf } from "../course";
 import { roadsideOf } from "../roadside";
 import { openScene } from "./scene";
@@ -25,7 +26,11 @@ export async function castRace(game: Game, boxes: readonly HTMLElement[]) {
   const red = await models.make(0, "hatchback", "red", left);
   const blue = await models.make(1, "hatchback", "blue", right);
   seatFirst(crew, red);
+  let wanted: JoinedCase | undefined;
   const second = createSecondPlayer(crew, {
+    joinPolice: (host) => {
+      wanted = joinPolice(game, host, boxes[1] as HTMLElement);
+    },
     ...{ id: 1, vehicle: blue.vehicle, pose: right, frame, page: boxes[1] as HTMLElement },
     ...{ scene: game.scene, riders: game.borrowing.riders, gauges: { add: () => undefined } },
   });
@@ -40,6 +45,11 @@ export async function castRace(game: Game, boxes: readonly HTMLElement[]) {
     const { walker, car, session, vehicle } = (people[at] as (typeof people)[number]).person.play;
     return session.wreck === undefined && canEnterCar(walker, car, vehicle.spec);
   };
+  /** Nobody wants a racer any more who has finished or given up; one who is held is free at once. */
+  function endChase(at: number) {
+    if (at === 0) game.police.leave(crew.first.person);
+    else wanted?.leave();
+  }
   /** The vehicle of a racer stands beside the road now. */
   function leaveRoad(at: number) {
     const { person, driving } = people[at] as (typeof people)[number];
@@ -61,6 +71,6 @@ export async function castRace(game: Game, boxes: readonly HTMLElement[]) {
     driving.place(0);
     play.chase = undefined;
   }
-  return { people, scene, leaveRoad, onStreet, nearOwn };
+  return { people, scene, leaveRoad, endChase, onStreet, nearOwn };
 }
 export type Cast = Awaited<ReturnType<typeof castRace>>;

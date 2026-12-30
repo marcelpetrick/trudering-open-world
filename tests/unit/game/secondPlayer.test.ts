@@ -71,9 +71,14 @@ function setup() {
   const left = createLeftCars();
   const garage = new Group();
   /** The sounds of the second player. */
-  const sound = { vehicle: vi.fn(), setMode: vi.fn(), footstep: vi.fn(), impact: vi.fn() };
+  const sound = {
+    ...{ vehicle: vi.fn(), setMode: vi.fn(), footstep: vi.fn(), impact: vi.fn(), crash: vi.fn() },
+  };
   const crew = {
-    host: { ...flat, audio: { ...flat.audio, of: vi.fn(() => sound) } },
+    host: {
+      ...flat,
+      audio: { ...flat.audio, of: vi.fn(() => sound), shout: vi.fn(), siren: vi.fn() },
+    },
     streetParts: { police, breakables: {}, streetLife: {} },
     bodies: { ...NOTHING, others: () => [] },
     ground: { ...flat.world, contains: () => true },
@@ -87,9 +92,10 @@ function setup() {
   const own = vi.fn<SecondOptions["frame"]["own"]>();
   const scene = new Scene();
   const page = {} as HTMLElement;
+  const joinPolice = vi.fn<SecondOptions["joinPolice"]>();
   const second = createSecondPlayer(crew as unknown as Crew, {
     ...{ id: 1, vehicle, pose: POSE, gauges: { add: vi.fn() }, scene, riders, page },
-    frame: { own },
+    ...{ frame: { own }, joinPolice },
   });
   const [, options] = made.driving.mock.calls[0] as [object, DrivingOptions];
   const [takeGame, take] = made.taking.mock.calls[0] as [
@@ -113,7 +119,7 @@ function setup() {
       left,
       garage,
     },
-    ...{ vehicle, riders, own, scene, page, options, takeGame, take, walk, frame },
+    ...{ joinPolice, vehicle, riders, own, scene, page, options, takeGame, take, walk, frame },
   };
 }
 
@@ -246,6 +252,38 @@ it("has an engine, a crash and steps of their own, also after a new sound has be
   const [driving] = made.driving.mock.calls.map(([game]) => game as { audio: unknown });
   expect([walking?.audio, driving?.audio]).toEqual([later, later]);
   expect((takeGame as unknown as { audio: unknown }).audio).toBe(later);
+});
+
+it("the police meet them with their own car, figure, camera and voice", () => {
+  const { crew, second, sound, joinPolice, camera, setFov } = setup();
+  const [host] = joinPolice.mock.calls[0] as Parameters<SecondOptions["joinPolice"]>;
+  // The driving asks for their case as soon as it is made.
+  expect(joinPolice.mock.invocationCallOrder[0]).toBeLessThan(
+    made.driving.mock.invocationCallOrder[0] as number,
+  );
+  const { person, figure } = second;
+  expect(host).toMatchObject({ who: person, play: person.play });
+  expect([host.camera, host.figure]).toEqual([camera, figure.character.group]);
+  expect(host.player()).toEqual(person.place());
+  expect(host.bodiesNow({ without: ["parked"] })).toContainEqual(
+    expect.objectContaining({ x: POSE.x, z: POSE.z }),
+  );
+  host.audio.shout(0.5);
+  host.audio.siren(3, 4);
+  expect(crew.host.audio.shout).toHaveBeenCalledExactlyOnceWith(0.5);
+  expect(crew.host.audio.siren).toHaveBeenCalledExactlyOnceWith(3, 4);
+  sound.setMode.mockClear();
+  host.audio.crash("baton", 0.4);
+  host.audio.setMode("walk");
+  expect(sound.crash).toHaveBeenCalledExactlyOnceWith("baton", 0.4, undefined);
+  expect(sound.setMode).toHaveBeenCalledExactlyOnceWith("walk");
+  host.watch({ eye: { x: 1, y: 2, z: 3 }, target: { x: 0, y: 0, z: 0 } });
+  expect(setFov).toHaveBeenCalledOnce();
+  expect(camera.position).toMatchObject({ x: 1, y: 2, z: 3 });
+  host.dismount();
+  host.placeWalker({ x: 5, z: 6 }, 0);
+  host.setMode({ ground: "walk", flying: false });
+  expect(person.place()).toMatchObject({ state: "foot", x: 5, z: 6 });
 });
 
 it("puts the first player into the car of the race, and the menu car goes off the road", () => {

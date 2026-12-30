@@ -16,7 +16,7 @@ import { berthAt, type Berth } from "../../../src/riders/stops";
 import { spoken as german } from "../../../src/text/de";
 import { say, setLanguage } from "../../../src/text/language";
 import { asVehicle, fakeVehicle, flatGame } from "../game/flatGame";
-import { gameOfOne } from "../game/players";
+import { gameOfOne, lawOf } from "../game/players";
 import { busAt, site, street } from "./street";
 
 vi.mock("../../../src/riders/open", async (original) => {
@@ -83,11 +83,11 @@ function setup({
     ...{ scenes, play, place: flat.player, bodiesNow: flat.bodiesNow },
     seat: () => seatOf(flat.player().state, play.vehicle.spec.id),
     held: () => now.held,
-    police: {
+    police: lawOf({
       get busy() {
         return now.busy;
       },
-    },
+    }),
     calm: () => now.calm,
     canSee: () => now.sees,
     grid: () => createCarCollisionGrid([]),

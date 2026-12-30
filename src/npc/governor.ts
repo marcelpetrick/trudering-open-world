@@ -333,7 +333,7 @@ export function openGovernor(
       }
       if (now - from < WINDOW) return;
       reading = pretended ?? meter.read(now - from, clock.take());
-      const { phase = "idle" } = game.police.patrol ?? {};
+      const { phase } = game.police;
       // REQ-073: the picture gets smaller after the crowd, and is sharp again before it grows.
       size.window(reading, governor.level);
       governor.window(reading, now, phase !== "idle" || size.small);

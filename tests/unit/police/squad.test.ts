@@ -7,7 +7,7 @@ import { createRng } from "../../../src/rng";
 import type { ChasePhase } from "../../../src/police/chase";
 import type { PolicePose } from "../../../src/police/drive";
 import { POLICE, steps } from "../../../src/police/rules";
-import { bodyOf, createSquad, PARKED_SLOT } from "../../../src/police/squad";
+import { bodyOf, createSquad, PARKED_SLOT, type Others } from "../../../src/police/squad";
 import { distance, open, street, view } from "./street";
 
 function squad() {
@@ -335,5 +335,56 @@ describe("the police cars of a chase (REQ-061)", () => {
     const police = squad();
     police.warmUp({ x: -1.5, z: 0 });
     expect(police.step("idle", view())).toEqual(NOBODY);
+  });
+});
+
+describe("REQ-104 the cars of a case while another player has a case too", () => {
+  const NONE: Others = { cars: [], taken: () => false, share: 5, first: 0 };
+  function beside(others: Partial<Others>, seconds: number, incidents = 0) {
+    const police = squad();
+    let poses: readonly (PolicePose | undefined)[] = [];
+    for (let i = 0; i < steps(seconds); i++) {
+      const now = view({ player: fleeing(i) });
+      poses = police.step("chasing", now, incidents, undefined, { ...NONE, ...others });
+    }
+    return { police, slots: poses.flatMap((pose, slot) => (pose ? [slot] : [])) };
+  }
+
+  it("take the empty places from their own first one on, round the list, and no taken one", () => {
+    expect(beside({}, 12).slots).toEqual([0, 1]);
+    expect(beside({ first: 5 }, 12).slots).toEqual([5, 6]);
+    expect(beside({ first: 8, taken: (slot) => slot === 9 }, 12).slots).toEqual([0, 8]);
+    expect(beside({ taken: () => true }, 12).slots).toEqual([]);
+  });
+
+  it("are not more than the share, however many the player rams", () => {
+    const { police, slots } = beside({ share: 3 }, 60, 9);
+    const player = fleeing(steps(60));
+    expect([police.wanted, slots]).toEqual([3, [0, 1, 2]]);
+    // A dead car counts, as the city has only ten places.
+    police.stall(1);
+    const near = view({ player, canSee: () => true });
+    const later = Array.from({ length: steps(6) }, () =>
+      police.step("chasing", near, 9, undefined, { ...NONE, share: 3 }),
+    );
+    expect(Math.max(...later.map((poses) => poses.filter(Boolean).length))).toBe(3);
+  });
+
+  it("the ones beyond the share go once nobody looks, so the other player gets theirs", () => {
+    const { police } = beside({ share: POLICE.most }, 30, 9);
+    const player = fleeing(steps(30));
+    const run = (canSee: () => boolean, waits?: number) =>
+      police.step("chasing", view({ player, canSee }), 9, waits, NONE);
+    const count = (poses: readonly unknown[]) => poses.filter(Boolean).length;
+    const all = count(run(() => true));
+    expect(all).toBeGreaterThan(5);
+    // Nobody vanishes from a picture.
+    expect(count(run(() => true))).toBe(all);
+    // One in each step, and not the one whose officer is out.
+    const last = run(() => true).findLastIndex(Boolean);
+    const next = run(() => false, last);
+    expect([count(next), next[last] !== undefined]).toEqual([all - 1, true]);
+    for (let i = 0; i < POLICE.most; i++) run(() => false);
+    expect(count(run(() => false))).toBe(5);
   });
 });

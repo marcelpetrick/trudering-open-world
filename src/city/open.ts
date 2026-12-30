@@ -395,7 +395,7 @@ export interface LampHost {
   readonly tankGarage: Pick<GarageHost, "lamp">;
   readonly npcs: Pick<PeopleScene, "now">;
   readonly policeModel: { readonly group: Object3D } | undefined;
-  readonly police: Pick<PoliceScene, "drawn" | "out">;
+  readonly police: Pick<PoliceScene, "drawn" | "of">;
   readonly players: readonly Player[];
   /** Asks whether a camera follows a player. */
   readonly follows: (camera: Camera) => (player: Player) => boolean;
@@ -407,7 +407,7 @@ export interface LampHost {
 export function lampsOf(host: LampHost): LampSources {
   const { heightAt, streetLife, tankGarage, npcs, policeModel, police, players, follows, left } =
     host;
-  const lamps = (player: Player) => vehicleOf(player, police.out);
+  const lamps = (player: Player) => vehicleOf(player, police.of(player).out);
   return {
     heightAt,
     street: {

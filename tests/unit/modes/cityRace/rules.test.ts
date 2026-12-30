@@ -10,9 +10,9 @@ it("has no repair, no new car after a wreck and no question of the police", () =
   expect([repair, newCarAfterWreck, question]).toEqual([false, false, false]);
 });
 
-it("has no police and no other race, and nobody's vehicle goes away", () => {
+it("has the police (REQ-104) but no other race, and nobody's vehicle goes away", () => {
   const { police, races, clearsCars } = CITY_RACE_RULES;
-  expect([police, races, clearsCars]).toEqual([false, false, false]);
+  expect([police, races, clearsCars]).toEqual([true, false, false]);
 });
 
 it("keeps the sky and the arrow in half a picture: the camera is farther away and looks higher", () => {

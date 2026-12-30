@@ -7,9 +7,9 @@ import {
   CHECK,
   createChecks,
   type CheckNews,
-  type ChecksView,
   type ChecksWorld,
   type Driven,
+  type Motorist,
 } from "../../../../src/police/checks/checks";
 import { chooseSites, type CheckSite } from "../../../../src/police/checks/sites";
 import { apart, type Spot } from "../../../../src/police/footpath";
@@ -17,7 +17,10 @@ import type { Solid } from "../../../../src/police/space";
 import { createRng } from "../../../../src/rng";
 import { flashOpacity } from "../../../../src/street/speedTrap";
 import { graphOf, lane } from "../../npc/fixtures";
+import { ALONE, newsOfOne, viewOfOne, type LoneView } from "../alone";
 import { car, wall } from "../street";
+
+type LoneNews = Omit<CheckNews, "who">;
 
 const AWAY = { x: 0, z: 9000 };
 const START = { x: 0, z: -100 };
@@ -36,12 +39,13 @@ function game({ kmh = 50, length = 200, changes = {} } = {}) {
     ...changes,
   };
   const checks = createChecks(world, createRng(1), START);
-  const base: ChecksView = {
+  const base: LoneView = {
     ...{ driven: undefined, vehicles: () => [], people: () => [] },
     ...{ phase: "idle", eye: AWAY, canSee: () => true, hasPlace: true },
   };
-  const step = (now: Partial<ChecksView> = {}) => checks.step({ ...base, ...now });
-  const run = (count: number, now: Partial<ChecksView> = {}) =>
+  const step = (now: Partial<LoneView> = {}) =>
+    newsOfOne(checks.step(viewOfOne({ ...base, ...now })));
+  const run = (count: number, now: Partial<LoneView> = {}) =>
     Array.from({ length: count }, () => step(now)).filter((news) => news !== undefined);
   while (!checks.ready) step();
   const site = checks.sites[0] as CheckSite;
@@ -67,10 +71,10 @@ function opened(options: Parameters<typeof game>[0] = {}) {
       x = 0,
       phase = "idle",
     }: { from?: number; to?: number; x?: number; phase?: ChasePhase } = {},
-  ): CheckNews[] => {
+  ): LoneNews[] => {
     const speed = speedKmh / 3.6;
     const way = Math.sign(to - from);
-    const news: CheckNews[] = [];
+    const news: LoneNews[] = [];
     for (let z = from; (to - z) * way > 0; z += (way * speed) / 60) {
       const before = made.site.z + z;
       const driven: Driven = {
@@ -84,7 +88,7 @@ function opened(options: Parameters<typeof game>[0] = {}) {
   };
   return { ...made, near, drive };
 }
-const tickets = (news: readonly CheckNews[]) => news.map(({ ticket }) => ticket);
+const tickets = (news: readonly LoneNews[]) => news.map(({ ticket }) => ticket);
 
 describe("the search for the places (REQ-073, REQ-094)", () => {
   it("does one step of the search in each step of the game, then has the same places", () => {
@@ -94,10 +98,10 @@ describe("the search for the places (REQ-073, REQ-094)", () => {
     let result = search.next();
     for (; !result.done; result = search.next()) turns += 1;
     const checks = createChecks(world, createRng(1), START);
-    const view: ChecksView = {
+    const view = viewOfOne({
       ...{ driven: undefined, vehicles: () => [], people: () => [] },
       ...{ phase: "idle", eye: { x: 0, z: 0 }, canSee: () => false, hasPlace: true },
-    };
+    });
     for (let i = 1; i < turns; i++) checks.step(view);
     // The player is near all the time, but without places nothing opens.
     expect([checks.ready, checks.sites, checks.live]).toEqual([false, [], undefined]);
@@ -252,20 +256,104 @@ describe("the measured speed (REQ-022, REQ-094)", () => {
 describe("the flash (REQ-022, REQ-094)", () => {
   it("is on the screen for 0.4 s and in the lamp for 0.1 s", () => {
     const { checks, drive, run, near } = opened();
-    expect(checks.flash()).toBe(0);
+    expect(checks.flash(ALONE)).toBe(0);
     // The drive ends in the step after the gate.
     expect(drive(60, { from: -0.1, to: 0.1 })).toHaveLength(1);
-    expect(checks.flash()).toBe(flashOpacity(0));
-    expect(checks.flash(true)).toBeCloseTo(0.25, 9);
+    expect(checks.flash(ALONE)).toBe(flashOpacity(0));
+    expect(checks.flash(ALONE, true)).toBeCloseTo(0.25, 9);
     expect(checks.draw(1)?.lamp).toBe(true);
     run(5, near);
     expect(checks.draw(1)?.lamp).toBe(true);
     run(1, near);
     expect(checks.draw(1)?.lamp).toBe(false);
     run(6, near);
-    expect(checks.flash()).toBeCloseTo(flashOpacity(200), 9);
+    expect(checks.flash(ALONE)).toBeCloseTo(flashOpacity(200), 9);
     run(12, near);
-    expect(checks.flash()).toBe(0);
+    expect(checks.flash(ALONE)).toBe(0);
+  });
+});
+
+describe("REQ-104 a speed check for two players", () => {
+  /** Red and blue, each with a camera so far behind the gate; `turned` has blue first in the list. */
+  function pair({ red = 210, blue = 5000, turned = false } = {}) {
+    const made = game();
+    const [RED, BLUE] = [{ ...ALONE }, { ...ALONE }];
+    const step = (now: { red?: Partial<Motorist>; blue?: Partial<Motorist> } = {}, seen = true) => {
+      const players = [
+        { who: RED, driven: undefined, phase: "idle", eye: made.eye(red), ...now.red },
+        { who: BLUE, driven: undefined, phase: "idle", eye: made.eye(blue), ...now.blue },
+      ] as const;
+      return made.checks.step({
+        players: turned ? players.toReversed() : players,
+        ...{ vehicles: () => [], people: () => [], hasPlace: true, canSee: () => seen },
+      });
+    };
+    /** In the middle of the gate at so many km/h. */
+    const over = (kmh: number): Driven => ({
+      ...car(0, made.site.z + 0.1, { speed: kmh / 3.6 }),
+      from: { x: 0, z: made.site.z - 0.1, speed: kmh / 3.6 },
+    });
+    return { ...made, RED, BLUE, step, over };
+  }
+
+  it.each([false, true])("opens near one of them, but in nobody's sight (turned %s)", (turned) => {
+    const { checks, step } = pair({ turned });
+    step();
+    expect(checks.live?.state).toBe("open");
+    const close = pair({ blue: 150, turned });
+    close.step();
+    expect(close.checks.live).toBeUndefined();
+    close.step({}, false);
+    expect(close.checks.live?.state).toBe("open");
+  });
+
+  it("opens for whom nobody chases, and goes when both have gone", () => {
+    const { checks, step, eye } = pair();
+    step({ red: { phase: "chasing" } });
+    expect(checks.live).toBeUndefined();
+    step({ red: { phase: "chasing" }, blue: { eye: eye(240) } });
+    expect(checks.live).toBeDefined();
+    step({ red: { eye: eye(261) }, blue: { eye: eye(259) } });
+    expect(checks.live).toBeDefined();
+    step({ red: { eye: eye(261) }, blue: { eye: eye(261) } });
+    expect(checks.live).toBeUndefined();
+  });
+
+  it.each([false, true])("measures each one on their own (turned %s)", (turned) => {
+    const { checks, step, over, RED, BLUE } = pair({ turned });
+    step();
+    const news = step({ red: { driven: over(60) }, blue: { driven: over(80) } });
+    expect(news).toHaveLength(2);
+    expect(news.find(({ who }) => who === RED)?.ticket?.kmh).toBe(60);
+    expect(news.find(({ who }) => who === BLUE)?.ticket?.kmh).toBe(80);
+    for (let i = 0; i < 60; i++) step();
+    // Red had a ticket a moment ago, and this one is for blue only.
+    const later = pair({ turned });
+    later.step();
+    expect(later.step({ blue: { driven: later.over(70) } })).toMatchObject([
+      { who: later.BLUE, felled: false },
+    ]);
+    expect([later.checks.flash(later.RED), later.checks.flash(later.BLUE)]).toEqual([
+      0,
+      flashOpacity(0),
+    ]);
+    expect(later.checks.draw(1)?.lamp).toBe(true);
+    expect(checks.flash(RED)).toBe(0);
+  });
+
+  it("does not measure who is chased already, while the other one is far from their police", () => {
+    const { step, over, RED } = pair();
+    step();
+    const chased = { driven: over(90), phase: "chasing" } as const;
+    expect(step({ red: { driven: over(60) }, blue: chased })).toMatchObject([{ who: RED }]);
+  });
+
+  it("knows whose vehicle has knocked the camera over", () => {
+    const { step, site, BLUE, over } = pair();
+    step();
+    const driven = { ...over(20), x: -2.6 };
+    expect(site.camera.x).toBeCloseTo(-2.6, 1);
+    expect(step({ blue: { driven } })).toEqual([{ who: BLUE, ticket: undefined, felled: true }]);
   });
 });
 
@@ -293,7 +381,7 @@ describe("the chase after a ticket (REQ-094)", () => {
   it("measures nobody while it runs", () => {
     const { checks, drive } = opened();
     expect(drive(90, { phase: "chasing" })).toEqual([]);
-    expect([checks.live?.state, checks.flash()]).toEqual(["chasing", 0]);
+    expect([checks.live?.state, checks.flash(ALONE)]).toEqual(["chasing", 0]);
     // Nor after it, until the check has gone.
     expect(drive(90, { from: 3, to: -3 })).toEqual([]);
   });
@@ -408,7 +496,7 @@ describe("the end of a session or a restart (REQ-080, REQ-094)", () => {
     run(1, { ...near, phase: "chasing" });
     checks.clear();
     expect([checks.live, checks.car, checks.draw(1)]).toEqual([undefined, undefined, undefined]);
-    expect(checks.flash()).toBe(0);
+    expect(checks.flash(ALONE)).toBe(0);
     expect(checks.sites).toBe(sites);
     step(near);
     expect(checks.live?.state).toBe("open");

@@ -16,7 +16,7 @@ import { spawnWalker } from "../../../src/game/walker";
 import { soloPlayer } from "../../../src/players/player";
 import type { NoteText } from "../../../src/ui/notes";
 import { asVehicle, fakeVehicle, flatGame, GROUND, heightAt } from "../game/flatGame";
-import { gameOfOne } from "../game/players";
+import { gameOfOne, lawOf } from "../game/players";
 
 export const DRIVING: Play["mode"] = { ground: "car", flying: false };
 /** On the line in the north. A car there looks out of the map. */
@@ -56,11 +56,11 @@ export async function edgeGame({ spec, start, bodies, scenes = false, bare }: Se
     ...{ scenes, play, place: player, camera, guard: parts, groundAt: heightAt },
     ...{ held: () => now.held, called: () => now.called, calm: () => now.calm },
     bodiesNow: flat.bodiesNow,
-    police: {
+    police: lawOf({
       get tookVehicle() {
         return now.pound;
       },
-    },
+    }),
     placeWalker(spot: { x: number; z: number }, heading: number, y = heightAt()) {
       play.walker = { ...spawnWalker(spot.x, spot.z, heading, walkerWorld), y };
       play.previousWalker = play.walker;

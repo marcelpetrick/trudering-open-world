@@ -41,10 +41,12 @@ export interface Speakers {
 
 /** Who has a bubble of their own now. Each keeps the place in the list as long as they are there. */
 export const speakersOf = (
-  { arrest, arrested }: Speakers,
+  arrests: readonly Speakers[],
   house: { says(): string | undefined } | undefined,
 ): Speaker[] => [
   { line: house?.says(), at: undefined },
-  { line: arrested?.line, at: arrested },
-  ...arrest.officers.map((officer) => ({ line: officer.line, at: officer })),
+  ...arrests.flatMap(({ arrest, arrested }) => [
+    { line: arrested?.line, at: arrested },
+    ...arrest.officers.map((officer) => ({ line: officer.line, at: officer })),
+  ]),
 ];

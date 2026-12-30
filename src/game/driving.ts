@@ -77,7 +77,7 @@ export interface DrivingOptions extends Omit<EventOptions, "phases" | "placeCar"
   /** REQ-104: who drives: their keys, and their case at the police. */
   readonly who: Pick<Player, "play" | "actions">;
   readonly call: CalledCar;
-  readonly police: EventOptions["police"] & Pick<PoliceScene, "part" | "patrol">;
+  readonly police: EventOptions["police"] & Pick<PoliceScene, "part">;
   readonly policeModel: Pick<ReturnType<typeof createPoliceModel>, "dent"> | undefined;
   readonly breakables: EventOptions["breakables"] & Pick<Breakables, "grid" | "roofs">;
   readonly breaking: EventOptions["breaking"] & Pick<ReturnType<typeof createBreakScene>, "breaks">;
@@ -109,7 +109,7 @@ export function createDriving(game: DrivingGame, options: DrivingOptions) {
   const { play, world, npcs, player } = game;
   const { who, call, police, breakables, stunts } = options;
   const touch = who.actions.touched;
-  /** What the police have to do with this player; the patrol drives for the whole city. */
+  /** What the police have to do with this player. */
   const own = police.of(who);
   const { contains } = world.area;
   /** The turn of each wheel. */
@@ -223,7 +223,7 @@ export function createDriving(game: DrivingGame, options: DrivingOptions) {
         roofs: () => [
           ...breakables.roofs(),
           ...npcs.of((people) => people.simulation.roofs()),
-          ...(police.patrol?.boxes ?? []).map((box, id) => ({
+          ...(own.patrol?.boxes ?? []).map((box, id) => ({
             ...box,
             kind: "police" as const,
             id,
@@ -256,7 +256,7 @@ export function createDriving(game: DrivingGame, options: DrivingOptions) {
     const npc = npcs.now;
     if (!npc || play.session.wreck !== undefined) return;
     const { spec } = play.vehicle;
-    if (spec.crushes) police.patrol?.rollOver(play.car, spec);
+    if (spec.crushes) own.patrol?.rollOver(play.car, spec);
     const freed = limitCar(play.car, npc.collideCar(play.car, spec, game.who), contains);
     if (freed !== play.car) play.session = { ...play.session, car: freed };
   }
@@ -265,8 +265,8 @@ export function createDriving(game: DrivingGame, options: DrivingOptions) {
   function meetPolice() {
     const { spec } = play.vehicle;
     const stopped =
-      play.session.wreck === undefined ? police.patrol?.stopCar(play.car, spec) : undefined;
-    for (const knock of police.patrol?.takeKnocks() ?? []) {
+      play.session.wreck === undefined ? own.patrol?.stopCar(play.car, spec) : undefined;
+    for (const knock of own.patrol?.takeKnocks() ?? []) {
       const loose = police.part.run(() => options.policeModel?.dent(knock.index, knock), undefined);
       if (loose) npcs.now?.scatter(loose);
     }

@@ -31,6 +31,7 @@ function setup() {
     traffic: vi.fn<RunHost["traffic"]>(() => traffic),
     garage: vi.fn<RunHost["garage"]>(() => door),
     ...{ sound: vi.fn(), freeze: vi.fn(), leaveRoad: vi.fn(), done: vi.fn() },
+    endChase: vi.fn(),
   };
   const people = [0, 1].map((id) => {
     const { person, play } = flatPerson(id);
@@ -197,6 +198,8 @@ describe("the race", () => {
     expect(run.racers[0]).toMatchObject({ status: "finished", laps: 1, next: undefined });
     expect(clear).toHaveBeenCalledOnce();
     expect(host.sound).toHaveBeenLastCalledWith("finish");
+    // Nobody chases who has finished; the other one is still wanted.
+    expect(host.endChase.mock.calls).toEqual([[0]]);
     expect([run.hud(0).waiting, run.hud(1).waiting, run.hud(0).prompts]).toEqual([true, false, []]);
     // Their keys do nothing any more, and the vehicle brakes.
     red.act.mockClear();
@@ -231,7 +234,8 @@ describe("the race", () => {
         ],
       ],
     ]);
-    // Who is done on foot has no vehicle in the way.
+    // The police leave them too, also on foot, and there is no vehicle in the way.
+    expect(host.endChase.mock.calls).toEqual([[0], [1]]);
     steps(200);
     expect(host.leaveRoad).toHaveBeenCalledOnce();
     expect([run.hud(0).waiting, run.hud(0).big]).toEqual([false, undefined]);

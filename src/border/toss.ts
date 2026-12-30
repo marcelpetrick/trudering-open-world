@@ -204,7 +204,7 @@ export function createToss(
   const beyond = ({ x, z }: { readonly x: number; readonly z: number }) =>
     world.border.depth(x, z) < LINE;
   /** The pound (REQ-100) lies beyond the line. A borrowed bicycle is never in it. */
-  const inPound = () => !play.parked && game.police.tookVehicle;
+  const inPound = () => !play.parked && game.police.of(player).tookVehicle;
 
   return {
     /** The vehicle in the air, for the view. */

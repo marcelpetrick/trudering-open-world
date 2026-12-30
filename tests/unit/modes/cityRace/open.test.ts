@@ -45,6 +45,7 @@ interface Shown {
   readonly seconds: number | undefined;
   readonly cars: readonly Record<string, unknown>[];
   put(at: number, pose: object, speed?: number, health?: number): void;
+  alarm(at: number): void;
 }
 
 function setup(touch = false) {
@@ -59,6 +60,7 @@ function setup(touch = false) {
   const halves = { boxes: [{}, {}], show: vi.fn() };
   const cast = {
     ...{ people, scene: { light: vi.fn(), point: vi.fn() }, leaveRoad: vi.fn() },
+    endChase: vi.fn(),
     ...{ onStreet: vi.fn(() => true), nearOwn: vi.fn(() => false) },
   };
   made.start.mockReturnValue(screen);
@@ -75,6 +77,7 @@ function setup(touch = false) {
     audio: { unlock: vi.fn(), race: vi.fn() },
     ...{ people: vi.fn(() => undefined), tankGarage: { desk: garage } },
     players: people.map(({ person }) => person),
+    police: { of: vi.fn((): object => ({})) },
     frame: {
       give: (when: string, _: string, { run }: { run: (...now: unknown[]) => void }) =>
         void slots.set(when, run),
@@ -246,6 +249,7 @@ it("both give up: their cars leave the road, and the results come", async () => 
   halves.show.mockClear();
   step(600);
   expect(cast.leaveRoad.mock.calls).toEqual([[0], [1]]);
+  expect(cast.endChase.mock.calls).toEqual([[0], [1]]);
   expect(results.open).toHaveBeenCalledOnce();
   // No picture has come since: the halves behind the results say how it ended all the same.
   const shown = halves.show.mock.calls as unknown as (readonly [number, HudState])[];
@@ -288,4 +292,20 @@ it("the test view shows both cars, and puts one somewhere", async () => {
     [100, false, "car", true, false],
     [40, false, "car", true, false],
   ]);
+});
+
+it("the test view says what the police do with each racer", async () => {
+  const { load, people, test, game } = setup();
+  await load();
+  expect(test.cars.map(({ chase, act }) => [chase, act])).toEqual([
+    ["idle", undefined],
+    ["idle", undefined],
+  ]);
+  const alarm = vi.fn();
+  const arrest = { act: "beat" };
+  game.police.of.mockReturnValue({ alarm, patrol: { phase: "caught" }, arrest, busy: true });
+  test.alarm(1);
+  expect(game.police.of).toHaveBeenLastCalledWith(people[1]?.person);
+  expect(alarm).toHaveBeenCalledOnce();
+  expect(test.cars[1]).toMatchObject({ chase: "caught", act: "beat" });
 });

@@ -104,6 +104,9 @@ function setup(from: Setup = {}) {
     ...{ hit: vi.fn(), busy: false, holds: false, out: false, custody: undefined },
     ...{ stopped: false, atTank: undefined as string | undefined },
     ...{ patrol: patrol as typeof patrol | undefined, step: note("police") },
+    get places() {
+      return patrol.places;
+    },
     ...{ part: base.guard.part("police", { off: vi.fn() }), land: vi.fn() },
   };
   const police = lawOf(law);

@@ -17,10 +17,10 @@ export function bannerText(phase: ChasePhase, notice?: PoliceNotice): string {
   return phase === "caught" ? caught : "";
 }
 
-/** Adds the empty banner to the page. Without a text it shows nothing. */
-export function createPoliceBanner(parent: HTMLElement) {
+/** Adds the empty banner to the page. Without a text it shows nothing. A second one has another id. */
+export function createPoliceBanner(parent: HTMLElement, id = "police-banner") {
   const banner = parent.ownerDocument.createElement("div");
-  banner.setAttribute("id", "police-banner");
+  banner.setAttribute("id", id);
   banner.setAttribute("role", "status");
   // The first of all notices, so a low window always shows it (index.html).
   parent.prepend(banner);

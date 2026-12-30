@@ -5,15 +5,11 @@ import { describe, expect, it } from "vitest";
 import { isStandable } from "../../../../src/game/mode";
 import { lanePose, type Lane } from "../../../../src/npc/graph";
 import { arrestRoom } from "../../../../src/police/arrestPlace";
-import {
-  createChecks,
-  type CheckNews,
-  type ChecksView,
-  type Driven,
-} from "../../../../src/police/checks/checks";
+import { createChecks, type CheckNews, type Driven } from "../../../../src/police/checks/checks";
 import { apart } from "../../../../src/police/footpath";
 import { HALF_LENGTH, HALF_WIDTH, type Solid } from "../../../../src/police/space";
 import { createRng } from "../../../../src/rng";
+import { newsOfOne, viewOfOne, type LoneView } from "../alone";
 import { loadRealWorld } from "../realWorld";
 
 /** Other work may keep the machine busy. */
@@ -33,13 +29,14 @@ function session(seed: number) {
     heightAt: () => 0,
   };
   const checks = createChecks(world, createRng(seed), start);
-  const step = (now: Partial<ChecksView>) => {
+  const step = (now: Partial<LoneView>) => {
     vehicles = now.vehicles?.() ?? [];
     room.refresh();
-    return checks.step({
+    const view: LoneView = {
       ...{ driven: undefined, vehicles: () => [], people: () => [] },
       ...{ phase: "idle", hasPlace: true, eye: { x: 1e5, z: 1e5 }, canSee: () => false, ...now },
-    });
+    };
+    return newsOfOne(checks.step(viewOfOne(view)));
   };
   while (!checks.ready) step({});
   return { checks, step };
@@ -60,7 +57,7 @@ describe("each place of a session on the map (REQ-094)", () => {
           expect(checks.live, `session ${seed}, place ${index}`).toMatchObject({ index });
           const pass = (kmh: number) => {
             const speed = kmh / 3.6;
-            const news: CheckNews[] = [];
+            const news: Omit<CheckNews, "who">[] = [];
             for (let s = site.s - 38; s < site.s + 28; s += speed / 60) {
               const from = lanePose(road, s);
               const driven: Driven = {

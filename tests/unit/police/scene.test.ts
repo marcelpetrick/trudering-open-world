@@ -13,11 +13,12 @@ import { RESTARTS } from "../../../src/guard/parts";
 import { SCENE, type Player3D } from "../../../src/police/arrest";
 import { VIEW } from "../../../src/police/arrestView";
 import type { PicnicSite } from "../../../src/picnic/placement";
-import type { CheckNews, ChecksView } from "../../../src/police/checks/checks";
+import type { CheckNews, ChecksView, Motorist } from "../../../src/police/checks/checks";
 import type { PolicePose } from "../../../src/police/drive";
 import type { GrabState } from "../../../src/police/grab";
 import { createPoliceScene, type OfficerView, type PoliceParts } from "../../../src/police/scene";
 import { asVehicle, fakeVehicle, flatGame, GROUND } from "../game/flatGame";
+import { lone, policeOfOne, type LoneView } from "./alone";
 
 const AHEAD: PolicePose = { x: 0, z: 6.5, heading: 0, speed: 0, y: GROUND };
 const FAR: PolicePose = { x: 0, z: 30, heading: 0, speed: 0, y: GROUND };
@@ -48,7 +49,7 @@ function setup({
   const overrun = vi.fn();
   const now = { simulation: { alarm, wreckRoom }, overrun };
   const options = { policeChases: true, arrestScene: true };
-  const rules = { police: true };
+  const rules = { police: true, question: true };
   const cars = { step: vi.fn(), poses };
   cars.step.mockImplementation((phase: string) => (phase === "idle" ? [undefined] : cars.poses));
   const begin = vi.fn();
@@ -69,7 +70,7 @@ function setup({
     squad: { step: cars.step, begin, leave: vi.fn(), stall: vi.fn(), wanted: 2, warmUp: vi.fn() },
     ...{ model, stage, banner },
   };
-  const police = createPoliceScene(
+  const city = createPoliceScene(
     {
       ...game,
       ...{ npcs, level, knock, dismount, watch: watched, sight: { canSee } },
@@ -78,6 +79,7 @@ function setup({
     } as never,
     (parts || {}) as unknown as PoliceParts,
   );
+  const police = policeOfOne(city);
   /** Four hits: the chase begins with the next step. */
   const alert = () => {
     for (const id of [1, 2, 3, 4]) police.hit("traffic", id);
@@ -100,7 +102,6 @@ describe("REQ-104 the case of each player", () => {
   it("is for the first player what the police of the city do, at every moment", () => {
     const { police, play, alert, until } = setup();
     const own = police.of({ play });
-    expect(own).toBe(police);
     expect(own.stopped).toBe(false);
     alert();
     until(() => police.patrol?.held === true);
@@ -181,7 +182,11 @@ describe("REQ-051 the chase in the game", () => {
     police.step();
     police.draw({ ticks: 2 });
     expect(police.drawn).toEqual([AHEAD, FAR]);
-    expect(model.update).toHaveBeenLastCalledWith([FAR, AHEAD], camera.position, true, 2 * STEP);
+    expect(model.update).toHaveBeenLastCalledWith(
+      ...[[FAR, AHEAD], [camera.position], expect.any(Function), 2 * STEP],
+    );
+    const [, , flashes] = model.update.mock.lastCall as [unknown, unknown, (i: number) => boolean];
+    expect(flashes(0)).toBe(true);
     expect(banner.show).toHaveBeenLastCalledWith("chasing", undefined);
     // The two nearest cars.
     expect(audio.siren).toHaveBeenLastCalledWith(6.5, 30);
@@ -280,13 +285,14 @@ describe("REQ-094 the speed checks in the chase", () => {
   /** Speed checks that say what the test wants, and note what they are told. */
   function withChecks(of: Setup = {}) {
     const all = setup(of);
-    const told: ChecksView[] = [];
+    const told: LoneView[] = [];
     const checks = {
       car: PARKED as PolicePose | undefined,
-      news: undefined as CheckNews | undefined,
+      news: undefined as Omit<CheckNews, "who"> | undefined,
       step: (view: ChecksView) => {
-        told.push(view);
-        return checks.news;
+        told.push(lone(view));
+        const { who } = view.players[0] as Motorist;
+        return checks.news ? [{ who, ...checks.news }] : [];
       },
       takeCar: vi.fn(() => {
         checks.car = undefined;
@@ -296,7 +302,7 @@ describe("REQ-094 the speed checks in the chase", () => {
       clear: vi.fn(),
     };
     const detach = all.police.attach(checks);
-    const now = () => told.at(-1) as ChecksView;
+    const now = () => told.at(-1) as LoneView;
     return { ...all, checks, detach, told, now };
   }
 
@@ -475,7 +481,7 @@ describe("REQ-095 an officer at a tank in the game", () => {
       release: vi.fn(() => (officer.state = "back")),
       reset: vi.fn(() => (officer.state = "watch")),
     };
-    const detach = all.police.attachOfficer(officer);
+    const detach = all.police.attachOfficer(() => officer);
     /** The officer stands at the hull and has the player. */
     const grab = () => {
       officer.state = "pull";
@@ -723,7 +729,7 @@ describe("REQ-100 the question after a catch in the chase", () => {
       ...{ open: false, still: false, away: false, impounded: false, reset: vi.fn() },
       ask: vi.fn(() => void (quiz.open = quiz.still = true)),
     };
-    const detach = all.police.attachQuiz(quiz);
+    const detach = all.police.attachQuiz(quiz, all);
     return { ...all, quiz, detach };
   }
 

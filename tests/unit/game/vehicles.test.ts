@@ -34,7 +34,7 @@ function setup() {
   const wrecks: unknown[] = [];
   const parts = {
     page: { addEventListener: (_name: string, listener: Crash) => (crash = listener) },
-    police: { step: note("police"), patrol: { places } },
+    police: { step: note("police"), places },
     ...{ breaking: { step: note("breaking") }, panelDebris: { step: note("debris") } },
     ...{ scrape: { step: note("scrape") }, stunts: { step: note("marks"), follow: vi.fn() } },
     profile: undefined,

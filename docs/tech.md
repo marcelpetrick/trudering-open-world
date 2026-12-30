@@ -1072,10 +1072,10 @@ The diagrams are Mermaid flowcharts with the C4 level in the text above and the 
    if (!game.rules.repair) return;
    ```
 
-5. The police and the keys. Both take the player as an argument. `of` gives the police as this player meets them. They chase only the first player so far, and nothing holds the others:
+5. The police and the keys. Both take the player as an argument. `of` gives the case of this player: their stars, chase, arrest and flash. It does not change when the police do something to another player:
 
    ```ts
-   if (game.police.of(player).busy) return; // src/police/scene.ts, PoliceCase
+   if (game.police.of(player).busy) return; // src/police/case.ts, PoliceCase
    const wish = moveInput(player); // src/game/input.ts
    ```
 
@@ -2751,7 +2751,9 @@ Four hits within 30 s start a police chase ([REQ-051](requirements.md#requiremen
 | [tools/cut_siren_loop.py](../tools/cut_siren_loop.py) | Cuts the loop out of the decoded recording. |
 | [src/ui/policeBanner.ts](../src/ui/policeBanner.ts) | The banner in the chosen language, in English "Police: Please stop!" during the chase and "Police: Stopped!" during the hold. |
 | [index.html](../index.html) | The place of the banner: first in the lane of the notices ([B57](#b57-the-calm-display-req-079)). |
-| [src/police/scene.ts](../src/police/scene.ts) | Reports the hits, steps the chase, holds the car and passes the police car to the traffic, the map and the sound. |
+| [src/police/scene.ts](../src/police/scene.ts) | The police of the city: the cases of all players, the shared limit of cars, the speed checks, and the police cars for the traffic, the map and the sound. |
+| [src/police/case.ts](../src/police/case.ts) | The case of one player: reports the hits, steps the chase, holds the vehicle, and runs the arrest. |
+| [src/police/joinCase.ts](../src/police/joinCase.ts) | The case of one more player ([below](#a-case-for-each-player-req-104)). It loads only when it is needed. |
 
 The rules:
 
@@ -2873,7 +2875,7 @@ When the police let the player go, a window asks a times-table question ([A-300]
 | [src/ui/quizWindow.ts](../src/ui/quizWindow.ts) | The window: the entry, the number pad for touch, the keys. |
 | [src/police/sendHome.ts](../src/police/sendHome.ts) | The way home: ends the errand, leaves house and pogo stick, takes the vehicle off the map and puts the player at the start. |
 
-- **When it asks.** [scene.ts](../src/police/scene.ts) asks in the step in which the chase goes from `caught` to `leaving`. This is after the arrest scene or the hold, for every vehicle and on foot.
+- **When it asks.** [case.ts](../src/police/case.ts) asks in the step in which the chase goes from `caught` to `leaving`. This is after the arrest scene or the hold, for every vehicle and on foot.
 - **The world stands still.** While `police.asks`, the frame loop runs no steps, but it still draws. `busy` and `holds` stay true as in the arrest scene.
 - **The way home.** The window turns opaque, the player is put at the start, and the steps run again behind it. It closes when the ground and the look around the camera are there, at the latest after 8 s.
 - **The impounded vehicle.** It stands at `POUND`, 20 km off the map. `police.tookVehicle` is true while the vehicle of the player is at this place. `police.impounded` is true for 60 s of steps, whatever the player drives. Then the [called car](#b47-leaving-the-airplane-and-calling-the-car-req-071) brings it.
@@ -2925,6 +2927,20 @@ A camera, an officer and a parked police car stand at the edge of a street, at o
 - **Cost.** 7 draw calls, and 8 while the lamp is lit ([numbers](perf.md#speed-checks-req-094)).
 
 **Check it.** Run `npx vitest run tests/unit/police/checks`, then `npm run build` and `npx playwright test tests/e2e/checks.spec.ts`. All tests pass.
+
+#### A case for each player (REQ-104)
+
+Each player has a case with their own stars, chase, arrest, custody, flash and banner ([design](split-screen-design.md#34-one-step-and-one-picture)). The city has one `game.police` ([scene.ts](../src/police/scene.ts)).
+
+- **One more player.** Load [joinCase.ts](../src/police/joinCase.ts) with `import()` and call `joinPolice(game, host, notices)` before you make the drive of this player. `host` is the `PoliceGame` of this player: their `play`, figure, camera and notes. Its `bodiesNow` must list the vehicles of all players. `leave()` closes the case: the player is free at once, and their police cars drive off.
+- **Ask.** `game.police.of(player)` gives the `PoliceCase`. A player who has not joined has an empty one.
+- **Ten cars for the city.** While two players are wanted, each case brings at most five cars ([A-416](requirements.md#assumptions-to-confirm)). A car belongs to one case and never changes to the other one. For the other player it is solid.
+- **The order does not count.** Before the cars move, each case gets what the others have. So a turned list gives the same step.
+- **Speed checks.** They are shared, and each player is measured. The ticket and the flash go to the one who was too fast. The patrol car of a check goes to the player whose camera is nearest.
+- **The arrest.** Every view shows the figures. Only the view of the arrested player takes the camera of the scene: `films(camera)` says whether it does. The other player drives on.
+- **After the arrest.** With `rules.question` false there is no question and no pound. The player stands free beside the vehicle ([A-418](requirements.md#assumptions-to-confirm)).
+
+**Check it.** Run `npx vitest run tests/unit/police/twoCases.test.ts tests/unit/police/joinCase.test.ts`. All tests pass.
 
 ### B40. Missions: places and rules (REQ-050)
 

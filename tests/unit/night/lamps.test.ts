@@ -523,7 +523,7 @@ describe("REQ-075 a car of the street that the player drives", () => {
       const pose = { x: 4, y: GROUND, z: -12, heading: Math.PI / 2, speed: 9 };
       const poses = [pose, { ...pose, x: 30 }, { ...pose, x: -30, dead: true as const }];
       const draw = (flashing: boolean) => {
-        model.update(poses, { x: 0, y: GROUND, z: 0 }, flashing, 0);
+        model.update(poses, [{ x: 0, y: GROUND, z: 0 }], () => flashing, 0);
         return blueIn(picture({ drawn: () => model.group.children }).map);
       };
       expect(draw(false)).toEqual([]);

@@ -15,6 +15,9 @@ export function createHalves(body: HTMLElement, keyNames: Both<KeyName>, clock: 
   body.classList.add(TWO);
   const boxes = SIDES.map((side) => make("div", `race-view ${side}`));
   body.append(...boxes);
+  // REQ-104: the banner of a chase stands in the half of whom the police want.
+  const banner = body.querySelector("#police-banner");
+  if (banner) boxes[0]?.append(banner);
   createDivider(body);
   const halves = SIDES.map((side, at) =>
     createHalf(boxes[at] as HTMLElement, { side, keyName: keyNames[side], clock }),

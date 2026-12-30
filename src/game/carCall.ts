@@ -10,7 +10,7 @@ import type { CarCollisionGrid } from "../car/collision";
 import { newCarSession } from "../car/session";
 import type { createGuard } from "../guard";
 import type { RoadGraph } from "../npc";
-import type { PoliceScene } from "../police/scene";
+import type { PoliceCase } from "../police/scene";
 import { say } from "../text/language";
 import type { Notes } from "../ui/notes";
 import type { Actions } from "./actions";
@@ -47,7 +47,7 @@ export interface CallOptions {
   readonly graph: RoadGraph | undefined;
   /** What a vehicle can run into. */
   readonly grid: () => CarCollisionGrid;
-  readonly police: Pick<PoliceScene, "holds" | "impounded" | "tookVehicle">;
+  readonly police: Pick<PoliceCase, "holds" | "impounded" | "tookVehicle">;
   /** The player is in a house. */
   readonly house: () => boolean;
   readonly honk: (from: HonkingCar) => void;

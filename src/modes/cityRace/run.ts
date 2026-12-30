@@ -37,6 +37,8 @@ export interface RunHost {
   readonly sound: (sound: RaceSound) => void;
   /** Stops the whole city, or lets it go on. */
   readonly freeze: (still: boolean) => void;
+  /** A racer is done: the police want nothing of them any more. */
+  readonly endChase: (racer: number) => void;
   /** A racer is done and sits in a vehicle: it goes off the road. */
   readonly leaveRoad: (racer: number) => void;
   /** Nobody races any more. */
@@ -222,6 +224,7 @@ export function createRun(course: Course, racers: readonly Racer[], host: RunHos
           host.sound("gate");
         } else if (event.kind === "finish" || event.kind === "gaveUp") {
           racers[event.racer]?.player.actions.clear();
+          host.endChase(event.racer);
           rolls.set(event.racer, ROLLS);
           if (event.kind === "finish") host.sound("finish");
         } else if (event.kind === "results") host.done(event.standings);

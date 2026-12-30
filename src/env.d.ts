@@ -127,6 +127,7 @@ interface Window {
     readonly sendCar?: (type: number, x: number, z: number) => number | undefined;
     /** REQ-104: the race for two, while the page is for it. */
     readonly twoPlayers?: {
+      alarm(at: number): void;
       /** Undefined until both cars stand on the grid. */
       readonly phase: import("./modes/twoPlayers").RunOfTwo["phase"] | undefined;
       readonly racers: import("./modes/twoPlayers").RunOfTwo["racers"] | undefined;

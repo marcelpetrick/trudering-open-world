@@ -21,6 +21,7 @@ import {
 import { redHatchback, type VehicleSpec } from "../car/spec";
 import {
   callPolice,
+  endChase,
   hitKey,
   NO_CHASE,
   recordHit,
@@ -37,7 +38,7 @@ import type { ParkedCar, PolicePose, PoliceView } from "./drive";
 import { createIncidents } from "./incidents";
 import { POLICE, steps } from "./rules";
 import { peopleBoxes } from "./space";
-import { bodyOf, withParked, type Squad } from "./squad";
+import { bodyOf, withParked, type Others, type Squad } from "./squad";
 
 export interface PatrolView extends Omit<PoliceView, "boxes" | "people" | "partners"> {
   /** True in the car. A player who neither drives nor is afoot is in the airplane or in a house. */
@@ -59,7 +60,18 @@ export interface PatrolView extends Omit<PoliceView, "boxes" | "people" | "partn
   /** The officer at a tank (REQ-095): what they do to the chase, and which car waits for them. */
   readonly grab?: ChaseView["grab"];
   readonly waits?: number | undefined;
+  /** REQ-104: what other players have of the police; undefined while they have nothing. */
+  readonly others?: Others | undefined;
 }
+
+/** REQ-104: the police cars that this case does not own: they are solid, and can be rammed. */
+export interface Fellows {
+  /** By their slots, now; empty without any. */
+  readonly places: () => readonly (PolicePose | undefined)[];
+  /** This one cannot go on, as `lose` below. */
+  readonly lose: (slot: number, pose: PolicePose) => boolean;
+}
+const ALONE: Fellows = { places: () => [], lose: () => false };
 
 /**
  * The patrol car of a speed check (REQ-094, checks/checks.ts). It is solid and drawn as the others, but
@@ -80,17 +92,26 @@ const DENTS = 4;
 /** A slower tank (m/s) is stopped by a police car as every vehicle is. */
 const ROLLS = 1;
 
+/** Where a player hears from. */
+export interface Ear {
+  readonly x: number;
+  readonly z: number;
+  readonly height?: number;
+}
+
 export type ChaseSquad = Pick<Squad, "step" | "begin" | "leave" | "stall" | "wanted">;
 
 /**
  * `enabled` reads the choice of REQ-052 each time it counts, and `parked` the speed checks of now.
- * `wreck` makes a wreck of a police car (REQ-039), or says false without room for one more.
+ * `wreck` makes a wreck of a police car (REQ-039), or says false without room for one more. `fellows`
+ * are the police cars after other players (REQ-104).
  */
 export function createPatrol(
   squad: ChaseSquad,
   enabled: () => boolean,
   parked: () => Parked | undefined = () => undefined,
   wreck: (pose: PolicePose) => boolean = () => false,
+  fellows: Fellows = ALONE,
 ) {
   let chase = NO_CHASE;
   const incidents = createIncidents();
@@ -101,9 +122,17 @@ export function createPatrol(
   let poses: readonly PolicePose[] = [];
   let nearest: PolicePose | undefined;
   let gap: number | undefined;
+  /** So many cars this case may have. */
+  let share: number = POLICE.most;
   const parkedCar = () => parked()?.car;
-  /** All that stand or drive, also the parked one. */
-  const everyPlace = () => withParked(places, parkedCar());
+  /** All that stand or drive, also the parked one and those after other players. */
+  const everyPlace = () => {
+    const own = withParked(places, parkedCar());
+    const theirs = fellows.places();
+    return theirs.length === 0
+      ? own
+      : Array.from({ length: POLICE.most }, (_, slot) => own[slot] ?? theirs[slot]);
+  };
   const away = (from: { readonly x: number; readonly z: number }) => (pose: PolicePose) =>
     Math.hypot(pose.x - from.x, pose.z - from.z);
   const show = (now: typeof places) => {
@@ -119,7 +148,7 @@ export function createPatrol(
   /** The player has hit a police car, with this speed of their own towards it; true for an incident. */
   function rams(slot: number, closing: number, own: number): boolean {
     if (!enabled() || !chase.driving || !incidents.touch(slot, closing, own)) return false;
-    const calls = chase.phase === "chasing" && squad.wanted < POLICE.most;
+    const calls = chase.phase === "chasing" && squad.wanted < share;
     if (calls) moreUntil = clock + steps(POLICE.noticeTime);
     chase = recordIncident(chase);
     return true;
@@ -128,6 +157,7 @@ export function createPatrol(
   /** A police car that cannot go on is a wreck. Without room for one it stands dead: then false. */
   function giveUp(slot: number, pose: PolicePose): boolean {
     const waits = pose === parkedCar();
+    if (!waits && pose !== places[slot]) return fellows.lose(slot, pose);
     if (!wreck(pose)) {
       // The parked car drives off first; the next contact ends it.
       if (!waits) squad.stall(slot);
@@ -173,6 +203,16 @@ export function createPatrol(
      */
     get places(): readonly (PolicePose | undefined)[] {
       return everyPlace();
+    },
+    /** The same without the parked one and without those after other players. */
+    get own(): readonly (PolicePose | undefined)[] {
+      return places;
+    },
+    /** REQ-104: another player has ended this car. True when it has left the chase. */
+    lose: giveUp,
+    /** REQ-104: the player has left the game: the cars drive off. */
+    end(): void {
+      chase = endChase(chase);
     },
     /** All that chase, the nearest to a place first. */
     nearestTo,
@@ -245,6 +285,7 @@ export function createPatrol(
     /** One fixed step of 1/60 s. */
     step(view: PatrolView): void {
       const { driving, player, longer, people, traffic, canSee, afoot, blanket, scene } = view;
+      share = view.others?.share ?? POLICE.most;
       // With chases off the squad drops its cars in this step too.
       const phase = enabled() ? chase.phase : "idle";
       const idle = phase === "idle";
@@ -272,10 +313,12 @@ export function createPatrol(
           },
           incidents.count,
           view.waits,
+          view.others,
         ),
       );
+      const theirs = fellows.places();
       places.forEach((pose, slot) => {
-        if (!pose) incidents.clear(slot);
+        if (!(pose ?? theirs[slot])) incidents.clear(slot);
       });
       [nearest] = nearestTo(player);
       const flying = !driving && !afoot;
@@ -304,19 +347,17 @@ export function createPatrol(
       }
     },
     /**
-     * How far the sirens are from a listener, who may fly; none while they are off. Only the two
-     * nearest cars are heard, the nearest first, so more cars are not louder.
+     * How far the sirens are from the nearest listener, who may fly; none while they are off. Only the
+     * two nearest cars are heard, the nearest first, so more cars are not louder.
      */
-    sirens(ear: {
-      readonly x: number;
-      readonly z: number;
-      readonly height?: number;
-    }): readonly number[] {
+    sirens(...ears: readonly Ear[]): readonly number[] {
       if (chase.phase !== "chasing") return [];
-      const distance = away(ear);
-      return nearestTo(ear)
-        .slice(0, 2)
-        .map((pose) => Math.hypot(distance(pose), ear.height ?? 0));
+      const gaps = poses
+        .filter(({ dead }) => !dead)
+        .map((pose) =>
+          Math.min(...ears.map((ear) => Math.hypot(away(ear)(pose), ear.height ?? 0))),
+        );
+      return gaps.sort((a, b) => a - b).slice(0, 2);
     },
     /**
      * REQ-082: a tank that rolls takes the police cars that it touches out of the chase, but not

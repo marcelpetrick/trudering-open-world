@@ -7,19 +7,21 @@
  */
 import type { Group, PerspectiveCamera, Scene } from "three";
 import { carAudioOptions } from "../audio/bridge";
+import { CHASE_BASE_FOV } from "../car/camera";
 import type { GameAudio } from "../audio/facade";
 import type { VehicleModel } from "../car/vehicleModel";
 import { poseCharacter } from "../character";
 import { buildBody } from "../character/body";
 import { PALETTE, rgb, shade } from "../character/cloth";
 import type { Views } from "../views/list";
+import type { PoliceGame } from "../police/scene";
 import { NO_PASTIMES } from "../players/noPastimes";
 import { createOnFoot } from "../players/onFoot";
 import { mayTake } from "../players/owner";
 import { createPerson, createSeats, openFigure, refusalOf, type Person } from "../players/open";
 import type { createPlayerList } from "../players/player";
 import type { Gauges } from "../ui/gauges";
-import { createBodies, type Body, type BodySources } from "./bodies";
+import { createBodies, type BodiesNow, type Body, type BodySources } from "./bodies";
 import { createDriving, type Driving, type DrivingGame, type DrivingOptions } from "./driving";
 import type { Frame } from "./frame";
 import type { CarPose, ModeState } from "./mode";
@@ -49,9 +51,9 @@ type StreetParts = Omit<
 export interface Crew {
   /** The object that the parts of the game share; what belongs to the first player is replaced here. */
   readonly host: Omit<DrivingGame & TakeGame, "audio"> & {
-    readonly footing: Pick<Footing, "canReach">;
+    readonly footing: Footing;
     readonly audio: GameAudio;
-  };
+  } & Omit<PoliceGame, "who" | "audio">;
   readonly streetParts: StreetParts;
   readonly bodies: Omit<BodySources, "vehicle" | "walker" | "picnic" | "others"> & {
     others: (me: Pick<Person, "play">) => readonly Body[];
@@ -86,6 +88,8 @@ export interface SecondOptions {
   readonly riders: Rider[];
   /** The box of their display. */
   readonly page: HTMLElement;
+  /** Gives them a case at the police, before their vehicle can meet one (src/police/joinCase.ts). */
+  readonly joinPolice: (host: PoliceGame) => void;
   /** What the view of a mode does for them in each step and in each picture. */
   readonly frame: Pick<Frame, "own">;
 }
@@ -128,6 +132,11 @@ export function createSecondPlayer(crew: Crew, options: SecondOptions) {
   const { police } = streetParts;
   const { canReach } = host.footing;
   const { id, vehicle, pose } = options;
+  const bodiesNow: BodiesNow = createBodies({
+    ...{ ...crew.bodies, picnic: () => IDLE_PICNIC, walker: () => play.walker },
+    vehicle: () => ({ car: play.car, spec: play.vehicle.spec }),
+    others: () => crew.bodies.others(person),
+  });
   // With two players it counts who the others are, and whose vehicle it is.
   crew.bodies.others = (me) => othersOf(players.all, me);
   crew.left.mayTake = (vehicle, who) => mayTake(players.all, vehicle, who);
@@ -135,11 +144,7 @@ export function createSecondPlayer(crew: Crew, options: SecondOptions) {
     ...{ id, spot: pose, vehicle, pose, gauges: options.gauges, notes: { show: nothing } },
     places: {
       ...ground,
-      bodiesNow: createBodies({
-        ...{ ...crew.bodies, picnic: () => IDLE_PICNIC, walker: () => play.walker },
-        vehicle: () => ({ car: play.car, spec: play.vehicle.spec }),
-        others: () => crew.bodies.others(person),
-      }),
+      bodiesNow,
     },
     ...{ inside: () => false, called: () => false },
     held: () => police.of(person).holds,
@@ -177,6 +182,30 @@ export function createSecondPlayer(crew: Crew, options: SecondOptions) {
     },
     ...{ placeCamera: placer(view.camera), stepErrands: nothing },
   };
+  options.joinPolice({
+    ...{ ...host, who: person, play, bodiesNow, player: person.place },
+    // The whistle and the shouts belong to the place, the engine to the player.
+    audio: {
+      siren: (...gaps) => {
+        host.audio.siren(...gaps);
+      },
+      shout: (...said) => {
+        host.audio.shout(...said);
+      },
+      crash: (kind, gain, hit) => {
+        heard().crash(kind, gain, hit);
+      },
+      setMode: (...now) => {
+        heard().setMode(...now);
+      },
+    },
+    ...{ camera: view.camera, figure: character.group, placeWalker: person.placeWalker },
+    ...{ setMode: own.setMode, dismount: nothing },
+    watch: (seen) => {
+      look.setFov(CHASE_BASE_FOV);
+      look.placeCamera(seen);
+    },
+  });
   const driving = createDriving(own, {
     ...{ ...streetParts, ...look, who: person, id, notes: person.notes },
     ...{ jumpNotice: { land: nothing }, observe: undefined, showKeys: nothing },

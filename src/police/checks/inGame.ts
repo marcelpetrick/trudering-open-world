@@ -8,7 +8,6 @@
 import type { Game } from "../../game/features";
 import { STEP } from "../../game/walker";
 import type { RoadGraph } from "../../npc";
-import { soloPlayer } from "../../players/player";
 import { createRng } from "../../rng";
 import { markMovers } from "../../shadows";
 import { say } from "../../text/language";
@@ -19,7 +18,6 @@ import { createChecks, type Checks } from "./checks";
 /** `seed` chooses the places; `start` is where the player's car stood at first. */
 export function bringChecks(game: Game, graph: RoadGraph, seed: number, start: Spot): void {
   const { police, street } = game;
-  const { notes } = soloPlayer(game);
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   let checks: Checks | undefined;
   /** What takes the checks of now out of the game. */
@@ -44,7 +42,7 @@ export function bringChecks(game: Game, graph: RoadGraph, seed: number, start: S
       start,
     );
     const now = part.wrap(rules, {
-      step: () => undefined,
+      step: () => [],
       takeCar: () => undefined,
       flash: () => 0,
       draw: () => undefined,
@@ -64,13 +62,14 @@ export function bringChecks(game: Game, graph: RoadGraph, seed: number, start: S
           now.clear();
         },
         officer: () => now.live?.site.officer,
-        flash: () => now.flash(calm.matches),
+        flash: (who) => now.flash(who, calm.matches),
         step(view) {
-          if (!game.rules.police) return undefined;
+          if (!game.rules.police) return [];
           const news = now.step(view);
-          if (news?.ticket) {
-            const { kmh: speed, limit } = news.ticket;
-            notes.show("ticket", () => say().ticket.speed({ speed, limit }));
+          for (const { who, ticket } of news) {
+            if (!ticket) continue;
+            const { kmh: speed, limit } = ticket;
+            who.notes.show("ticket", () => say().ticket.speed({ speed, limit }));
           }
           return news;
         },

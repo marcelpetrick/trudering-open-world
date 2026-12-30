@@ -131,7 +131,7 @@ export interface PictureParts {
     Pick<ReturnType<typeof createPoliceModel>, "group" | "rehearse"> | undefined;
   readonly arrestStage:
     Pick<ReturnType<typeof createArrestStage>, "group" | "officers"> | undefined;
-  readonly police: Pick<PoliceScene, "part" | "arrested">;
+  readonly police: Pick<PoliceScene, "part" | "of">;
   readonly npcs: Pick<PeopleScene, "now">;
   readonly cats: Pick<ReturnType<typeof createCats>, "group">;
   /** The cars that the players have left (REQ-098). */
@@ -209,10 +209,13 @@ export function createPicture(parts: PictureParts) {
     shake({ view: mode }: PlayerMoment, { player, shake }: View) {
       shake(mode === "fly" && !player.play.flight ? undefined : effects.shake(player));
     },
-    poseFigure({ view }: PlayerMoment, { play }: Player) {
+    poseFigure({ view }: PlayerMoment, player: Player) {
+      const { play } = player;
       const base = play.pogo ? pogoPose(parts.pogoFrame.spring, riderPose) : walkerFrame.pose;
       const aloft =
-        police.arrested?.pose ?? play.toss?.figure?.pose(base) ?? parts.air.pose(walkerFrame.pose);
+        police.of(player).arrested?.pose ??
+        play.toss?.figure?.pose(base) ??
+        parts.air.pose(walkerFrame.pose);
       if (aloft) {
         poseCharacter(character, aloft);
       } else if (view === "walk" && play.picnic.phase !== "idle") {

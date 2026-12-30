@@ -13,6 +13,7 @@ import { bodyOf } from "../../../src/police/squad";
 import { bringTankOfficer } from "../../../src/police/tankOfficer";
 import type { Breakables } from "../../../src/street/breakables";
 import { asVehicle, fakeVehicle, flatGame, GROUND } from "../game/flatGame";
+import { policeOfOne } from "./alone";
 
 const BESIDE: PolicePose = { x: 8, z: 0, heading: 0, speed: 0, y: GROUND };
 
@@ -50,9 +51,9 @@ function setup({
     part: game.guard.part("people", { off: () => undefined }),
     ...{ now: undefined, cars: () => [], everybody: () => [] },
   };
-  const police = createPoliceScene(
+  const city = createPoliceScene(
     {
-      ...game,
+      ...{ ...game, who: { id: 0, notes: { show: vi.fn() } } },
       ...{ npcs, level: () => 0, knock: vi.fn(), dismount: vi.fn(), watch: vi.fn() },
       sight: { canSee: () => true },
       solids: { prepare: vi.fn(), touch: () => 0 },
@@ -60,7 +61,8 @@ function setup({
     },
     { squad, stage, model: undefined, banner: undefined },
   );
-  bringTankOfficer({ guard: game.guard, police, groundAt: () => GROUND } as unknown as Game);
+  const police = policeOfOne(city);
+  bringTankOfficer({ guard: game.guard, police: city, groundAt: () => GROUND } as unknown as Game);
   const phases: ChasePhase[] = [];
   const step = () => {
     police.step();
@@ -208,5 +210,12 @@ describe("REQ-095 a tank that stands in a chase", () => {
     other.parts.breakNext("officer at the tank");
     other.step();
     expect([other.shown(), other.police.patrol?.phase]).toEqual([[], "chasing"]);
+    // Before anybody is out, the watch over the tank fails.
+    const early = setup();
+    early.step();
+    early.parts.breakNext("officer at the tank");
+    early.step();
+    expect(early.police.patrol?.phase).toBe("chasing");
+    expect(early.until(() => early.police.patrol?.phase === "caught")).toBeGreaterThan(120);
   });
 });

@@ -31,7 +31,7 @@ export interface VehiclesGame {
 
 export interface VehiclesOptions {
   readonly page: Pick<Window, "addEventListener">;
-  readonly police: Pick<PoliceScene, "patrol" | "step">;
+  readonly police: Pick<PoliceScene, "places" | "step">;
   readonly breaking: Pick<ReturnType<typeof createBreakScene>, "step">;
   readonly panelDebris: Pick<ReturnType<typeof createPanelDebris>, "step">;
   readonly scrape: Pick<ReturnType<typeof createScrapeEffects>, "step">;
@@ -60,7 +60,7 @@ export function createVehicles({ world, npcs }: VehiclesGame, options: VehiclesO
   /** REQ-081: the police cars, and hit cars on their wheels, leave tracks on soft ground too. */
   function followOthers() {
     if (!stunts) return;
-    police.patrol?.places.forEach((pose, i) => {
+    police.places.forEach((pose, i) => {
       if (pose) stunts.follow(i, pose);
     });
     for (const { id, body } of npcs.of((people) => people.simulation.wrecks)) {

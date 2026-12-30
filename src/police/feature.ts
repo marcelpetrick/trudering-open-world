@@ -5,13 +5,15 @@
  * values of a chase with many cars (REQ-061) for the browser tests.
  */
 import type { Feature } from "../game/features";
+import { nearestPlayer } from "../players/player";
 import { speedChecks } from "./checks/feature";
+import type { Patrol } from "./patrol";
 import type { Question } from "./quiz";
 
 /** A hit at this speed (m/s) is an incident and leaves the car on the road. */
 const RAM = 5;
 /** The view of a game without a chase is as it was before. */
-const some = (count = 0) => (count > 0 ? count : undefined);
+const some = (count: number) => (count > 0 ? count : undefined);
 
 /**
  * Whether the police ask after a catch, and what first. `?quiz=6x7` in the address gives the first
@@ -30,26 +32,34 @@ const anyNumber = () => crypto.getRandomValues(new Uint32Array(1))[0] as number;
 
 export const policeFeature: Feature = (game) => {
   if (game.scenes || !game.lanes) return;
-  const patrol = () => game.police.patrol;
+  /** The values of all chases of the city together. */
+  const sum = (of: (patrol: Patrol) => number) =>
+    game.players.reduce((all, who) => {
+      const { patrol } = game.police.of(who);
+      return all + (patrol ? of(patrol) : 0);
+    }, 0);
   const hooks = new URLSearchParams(location.search).has("teleport") && {
     /** Only with ?teleport: as if the player had rammed the car with this place among all bodies. */
-    ram: (id: number) => patrol()?.land(id, RAM),
+    ram: (id: number) => {
+      const car = game.police.boxes[id];
+      if (car) game.police.of(nearestPlayer(game.players, car)).land(id, RAM);
+    },
   };
   game.view.add({
     police: {
       get incidents() {
-        return some(patrol()?.incidents);
+        return some(sum(({ incidents }) => incidents));
       },
       get wanted() {
-        return some(patrol()?.wanted);
+        return some(sum(({ wanted }) => wanted));
       },
       get slots() {
-        const places = patrol()?.places ?? [];
+        const { places } = game.police;
         if (!places.some(Boolean)) return undefined;
         return places.map((pose) => (pose ? (pose.dead ? "dead" : "car") : "empty"));
       },
       get tank() {
-        return game.police.atTank;
+        return game.players.map((who) => game.police.of(who).atTank).find(Boolean);
       },
       ...hooks,
     },

@@ -24,15 +24,14 @@ it("lists the house, the figure of the player and the officers, each at a place 
   const officer = { x: 4, z: 5, line: "Zack!" };
   const silent = { x: 6, z: 7, line: undefined };
   const figure = { x: 1, z: 2, line: "Aua!" };
-  expect(speakersOf({ arrest: { officers: [] }, arrested: undefined }, undefined)).toEqual([
+  expect(speakersOf([{ arrest: { officers: [] }, arrested: undefined }], undefined)).toEqual([
     { line: undefined, at: undefined },
     { line: undefined, at: undefined },
   ]);
   expect(
-    speakersOf(
-      { arrest: { officers: [silent, officer] }, arrested: figure },
-      { says: () => "Psst!" },
-    ),
+    speakersOf([{ arrest: { officers: [silent, officer] }, arrested: figure }], {
+      says: () => "Psst!",
+    }),
   ).toEqual([
     { line: "Psst!", at: undefined },
     { line: "Aua!", at: figure },

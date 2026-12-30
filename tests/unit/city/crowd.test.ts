@@ -56,7 +56,8 @@ describe("REQ-104 the crowd in the frame", () => {
       cameras: () => [one, other],
       focus: ({ id }) => ({ x: 100 * id, z: 1 }),
       streets: () => ({ dentedPolice: 2 }),
-      clear: () => 3,
+      // An arrest scene has the camera of the second view.
+      clear: (camera) => (camera === other ? 3 : 0),
       scenes: false,
       ...change,
     };
@@ -103,10 +104,10 @@ describe("REQ-104 the crowd in the frame", () => {
     other.position.set(1, 2, 3);
     show(now(1, STEP / 4), one);
     show(now(1, STEP / 4), other);
-    const shown = { seconds: 0.02, share: 0.25, clear: 3 };
+    const shown = { seconds: 0.02, share: 0.25 };
     expect(layer.show.mock.calls).toEqual([
-      [{ ...shown, camera: one }],
-      [{ ...shown, camera: other }],
+      [{ ...shown, camera: one, clear: 0 }],
+      [{ ...shown, camera: other, clear: 3 }],
     ]);
     expect(other.matrixWorld.elements.slice(12, 15)).toEqual([1, 2, 3]);
   });

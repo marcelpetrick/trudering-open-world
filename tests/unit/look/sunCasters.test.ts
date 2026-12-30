@@ -277,9 +277,9 @@ describe("REQ-079 a car that was hit keeps one shadow, where it is", () => {
     const police = createPoliceModel();
     const eye = { x: 100, y: 2, z: -45 };
     const poses = [100, 110].map((x) => ({ x, y: 0, z: -40, heading: 0, speed: 0 }));
-    police.update(poses, eye, false, 0);
+    police.update(poses, [eye], () => false, 0);
     police.dent(0, { x: 100, y: 0.6, z: -38, dent: [0, 0, -1], speed: 10 });
-    police.update(poses, eye, false, 0.1);
+    police.update(poses, [eye], () => false, 0.1);
     const places = castAll(make(), police.group.children);
     expect(places.toSorted(([a = 0], [b = 0]) => a - b)).toEqual([
       [100, 0, -40],

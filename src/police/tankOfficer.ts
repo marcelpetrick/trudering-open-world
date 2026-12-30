@@ -2,11 +2,12 @@
 /**
  * The officer who gets the player out of a tank that stands (REQ-095), in the game: the rules of
  * grab.ts and standstill.ts in the chase of scene.ts, which shows the officer with the figures of the
- * arrest scene. An error stays here (REQ-080): the chase goes on by its plain rule until a new officer
- * comes.
+ * arrest scene. Each player has one of their own (REQ-104). An error stays here (REQ-080): the chases go
+ * on by their plain rule until new officers come.
  */
 import type { Game } from "../game/features";
 import { createGrab } from "./grab";
+import type { TankOfficer } from "./scene";
 import { createStandstill } from "./standstill";
 
 export function bringTankOfficer(game: Game): void {
@@ -20,7 +21,7 @@ export function bringTankOfficer(game: Game): void {
     restart: add,
   });
 
-  function add() {
+  function make(): TankOfficer {
     const standstill = createStandstill();
     const grab = part.wrap(
       createGrab({ free: police.free, heightAt: (x, z) => game.groundAt(x, z) }),
@@ -29,7 +30,7 @@ export function bringTankOfficer(game: Game): void {
         drawOfficer: () => undefined,
       },
     );
-    detach = police.attachOfficer({
+    return {
       get state() {
         return grab.state;
       },
@@ -53,7 +54,10 @@ export function bringTankOfficer(game: Game): void {
         const still = chased ? standstill.step(view.tank) : 0;
         return grab.step({ ...view, still });
       },
-    });
+    };
+  }
+  function add() {
+    detach = police.attachOfficer(make);
   }
   part.run(add, undefined);
 }

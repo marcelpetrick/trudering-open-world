@@ -112,7 +112,7 @@ export function openRiders(
       driven:
         player.seat() === "bus" &&
         !player.held() &&
-        !game.police.busy &&
+        !game.police.of(player).busy &&
         session.wreck === undefined,
       fire: session.wreck === undefined ? undefined : { x, z },
       player: player.place(),

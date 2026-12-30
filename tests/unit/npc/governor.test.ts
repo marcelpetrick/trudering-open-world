@@ -538,7 +538,7 @@ describe("REQ-091 the governor in the game", () => {
     const at = { x: 0, z: 0, speed: 0, height: 0, state: "foot" };
     const mode = { ground: "walk", flying: false };
     const eye = { x: 0, y: 3, z: 0 };
-    const police = { phase: "idle" as string | undefined };
+    const police = { phase: "idle" };
     const computer = {
       quality,
       // A card that needs 9 ms for each picture and knows it at once.
@@ -595,8 +595,8 @@ describe("REQ-091 the governor in the game", () => {
         camera: { position: eye, quaternion: { x: 0, y: 0, z: 0, w: 1 } },
         play: { mode, session: { wreck: undefined }, car: {} },
         police: {
-          get patrol() {
-            return police.phase && { phase: police.phase };
+          get phase() {
+            return police.phase;
           },
         },
       }),
@@ -759,7 +759,7 @@ describe("REQ-091 the governor in the game", () => {
     g.police.phase = "chasing";
     g.seconds(40, 5);
     expect(g.crowd.level).toBe(0);
-    g.police.phase = undefined;
+    g.police.phase = "idle";
     g.seconds(10.5, 5);
     expect(g.crowd.level).toBe(1);
   });

@@ -22,7 +22,7 @@ import { TRACKS, type Gate, type Track } from "../../../src/race/tracks";
 import { setLanguage } from "../../../src/text/language";
 import type { NoteText } from "../../../src/ui/notes";
 import { asVehicle, fakeVehicle, flatGame } from "../game/flatGame";
-import { fakePlayer, gameOfOne } from "../game/players";
+import { fakePlayer, gameOfOne, lawOf } from "../game/players";
 import { button, TestElement, textOf } from "../ui/testDom";
 
 const short = TRACKS[0] as Track;
@@ -53,12 +53,13 @@ async function setup({ spec = redHatchback, at = line, bodies, walls = [] }: Set
   const notes: string[] = [];
   const sounds: RaceSound[] = [];
   const now = { seat: spec.id as Seat, held: false, touch: false, busy: false };
-  const police = {
+  const law: { busy: boolean; patrol: { phase: string } | undefined } = {
     get busy() {
       return now.busy;
     },
-    patrol: { phase: "idle" } as { phase: string } | undefined,
+    patrol: { phase: "idle" },
   };
+  const police = lawOf(law);
   const view: { race?: NonNullable<Window["__game"]>["race"] } = {};
   const scene = new Scene();
   const header = new TestElement("header");

@@ -123,7 +123,7 @@ export async function openRace(
     function trackHere(): Track | undefined {
       if (player.seat() !== play.vehicle.spec.id || play.session.wreck !== undefined)
         return undefined;
-      if (player.held() || game.police.patrol?.phase === "chasing") return undefined;
+      if (player.held() || game.police.of(player).patrol?.phase === "chasing") return undefined;
       const { x, z } = play.car;
       return TRACKS.find((track) => {
         const start = startOf(track);
@@ -205,7 +205,7 @@ export async function openRace(
       // The player got out or took off, has another vehicle or a wreck, or the police have them.
       const { spec } = round;
       const gone = player.seat() !== spec.id || play.vehicle.spec !== spec;
-      if (gone || play.session.wreck !== undefined || game.police.busy) {
+      if (gone || play.session.wreck !== undefined || game.police.of(player).busy) {
         stop();
         return;
       }

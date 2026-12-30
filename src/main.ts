@@ -466,7 +466,7 @@ async function start() {
   const bodies = {
     ...{ traffic: npcs.cars, people: npcs.everybody, parked: breakables.standingCars },
     wrecks: () => npcs.of((people) => people.simulation.wreckBoxes()),
-    police: () => police.patrol?.boxes ?? [],
+    police: () => police.boxes,
     /** The other players of this one (REQ-104); secondPlayer.ts fills it. */
     others: (() => []) as (me: Pick<Player, "play">) => readonly Body[],
   };
@@ -552,7 +552,9 @@ async function start() {
       placeCamera(view);
     },
   };
-  const police = createPoliceScene(host, {
+  // The parts share only the number of a player: what they keep must not hold a whole player.
+  const wanted = Object.assign(Object.create(host) as typeof host, { who: person });
+  const police = createPoliceScene(wanted, {
     ...{ squad, model: policeModel, stage: arrestStage, banner: policeBanner },
   });
   /** REQ-105: the tank garage loads late; until then it has no door and no lamp. */
@@ -586,7 +588,7 @@ async function start() {
   const call = createCarCall(
     { ...host, actions },
     {
-      ...{ graph: manual ? undefined : lanes, police, honk, notes },
+      ...{ graph: manual ? undefined : lanes, police: police.of(person), honk, notes },
       grid: () => breakables.grid,
       house: () => porch?.house !== undefined,
       place: (seconds) => {
@@ -645,7 +647,7 @@ async function start() {
     },
   });
   const changeVehicle = createVehicleChange(host, {
-    ...{ garage, police, breakables, breaking },
+    ...{ garage, police: police.of(person), breakables, breaking },
     canStand: (x, z) => canReach(play.walker)(x, z),
     cancelCall: () => {
       call.cancel();
@@ -785,7 +787,7 @@ async function start() {
   }
   /** E or the touch Errand button (REQ-050). In the arrest scene no such button does anything. */
   function pressErrand() {
-    if (!police.busy) errandPart.run(() => missions?.press(), undefined);
+    if (!police.of(person).busy) errandPart.run(() => missions?.press(), undefined);
   }
   // A key has the one rule of src/inside/doorKey.ts; a finger has a button for each (REQ-065, REQ-070).
   actions.give("use", {
@@ -976,7 +978,7 @@ async function start() {
     const eye = camera.position;
     const clocks = { seconds: streetSeconds, now: streetNow, clock: performance.now() };
     stepStreets({ signs: streets, streetLife }, { players: players.all, eye, ...clocks });
-    flash(streetNow, police.flash, views.all[0]?.rectangle);
+    flash(streetNow, police.of(person).flash, views.all[0]?.rectangle);
   }
 
   function ready() {
@@ -1011,10 +1013,10 @@ async function start() {
     ...{ npcs, players: players.all, focus: focusOf, scenes: manual },
     cameras: () => views.cameras,
     streets: () => ({
-      police: police.patrol && [...police.patrol.boxes, ...cast],
+      police: [...police.boxes, ...cast],
       ...{ dentedPolice: policeModel?.ownShapes, lying: breakables.lying() },
     }),
-    clear: () => (police.films ? VIEW.clear : 0),
+    clear: (camera) => (police.films(camera) ? VIEW.clear : 0),
   });
   /** Whom a part of the picture follows that knows one player only (REQ-104). */
   const beside = () => nearestPlayer(players.all, camera.position);
@@ -1045,7 +1047,7 @@ async function start() {
       door: {
         run({ seconds }) {
           // Nobody goes in who flies back from the edge of the map: no step ends it there (REQ-102).
-          if (police.holds || play.toss?.figure) porch?.stay();
+          if (police.of(person).holds || play.toss?.figure) porch?.stay();
           porch?.tick(seconds);
         },
       },
@@ -1240,7 +1242,7 @@ async function start() {
         play.session = { ...play.session, car: { ...play.car, ...pose } };
       },
       exact: () => ({
-        ...{ walker: play.walker, session: play.session, police: police.patrol?.places },
+        ...{ walker: play.walker, session: play.session, police: police.places },
         random: { ...npcs.now?.simulation.random, police: crowd.policeRandom.state },
       }),
     });
@@ -1248,10 +1250,10 @@ async function start() {
   const view = createTestView(window, {
     ...{ manual, play, frame, world, camera, renderer, effects, gameOptions, touch, porch, cats },
     ...{ picnicModel, planeModel, character, panelDebris, scrape, ramps, jumpNotice, stunts },
-    ...{ arrest: police.arrest, profiling, streetLife, posts, pieces, breakables },
+    ...{ arrest: police.first.arrest, profiling, streetLife, posts, pieces, breakables },
     now: () => ({
       ...{ audio, yard, npc: npcs.now, missions, fps, shadow: picture.shadow },
-      ...{ patrol: police.patrol, policeDrawn: police.drawn, arrested: police.arrested },
+      ...police.values,
       staticShadowUpdates: picture.staticShadowUpdates,
       ...{ startRender, figureRaise: walking.figureRaise, sceneHook },
       ...{ explosions: carEvents.explosions, respawns: carEvents.respawns },
@@ -1259,7 +1261,7 @@ async function start() {
     }),
   });
   installTeleport(window, window.location.search, {
-    ...{ play, porch, custody: () => police.custody },
+    ...{ play, porch, custody: () => police.first.custody },
     ...{ resetCar: driving.reset, placeWalker, leavePogo },
   });
   installTakeCar(view, window.location.search, (car) => {
@@ -1332,7 +1334,7 @@ async function start() {
     get audio() {
       return audio;
     },
-    speakers: () => speakersOf(police, porch?.house),
+    speakers: () => speakersOf(police.arrests, porch?.house),
     ear: (from) => ears.point(from, world.heightAt),
     grid: () => breakables.grid,
     people: () => npcs.now?.simulation,
@@ -1451,7 +1453,7 @@ async function start() {
       startRender = { calls, triangles };
       ready();
       fpsMeter.pause(performance.now());
-      if (police.patrol) sirenRecording.load();
+      if (police.first.patrol) sirenRecording.load();
       if (!manual) carRecordings.load();
       void pieces.load();
       late.start();

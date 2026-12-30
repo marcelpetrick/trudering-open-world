@@ -12,6 +12,11 @@ const STATE: HudState = {
 
 it("shows each racer in their own box", () => {
   const body = new TestElement("body");
+  // The banner of a chase of red moves into their half.
+  const banner = new TestElement("div");
+  banner.setAttribute("id", "police-banner");
+  const page = { querySelector: () => banner };
+  Object.assign(body, page);
   const add = vi.fn();
   Object.assign(body, { classList: { add } });
   const keys: Both<KeyName> = { red: () => "W", blue: () => "↑" };
@@ -21,6 +26,7 @@ it("shows each racer in their own box", () => {
     ...["race-view red", "race-view blue", "race-divider"],
   ]);
   expect(halves.boxes).toEqual(body.children.slice(0, 2));
+  expect((halves.boxes[0] as unknown as TestElement).children).toContain(banner);
   halves.show(1, STATE);
   const [red, blue] = halves.boxes.map((box) => textOf(box as unknown as TestElement));
   expect([red?.includes("9 s"), blue?.includes("9 s")]).toEqual([false, true]);
@@ -28,4 +34,12 @@ it("shows each racer in their own box", () => {
   expect(() => {
     halves.show(-1, STATE);
   }).not.toThrow();
+});
+
+it("needs no banner: without lanes there are no police (REQ-080)", () => {
+  const body = new TestElement("body");
+  Object.assign(body, { classList: { add: vi.fn() } });
+  const keys: Both<KeyName> = { red: () => "W", blue: () => "↑" };
+  const { boxes } = createHalves(body as unknown as HTMLElement, keys, String);
+  expect(boxes).toHaveLength(2);
 });

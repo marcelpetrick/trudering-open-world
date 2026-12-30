@@ -27,7 +27,7 @@ export interface CrowdOptions {
   /** What else is in the streets now. */
   readonly streets: () => Pick<NpcView, "police" | "dentedPolice" | "lying">;
   /** Nobody within so many metres of a camera is drawn (REQ-061). */
-  readonly clear: () => number;
+  readonly clear: (camera: Camera) => number;
   /** The scenes of the tests show the last step itself. */
   readonly scenes: boolean;
 }
@@ -67,7 +67,7 @@ export function createCrowd(options: CrowdOptions) {
     /** Puts everybody where this camera sees them. */
     show({ seconds, rest }: Passed, camera: Camera) {
       camera.updateMatrixWorld();
-      npcs.now?.show({ camera, seconds, share: scenes ? 1 : rest / STEP, clear: clear() });
+      npcs.now?.show({ camera, seconds, share: scenes ? 1 : rest / STEP, clear: clear(camera) });
     },
   };
 }

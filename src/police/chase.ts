@@ -161,6 +161,10 @@ export function recordIncident(state: ChaseState): ChaseState {
   return state.phase === "chasing" ? { ...state, inPhase: 0 } : startNow(state);
 }
 
+/** REQ-104: the player has left the game: the police drive off, whatever they did. */
+export const endChase = (state: ChaseState): ChaseState =>
+  state.phase === "idle" ? state : { ...enter(state, "leaving"), hits: [] };
+
 /** One step of a running chase: caught, escaped, or on it goes. */
 function chase(state: ChaseState, wasDriving: boolean, view: ChaseView): ChaseState {
   const { player, police, longer = 0, flying = false, grab } = view;

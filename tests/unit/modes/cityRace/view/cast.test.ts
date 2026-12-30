@@ -15,12 +15,14 @@ const made = vi.hoisted(() => ({
   second: vi.fn<(...given: unknown[]) => unknown>(),
   scene: vi.fn<(...given: unknown[]) => unknown>(),
   blocked: vi.fn<(...given: unknown[]) => boolean>(),
+  police: vi.fn<(...given: unknown[]) => unknown>(),
 }));
 vi.mock("../../../../../src/car/ownModels", () => ({ createOwnModels: made.models }));
 vi.mock("../../../../../src/game/secondPlayer", () => ({
   createSecondPlayer: made.second,
   seatFirst: made.seatFirst,
 }));
+vi.mock("../../../../../src/police/joinCase", () => ({ joinPolice: made.police }));
 vi.mock("../../../../../src/modes/cityRace/view/scene", () => ({ openScene: made.scene }));
 vi.mock("../../../../../src/car/collision", async (original) => ({
   ...(await original<object>()),
@@ -55,6 +57,7 @@ async function setup({ roads }: { roads?: object | undefined } = { roads: { surf
   const riders: never[] = [];
   const game = {
     ...{ crew, compile: vi.fn(), groundAt: () => 0, frame: { own: vi.fn() }, join: vi.fn() },
+    police: { leave: vi.fn() },
     ...{ scene: new Scene(), borrowing: { riders }, grid: () => ({}) },
     ...{ world: { area: { contains }, roads }, players: [first.person, second.person] },
   } as unknown as Game;
@@ -85,6 +88,25 @@ it("puts a red and a blue car on the grid, and both players into them", async ()
     ...{ gates: CITY_COURSE.gates, night: crew.night },
   });
   expect([cast.people, cast.scene]).toEqual([[first, second], scene]);
+});
+
+it("the police want each racer on their own, until that racer is done", async () => {
+  const { cast, game, first, boxes } = await setup();
+  // Before blue has a case, nobody has to leave one.
+  expect(() => {
+    cast.endChase(1);
+  }).not.toThrow();
+  const leave = vi.fn();
+  made.police.mockReturnValue({ leave });
+  const [, options] = made.second.mock.calls[0] as [object, { joinPolice: (host: object) => void }];
+  const host = {};
+  options.joinPolice(host);
+  expect(made.police).toHaveBeenCalledExactlyOnceWith(game, host, boxes[1]);
+  cast.endChase(0);
+  expect(game.police.leave).toHaveBeenCalledExactlyOnceWith(first.person);
+  expect(leave).not.toHaveBeenCalled();
+  cast.endChase(1);
+  expect(leave).toHaveBeenCalledOnce();
 });
 
 it("knows the street, also before it has loaded", async () => {

@@ -49,7 +49,23 @@ export function withParked(
   );
 }
 
-const drivesOn = (pose: PolicePose | undefined) => pose !== undefined && !pose.dead;
+/**
+ * REQ-104: the police cars of the city that belong to the cases of other players. The ten slots are
+ * those of the city, so a slot has a car of one case at most.
+ */
+export interface Others {
+  /** Their cars, and one that is parked at a speed check, before anybody moves in this step. */
+  readonly cars: readonly PolicePose[];
+  /** One of them has this slot now. */
+  readonly taken: (slot: number) => boolean;
+  /** So many cars this case may have. */
+  readonly share: number;
+  /** The slot where this case begins to look for an empty one: each case has another one. */
+  readonly first: number;
+}
+
+const drivesOn = (pose: PolicePose | undefined): pose is PolicePose =>
+  pose !== undefined && !pose.dead;
 
 /** A slot that has no time of its own: only rammed police cars fill it. */
 const CALLED: SquadCar = { after: Infinity, maxSpeed: POLICE.maxSpeed };
@@ -71,9 +87,23 @@ export function createSquad(world: PoliceWorld, cars: readonly SquadCar[] = POLI
   const isDue = ({ after }: SquadCar) => chasing > steps(after);
 
   /** The empty slot that gets a car now, whatever time it has of its own; -1 for none. */
-  function calledSlot(): number {
+  function calledSlot(others: Others | undefined): number {
     const chasers = poses.filter(drivesOn).length;
-    return chasers < wanted && chasing >= nextAt ? poses.indexOf(undefined) : -1;
+    if (chasers >= wanted || chasing < nextAt) return -1;
+    if (!others) return poses.indexOf(undefined);
+    const { taken, share, first } = others;
+    // A dead car has a slot too.
+    if (poses.filter(Boolean).length >= share) return -1;
+    const order = poses.map((_, i) => (first + i) % POLICE.most);
+    return order.find((slot) => !poses[slot] && !taken(slot)) ?? -1;
+  }
+
+  /** The slot of a car beyond the share, which goes while nobody sees it; -1 for none. */
+  function spareSlot({ share }: Others, canSee: PoliceView["canSee"], waits?: number): number {
+    if (poses.filter(Boolean).length <= share) return -1;
+    return poses.findLastIndex(
+      (pose, slot) => drivesOn(pose) && slot !== waits && !canSee(pose.x, pose.z),
+    );
   }
 
   /** The dead car in a slot, until nobody has looked at it for a while. */
@@ -96,13 +126,14 @@ export function createSquad(world: PoliceWorld, cars: readonly SquadCar[] = POLI
     /**
      * One fixed step in a phase of the chase. Each car keeps its slot in the list. `incidents` is how
      * often the player has rammed a police car in this chase, and the car in the slot `waits` stands
-     * for its officer (REQ-095).
+     * for its officer (REQ-095). `others` is there while other players have cases too (REQ-104).
      */
     step(
       phase: ChasePhase,
       view: Omit<PoliceView, "partners">,
       incidents = 0,
       waits?: number,
+      others?: Others,
     ): readonly (PolicePose | undefined)[] {
       // A chase is over without a car that drives, also while the player still looks at a dead one.
       const over = phase === "idle" || (phase === "leaving" && !poses.some(drivesOn));
@@ -111,15 +142,22 @@ export function createSquad(world: PoliceWorld, cars: readonly SquadCar[] = POLI
         chasing = nextAt = 0;
         parkedCame = false;
       } else if (phase === "chasing") chasing += 1;
-      wanted = wantedCars(slots.filter(isDue).length, phase === "idle" ? 0 : incidents);
+      wanted = Math.min(
+        others?.share ?? POLICE.most,
+        wantedCars(slots.filter(isDue).length, phase === "idle" ? 0 : incidents),
+      );
       const crowded = incidents > 0;
       office.crowd(crowded);
-      // A dead car can stand in the slot of the first car, so another empty one gets it.
-      const calls = crowded || dead.size > 0;
-      const called = calls ? calledSlot() : -1;
+      // A dead car can stand in the slot of the first car, or one of another case, so another empty
+      // slot gets it.
+      const calls = crowded || dead.size > 0 || others !== undefined;
+      const called = calls ? calledSlot(others) : -1;
+      const spare = others ? spareSlot(others, view.canSee, waits) : -1;
       const next = [...poses];
       // The others get round a dead car as round every car that stands; behind partners they queue.
-      const stands = poses.flatMap((pose) => (pose?.dead ? [bodyOf(pose)] : []));
+      const all = others ? [...poses, ...others.cars] : poses;
+      const stands = all.flatMap((pose) => (pose?.dead ? [bodyOf(pose)] : []));
+      const beside = others?.cars.filter(drivesOn).map(bodyOf) ?? [];
       const boxes = stands.length > 0 ? [...view.boxes, ...stands] : view.boxes;
       drivers.forEach((driver, index) => {
         const lies = dead.has(index);
@@ -130,10 +168,11 @@ export function createSquad(world: PoliceWorld, cars: readonly SquadCar[] = POLI
             chasing >= nextAt &&
             // Others came while dead cars had these slots.
             next.filter(drivesOn).length < wanted;
-        const drives = !lies && (poses[index] !== undefined || comes);
+        const drives = !lies && index !== spare && (poses[index] !== undefined || comes);
         const partners = next.flatMap((pose, other) =>
           pose && !pose.dead && other !== index ? [bodyOf(pose)] : [],
         );
+        partners.push(...beside);
         // A car stands as while the police hold the player.
         const task = index === waits ? "caught" : phase;
         const pose = driver.step(drives ? task : "idle", { ...view, boxes, partners });

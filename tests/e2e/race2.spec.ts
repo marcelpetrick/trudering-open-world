@@ -169,6 +169,36 @@ test("REQ-104 a ram damages both, and after a wreck another car or a bicycle goe
   await page.keyboard.up("KeyW");
 });
 
+test("REQ-104 the police catch blue, red drives on past them, and the clock runs", async ({
+  page,
+}) => {
+  await toStart(page);
+  await expect
+    .poll(() => page.evaluate(() => window.__game?.loading), { timeout: 240_000 })
+    .toBe(0);
+  await beforeGate(page, BLUE, 0, { metres: 30 });
+  await page.evaluate(() => window.__game?.twoPlayers?.alarm(1));
+  await expect.poll(async () => (await car(page, BLUE)).chase).toBe("chasing");
+  await expect(half(page, "Blue").locator("..").getByRole("status")).toContainText("Stop");
+  await expect(half(page, "Red").locator("..").getByRole("status")).toBeEmpty();
+  await expect.poll(async () => (await car(page, BLUE)).act, { timeout: 180_000 }).toBeDefined();
+  // Red is free: their keys work, and the clock of the race runs.
+  const { seconds } = await race(page);
+  await beforeGate(page, RED, 0, { metres: 12 });
+  await page.keyboard.down("KeyW");
+  await expect.poll(async () => (await car(page, RED)).speed).toBeGreaterThan(5);
+  await page.keyboard.up("KeyW");
+  expect(await car(page, RED)).toMatchObject({ chase: "idle", seat: "car" });
+  expect((await race(page)).seconds).toBeGreaterThan(seconds);
+  // Then blue is free beside their own car, without a question, and gets in again.
+  await expect.poll(async () => (await car(page, BLUE)).seat, { timeout: 180_000 }).toBe("walk");
+  expect((await car(page, BLUE)).act).toBeUndefined();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(half(page, "Blue")).toContainText("Get in");
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await car(page, BLUE)).seat).toBe("car");
+});
+
 /** The car of blue stands across the lane of the traffic, until a car waits before it. */
 async function stopOne(page: Page) {
   const cars = () => page.evaluate(() => window.__game?.npc?.states.cars ?? []);

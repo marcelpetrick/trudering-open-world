@@ -172,7 +172,7 @@ describe("the parked police car (REQ-094)", () => {
     expect(places.flatMap((pose, i) => (pose ? [i] : []))).toEqual([PARKED_SLOT]);
     expect(places[PARKED_SLOT]).toBe(parked);
     const police = createPoliceModel();
-    police.update(places, parked, false, 0);
+    police.update(places, [parked], () => false, 0);
     const drawn = police.group.children.filter(({ visible }) => visible);
     // One body and the two lights.
     expect([police.group.visible, drawn.length]).toEqual([true, 3]);

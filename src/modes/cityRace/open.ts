@@ -8,6 +8,7 @@ import { createRaceKeys } from "../../input/raceKeys";
 import type { OwnId } from "../../input/keyTable";
 import { ownKeys } from "../../input/keyStore";
 import { NO_KEY, namesNow, numbers } from "../../text/language";
+import type { Player } from "../../players/player";
 import { goTo } from "../goTo";
 import { createCityTimes } from "./bestTimes";
 import { CITY_COURSE } from "./course";
@@ -94,7 +95,7 @@ export function openCityRace(game: Game, page: Window) {
   async function load() {
     const { castRace } = await import("./view/cast");
     cast = await castRace(game, halves.boxes);
-    const { people, scene, leaveRoad, nearOwn } = cast;
+    const { people, scene, leaveRoad, endChase, nearOwn } = cast;
     const racers = people.map(({ person, taking }, at) => ({
       ...{ set: SIDES[at] as (typeof SIDES)[number], player: person, taking },
       nearOwn: () => nearOwn(at),
@@ -108,7 +109,7 @@ export function openCityRace(game: Game, page: Window) {
       freeze: (still) => {
         game.mode.paused = still;
       },
-      leaveRoad,
+      ...{ leaveRoad, endChase },
       done: (standings) => {
         // The last picture may be some steps old.
         people.forEach((_, at) => {
@@ -149,6 +150,10 @@ export function openCityRace(game: Game, page: Window) {
         person.play.session = { ...session, damage: { ...session.damage, health } };
         person.play.chase = undefined;
       },
+      /** An officer has seen this racer take a car. */
+      alarm(at) {
+        game.police.of(game.players[at] as Player).alarm();
+      },
       get phase() {
         return run?.phase;
       },
@@ -159,14 +164,26 @@ export function openCityRace(game: Game, page: Window) {
         return run?.seconds;
       },
       get cars() {
-        return game.players.map(({ play: { car, session, vehicle, mode, walker, boost } }) => ({
-          ...{ x: car.x, z: car.z, heading: car.heading, speed: car.speed },
-          ...{ health: session.damage.health, wreck: session.wreck !== undefined },
-          ...{ vehicle: vehicle.spec.id, seat: mode.ground, walker: { x: walker.x, z: walker.z } },
-          ...{ boost: boost !== undefined, onStreet: cast?.onStreet(car) ?? false },
-        }));
+        return game.players.map(
+          ({ play, play: { car, session, vehicle, mode, walker, boost } }) => ({
+            ...caseOf(play),
+            ...{ x: car.x, z: car.z, heading: car.heading, speed: car.speed },
+            ...{ health: session.damage.health, wreck: session.wreck !== undefined },
+            ...{
+              vehicle: vehicle.spec.id,
+              seat: mode.ground,
+              walker: { x: walker.x, z: walker.z },
+            },
+            ...{ boost: boost !== undefined, onStreet: cast?.onStreet(car) ?? false },
+          }),
+        );
       },
     },
   });
+  /** What the police do with a racer. */
+  function caseOf(play: Player["play"]) {
+    const { patrol, arrest, busy } = game.police.of({ play });
+    return { chase: patrol?.phase ?? "idle", act: busy ? arrest?.act : undefined };
+  }
   return load();
 }

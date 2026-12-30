@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Game } from "../../../src/game/features";
 import type { TestView } from "../../../src/game/debug";
 import { policeFeature, quizOf } from "../../../src/police/feature";
+import { fakePlayer, lawOf } from "../game/players";
 
 const checks = vi.hoisted(() => vi.fn());
 const bring = vi.hoisted(() => vi.fn());
@@ -25,23 +26,36 @@ function install(changes: object = {}, search = "") {
     ...{ incidents: 0, wanted: 0, land: vi.fn() },
     places: [undefined, { x: 1 }, { x: 2, dead: true }] as readonly unknown[],
   };
-  const police = { patrol: patrol as typeof patrol | undefined };
+  const now: { patrol: typeof patrol | undefined } = { patrol };
+  const police = lawOf({
+    ...{ atTank: undefined, land: patrol.land },
+    get patrol() {
+      return now.patrol;
+    },
+    get places(): readonly unknown[] {
+      return now.patrol?.places ?? [];
+    },
+    // The car with the number 3 stands there.
+    boxes: [undefined, undefined, undefined, { x: 5, z: 6 }] as unknown[],
+  });
   const late = { add: vi.fn<(name: string, load: () => Promise<void>) => void>() };
-  const game = { scenes: false, lanes: "lanes", police, late, view: { add }, ...changes };
+  const place = () => ({ x: 0, z: 0 });
+  const players = [fakePlayer(0, { place })];
+  const game = { scenes: false, lanes: "lanes", police, players, late, view: { add }, ...changes };
   policeFeature(game as unknown as Game);
-  return { game, add, late, patrol, police, seen: () => add.mock.lastCall?.[0].police };
+  return { game, add, late, now, patrol, police, seen: () => add.mock.lastCall?.[0].police };
 }
 
 describe("the police in the test view (REQ-061)", () => {
   it("shows the counts and each place, and nothing of them before the first incident", () => {
-    const { patrol, police, seen } = install();
+    const { now, patrol, seen } = install();
     expect(seen()).toMatchObject({ incidents: undefined, wanted: undefined });
     expect(seen()?.slots).toEqual(["empty", "car", "dead"]);
     Object.assign(patrol, { incidents: 2, wanted: 5 });
     expect(seen()).toMatchObject({ incidents: 2, wanted: 5 });
     patrol.places = [undefined, undefined];
     expect(seen()?.slots).toBeUndefined();
-    police.patrol = undefined;
+    now.patrol = undefined;
     expect([seen()?.incidents, seen()?.wanted, seen()?.slots]).toEqual([
       ...[undefined, undefined, undefined],
     ]);
@@ -49,11 +63,11 @@ describe("the police in the test view (REQ-061)", () => {
 
   it("rams a car only for a test that asks for it", () => {
     expect(install().seen()?.ram).toBeUndefined();
-    const { patrol, police, seen } = install({}, "?teleport");
+    const { patrol, seen } = install({}, "?teleport");
     seen()?.ram?.(3);
     expect(patrol.land).toHaveBeenCalledExactlyOnceWith(3, 5);
-    police.patrol = undefined;
-    seen()?.ram?.(3);
+    // Nothing is there.
+    seen()?.ram?.(4);
     expect(patrol.land).toHaveBeenCalledOnce();
   });
 

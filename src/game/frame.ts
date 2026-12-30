@@ -262,7 +262,10 @@ type NameOf<L extends keyof AllSlots, Whom extends Scope> = Extract<
   { scope: Whom }
 >["name"];
 /** A work of the player's own, or `true`: the work of the game runs for them too. */
-type OwnList<L extends keyof AllSlots> = Readonly<Partial<Record<NameOf<L, "player">, Work<"player">["run"] | true>>> & Readonly<Partial<Record<NameOf<L, "view">, Work<"view">["run"] | true>>>;
+type OwnList<L extends keyof AllSlots> = Readonly<
+  Partial<Record<NameOf<L, "player">, Work<"player">["run"] | true>>
+> &
+  Readonly<Partial<Record<NameOf<L, "view">, Work<"view">["run"] | true>>>;
 /** REQ-104: what runs for a player who joined later. A slot that is not named does nothing for them. */
 export interface OwnWorks {
   readonly step: OwnList<"step">;

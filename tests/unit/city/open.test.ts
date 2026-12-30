@@ -37,7 +37,7 @@ import { createPieces } from "../../../src/street/pieces";
 import type { Player } from "../../../src/players/player";
 import type { Ramp } from "../../../src/street/ramps";
 import { createPoliceBanner } from "../../../src/ui/policeBanner";
-import { fakePlayer } from "../game/players";
+import { fakePlayer, lawOf } from "../game/players";
 
 const made = vi.hoisted(() => ({ model: {} as never, stage: {} as never }));
 vi.mock("../../../src/fx/softGround", () => ({ loadSoftGround: vi.fn() }));
@@ -579,7 +579,7 @@ describe("REQ-075 what has lamps at night", () => {
       heightAt: () => 0,
       ...{ streetLife: undefined, policeModel: undefined, npcs: { now: undefined } },
       tankGarage: { lamp: undefined },
-      police: { drawn: ["police car"], out: false },
+      police: lawOf({ drawn: ["police car"], out: false }),
       left: () => [{ vehicle: { root: left } }],
       ...more,
     };
@@ -647,7 +647,7 @@ describe("REQ-075 what has lamps at night", () => {
   });
 
   it("are dark in the arrest scene, whose driver is out of the vehicle", () => {
-    const { lamps, eye } = setup({ police: { drawn: [], out: true } });
+    const { lamps, eye } = setup({ police: lawOf({ drawn: [], out: true }) });
     expect(lamps.player(eye)?.driven).toBe(false);
   });
 });

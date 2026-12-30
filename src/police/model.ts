@@ -51,12 +51,13 @@ export interface PoliceModel {
   dent(index: number, hit: WreckHit): Scatter | undefined;
   /**
    * Places a car at each pose; without one the group is hidden. Each car keeps its place in the list,
-   * so that its wheels roll on. A dead car has no light. `eye` is the camera, `flashing` runs the blue lights by `seconds`.
+   * so that its wheels roll on. A dead car has no light. The nearest of the `eyes` of all views counts.
+   * `flashing` says for each place whether its blue lights run, by `seconds`.
    */
   update(
     poses: readonly (PolicePose | undefined)[],
-    eye: Place,
-    flashing: boolean,
+    eyes: readonly Place[],
+    flashing: (index: number) => boolean,
     seconds: number,
   ): void;
   /** REQ-080: hides all cars and frees the meshes of the dented ones; the next chase starts whole. */
@@ -70,6 +71,7 @@ export interface PoliceModel {
 
 /** Middle of the light bar on the roof, and the size of one light: width, height, length (m). */
 const BAR_Z = (roofRear + roofFront) / 2 + 0.1;
+const OFF = () => false;
 const LIGHT = [0.4, 0.13, 0.2] as const;
 /** The roof is curved: the bar reaches so far (m) into it. */
 const SUNK = 0.03;
@@ -88,7 +90,8 @@ function createLight(side: number) {
     POLICE_SHAPE.height + LIGHT[1] / 2 - SUNK,
     BAR_Z,
   );
-  const mesh = new InstancedMesh(geometry, material, POLICE.most);
+  // A car whose lights are off can take both halves from one mesh (REQ-104).
+  const mesh = new InstancedMesh(geometry, material, 2 * POLICE.most);
   // REQ-075: the night finds it by this name (src/night/vehicles.ts).
   mesh.name = "blue light";
   // The cars move in every frame, so cached bounds would be stale.
@@ -146,15 +149,22 @@ export function createPoliceModel(): PoliceModel {
       // After a lost graphics context the cars of a running chase draw themselves (REQ-080).
       if (group.visible) return () => undefined;
       const near = { x: 0, y: UNSEEN, z: 0, heading: 0, speed: 0 };
-      model.update([near, { ...near, x: FAR_FROM }], near, false, 0);
+      model.update([near, { ...near, x: FAR_FROM }], [near], OFF, 0);
       const undo = wrecks.rehearse();
       return () => {
         undo();
-        model.update([], near, false, 0);
+        model.update([], [near], OFF, 0);
       };
     },
-    update(poses, eye, flashing, seconds) {
-      let lit = 0;
+    update(poses, eyes, flashing, seconds) {
+      const flashes = poses.some((pose, id) => pose && !pose.dead && flashing(id));
+      const turn = Math.floor(seconds / FLASH_SECONDS) % 2;
+      const [on, off] = turn === 0 ? lights : ([lights[1], lights[0]] as const);
+      const put = ({ mesh }: typeof on, x: number, y: number, z: number, heading: number) => {
+        mesh.setMatrixAt(mesh.count, matrix.makeRotationY(heading).setPosition(x, y, z));
+        mesh.count += 1;
+      };
+      for (const { mesh } of lights) mesh.count = 0;
       bodies.begin();
       cars.forEach((car, id) => {
         const place = (car.place = poses[id]);
@@ -168,11 +178,18 @@ export function createPoliceModel(): PoliceModel {
         [car.x, car.z] = [x, z];
         const wreck = dented.get(id);
         if (wreck) Object.assign(wreck.body, bodyAt(place));
-        else bodies.put(car, place, car.pose, Math.hypot(x - eye.x, y - eye.y, z - eye.z));
+        else {
+          const gaps = eyes.map((eye) => Math.hypot(x - eye.x, y - eye.y, z - eye.z));
+          bodies.put(car, place, car.pose, Math.min(...gaps));
+        }
         if (place.dead) return;
-        matrix.makeRotationY(heading).setPosition(x, y, z);
-        for (const { mesh } of lights) mesh.setMatrixAt(lit, matrix);
-        lit += 1;
+        put(off, x, y, z, heading);
+        if (!flashes || flashing(id)) put(on, x, y, z, heading);
+        // The other half of its bar is dark too: the same mesh once more, turned round.
+        else {
+          const [ahead, aside] = [2 * BAR_Z * Math.cos(heading), 2 * BAR_Z * Math.sin(heading)];
+          put(off, x + aside, y, z + ahead, heading + Math.PI);
+        }
       });
       bodies.end();
       wrecks.sync([...dented.values()]);
@@ -184,12 +201,9 @@ export function createPoliceModel(): PoliceModel {
       wrecks.refresh();
       time = seconds;
       group.visible = poses.some((pose) => pose !== undefined);
-      const turn = Math.floor(seconds / FLASH_SECONDS) % 2;
-      lights.forEach(({ mesh, material }, i) => {
-        mesh.count = lit;
-        mesh.instanceMatrix.needsUpdate = true;
-        material.emissiveIntensity = flashing && i === turn ? LIGHT_ON : 0;
-      });
+      for (const { mesh } of lights) mesh.instanceMatrix.needsUpdate = true;
+      on.material.emissiveIntensity = flashes ? LIGHT_ON : 0;
+      off.material.emissiveIntensity = 0;
     },
   };
   return model;
