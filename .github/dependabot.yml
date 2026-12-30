@@ -16,6 +16,10 @@ updates:
       npm:
         patterns: ["*"]
         update-types: [minor, patch]
+      # Fixes for alerts come together in one more pull request, also with a new major version.
+      npm-security:
+        applies-to: security-updates
+        patterns: ["*"]
     ignore:
       # MD-001: typescript-eslint does not support TypeScript 7 yet.
       - dependency-name: typescript
@@ -37,6 +41,9 @@ updates:
       pip:
         patterns: ["*"]
         update-types: [minor, patch]
+      pip-security:
+        applies-to: security-updates
+        patterns: ["*"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
@@ -46,4 +53,7 @@ updates:
       include: scope
     groups:
       actions:
+        patterns: ["*"]
+      actions-security:
+        applies-to: security-updates
         patterns: ["*"]
