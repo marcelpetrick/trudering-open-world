@@ -935,7 +935,7 @@ async function start() {
   function playCrows({ steps, rest }: Moment) {
     const crows = yard;
     if (!crows) return;
-    crows.look([focus], walking.strolls ? play.walker : undefined);
+    crows.look(players.all.map(focusOf), walking.strolls ? play.walker : undefined);
     if (crows.distance !== undefined) {
       const around = {
         players: players.all.map((one) => one.place()),

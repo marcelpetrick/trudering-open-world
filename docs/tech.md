@@ -1151,7 +1151,7 @@ The diagrams are Mermaid flowcharts with the C4 level in the text above and the 
 
 - **`game.crew`** is what [main.ts](../src/main.ts) hands over: what the players share, and the first player with their driving.
 - **`seatFirst(game.crew, made)`** puts the first player into a vehicle of [ownModels.ts](../src/car/ownModels.ts).
-- **`game.frame.own(player, { step, picture })`** says what runs for this player in the slots of a player or a view. A function is work of their own, `true` is the work of the game, and a slot without a name does nothing for them. Call it before `players.join`.
+- **`game.frame.own(player, { step, picture })`** says what runs for this player in the slots of a player or a view. A function is work of their own, `true` is the work of the game, and a text says why they do without this part. Every slot needs an answer, or the type check fails: so no part can be forgotten for the second player. Call it before `players.join`.
 - **The others are solid.** `crew.bodies.others` gives each player the vehicles and figures of the others ([others.ts](../src/game/others.ts)).
 - **Sound.** They have an engine, tyres, crashes and steps of their own: their parts get `audio.of(person)` ([the sound of two players](#two-players-one-pair-of-speakers-req-104)).
 - **The police** know them by a case of their own, which `joinPolice` makes ([a case for each player](#a-case-for-each-player-req-104)).

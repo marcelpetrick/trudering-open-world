@@ -131,7 +131,6 @@ describe("REQ-104 the borders of the layers", () => {
 
   it("these parts know one player still; the list only gets shorter", () => {
     expect(having(/\bsoloPlayer\(/)).toEqual([
-      "src/border/open.ts",
       "src/city/garage/open.ts",
       "src/game/honk.ts",
       "src/look/fitPicture.ts",
@@ -144,7 +143,6 @@ describe("REQ-104 the borders of the layers", () => {
       "src/ui/subtitlesOpen.ts",
     ]);
     expect(having(/\bsoloView\(/)).toEqual([
-      "src/border/open.ts",
       "src/look/fitPicture.ts",
       "src/race/open.ts",
       "src/ui/subtitlesOpen.ts",

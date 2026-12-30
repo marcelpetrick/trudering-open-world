@@ -160,9 +160,11 @@ export function openCityRace(game: Game, page: Window) {
         const at = people.findIndex(({ person }) => person === view.player);
         const state = now.hud(at);
         halves.show(at, state);
-        // Nothing covers the numbers of the countdown: the arrow comes with START.
-        const next = state.seconds > 0 ? state.racer.next : undefined;
-        scene.point(at, (people[at] as (typeof people)[number]).person, view, next);
+        const { person: racer } = people[at] as (typeof people)[number];
+        // Nothing covers the numbers of the countdown: the arrow comes with START. Nor does it cover what
+        // is said to a racer whom the police hold.
+        const next = state.seconds > 0 && !racer.held() ? state.racer.next : undefined;
+        scene.point(at, racer, view, next);
       },
     });
   }

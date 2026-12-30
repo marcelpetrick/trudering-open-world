@@ -3,12 +3,15 @@
  * REQ-102: who crosses the red line is thrown back into the map: the vehicle of the player, with or
  * without them, and the figure on foot or on the pogo stick. It asks for places only, so a new kind
  * of vehicle needs nothing here. In the air the vehicle and the walker take their steps from here
- * (`play.toss`), so nothing stops them and nothing hurts them.
+ * (`play.toss`), so nothing stops them and nothing hurts them. Each player has a throw of their own
+ * (REQ-104).
  */
 import { newCarSession } from "../car/session";
 import type { FigurePose } from "../character/pose";
+import { vehicleBox } from "../game/bodies";
 import type { Game } from "../game/features";
 import { currentMode } from "../game/mode";
+import { othersOf } from "../game/others";
 import type { Toss } from "../game/play";
 import { RADIUS, STEP } from "../game/walker";
 import type { Part } from "../guard/parts";
@@ -36,7 +39,7 @@ const WAITS = 60;
 const SINKS = 5;
 const FIGURE: Size = { long: RADIUS, wide: RADIUS };
 
-export type TossGame = Pick<Game, "groundAt" | "bodiesNow" | "police">;
+export type TossGame = Pick<Game, "groundAt" | "bodiesNow" | "players" | "police">;
 export interface TossOptions {
   readonly world: LandingWorld;
   /** The called car drives by itself (REQ-071), and its way may lead over the line. */
@@ -74,8 +77,12 @@ export function createToss(
   const isMine = (kind: Kind) => kind === "figure" || player.place().state === "car";
 
   /** Everything that stands or drives, without the player and what they fly in. */
-  const others = (kind: Kind) =>
-    game.bodiesNow({ without: kind === "figure" ? ["walker"] : ["vehicle", "walker"] });
+  const others = (kind: Kind) => [
+    // The list of the game has the players as the first one meets them.
+    ...game.bodiesNow({ without: ["vehicle", "walker", "others"] }),
+    ...othersOf(game.players, player),
+    ...(kind === "figure" ? [vehicleBox({ car: play.car, spec: play.vehicle.spec })] : []),
+  ];
 
   function begin(kind: Kind, from: Start, size: Size): Flying | undefined {
     const places = landingPlaces(world, from, size);

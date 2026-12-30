@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * REQ-102: the red line 5 m before the edge of the map, and the posts on it. Both are drawn only near
- * the player: one ribbon that follows the ground, and one instanced mesh, so two draw calls. Nothing
- * of it is solid. In a house there is no line, and on a street no post.
+ * a player: one ribbon that follows the ground, and one instanced mesh, so two draw calls. Nothing
+ * of it is solid. In a house there is no line, and on a street no post. All players share the two
+ * meshes (REQ-104).
  */
 import {
   BoxGeometry,
@@ -19,7 +20,7 @@ import {
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Border, LinePoint } from "./shape";
 
-/** The line shows up to this far from the player (m), and moves on after so much way (m). */
+/** The line shows up to this far from a player (m), and moves on after so much way (m). */
 export const SHOWS = 180;
 const REFRESH = 10;
 /** Half of its width, and how far it lies above the ground (m). */
@@ -27,8 +28,8 @@ const HALF = 0.6;
 const LIFT = 0.04;
 /** One post for so many points of the line. */
 const POST_EVERY = 6;
-/** Points and posts that fit into the meshes: two arcs that meet near the player. */
-export const MOST_POINTS = 1000;
+/** Points and posts that fit into the meshes: two arcs that meet near a player, for two players. */
+export const MOST_POINTS = 2000;
 export const MOST_POSTS = Math.ceil(MOST_POINTS / POST_EVERY);
 /** A post: its size (m) and its bands from the ground up. */
 const POST = { width: 0.32, thick: 0.08, band: 0.28, bands: 5 } as const;
@@ -56,7 +57,7 @@ function postGeometry(): BufferGeometry {
   return merged;
 }
 
-/** A point of the line with what is known of its ground, once the player has been near. */
+/** A point of the line with what is known of its ground, once a player has been near. */
 interface Known {
   readonly point: LinePoint;
   /** The next point of the same piece follows this one. */
@@ -104,7 +105,7 @@ export function createMarker({ border, groundAt, inHouse, onStreet }: MarkerWorl
   posts.name = "edge posts";
   posts.count = 0;
   posts.instanceMatrix.setUsage(DynamicDrawUsage);
-  // Both move with the player, so their bounds would be old.
+  // Both move with the players, so their bounds would be old.
   line.frustumCulled = posts.frustumCulled = false;
   const group = new Group();
   group.name = "edge of the map";
@@ -112,7 +113,8 @@ export function createMarker({ border, groundAt, inHouse, onStreet }: MarkerWorl
   group.add(line, posts);
 
   const matrix = new Matrix4();
-  let around: { readonly x: number; readonly z: number } | undefined;
+  /** Where each player was when the line moved on for them. */
+  const around = new Map<object, { readonly x: number; readonly z: number }>();
 
   function groundOf(one: Known) {
     const { x, z, outX, outZ } = one.point;
@@ -123,13 +125,16 @@ export function createMarker({ border, groundAt, inHouse, onStreet }: MarkerWorl
     });
   }
 
-  function fill(x: number, z: number) {
+  function fill() {
+    const places = [...around.values()];
     let [points, corners, count] = [0, 0, 0];
     /** The point before is in the ribbon and leads to this one. */
     let linked = false;
     for (const one of known) {
       const { point, joined, post } = one;
-      const near = Math.hypot(point.x - x, point.z - z) <= SHOWS && points < MOST_POINTS;
+      const near =
+        points < MOST_POINTS &&
+        places.some(({ x, z }) => Math.hypot(point.x - x, point.z - z) <= SHOWS);
       const ground = near ? groundOf(one) : undefined;
       if (!ground?.open) {
         linked = false;
@@ -163,11 +168,12 @@ export function createMarker({ border, groundAt, inHouse, onStreet }: MarkerWorl
     get posts() {
       return group.visible ? posts.count : 0;
     },
-    /** Shows the line around the player. */
-    show(x: number, z: number) {
-      if (around && Math.hypot(x - around.x, z - around.z) < REFRESH) return;
-      around = { x, z };
-      fill(x, z);
+    /** Shows the line around this player too, who is here now. */
+    show(x: number, z: number, player: object) {
+      const last = around.get(player);
+      if (last && Math.hypot(x - last.x, z - last.z) < REFRESH) return;
+      around.set(player, { x, z });
+      fill();
     },
   };
 }

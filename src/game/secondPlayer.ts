@@ -3,7 +3,8 @@
  * REQ-104: one more player at the same keyboard, made of the same functions as the first one in main.ts:
  * a person with their own keys, a figure, a vehicle, a view and a display. It loads with the mode that
  * needs it. What such a player does not have stays away: the airplane, the pogo stick, the picnic, the
- * houses, the called car, the errands and the menu.
+ * houses, the called car, the errands and the menu. Each part of the frame has its answer below, a work or
+ * the reason why they do without it, so nothing that the first player has is missing unseen.
  */
 import type { Group, PerspectiveCamera, Scene } from "three";
 import { carAudioOptions } from "../audio/bridge";
@@ -110,6 +111,12 @@ const placer =
     camera.position.set(eye.x, eye.y, eye.z);
     camera.lookAt(target.x, target.y, target.z);
   };
+
+// Why a part of the frame does nothing for this player.
+const NO_HOUSES = "they go into no house";
+const NO_PASTIME = "they have no pastimes: no picnic, no pogo stick, no airplane";
+const OWN_DISPLAY = "the mode shows what they need in their half of the picture";
+const NO_CLOCK = "the race against the clock is for one player";
 
 const AT_WHEEL: ModeState = { ground: "car", flying: false };
 
@@ -247,18 +254,30 @@ export function createSecondPlayer(crew: Crew, options: SecondOptions) {
         taking.step(steps);
       },
       ...{ boost: true, car: driving.move, walker: walking.walk, sounds: driving.sound },
-      ...{ chase: driving.chase, sun: true },
+      // As for the first player, the camera of the arrest scene comes after that of the vehicle.
+      ...{ chase: driving.chase, arrestView: true, border: true, sun: true },
       figure: () => {
         figure.stand();
       },
+      ...{ door: NO_HOUSES, rooms: NO_HOUSES, lineInside: NO_HOUSES },
+      ...{ picnic: NO_PASTIME, plane: NO_PASTIME, cats: NO_PASTIME, race: NO_CLOCK },
+      ...{ line: OWN_DISPLAY, honk: "no key of theirs is the horn" },
+      repair: "nobody repairs a vehicle in a race for two",
+      focus: "the sun, the crows and the people ask for their place",
     },
     picture: {
-      pose: ({ view }) => {
-        if (view === "car" && play.vehicle.mount) play.vehicle.mount(character);
-        else poseCharacter(character, person.walkerFrame.pose);
+      pose({ view }) {
+        const { pose } = person.walkerFrame;
+        // As for the first player: who is held or flies is out of every vehicle.
+        const acts = police.of(person).arrested?.pose ?? play.toss?.figure?.pose(pose);
+        if (!acts && view === "car" && play.vehicle.mount) play.vehicle.mount(character);
+        else poseCharacter(character, acts ?? pose);
       },
       ...{ shake: true, mode: true, people: true, streetView: true, bikes: true, contact: true },
       ...{ world: true, steady: true },
+      ...{ arrival: NO_HOUSES, house: NO_HOUSES, doorHint: NO_HOUSES, race: NO_CLOCK },
+      ...{ errands: "they have no errands", buttons: OWN_DISPLAY, maps: OWN_DISPLAY },
+      ...{ dial: OWN_DISPLAY, gauges: OWN_DISPLAY, subtitles: OWN_DISPLAY },
     },
   });
   players.join(person);

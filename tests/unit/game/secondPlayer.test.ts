@@ -6,6 +6,7 @@ import { createReadings } from "../../../src/ui/gauges";
 import { beforeEach, expect, it, vi } from "vitest";
 import { bicycle } from "../../../src/car/bicycleSpec";
 import { newCarSession } from "../../../src/car/session";
+import { createFigurePose, type FigurePose } from "../../../src/character/pose";
 import type { BodySources } from "../../../src/game/bodies";
 import type { DrivingOptions } from "../../../src/game/driving";
 import {
@@ -15,13 +16,23 @@ import {
   type SecondOptions,
 } from "../../../src/game/secondPlayer";
 import { createLeftCars, type TakeOptions } from "../../../src/game/takeCar";
+import {
+  BEGIN,
+  PICTURE_ORDER,
+  STEP_ORDER,
+  createFrame,
+  type FrameOptions,
+  type PlayerMoment,
+} from "../../../src/game/frame";
+import type { Mode } from "../../../src/game/mode";
+import { STEP } from "../../../src/game/walker";
 import type { FootOptions } from "../../../src/players/onFoot";
-import { createPlayerList } from "../../../src/players/player";
+import { createPlayerList, type Player } from "../../../src/players/player";
 import type { View } from "../../../src/views/view";
 import { DRIVING, flatPerson } from "../players/people";
 import { asVehicle, fakeVehicle } from "./flatGame";
 import { NOTHING } from "./nothing";
-import { lawOf } from "./players";
+import { fakeView, lawOf } from "./players";
 
 const made = vi.hoisted(() => ({
   driving: vi.fn<(...given: unknown[]) => unknown>(),
@@ -68,7 +79,10 @@ function setup() {
   const camera = new PerspectiveCamera();
   const setFov = vi.fn();
   const view = { camera, setFov } as unknown as View;
-  const police = lawOf({ busy: false, holds: false });
+  const police = lawOf({
+    ...{ busy: false, holds: false },
+    arrested: undefined as { readonly pose: FigurePose } | undefined,
+  });
   const left = createLeftCars();
   const garage = new Group();
   /** The sounds of the second player. */
@@ -239,6 +253,99 @@ it("the frame moves them as the first one, and draws them on their saddle", () =
   expect(mount).not.toHaveBeenCalled();
   picture.pose({ view: "car" });
   expect(mount).toHaveBeenCalledExactlyOnceWith(figure.character);
+});
+
+/** What runs for whom when the real list of the second player is in the real frame. */
+function realFrame() {
+  const { second, players, view: camera, frame: works } = setup();
+  const { person } = second;
+  const [first] = players.all as readonly [Player];
+  const ran: string[] = [];
+  const work = (name: string) => ({
+    run(_: PlayerMoment, whom?: Player | View) {
+      if (!whom) return;
+      const { id } = "player" in whom ? whom.player : whom;
+      ran.push(`${name} ${id}`);
+    },
+  });
+  const all = (slots: readonly { readonly name: string }[]) =>
+    Object.fromEntries(slots.map(({ name }) => [name, work(name)])) as never;
+  const now = { view: "walk" as Mode };
+  const frame = createFrame({
+    ...{ scenes: false, view: () => now.view, indoors: () => false },
+    ...{ players: players.all, views: [fakeView(first), fakeView(person, camera)] },
+    ...{ step: all([...BEGIN, ...STEP_ORDER]), picture: all(PICTURE_ORDER) },
+    loop: {} as FrameOptions["loop"],
+  });
+  for (const { name, ...slot } of [...BEGIN, ...STEP_ORDER])
+    if ("open" in slot) frame.give("step", name as "border", work(name));
+  for (const { name, ...slot } of PICTURE_ORDER)
+    if ("open" in slot) frame.give("picture", name as "gauges", work(name));
+  frame.own(person, works);
+  /** The works of the game that run for a player in a step or a picture. */
+  const of = (id: number, part: "step" | "draw", view: Mode) => {
+    now.view = view;
+    ran.length = 0;
+    if (part === "step") frame.step(STEP, 1, 0);
+    else frame.draw();
+    return ran.filter((one) => one.endsWith(` ${id}`)).map((one) => one.split(" ")[0]);
+  };
+  return { of };
+}
+
+it("REQ-104 the game does for them all that it does for the first one, but for what they do not have", () => {
+  const { of } = realFrame();
+  for (const view of ["walk", "car"] as const) {
+    // Their own works of these names run in place of those of the first player.
+    const own = ["input", "nearDoor", "solids", "car", "sounds", "figure"];
+    own.push(view === "car" ? "chase" : "walker");
+    const without = ["door", "honk", "picnic", "race", "repair", "line", "cats", "focus"];
+    const second = of(1, "step", view);
+    expect(second).toEqual(["boost", "arrestView", "border", "sun"]);
+    expect(
+      of(0, "step", view)
+        .filter((name) => !second.includes(name))
+        .sort(),
+    ).toEqual([...own, ...without].sort());
+  }
+  expect(of(1, "draw", "car")).toEqual([
+    ...["shake", "mode", "people", "streetView", "bikes", "contact", "world", "steady"],
+  ]);
+  expect(of(0, "draw", "car").filter((name) => !of(1, "draw", "car").includes(name))).toEqual([
+    ...["pose", "errands", "buttons", "doorHint", "maps", "dial", "gauges", "subtitles", "race"],
+  ]);
+});
+
+it("REQ-061, REQ-102 their figure is beaten and flies, as that of the first one", () => {
+  const { second, frame, police, vehicle } = setup();
+  const { person, figure } = second;
+  const { pose } = frame.picture as unknown as { pose: (now: object) => void };
+  const { rig } = figure.character;
+  /** How far the pelvis is above the ground: each pose here has a height of its own. */
+  const drawn = (view: Mode) => {
+    pose({ view });
+    return rig.pelvis.position.y;
+  };
+  const at = (y: number): FigurePose => {
+    const made = createFigurePose();
+    return { ...made, pelvis: { ...made.pelvis, y } };
+  };
+  const walks = drawn("walk");
+  const flies = vi.fn(() => at(0.5));
+  person.play.toss = { vehicle: undefined, figure: { pose: flies } as never };
+  expect(drawn("walk")).toBeCloseTo(0.5, 6);
+  expect(flies).toHaveBeenCalledExactlyOnceWith(person.walkerFrame.pose);
+  police.arrested = { pose: at(0.3) };
+  expect(police.of).toHaveBeenCalledWith(person);
+  expect(drawn("walk")).toBeCloseTo(0.3, 6);
+  // Out of the bicycle or the car that they still sit in by the rules.
+  const mount = vi.fn();
+  Object.assign(vehicle, { mount });
+  expect(drawn("car")).toBeCloseTo(0.3, 6);
+  expect(mount).not.toHaveBeenCalled();
+  police.arrested = undefined;
+  person.play.toss = { vehicle: undefined, figure: undefined };
+  expect(drawn("walk")).toBeCloseTo(walks, 6);
 });
 
 it("has an engine, a crash and steps of their own, also after a new sound has begun", () => {

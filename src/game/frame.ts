@@ -16,8 +16,9 @@
  * `scope` says for whom a slot runs: once for the `city`, or for each `player` or `view` of the lists.
  * The slots of a `block` run together for one view and then for the next one.
  *
- * A player who joins later may bring works of their own (`own`): then the slots that name them run those,
- * and no work of the first player runs twice.
+ * A player who joins later may bring works of their own (`own`): then the slots of a player or of a view
+ * run those for them, and no work of the first player runs twice. Each such slot has an answer there: a new
+ * one does not compile until somebody has thought of that player too.
  *
  * REQ-045: an `open` slot has its place here and its work from the file of a feature, also from one
  * that loads late: `frame.give`. While it is empty, nothing runs there.
@@ -261,12 +262,14 @@ type NameOf<L extends keyof AllSlots, Whom extends Scope> = Extract<
   AllSlots[L],
   { scope: Whom }
 >["name"];
-/** A work of the player's own, or `true`: the work of the game runs for them too. */
-type OwnList<L extends keyof AllSlots> = Readonly<
-  Partial<Record<NameOf<L, "player">, Work<"player">["run"] | true>>
-> &
-  Readonly<Partial<Record<NameOf<L, "view">, Work<"view">["run"] | true>>>;
-/** REQ-104: what runs for a player who joined later. A slot that is not named does nothing for them. */
+/**
+ * A work of the player's own, or `true`: the work of the game runs for them too. Or nothing runs for
+ * them, and a string says why they do without it.
+ */
+type Own<Whom extends "player" | "view"> = Work<Whom>["run"] | true | string;
+type OwnList<L extends keyof AllSlots> = Readonly<Record<NameOf<L, "player">, Own<"player">>> &
+  Readonly<Record<NameOf<L, "view">, Own<"view">>>;
+/** REQ-104: what runs for a player who joined later. No slot of a player or a view may be missing. */
 export interface OwnWorks {
   readonly step: OwnList<"step">;
   readonly picture: OwnList<"picture">;
@@ -375,8 +378,8 @@ export function createFrame({ step, picture, scenes, profile, loop, ...ask }: Fr
   const rest = inOrder(STEP_ORDER, step);
   const parts = inOrder(PICTURE_ORDER, picture);
   const lists = { step: [...begin, ...rest], picture: parts };
-  /** What runs for a player with works of their own, by the name of the slot. */
-  const own = new Map<Player, Readonly<Record<string, Runs | true | undefined>>>();
+  /** What runs for a player with works of their own, for each slot that they do not do without. */
+  const own = new Map<Player, ReadonlyMap<Slot, Runs | true>>();
   /** The slots that run together: those of a block; every other one is alone. */
   function inBlocks(places: readonly Place[]) {
     const blocks: Place[][] = [];
@@ -433,7 +436,7 @@ export function createFrame({ step, picture, scenes, profile, loop, ...ask }: Fr
     /** The work of the slot in this pass; from here on `now` has its time. */
     function begins(slot: Place, player?: Player) {
       const works = player && own.get(player);
-      const mine = works ? works[slot.name] : true;
+      const mine = works ? works.get(slot) : true;
       const work = mine === true ? slot.play : mine;
       if (work && (!slot.once || hasOnce)) {
         Object.assign(now, slot.once ? whole : time);
@@ -490,8 +493,17 @@ export function createFrame({ step, picture, scenes, profile, loop, ...ask }: Fr
       };
     },
     /** REQ-104: this player joins with works of their own; call it before they are in the list. */
-    own(player: Player, { step, picture }: OwnWorks) {
-      own.set(player, { ...step, ...picture } as Record<string, Runs | true>);
+    own(player: Player, works: OwnWorks) {
+      const runs = new Map<Slot, Runs | true>();
+      for (const list of ["step", "picture"] as const) {
+        // The city has slots too, and those are nobody's own.
+        const answers = works[list] as Partial<Record<string, Runs | true | string>>;
+        for (const slot of lists[list]) {
+          const work = answers[slot.name];
+          if (work && typeof work !== "string") runs.set(slot, work);
+        }
+      }
+      own.set(player, runs);
     },
     /** The game goes on by some fixed steps; `rest` is the time left over after them (s). */
     step(seconds: number, steps: number, rested: number) {

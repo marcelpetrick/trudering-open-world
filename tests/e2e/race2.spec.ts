@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-104, REQ-106: the race of two people at one keyboard, with real keys: the start, two cars at once,
 // a ram and a wreck, another car, the pause, and a whole race with names and best times.
+import type { Camera, Object3D, Vector3, WebGLRenderer } from "three";
 import { test, type Page } from "./helpers/test";
 import {
   apart,
@@ -14,8 +15,9 @@ import {
   throughAll,
 } from "./helpers/race2";
 import { toGrid, toStart } from "./helpers/race2";
+import { drawsOnDemand } from "./helpers/guard";
 import { drawnSince, ticks, ticksPassed } from "./helpers/simTime";
-import { put } from "./helpers/street";
+import { apart as between, EAST, put } from "./helpers/street";
 import { GARAGE, HOUSE, placeAt, TANK_OUT } from "../../src/city/garage/site";
 
 test.use({ viewport: { width: 960, height: 640 } });
@@ -125,7 +127,10 @@ test("REQ-104 a ram damages both, and after a wreck another car or a bicycle goe
   await expect.poll(async () => (await car(page, RED)).seat).toBe("walk");
   expect(await page.evaluate(() => window.__game?.car.wreck)).toBeDefined();
 
-  // Blue gets out. Their car is not for red, although it stands empty.
+  // Blue gets out in the yard of the garage, where no car of the traffic waits that red could take. Their
+  // car is not for red, although it stands empty.
+  const yard = { ...placeAt(HOUSE.length / 2 + 3, -4.4), heading: GARAGE.heading };
+  await page.evaluate((pose) => window.__game?.twoPlayers?.put(1, pose), yard);
   await expect.poll(async () => Math.abs((await car(page, BLUE)).speed)).toBeLessThan(0.1);
   await page.keyboard.press("Enter");
   await expect.poll(async () => (await car(page, BLUE)).seat).toBe("walk");
@@ -195,10 +200,14 @@ test("REQ-104 the wreck of blue burns while the car of red is whole", async ({ p
 test("REQ-104 the police catch blue, red drives on past them, and the clock runs", async ({
   page,
 }) => {
+  await showRenderer(page);
+  // Many pictures of the short scene also on a slow machine.
+  await drawsOnDemand(page);
   await toStart(page);
   await expect
     .poll(() => page.evaluate(() => window.__game?.loading), { timeout: 240_000 })
     .toBe(0);
+  await watchBeating(page);
   await beforeGate(page, BLUE, 0, { metres: 30 });
   await page.evaluate(() => window.__game?.twoPlayers?.alarm(1));
   await expect.poll(async () => (await car(page, BLUE)).chase).toBe("chasing");
@@ -217,9 +226,116 @@ test("REQ-104 the police catch blue, red drives on past them, and the clock runs
   await expect.poll(async () => (await car(page, BLUE)).seat, { timeout: 180_000 }).toBe("walk");
   expect((await car(page, BLUE)).act).toBeUndefined();
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  // The half of blue has shown how they were beaten: the whole figure, and the officers around it.
+  const beaten = await beatingOf(page, BLUE);
+  expect(beaten.length).toBeGreaterThan(0);
+  expect(beaten.filter(({ figure }) => !figure)).toEqual([]);
+  expect(beaten.filter(({ officers }) => officers < 2)).toEqual([]);
+  // The camera of the scene stands at most 6.2 m away (src/police/arrestView.ts), that of the car farther.
+  expect(Math.max(...beaten.map(({ away }) => away))).toBeLessThan(7);
+  expect(await beatingOf(page, RED)).toEqual([]);
   await expect(half(page, "Blue")).toContainText("Get in");
   await page.keyboard.press("Enter");
   await expect.poll(async () => (await car(page, BLUE)).seat).toBe("car");
+});
+
+/** three.js shows its renderer to this object, so a test can read what each half shows. */
+const showRenderer = (page: Page) =>
+  page.addInitScript(() => {
+    const tools = new EventTarget();
+    tools.addEventListener("observe", (event) => {
+      const { detail } = event as CustomEvent<{ isWebGLRenderer?: boolean }>;
+      if (detail.isWebGLRenderer) Object.assign(window, { seenRenderer: detail });
+    });
+    Object.assign(window, { __THREE_DEVTOOLS__: tools });
+  });
+
+/** What the half of a racer shows in one picture of their beating. */
+interface Beating {
+  readonly racer: number;
+  /** The figure is in it from the feet to the head. */
+  readonly figure: boolean;
+  /** So far (m) is the camera from its feet. */
+  readonly away: number;
+  /** So many officers have their heads in it. */
+  readonly officers: number;
+}
+/** From now on each picture in which the police beat a racer is noted, as their camera sees it. */
+const watchBeating = (page: Page) =>
+  page.evaluate(() => {
+    const { seenRenderer } = window as unknown as { seenRenderer: WebGLRenderer };
+    const [beatings, cameras]: [object[], Camera[]] = [[], []];
+    Object.assign(window, { beatings });
+    const render = seenRenderer.render.bind(seenRenderer);
+    seenRenderer.render = (scene, camera) => {
+      render(scene, camera);
+      // What belongs to red came first, and the half of red is drawn first.
+      const stages = scene.getObjectsByProperty("name", "arrest scene");
+      if (stages.length === 0) return;
+      if (!cameras.includes(camera)) cameras.push(camera);
+      const racer = cameras.indexOf(camera);
+      if (window.__game?.twoPlayers?.cars[racer]?.act !== "beat") return;
+      const figure = scene.getObjectsByProperty("name", "player figure")[racer]?.parent;
+      if (!figure) throw new Error("no figure");
+      const above = ({ position }: Object3D, height: number) => {
+        const at = position.clone();
+        at.y += height;
+        return at;
+      };
+      const shows = (at: Vector3) => {
+        const { x, y, z } = at.project(camera);
+        return Math.abs(x) < 1 && Math.abs(y) < 1 && z < 1;
+      };
+      const officers = (stages[racer]?.children ?? []).filter(
+        ({ name, visible }) => name === "officer" && visible,
+      );
+      beatings.push({
+        racer,
+        figure: figure.visible && [0.05, 1.7].every((height) => shows(above(figure, height))),
+        away: figure.position.distanceTo(camera.position),
+        officers: officers.filter((officer) => shows(above(officer, 1.6))).length,
+      });
+    };
+  });
+const beatingOf = async (page: Page, racer: number) => {
+  const all = await page.evaluate(
+    () => (window as unknown as { beatings: readonly Beating[] }).beatings,
+  );
+  return all.filter((one) => one.racer === racer);
+};
+
+test("REQ-102, REQ-070 the edge of the map throws blue back too, and the crows see blue", async ({
+  page,
+}) => {
+  await toStart(page);
+  await expect
+    .poll(() => page.evaluate(() => window.__game?.loading), { timeout: 240_000 })
+    .toBe(0);
+  const edge = () => page.evaluate(() => window.__game?.edge);
+  // Red stays at the start, more than 250 m from the edge and from the sports ground.
+  const red = await car(page, RED);
+  expect(await edge()).toMatchObject({ posts: 0, throws: 0, flying: false });
+  await page.evaluate((pose) => window.__game?.twoPlayers?.put(1, pose, 15), EAST);
+  await expect.poll(async () => (await edge())?.posts).toBeGreaterThan(20);
+  await page.keyboard.down("ArrowUp");
+  await expect.poll(async () => (await edge())?.throws).toBe(1);
+  await page.keyboard.up("ArrowUp");
+  await expect.poll(async () => (await edge())?.flying).toBe(false);
+  const back = between(await car(page, BLUE), EAST);
+  expect(back).toBeGreaterThan(50);
+  expect(back).toBeLessThan(110);
+  expect(await car(page, BLUE)).toMatchObject({ wreck: false, seat: "car" });
+  expect(apart(await car(page, RED), red)).toBeLessThan(1);
+
+  // Without somebody near them the crows are not even loaded.
+  const crows = () => page.evaluate(() => window.__game?.crows?.shown);
+  expect(await crows()).toBeUndefined();
+  // The middle of the northern pitch (crows.spec.ts).
+  const pitch = { x: -2160, z: -378, heading: 0 };
+  await page.evaluate((pose) => window.__game?.twoPlayers?.put(1, pose), pitch);
+  await expect.poll(crows).toBe(true);
+  await beforeGate(page, BLUE, 1);
+  await expect.poll(crows).toBe(false);
 });
 
 /** The car of blue stands across the lane of the traffic, until a car waits before it. */

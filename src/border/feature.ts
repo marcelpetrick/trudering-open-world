@@ -24,8 +24,8 @@ export const edgeOfMap: Feature = (game) => {
       const edge = openEdge(game, part, first);
       const empty = game.frame.give("step", "border", {
         guard: part,
-        run: (now) => {
-          edge.step(now);
+        run: (now, player) => {
+          edge.step(now, player);
         },
       });
       life = {

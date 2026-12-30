@@ -290,6 +290,13 @@ it("each view shows its racer: the half and the arrow; the arches are for both",
   expect(cast.scene.point.mock.calls).toEqual(
     people.map(({ person }, at) => [at, person, views[at], 0]),
   );
+  // The police hold blue: no arrow covers what they say.
+  const held = vi
+    .spyOn((people[1] as (typeof people)[number]).person, "held")
+    .mockReturnValue(true);
+  picture();
+  expect(aims().slice(-2)).toEqual([0, undefined]);
+  held.mockRestore();
   expect(test.racers).toHaveLength(2);
 });
 

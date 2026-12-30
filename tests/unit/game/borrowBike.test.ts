@@ -423,6 +423,31 @@ describe("REQ-104 two riders", () => {
     );
   });
 
+  it("a model that does not load comes at a later try, and red rides meanwhile (REQ-080)", async () => {
+    const all = await open();
+    const blue = join(all);
+    const { compile, game } = all;
+    const missing = vi.fn();
+    Object.assign(game.guard, { missing });
+    compile.mockClear();
+    compile.mockRejectedValueOnce(new Error("no shader"));
+    await built(all, compile);
+    await vi.waitFor(() => expect(missing).toHaveBeenCalledOnce());
+    expect(missing).toHaveBeenCalledWith("A bicycle to borrow does not load: no shader");
+    all.board(1);
+    expect(all.shown().riding).toBe(1);
+    // The steps up to here are less than a second. It waits for 10 s and does not try in each step.
+    all.run("step", 9 * 60);
+    await Promise.resolve();
+    expect(compile).toHaveBeenCalledOnce();
+    all.run("step", 60);
+    await vi.waitFor(() => expect(compile).toHaveBeenCalledTimes(2));
+    await Promise.resolve();
+    for (const metres of [30, 5, 3.5, 1]) walkTo(all, blue.play, 4, metres);
+    expect(blue.taking.borrow).toHaveBeenCalledOnce();
+    expect(missing).toHaveBeenCalledOnce();
+  });
+
   it("an error puts those on foot who ride, and only them (REQ-080)", async () => {
     const all = await open();
     const blue = join(all);

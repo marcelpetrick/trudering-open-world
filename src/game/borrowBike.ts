@@ -13,6 +13,7 @@ import type { Wear } from "../car/model";
 import type { VehicleModel } from "../car/vehicleModel";
 import type { CarBox } from "../cars/collision";
 import type { Character } from "../character";
+import { messageOf } from "../guard/parts";
 import { inTurns, type Steps } from "../guard/steps";
 import type { HouseDoor } from "../inside/doors";
 import { CAR_COLOURS } from "../missions/paint";
@@ -56,6 +57,8 @@ const GET_ON = 0.4;
 const HOP = 0.25;
 /** A bicycle that was knocked over goes back at the earliest after so long (s). */
 const LIES = 5;
+/** A model that did not load is tried again after so long (s). */
+const TRY_AGAIN = 10;
 /** The own vehicle stands below this speed (m/s): nobody leaves one that rolls. */
 const STANDS = 0.3;
 /** The colour of each bicycle, in turn; all colours of the paint shop but the black. */
@@ -177,15 +180,23 @@ export async function openBikes(game: Game, host: BorrowHost): Promise<void> {
   /** Undefined while the model of a rider is not ready. */
   const saddles = new Map<Rider, Saddle | undefined>([[one, first]]);
   const { model } = first;
-  /** REQ-104: somebody has joined. */
+  let clock = 0;
+  /** From when on (s of the game) a rider without a model gets one, after a try that failed. */
+  const nextTry = new Map<Rider, number>();
+  /** REQ-104: somebody has joined. An error keeps only them waiting, and nobody else gets off. */
   async function welcome(rider: Rider) {
     saddles.set(rider, undefined);
-    const built = await build();
-    await game.compile(built.root);
-    saddles.set(rider, createSaddle(rider, built));
+    try {
+      const built = await build();
+      await game.compile(built.root);
+      saddles.set(rider, createSaddle(rider, built));
+    } catch (error) {
+      saddles.delete(rider);
+      nextTry.set(rider, clock + TRY_AGAIN);
+      game.guard.missing(`A bicycle to borrow does not load: ${messageOf(error)}`);
+    }
   }
 
-  let clock = 0;
   /** Takes all of it out of the game, once it is there. */
   let close: () => void = () => undefined;
   /** Those away from their places, the oldest first. */
@@ -276,7 +287,7 @@ export async function openBikes(game: Game, host: BorrowHost): Promise<void> {
     if (count === 0) return;
     clock += count / 60;
     for (const rider of host.riders) {
-      if (!saddles.has(rider)) void welcome(rider);
+      if (!saddles.has(rider) && clock >= (nextTry.get(rider) ?? 0)) void welcome(rider);
       const saddle = saddles.get(rider);
       if (saddle) lookFor(rider, saddle);
     }

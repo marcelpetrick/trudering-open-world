@@ -9,6 +9,7 @@ import {
   createFrame,
   type FrameOptions,
   type Moment,
+  type OwnWorks,
   type PlayerMoment,
   type Work,
 } from "../../../src/game/frame";
@@ -793,20 +794,36 @@ describe("REQ-104 one pass of the list for each step", () => {
 });
 
 describe("REQ-104 for whom a part runs", () => {
+  /** The answer of a player who does without all of these. */
+  const none = (slots: readonly { readonly name: string }[]) =>
+    Object.fromEntries(slots.map(({ name }) => [name, "not here"]));
+
   it("a player who joined later runs works of their own, and those of the game that they name", () => {
     const { frame, players, blue, take } = two();
     const second = players[1] as Player;
     const [seen, world] = [vi.fn(), vi.fn()];
     // The moment is one object whose values change.
     const car = (now: PlayerMoment, whom: Player) => void seen({ ...now }, whom);
-    frame.own(second, { step: { car, solids: true }, picture: { world, pose: true } });
+    // The race of the steps is another slot than that of the picture.
+    const race = vi.fn();
+    frame.own(second, {
+      step: { ...none(STEP_PARTS), car, solids: true } as OwnWorks["step"],
+      picture: {
+        ...none(PICTURE_ORDER),
+        world,
+        pose: true,
+        race,
+      } as unknown as OwnWorks["picture"],
+    });
     blue.view = "car";
     frame.step(STEP, 1, 0);
     const stepped = take();
     expect(stepped.filter((name) => name.endsWith(" 1"))).toEqual(["solids 1"]);
     expect(stepped).toEqual(expect.arrayContaining(["car 0", "solids 0", "walker 0", "people"]));
     expect(seen.mock.calls).toEqual([[expect.objectContaining({ steps: 1, view: "car" }), second]]);
+    expect(race).not.toHaveBeenCalled();
     frame.draw();
+    expect(race).toHaveBeenCalledOnce();
     const drawn = take();
     expect(drawn.filter((name) => name.endsWith(" 1"))).toEqual(["pose 1"]);
     expect(drawn).toContain("world 0");
