@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The keys of the dialogs, and which dialog a key opens or closes. The dialogs themselves load after
-// the start (REQ-073, dialogs.ts), so nothing here may import them.
+// The keys of the dialogs, and which dialog a key opens or closes. The dialogs themselves and the big map
+// are not in the code of the start (REQ-073, dialogs.ts, maps.ts), so nothing here may import them.
 import { isHelpToggle } from "../game/input";
-import { ABOUT_KEY, CHANGELOG_KEY, OPTIONS_KEY, VEHICLES_KEY } from "../input/keys";
+import { ABOUT_KEY, BIG_MAP_KEY, CHANGELOG_KEY, OPTIONS_KEY, VEHICLES_KEY } from "../input/keys";
 import { ownKeys } from "../input/keyStore";
-import { isBigMapToggle } from "./bigMap";
 
 interface KeyPress {
   readonly code: string;
@@ -29,6 +28,7 @@ export const isPaintToggle = (key: KeyPress) =>
     .keysOf("alone", "paint")
     .some((code) => plain(code)(key));
 export const isVehiclesToggle = plain(VEHICLES_KEY);
+export const isBigMapToggle = plain(BIG_MAP_KEY);
 
 /** The overlay that is open now, if any. */
 export type OpenOverlay =

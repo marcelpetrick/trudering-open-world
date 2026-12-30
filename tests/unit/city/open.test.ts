@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createCarCollisionGrid } from "../../../src/car/collision";
 import { createGarage } from "../../../src/car/change";
 import { redHatchback } from "../../../src/car/spec";
-import { buildVehicle } from "../../../src/car/vehicles";
+import { buildStartVehicle } from "../../../src/car/startVehicles";
 import {
   lampsOf,
   openCrowd,
@@ -42,7 +42,7 @@ import { fakePlayer, lawOf } from "../game/players";
 const made = vi.hoisted(() => ({ model: {} as never, stage: {} as never }));
 vi.mock("../../../src/fx/softGround", () => ({ loadSoftGround: vi.fn() }));
 vi.mock("../../../src/car/change", () => ({ createGarage: vi.fn() }));
-vi.mock("../../../src/car/vehicles", () => ({ buildVehicle: vi.fn() }));
+vi.mock("../../../src/car/startVehicles", () => ({ buildStartVehicle: vi.fn() }));
 vi.mock("../../../src/npc", () => ({ createNpcLayer: vi.fn(), loadRoadGraph: vi.fn() }));
 vi.mock("../../../src/npc/lights", () => ({ createJunctionLights: vi.fn(), planSignals: vi.fn() }));
 vi.mock("../../../src/police/squad", () => ({ createSquad: vi.fn() }));
@@ -561,7 +561,7 @@ it("REQ-058 the garage of the vehicles has no memory in the scenes of the tests"
   const host = { compile, guard, page, storage, audio: () => sounds[now] as never };
   expect(await openGarage({ ...host, scenes: false })).toBe("garage");
   const options = given(vi.mocked(createGarage));
-  expect(options).toMatchObject({ storage, compile, build: buildVehicle });
+  expect(options).toMatchObject({ storage, compile, build: buildStartVehicle });
   expect(options.late.page).toBe(page);
   expect(guard).toMatchObject({ part: options.late.part, missing: options.late.missing });
   // After an error the guard makes a new sound.

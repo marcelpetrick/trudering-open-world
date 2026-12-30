@@ -30,6 +30,10 @@ export function createBuildAhead(
   }
 
   return {
+    /** Another vehicle to build: its code has come (REQ-073). */
+    add(id: VehicleId): void {
+      queue.push(id);
+    },
     /** A model that was built elsewhere (lateVehicles.ts), in place of one that has gone. */
     put(id: VehicleId, model: VehicleModel): void {
       models.set(id, model);

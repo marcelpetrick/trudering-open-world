@@ -3,7 +3,7 @@
 // on this ground; its way over the map does not change.
 import { describe, expect, it } from "vitest";
 import { tank } from "../../../src/car/spec";
-import { createTankModel } from "../../../src/car/tank";
+import { createTankModel } from "../../../src/car/tankModel";
 import { CAR_SHAPES, type CarShape } from "../../../src/cars/carShapes";
 import { createBody } from "../../../src/cars/flight";
 import { newPress, pressUnder } from "../../../src/cars/press";

@@ -13,7 +13,8 @@ import { describe, expect, it } from "vitest";
 import { bus } from "../../../src/car/busSpec";
 import { buggy, redHatchback } from "../../../src/car/spec";
 import { RED_CAR } from "../../../src/cars/carShapes";
-import { BROKEN, createMenuMaterial } from "../../../src/cars/menuMaterial";
+import { BROKEN } from "../../../src/cars/menuForm";
+import { createMenuMaterial } from "../../../src/cars/menuMaterial";
 import { GEARS } from "../../../src/cars/streetVehicles";
 
 function compile(material: MeshPhysicalMaterial) {

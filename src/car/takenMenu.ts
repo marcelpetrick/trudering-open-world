@@ -13,7 +13,7 @@ import { allAtOnce, type Steps } from "../guard/steps";
 import type { TakenCar } from "./taken";
 import { specOfType } from "./takenSpecs";
 import type { VehicleModel } from "./vehicleModel";
-import { buildVehicle } from "./vehicles";
+import { buildHatchback } from "./startVehicles";
 
 type Build = () => Steps<VehicleModel>;
 
@@ -39,10 +39,7 @@ export interface TakenMenuOptions {
 }
 
 export function createTakenMenu({ page, sound }: TakenMenuOptions) {
-  const builds = new Map<number, Build>([
-    [RED_CAR, () => buildVehicle("hatchback")],
-    [BUGGY, () => buildVehicle("buggy")],
-  ]);
+  const builds = new Map<number, Build>([[RED_CAR, buildHatchback]]);
   /** A model of each kind that nobody has driven yet. */
   const spare = new Map<number, VehicleModel>();
   /** Builds the one that waits, in small steps; it is still that of this file. */
@@ -55,8 +52,13 @@ export function createTakenMenu({ page, sound }: TakenMenuOptions) {
   }
   return {
     prepare,
-    /** The code of the bus is not in that of the start. Call it before a bus can be taken. */
-    async loadBus(): Promise<void> {
+    /**
+     * The code of the buggy and of the bus is not in that of the start. Call it before one of the type
+     * can be taken.
+     */
+    async load(type: number): Promise<void> {
+      if (type === BUGGY) builds.set(BUGGY, (await import("./buggy")).buildBuggy);
+      if (type !== BUS) return;
       const { buildBusRide } = await import("./busRide");
       builds.set(BUS, () => buildBusRide(sound));
     },

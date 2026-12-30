@@ -90,4 +90,12 @@ describe("createBuildAhead", () => {
     expect(steps.at(-1)).toBe("tank 1");
     expect(build).toHaveBeenCalledTimes(3);
   });
+
+  it("goes on with one whose code has come later (REQ-073)", () => {
+    const { ahead, steps } = setup();
+    for (let call = 1; call <= 7; call++) ahead.step();
+    ahead.add("hatchback");
+    for (let call = 1; call <= 4; call++) ahead.step();
+    expect(steps.slice(6)).toEqual(["hatchback 1", "hatchback 2", "hatchback 3"]);
+  });
 });

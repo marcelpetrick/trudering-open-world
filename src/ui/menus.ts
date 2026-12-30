@@ -8,14 +8,16 @@
  * dataset and code credit. The help closes first for the others. The game goes on behind them; the
  * keys and touch controls held are let go.
  *
- * The dialogs load after the start (REQ-073), so this file may import only the types of dialogs.ts.
+ * The dialogs load after the start (REQ-073), so this file may import only the types of dialogs.ts. So
+ * may it of maps.ts: the big map and the way finder are no part of the start code either. They load when
+ * the menus are made, beside the last steps of the loading, and the minimap goes on without them.
  */
 import { createLater } from "../guard/later";
 import { messageOf, type Part, type PartOptions } from "../guard/parts";
 import { say } from "../text/language";
 import type { Dialogs, DialogsModel } from "./dialogs";
-import { createMaps, type MapsFrame, type MapsOptions } from "./maps";
-import { createMinimap, type MinimapOptions } from "./minimap";
+import type { MapsFrame, MapsOptions } from "./maps";
+import { createMinimap, type Minimap, type MinimapOptions } from "./minimap";
 import { overlayStep, type OpenOverlay } from "./overlayKeys";
 
 type Shared = "roads" | "lights" | "pixelRatio" | "textScale";
@@ -79,7 +81,7 @@ export function createMenus(options: MenusOptions) {
   // The minimap (REQ-054): N or the touch Map button shows and hides it.
   const mapPart = options.part("maps", {
     off() {
-      maps?.dialog.close();
+      maps?.now?.dialog.close();
       for (const id of ["map", "minimap", "minimap-button"])
         document.querySelector(`#${id}`)?.remove();
       minimap = maps = undefined;
@@ -102,12 +104,24 @@ export function createMenus(options: MenusOptions) {
   const container = document.createElement("div");
   container.id = "map";
   containers.help.after(container);
-  let maps = model && minimap && createMaps({ ...model, minimap, container });
-  Object.defineProperty(page, "__map", { get: () => maps?.state });
+  const makeMaps = (model: MapsModel, minimap: Minimap) =>
+    createLater({
+      load: async () => {
+        const { createMaps } = await import("./maps");
+        return createMaps({ ...model, minimap, container });
+      },
+      failed(error, asked) {
+        options.missing(`The big map did not load: ${messageOf(error)}`);
+        if (asked) options.hint(() => say().guard.menu);
+      },
+    });
+  let maps = model && minimap && makeMaps(model, minimap);
+  void maps?.ahead();
+  Object.defineProperty(page, "__map", { get: () => maps?.now?.state });
 
   const sourcesOpen = () => dialogs.now?.sources.open === true;
   const openName = (): OpenOverlay =>
-    maps?.dialog.open
+    maps?.now?.dialog.open
       ? "map"
       : (["help", "about", "options", "changelog", "paint", "vehicles"] as const).find(
           (name) => dialogs.now?.[name].open,
@@ -116,13 +130,16 @@ export function createMenus(options: MenusOptions) {
     options.letGo();
     dialog.showModal();
   }
+  /** What the player asked for last: the dialogs and the big map are two files, and one may be late. */
+  let wanted: Exclude<keyof Dialogs, "refresh"> | "map" | undefined;
   /**
    * Opens a dialog in place of the help, now or when it has loaded, unless another one is open. The
    * player may be elsewhere by then, so `may` is asked at that moment.
    */
   function openMenu(name: Exclude<keyof Dialogs, "refresh">, may = () => true) {
+    wanted = name;
     dialogs.use((loaded) => {
-      if (!may()) return;
+      if (wanted !== name || !may()) return;
       loaded.help.close();
       if (openName() || sourcesOpen()) return;
       // showModal remembers this focus and restores it when the dialog closes.
@@ -151,9 +168,13 @@ export function createMenus(options: MenusOptions) {
   }
   /** M, the Map button in the help or a tap on the minimap (REQ-063). */
   function openMap() {
-    if (!maps) return;
-    dialogs.now?.help.close();
-    show(maps.dialog);
+    wanted = "map";
+    maps?.use(({ dialog }) => {
+      // An error may have taken the maps off the page since.
+      if (wanted !== "map" || !maps) return;
+      dialogs.now?.help.close();
+      show(dialog);
+    });
   }
   /** C or the touch Paint button: only while the car stands at a car repair shop (REQ-050). */
   function openPaint() {
@@ -173,8 +194,8 @@ export function createMenus(options: MenusOptions) {
   return {
     ...{ openHelp, openAbout, openOptions, openChangelog, openVehicles, openSources },
     ...{ openMap, openPaint },
-    /** Loads the dialogs, if they are not here or on their way. */
-    ahead: () => dialogs.ahead(),
+    /** Loads the dialogs and the big map, if they are not here or on their way. */
+    ahead: () => Promise.all([dialogs.ahead(), maps?.ahead()]),
     /** One of them is open. */
     get open() {
       return sourcesOpen() || openName() !== undefined;
@@ -188,15 +209,22 @@ export function createMenus(options: MenusOptions) {
       // Other keys reach the open dialog (Tab, Enter, Space press its buttons), not the game.
       if (step === "dialog") return true;
       press.preventDefault();
-      if (step === "close") (name === "map" ? maps?.dialog : name && dialogs.now?.[name])?.close();
+      if (step === "close")
+        (name === "map" ? maps?.now?.dialog : name && dialogs.now?.[name])?.close();
       else openers[step]();
       return true;
     },
     /** The guard of the maps, for the part of the picture that draws them. */
     mapPart,
     toggleMinimap: () => mapPart.run(() => minimap?.toggle(), undefined),
-    /** Once per drawn picture. */
-    drawMaps: (frame: MapsFrame) => maps?.frame(frame),
+    /** Once per drawn picture. Without the way finder the minimap shows the way that the errand has. */
+    drawMaps(frame: MapsFrame) {
+      if (maps?.now) maps.now.frame(frame);
+      else {
+        const { player, car, police, errand, up, race } = frame;
+        minimap?.update(player, car, police, errand, up, race?.starts);
+      }
+    },
   };
 }
 export type Menus = ReturnType<typeof createMenus>;

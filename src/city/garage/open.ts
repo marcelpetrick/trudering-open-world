@@ -6,7 +6,7 @@
  * (src/game/takeCar.ts). An error stays here (REQ-080): the garage starts again, closed.
  */
 import { throwLevel } from "../../audio/throwSound";
-import { buildTank } from "../../car/tank";
+import { buildTank } from "../../car/tankModel";
 import type { VehicleModel } from "../../car/vehicleModel";
 import { boxContact, type Box } from "../../cars/collision";
 import type { Game } from "../../game/features";

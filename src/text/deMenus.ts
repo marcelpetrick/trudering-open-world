@@ -341,10 +341,14 @@ export const deMenus: MenuTexts = {
         "Hier ist kein Platz für das Kinderrad. Such eine freie Stelle und wähle noch einmal.",
     },
     loading: {
+      buggy: "Der Buggy kommt gleich …",
+      tank: "Der Panzer kommt gleich …",
       bus: "Der Schulbus kommt gleich …",
       bicycle: "Das Fahrrad kommt gleich …",
     },
     notLoaded: {
+      buggy: "Der Buggy wurde nicht geladen. Prüfe die Verbindung und wähle noch einmal.",
+      tank: "Der Panzer wurde nicht geladen. Prüfe die Verbindung und wähle noch einmal.",
       bus: "Der Schulbus wurde nicht geladen. Prüfe die Verbindung und wähle noch einmal.",
       bicycle: "Das Kinderrad wurde nicht geladen. Prüfe die Verbindung und wähle noch einmal.",
     },

@@ -64,7 +64,7 @@ describe("REQ-103 a vehicle of the menu from the traffic", () => {
     "drives, sounds and looks as that of the menu, in its colour (type %s)",
     async (type, own, part) => {
       const { taken } = menu();
-      await taken.loadBus();
+      await taken.load(type);
       const model = taken.make(car(type)) as VehicleModel;
       expect(model.spec).toEqual({ ...own, taken: type });
       expect(model.root.getObjectByName(part)).toBeDefined();
@@ -78,7 +78,7 @@ describe("REQ-103 a vehicle of the menu from the traffic", () => {
 
   it("carries the guests and opens the doors of the bus with their sounds (REQ-090)", async () => {
     const { taken, sound } = menu();
-    await taken.loadBus();
+    await taken.load(BUS);
     const model = taken.make(car(BUS)) as VehicleModel;
     expect([typeof model.riders, typeof model.doors]).toEqual(["function", "function"]);
     model.doors?.(1);
@@ -90,12 +90,13 @@ describe("REQ-103 a vehicle of the menu from the traffic", () => {
     const { taken } = menu();
     expect(taken.make({ ...car(0) })).toBeUndefined();
     expect(taken.make({ ...car(0), type: "police" })).toBeUndefined();
-    // The bus is none before its code is there.
-    expect(taken.make(car(BUS))).toBeUndefined();
+    // The buggy and the bus are none before their code is there (REQ-073).
+    expect([BUGGY, BUS].map((type) => taken.make(car(type)))).toEqual([undefined, undefined]);
   });
 
   it("is the one that waits ready, and the next one is built in idle turns", async () => {
     const { taken, idle, waiting } = menu();
+    await taken.load(BUGGY);
     const ready = allAtOnce(taken.prepare(BUGGY));
     expect(allAtOnce(taken.prepare(BUGGY))).toBe(ready);
     const first = taken.make(car(BUGGY)) as VehicleModel;
@@ -118,7 +119,7 @@ describe("REQ-103 the end of a taken vehicle", () => {
     [BUS, 0],
   ])("frees all that type %s has, and nothing of the others", async (type, pictures) => {
     const { taken } = menu();
-    await taken.loadBus();
+    await taken.load(type);
     const menus = createVehicleModel("hatchback");
     const model = taken.make(car(type)) as VehicleModel;
     const next = allAtOnce(taken.prepare(type));

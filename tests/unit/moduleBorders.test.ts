@@ -2,7 +2,7 @@
 // REQ-091: parts of the game that have nothing to do with each other do not import from each other. What
 // two of them need lies in a neutral place, such as src/game/.
 /// <reference types="node" />
-import { globSync, readFileSync } from "node:fs";
+import { existsSync, globSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { FORBIDDEN, KEY_NAMES, NAMES_KEYS, READS_KEYS } from "./borders";
@@ -49,14 +49,19 @@ it("the features take nothing from each other, and the ground they stand on noth
 });
 
 /** What a file loads when it runs, by all its ways: packages, and files of src/. Types load nothing. */
+const fileOf = (path: string) =>
+  [`${path}.ts`, `${path}/index.ts`, path].find(
+    (name) => existsSync(name) && statSync(name).isFile(),
+  ) ?? path;
 function loads(name: string, seen = new Set<string>()): Set<string> {
   if (seen.has(name)) return seen;
   seen.add(name);
+  if (!name.endsWith(".ts")) return seen;
   const code = readFileSync(name, "utf8");
   for (const [, from = ""] of code.matchAll(/^(?:import|export)(?! type)\s[^;"]*?"([^"]+)";/gm)) {
     // A style sheet loads no code.
     if (from.endsWith(".css")) continue;
-    if (from.startsWith(".")) loads(`${join(name, "..", from)}.ts`, seen);
+    if (from.startsWith(".")) loads(fileOf(join(name, "..", from)), seen);
     else seen.add(from);
   }
   return seen;
@@ -70,6 +75,31 @@ it("finds what a file loads, also through another file", () => {
 
 it("REQ-039 the flight of a thrown car needs no three.js", () => {
   expect([...loads("src/cars/flight.ts")]).not.toContain("three");
+});
+
+describe("REQ-073 the start code", () => {
+  const start = loads("src/main.ts");
+
+  it("has what the first picture shows", () => {
+    for (const name of [
+      "src/car/model.ts",
+      "src/car/tank.ts",
+      "src/ui/minimap.ts",
+      "src/npc/index.ts",
+    ])
+      expect(start).toContain(name);
+  });
+
+  it.each([
+    ["the buggy and the tank", ["car/buggy", "car/tankModel", "car/turret", "car/vehicles"]],
+    ["the big map and the way to the goal", ["ui/maps", "ui/bigMap", "map/network", "map/labels"]],
+    ["the shader of the menu's vehicles in the traffic", ["cars/menuMaterial", "car/streetModels"]],
+    ["the profiling run", ["perf/frameProfile", "perf/layers", "perf/profileHooks"]],
+  ])("leaves out %s", (_, late) => {
+    const files = late.map((name) => `src/${name}.ts`);
+    expect(files.filter((name) => !existsSync(name))).toEqual([]);
+    expect(files.filter((name) => start.has(name))).toEqual([]);
+  });
 });
 
 /** The files of src/ whose text has something. */
@@ -96,7 +126,7 @@ describe("REQ-104 the borders of the layers", () => {
 
   it("main.ts gets no longer; each task that splits it lowers the number, 600 at the end", () => {
     const lines = readFileSync("src/main.ts", "utf8").trimEnd().split("\n").length;
-    expect(lines).toBeLessThanOrEqual(1470);
+    expect(lines).toBeLessThanOrEqual(1464);
   });
 
   it("these parts know one player still; the list only gets shorter", () => {

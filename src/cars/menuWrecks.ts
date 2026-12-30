@@ -11,7 +11,7 @@ import { ALL_SHAPES, RED_CAR, type CarShape } from "./carShapes";
 import type { CarDamage } from "./crashDamage";
 import { bodyHeading, fromBodyFrame, type Body } from "./flight";
 import { WHOLE, type Harm } from "./menuCars";
-import { BROKEN } from "./menuMaterial";
+import { BROKEN } from "./menuForm";
 import type { Wreck } from "./pileup";
 import { heightsLeft } from "./press";
 import { GEARS, type Gear } from "./streetVehicles";

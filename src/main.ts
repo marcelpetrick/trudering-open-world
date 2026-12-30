@@ -19,7 +19,7 @@ import { CHASE_BASE_FOV } from "./car/camera";
 import type { CarPose } from "./car/session";
 import { createVehicleChange } from "./car/change";
 import { sirenSounds } from "./car/ownSiren";
-import { redHatchback } from "./car/spec";
+import { redHatchback, vehicleSpec } from "./car/spec";
 import { createTakenModel } from "./car/taken";
 import { createTakenMenu } from "./car/takenMenu";
 import type { GarageHost } from "./city/garage/desk";
@@ -86,7 +86,6 @@ import { createPoliceScene } from "./police/scene";
 import { createWayHome } from "./police/sendHome";
 import { rampWorld } from "./street/installRamps";
 import type { Ramp } from "./street/ramps";
-import { createFrameProfile } from "./perf/frameProfile";
 import { createCarCall } from "./game/carCall";
 import type { Rider } from "./game/borrowBike";
 import { createLeftCars, createTakeCar } from "./game/takeCar";
@@ -105,13 +104,7 @@ import {
 } from "./players/open";
 import { addToys, openPastimes } from "./players/pastimes";
 import { createPlayerList, nearestPlayer, type Player } from "./players/player";
-import {
-  createContacts,
-  createProfileHooks,
-  createSceneHooks,
-  type SceneHooks,
-  type Stage,
-} from "./perf/hooks";
+import { createContacts, createSceneHooks, type SceneHooks, type Stage } from "./perf/hooks";
 import { installShadowPatch } from "./shadows";
 import { signsUrl } from "./signs/data";
 import { installStreetSigns } from "./signs/wire";
@@ -252,7 +245,7 @@ async function start() {
   const testBuild = import.meta.env.MODE === "scene-test";
   // The profiling run (tests/perf) splits the frame time with ?profile; off otherwise.
   const profile = new URLSearchParams(location.search).has("profile")
-    ? createFrameProfile(() => performance.now())
+    ? (await import("./perf/frameProfile")).createFrameProfile(() => performance.now())
     : undefined;
   const manual = testBuild && new URLSearchParams(location.search).get("scene") === "1";
   installShadowPatch();
@@ -1235,7 +1228,7 @@ async function start() {
   });
   const profiling =
     profile &&
-    createProfileHooks({
+    (await import("./perf/profileHooks")).createProfileHooks({
       ...{ ...stage, profile, renderer, scene, shadows: sunShadows, eyeHeight: EYE_HEIGHT },
       ...{ groups: layerGroups, resume: runAnimation, loop: frame.loop, settleStart },
       place(pose) {
@@ -1378,7 +1371,8 @@ async function start() {
       load: () => pieces.load(),
       endPicnic: () => (play.picnic = IDLE_PICNIC),
       ...{ changeVehicle, placeCar: driving.place, second: createSecondView(views) },
-      show({ vehicle: id, colour, decal, at }) {
+      async show({ vehicle: id, colour, decal, at }) {
+        await garage.load(vehicleSpec(id));
         const model = garage.models.take(id);
         model.paint(colour);
         model.wear.decals.show(decal);

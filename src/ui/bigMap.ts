@@ -4,7 +4,7 @@
 // minimap opens it. It is a dialog as the other overlays, so the game goes on behind it.
 import type { WorldBounds } from "../game/worldArea";
 import type { createBackdrop } from "../map/backdrop";
-import { BIG_MAP_KEY, ENTER } from "../input/keys";
+import { ENTER } from "../input/keys";
 import { layoutLabels, type Label } from "../map/labels";
 import {
   GARAGE_MARK,
@@ -145,17 +145,6 @@ interface Layout {
   /** One for each place. */
   readonly shifts: readonly Shift[];
   readonly labels: readonly Label[];
-}
-
-/** True for a plain press of M; Ctrl+M and the other shortcuts stay with the browser. */
-export function isBigMapToggle(key: {
-  readonly code: string;
-  readonly repeat: boolean;
-  readonly ctrlKey: boolean;
-  readonly metaKey: boolean;
-  readonly altKey: boolean;
-}): boolean {
-  return key.code === BIG_MAP_KEY && !key.repeat && !key.ctrlKey && !key.metaKey && !key.altKey;
 }
 
 /** A place moved by CSS pixels, in the world. */

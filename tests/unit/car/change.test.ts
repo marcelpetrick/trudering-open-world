@@ -42,20 +42,22 @@ function store(values: Record<string, string> = {}) {
   };
 }
 
-/** The code of the late vehicles; it comes when the test says so. */
-function lateCode() {
+/** The code of the late vehicles; that of the buggy and the tank comes with `soon`. */
+function lateCode(soon: Promise<unknown> = Promise.resolve()) {
   const parts = createParts(() => undefined);
   const missing = vi.fn();
   const coming = (id: VehicleId) =>
-    vi.fn<LateCode["bus"]>(() =>
-      Promise.resolve(
-        // eslint-disable-next-line require-yield -- built in one step
-        vi.fn(function* () {
-          return asVehicle(fakeVehicle(vehicleSpec(id)));
-        }),
-      ),
-    );
-  const code = { bus: coming("bus"), bicycle: coming("bicycle") };
+    vi.fn<LateCode["bus"]>(async () => {
+      if (id === "buggy" || id === "tank") await soon;
+      // eslint-disable-next-line require-yield -- built in one step
+      return vi.fn(function* () {
+        return asVehicle(fakeVehicle(vehicleSpec(id)));
+      });
+    });
+  const code = {
+    ...{ buggy: coming("buggy"), tank: coming("tank") },
+    ...{ bus: coming("bus"), bicycle: coming("bicycle") },
+  };
   const page = { requestIdleCallback: vi.fn(), setTimeout: vi.fn() } as unknown as Window;
   return {
     late: {
@@ -70,10 +72,11 @@ function lateCode() {
   };
 }
 
-async function garageOf(storage = store()) {
+/** With `soon` the code of the buggy and the tank is still on its way. */
+async function garageOf(storage = store(), soon?: Promise<unknown>) {
   const audio = { vehicle: vi.fn(), ride: vi.fn() };
   const compile = vi.fn<(root: Object3D) => Promise<void>>(() => Promise.resolve());
-  const { late, ...rest } = lateCode();
+  const { late, ...rest } = lateCode(soon);
   const garage = await createGarage({
     ...{ audio, compile, late, storage: () => storage },
     *build(id: VehicleId) {
@@ -81,6 +84,7 @@ async function garageOf(storage = store()) {
       return asVehicle(fakeVehicle(vehicleSpec(id)));
     },
   });
+  if (!soon) for (const spec of [buggy, tank]) await garage.load(spec);
   return { garage, audio, compile, storage, ...rest };
 }
 
@@ -121,6 +125,7 @@ describe("REQ-058 the garage", () => {
     garage.decal(first, "hearts");
     expect(shown(first)).toEqual({ paint: 0, decal: "none" });
     expect(garage.finish(first)).toBe(false);
+    await garage.load(tank);
     expect(garage.swap(first, tank).spec).toBe(tank);
   });
 
@@ -281,12 +286,16 @@ describe("the vehicles that load late (REQ-073, REQ-090, REQ-093)", () => {
   });
 
   it("loads ahead what nobody has chosen yet", async () => {
-    const { garage, code } = await garageOf();
+    let come: () => void = () => undefined;
+    const { garage, code } = await garageOf(store(), new Promise<void>((done) => (come = done)));
+    const ready = () => [redHatchback, buggy, tank, bus, bicycle].map((spec) => garage.ready(spec));
+    expect(ready()).toEqual([true, false, false, false, false]);
+    // The code of these two is on its way since the start (REQ-073).
+    expect(Object.values(code).map(({ mock }) => mock.calls.length)).toEqual([1, 1, 0, 0]);
+    come();
     await garage.ahead();
-    expect([code.bus, code.bicycle].map(({ mock }) => mock.calls.length)).toEqual([1, 1]);
-    expect([garage.ready(bus), garage.ready(bicycle), garage.ready(tank)]).toEqual([
-      ...[true, true, true],
-    ]);
+    expect(Object.values(code).map(({ mock }) => mock.calls.length)).toEqual([1, 1, 1, 1]);
+    expect(ready()).toEqual([true, true, true, true, true]);
   });
 });
 
@@ -338,8 +347,9 @@ async function changeOf(
   more: Partial<ChangeOptions> = {},
   world?: Parameters<typeof flatGame>[0],
   rules = FREE_ROAM,
+  soon?: Promise<unknown>,
 ) {
-  const { garage, ...late } = await garageOf();
+  const { garage, ...late } = await garageOf(store(), soon);
   const game = { ...flatGame(world, { vehicle: garage.first, ...start }), rules };
   const { play } = game;
   const order: string[] = [];
@@ -618,6 +628,26 @@ describe("a change to a vehicle that has not loaded yet (REQ-073)", () => {
     expect(change("bus")).toBeUndefined();
     expect(play.vehicle.spec).toBe(bus);
   });
+
+  it.each([buggy, tank])(
+    "keeps the old one in the first seconds until the $id is there",
+    async (spec) => {
+      let come: () => void = () => undefined;
+      const soon = new Promise<void>((done) => (come = done));
+      const { change, play, placeWalker } = await changeOf({}, {}, {}, FREE_ROAM, soon);
+      const answer = change(spec.id);
+      expect(answer).toBeInstanceOf(Promise);
+      expect(play.vehicle.spec).toBe(redHatchback);
+      expect(placeWalker).not.toHaveBeenCalled();
+      come();
+      expect(await answer).toBeUndefined();
+      expect(play.vehicle.spec).toBe(spec);
+      // From now on a choice counts at once.
+      expect(change("hatchback")).toBeUndefined();
+      expect(change(spec.id)).toBeUndefined();
+      expect(play.vehicle.spec).toBe(spec);
+    },
+  );
 
   it("says at once why it cannot change, and loads nothing", async () => {
     const { change, code } = await waiting(

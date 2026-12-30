@@ -2,7 +2,7 @@
 /**
  * The vehicle of the player (REQ-058): its model, its paint (REQ-050) and its decal (REQ-083), and
  * another vehicle in its place. Only the model of now is in the scene. The others are built ahead in
- * small steps between the pictures (REQ-073); the bus and the bicycle load late (lateVehicles.ts).
+ * small steps between the pictures (REQ-073). All but the red car load late (lateVehicles.ts).
  */
 import { Group, type Object3D } from "three";
 import { carAudioOptions } from "../audio/bridge";
@@ -18,6 +18,7 @@ import {
   type VehicleProblem,
 } from "../game/vehicleChoice";
 import { RADIUS } from "../game/walker";
+import type { Steps } from "../guard/steps";
 import { colourOf, createCarPaint, FIRST_COLOUR, type CarColour } from "../missions/paint";
 import type { PoliceCase } from "../police/scene";
 import type { Rules } from "../modes/rules";
@@ -31,13 +32,13 @@ import { createDecalChoice } from "./decalChoice";
 import { createLateVehicles, type LateOptions } from "./lateVehicles";
 import type { CarPose, stepCarSession } from "./session";
 import { redHatchback, vehicleSpec, type VehicleId, type VehicleSpec } from "./spec";
+import { START_VEHICLES } from "./startVehicles";
 import { keepDamage, settle } from "./swap";
 import type { VehicleModel } from "./vehicleModel";
-import { EARLY_VEHICLES } from "./vehicles";
 
 type Spot = Pick<CarPose, "x" | "z">;
 
-/** So long the start waits for the bus or the bicycle of the last visit (ms); then the red car comes. */
+/** So long the start waits for the late vehicle of the last visit (ms); then the red car comes. */
 export const STORED_WAIT = 8000;
 
 export interface GarageOptions {
@@ -62,9 +63,19 @@ export async function createGarage(options: GarageOptions) {
     // The start compiles the first one with the rest of the scene.
     if (group.parent) await compile(root);
   }
-  const models = createBuildAhead(EARLY_VEHICLES, build, (model) => void finish(model));
+  /** How to build a vehicle whose code came later than the start. */
+  const builds = new Map<VehicleId, () => Steps<VehicleModel>>();
+  const models = createBuildAhead(
+    START_VEHICLES,
+    (id) => builds.get(id)?.() ?? build(id),
+    (model) => void finish(model),
+  );
   let whenLost: (id: VehicleId) => void = () => undefined;
   const late = createLateVehicles(options.late, {
+    came(id, make) {
+      builds.set(id, make);
+      models.add(id);
+    },
     async finished(id, model) {
       await finish(model);
       models.put(id, model);
@@ -77,6 +88,7 @@ export async function createGarage(options: GarageOptions) {
       whenLost(id);
     },
   });
+  late.soon();
   /**
    * The one answer to which paint a vehicle has: the choice of the player, else the first paint of
    * the vehicle. Undefined where nobody chooses one.

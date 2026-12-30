@@ -77,7 +77,7 @@ type SceneCapture = Readonly<{
    * REQ-083: paints a vehicle and puts a decal on it. With `at` it stands there, also beside the
    * vehicle of the player.
    */
-  show(look: SceneVehicle): void;
+  show(look: SceneVehicle): Promise<void>;
   /**
    * REQ-104: a second view below the first one, or without a look none. Play a tick after it: the
    * shadows of the sun follow with the steps.

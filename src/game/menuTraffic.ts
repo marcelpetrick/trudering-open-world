@@ -34,7 +34,7 @@ export const BUS_BODY = bodyOf(BUS);
 /** Both larger vans take the lanes on which the longer one fits. */
 export const VAN_BODY = bodyOf(BOX_VAN);
 
-/** The bus comes after the others of the menu: its code is not in that of the start. */
+/** The bus comes after the others of the menu: it has the most code and forms. */
 const TYPES = [RED_CAR, BUGGY, BUS, HIGH_VAN, BOX_VAN] as const;
 /** What a type needs to drive: those of the usual mould have their form from the start. */
 interface Ready {
@@ -52,7 +52,7 @@ export interface MenuTrafficOptions {
   /** Hears why a type does not come. */
   readonly failed: (error: unknown) => void;
   /** The models that the player gets with F; the traffic looks as they do. */
-  readonly models: Pick<TakenMenu, "loadBus" | "prepare">;
+  readonly models: Pick<TakenMenu, "load" | "prepare">;
 }
 
 export async function openMenuTraffic(options: MenuTrafficOptions): Promise<void> {
@@ -71,7 +71,7 @@ export async function openMenuTraffic(options: MenuTrafficOptions): Promise<void
   }
 
   async function formsOf(type: number) {
-    if (type === BUS) await models.loadBus();
+    await models.load(type);
     const model = await idly(page, models.prepare(type));
     return idly(page, bakeStreetModel(type, model));
   }

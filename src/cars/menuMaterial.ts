@@ -8,11 +8,8 @@ import { DoubleSide, MeshPhysicalMaterial, Vector2, Vector4 } from "three";
 import { COAT, createReflectionMap } from "../car/reflections";
 import { GROUND_LIFT, REPLACE, after } from "./carMaterial";
 import { ALL_SHAPES, RED_CAR } from "./carShapes";
-import { KIND, PIECES, type Kind } from "./menuForm";
+import { BROKEN, KIND, PIECES, type Kind } from "./menuForm";
 import { GEARS, MENU_SPECS } from "./streetVehicles";
-
-/** What a hit has broken, as bits of one number: four lamps, four wheels, the glass, two bumpers. */
-export const BROKEN = { lamp: 0, wheel: 4, glass: 8, bumper: 9 } as const;
 
 const TYPES = MENU_SPECS.length;
 /** How far (m) a hard hit moves the sheet of a car of 4 m; the big sheets of a bus move less. */

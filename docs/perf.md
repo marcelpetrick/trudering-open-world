@@ -2158,18 +2158,18 @@ The other limits stay.
 
 ### Room in the start code (REQ-073)
 
-The code of the start may have 1,623,547 bytes ([limit](#the-limit-of-the-start-code-after-v0320-req-073)). The list below is from the time of the limit before, 1,462,099 bytes: v0.29.0 had 1,457,686. Each candidate
+The code of the start may have 1,620,772 bytes ([limit](#check-a-performance-budget)). The list below is from the time of the limit before, 1,462,099 bytes: v0.29.0 had 1,457,686. Each candidate
 below was left out of a build of its own, and the bytes that went are its weight. Measured on 2026-12-26 with the counter of the
 budget check, `codeBytes` in [metrics.ts](../tests/perf/metrics.ts).
 
 | Candidate | Bytes in the start | Decision |
 | --- | ---: | --- |
 | The glTF loader of three.js | 56,039 | replaced by [our own reader](tech.md#b46-work-only-for-what-changes-req-073) of the one file |
-| The tank and the buggy | 34,023 | open: the choice of vehicle has to wait for them |
+| The tank and the buggy | 34,023 | load later ([below](#more-room-in-the-start-code-after-v04021-req-073)) |
 | The menus: Help, About, Options, What's new, Vehicles, Paint, Sources | 20,842 | load later ([dialogs.ts](../src/ui/dialogs.ts)) |
-| Minimap, big map and route | 18,828 | open: the minimap shows in the first picture |
+| Minimap, big map and route | 18,828 | the big map and the route load later ([below](#more-room-in-the-start-code-after-v04021-req-073)); the minimap stays, it shows in the first picture |
 | The arrest scene | 13,586 | open: its figures are in the scene from the start, so that no shader stops the game |
-| The big map alone | 8,259 | open |
+| The big map alone | 8,259 | loads later |
 | The texts of What's new alone | 8,240 | load later with the menus |
 | The airplane and the parachute | 7,767 | open |
 | The picnic | 6,439 | open |
@@ -2185,6 +2185,27 @@ budget check, `codeBytes` in [metrics.ts](../tests/perf/metrics.ts).
 The numbers of this table are without the wounds of the trees, which came to the game at the same time. With them, and with the key
 checks of the dialogs in [a file of their own](../src/ui/overlayKeys.ts), so that no dialog is left in the start, version 0.29.6 has
 1,388,122 bytes. The part with the menus has 21,725 bytes. 73,977 bytes were free then. The pressed cars came later; the size of each release is in its [comparison](#before-v0300-compared-with-v0290).
+
+### More room in the start code after v0.40.21 (REQ-073)
+
+The start code of 0.40.21 with the split-screen parts was 18,464 bytes over the [limit](#check-a-performance-budget). Now it is 31,391 bytes below. The
+limit stays. Measured on 2026-12-30 with `codeBytes` in [metrics.ts](../tests/perf/metrics.ts) after each step:
+
+| Step | Start code (bytes) | Won |
+| --- | ---: | ---: |
+| Before | 1,639,236 | |
+| The shader of the menu vehicles in the traffic comes with [their forms](../src/car/streetModels.ts) | 1,633,851 | 5,385 |
+| The [big map and the route](../src/ui/maps.ts) load when the menus are made | 1,613,134 | 20,717 |
+| The [profiling run](../src/perf/profileHooks.ts) loads only with `?profile` | 1,611,219 | 1,915 |
+| The code of the [buggy and the tank](../src/car/lateVehicles.ts) loads beside the start | 1,589,381 | 21,838 |
+
+- **A choice does not wait.** A player can ask for the map, the buggy or the tank with the first keys. So these files (22 kB and 24 kB) load beside
+  the start, and the start does not wait for them. In idle time after the start they would come too late: a [browser test](../tests/e2e/vehicles.spec.ts)
+  that chooses the tank right after the first picture failed with that. The vehicle of the last visit stands there from the first picture.
+- **When a file does not come.** The old vehicle stays, and the menu says that the new one is on its way, or that it did not load. The next choice
+  loads it again.
+- **What keeps it so.** [A test](../tests/unit/moduleBorders.test.ts) follows the imports from `main.ts` and fails when one of these files
+  comes back into the start. Load it with `import()` then.
 
 ### Shorter standstills at the start (REQ-073 and REQ-001)
 

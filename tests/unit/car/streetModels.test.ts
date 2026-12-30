@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { bakeStreetModel, RECIPES } from "../../../src/car/streetModels";
 import { ALL_SHAPES, BUGGY, BUS, RED_CAR, type CarShape } from "../../../src/cars/carShapes";
 import { KIND, type MenuForms } from "../../../src/cars/menuForm";
+import { createMenuMaterial } from "../../../src/cars/menuMaterial";
 import { GEARS, MENU_SPECS, type Gear } from "../../../src/cars/streetVehicles";
 import { allAtOnce } from "../../../src/guard/steps";
 import { LAMPS_OF } from "../../../src/night/vehicles";
@@ -43,6 +44,10 @@ function read(form: BufferGeometry) {
   };
   return { points, triangles, count: form.index.count / 3, extent };
 }
+
+it("REQ-073 each form brings the shader of the traffic with it, so the start has none", () => {
+  for (const type of TYPES) expect(formsOf(type).material).toBe(createMenuMaterial);
+});
 
 describe.each(TYPES)("REQ-103 the body of type %s in the traffic", (type) => {
   const { near, far } = formsOf(type);
@@ -126,7 +131,8 @@ describe("REQ-103 what makes each of them the menu's vehicle", () => {
 
   it("the bus keeps the orange sign of the school at its rear, near and far", () => {
     const orange = ([r, g, b]: readonly [number, number, number]) => r > 0.5 && g < 0.4 && b < 0.1;
-    for (const form of Object.values(formsOf(BUS)) as BufferGeometry[]) {
+    const { near, far } = formsOf(BUS);
+    for (const form of [near, far]) {
       const sign = read(form).points.filter(
         ({ kind, colour, z }) => kind === KIND.plain && orange(colour) && z < -4.9,
       );

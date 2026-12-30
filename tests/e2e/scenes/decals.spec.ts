@@ -38,11 +38,11 @@ test("REQ-083 white stripes on the blue car and hearts on the tank", async ({ pa
         await capture.frame({ camera });
         return { ...game.render, programs: game.shaderPrograms };
       };
-      for (const look of looks) capture.show({ ...look, decal: "none" });
+      for (const look of looks) await capture.show({ ...look, decal: "none" });
       // The second picture has the shaders and the shadows of both vehicles.
       await draw();
       const plain = await draw();
-      for (const look of looks) capture.show(look);
+      for (const look of looks) await capture.show(look);
       return { plain, dressed: await draw(), errors: game.graphics?.errors };
     },
     { looks, camera },

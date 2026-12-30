@@ -11,7 +11,7 @@ import type { GameAudio } from "../audio/facade";
 import type { HonkingCar } from "../audio/horn";
 import { createGarage, type GarageOptions } from "../car/change";
 import { withPosts } from "../car/collision";
-import { buildVehicle } from "../car/vehicles";
+import { buildStartVehicle } from "../car/startVehicles";
 import type { CarEffects } from "../fx/index";
 import type { createPanelDebris } from "../fx/panelDebris";
 import { loadSoftGround, type SoftGround } from "../fx/softGround";
@@ -382,7 +382,7 @@ export interface VehiclesHost extends Pick<GarageOptions, "compile"> {
 /** REQ-058: the vehicles of the menu; the model of the chosen one is the only one in the scene. */
 export const openGarage = ({ scenes, page, guard, storage, compile, audio }: VehiclesHost) =>
   createGarage({
-    ...{ storage: scenes ? undefined : storage, build: buildVehicle, compile },
+    ...{ storage: scenes ? undefined : storage, build: buildStartVehicle, compile },
     late: { page, part: guard.part, missing: guard.missing },
     get audio() {
       return audio();

@@ -12,7 +12,7 @@ import {
 import type { CarInput, CarState } from "../../../src/car/physics";
 import { newCarSession, stepCarSession } from "../../../src/car/session";
 import { tank } from "../../../src/car/spec";
-import { createTankModel } from "../../../src/car/tank";
+import { createTankModel } from "../../../src/car/tankModel";
 import { GUN_REACH } from "../../../src/car/turret";
 import { TRUNK_RADIUS } from "../../../src/game/collision";
 

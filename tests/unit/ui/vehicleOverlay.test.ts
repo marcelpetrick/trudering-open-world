@@ -133,18 +133,28 @@ describe("the vehicle menu (REQ-058)", () => {
     };
   }
 
-  it("says that a late vehicle is on its way, and marks it when it is there (REQ-073)", async () => {
-    const { answer, give } = later();
-    const { list, problem, marked, choose } = render(answer);
-    choose(3);
-    expect(problem.textContent).toBe("The school bus is on its way …");
-    expect(marked(list)).toEqual(["hatchback"]);
-    await give();
-    expect(marked(list)).toEqual(["bus"]);
-    expect(problem.textContent).toBe("");
-  });
+  it.each([
+    [1, "buggy", "The buggy is on its way …"],
+    [2, "tank", "The tank is on its way …"],
+    [3, "bus", "The school bus is on its way …"],
+    [4, "bicycle", "The bicycle is on its way …"],
+  ])(
+    "says that late vehicle %i, the %s, is on its way, and marks it when it is there (REQ-073)",
+    async (index, id, text) => {
+      const { answer, give } = later();
+      const { list, problem, marked, choose } = render(answer);
+      choose(index);
+      expect(problem.textContent).toBe(text);
+      expect(marked(list)).toEqual(["hatchback"]);
+      await give();
+      expect(marked(list)).toEqual([id]);
+      expect(problem.textContent).toBe("");
+    },
+  );
 
   it.each([
+    ["notLoaded", 1, "The buggy did not load. Check the connection and choose again."],
+    ["notLoaded", 2, "The tank did not load. Check the connection and choose again."],
     ["notLoaded", 3, "The school bus did not load. Check the connection and choose again."],
     ["notLoaded", 4, "The bicycle did not load. Check the connection and choose again."],
     ["moving", 4, "Stop first, then choose again."],

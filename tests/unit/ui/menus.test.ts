@@ -55,7 +55,7 @@ function setup({ withMaps = true, refuses = false, workshop = true } = {}) {
   const refresh = vi.fn(() => NAMES.filter((name) => dialogs[name].open));
   vi.mocked(createDialogs).mockReturnValue({ ...dialogs, refresh } as never);
   const map = new FakeDialog("dialog");
-  const minimap = { state: { shown: true }, toggle: vi.fn() };
+  const minimap = { state: { shown: true }, toggle: vi.fn(), update: vi.fn() };
   const maps = { dialog: map, state: { text: "way" }, frame: vi.fn() };
   vi.mocked(createMinimap).mockReturnValue(minimap as never);
   vi.mocked(createMaps).mockReturnValue(maps as never);
@@ -243,20 +243,25 @@ describe("the keys of the menus", () => {
 });
 
 describe("the maps", () => {
-  it("are made at once, in their places on the page", () => {
+  it("load by themselves: the minimap is there at once, and the big map a moment later (REQ-073)", async () => {
     const { header, anchor, help, minimap } = setup();
+    expect(createMaps).not.toHaveBeenCalled();
     expect(vi.mocked(createMinimap).mock.lastCall?.[0]).toMatchObject({
       ...{ container: header, anchor, shown: true },
     });
     const [box] = help.next;
     expect(box?.id).toBe("map");
+    // Nobody has asked for it.
+    await vi.waitFor(() => expect(createMaps).toHaveBeenCalledOnce());
     expect(vi.mocked(createMaps).mock.lastCall?.[0]).toMatchObject({
       ...{ minimap, container: box, bounds: "bounds" },
     });
   });
 
-  it("show their state to the browser tests", () => {
-    const { page, minimap, maps } = setup();
+  it("show their state to the browser tests", async () => {
+    const { menus, page, minimap, maps } = setup();
+    expect([page.__minimap, page.__map]).toEqual([minimap.state, undefined]);
+    await menus.ahead();
     expect([page.__minimap, page.__map]).toEqual([minimap.state, maps.state]);
   });
 
@@ -292,13 +297,85 @@ describe("the maps", () => {
     expect(letGo).toHaveBeenCalledTimes(2);
   });
 
-  it("get the frame, and the key of the minimap", () => {
+  it("get the frame, and the key of the minimap", async () => {
     const { menus, maps, minimap } = setup();
-    const frame = { up: 1 } as MapsFrame;
+    const [player, car, police, errand] = [{ x: 1 }, { x: 2 }, [{ x: 3 }], { goal: { x: 4 } }];
+    const frame = {
+      player,
+      car,
+      police,
+      errand,
+      up: 1,
+      race: { starts: [] },
+    } as never as MapsFrame;
+    // Until the way finder has loaded, the minimap shows the same without a way of its own.
     menus.drawMaps(frame);
+    expect(minimap.update).toHaveBeenCalledExactlyOnceWith(player, car, police, errand, 1, []);
+    menus.drawMaps({ ...frame, race: undefined });
+    expect(minimap.update).toHaveBeenLastCalledWith(player, car, police, errand, 1, undefined);
+    await menus.ahead();
+    menus.drawMaps(frame);
+    expect(minimap.update).toHaveBeenCalledTimes(2);
     expect(maps.frame).toHaveBeenCalledExactlyOnceWith(frame);
     menus.toggleMinimap();
     expect(minimap.toggle).toHaveBeenCalledOnce();
+  });
+
+  it("open as soon as they are there when M comes first (REQ-073)", async () => {
+    const { menus, key, open, letGo } = setup();
+    expect(key("KeyM")).toEqual(TAKEN);
+    expect(open()).toEqual([]);
+    expect(letGo).not.toHaveBeenCalled();
+    await menus.ahead();
+    expect(open()).toEqual(["map"]);
+    expect(letGo).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["KeyM", "KeyO", "options"],
+    ["KeyO", "KeyM", "map"],
+  ])("of %s and then %s while both load, only the last one opens", async (one, other, name) => {
+    const { menus, key, open } = setup();
+    key(one);
+    key(other);
+    await menus.ahead();
+    expect(open()).toEqual([name]);
+  });
+
+  it("do not load: the minimap goes on, a waiting player hears of it, and M tries again", async () => {
+    const { menus, key, open, hint, missing, minimap } = setup();
+    vi.mocked(createMaps).mockImplementationOnce(() => {
+      throw new Error("offline");
+    });
+    await menus.ahead();
+    expect(missing).toHaveBeenCalledExactlyOnceWith("The big map did not load: offline");
+    expect(hint).not.toHaveBeenCalled();
+    menus.drawMaps({} as MapsFrame);
+    expect(minimap.update).toHaveBeenCalledOnce();
+    vi.mocked(createMaps).mockImplementationOnce(() => {
+      throw new Error("offline");
+    });
+    key("KeyM");
+    await vi.waitFor(() => expect(hint).toHaveBeenCalledOnce());
+    expect(wordsOf(hint)[0]?.[0]).toMatch(/^The menu did not load\./);
+    expect(open()).toEqual([]);
+    key("KeyM");
+    await vi.waitFor(() => expect(open()).toEqual(["map"]));
+  });
+
+  it("do not come back when they load after an error", async () => {
+    const { menus, map, minimap, key, open, page, maps } = setup();
+    key("KeyM");
+    minimap.toggle.mockImplementation(() => {
+      throw new Error("no canvas");
+    });
+    menus.toggleMinimap();
+    await menus.ahead();
+    await vi.waitFor(() => expect(createMaps).toHaveBeenCalledOnce());
+    await Promise.resolve();
+    expect([map.open, open(), page.__map]).toEqual([false, [], undefined]);
+    menus.drawMaps({} as MapsFrame);
+    expect(maps.frame).not.toHaveBeenCalled();
   });
 
   it("leave the page after an error, and the menus go on", async () => {

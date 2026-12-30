@@ -12,12 +12,12 @@ import { zhMenus } from "../../../src/text/zhMenus";
 import { driveLine, KEY_LINES, KEY_ROWS } from "../../../src/ui/controls";
 import { lineText } from "../text/lines";
 import { controlRows, controlsMarkdown, settingRows, touchRows } from "../../../src/ui/helpTables";
-import { isBigMapToggle } from "../../../src/ui/bigMap";
 import { isMinimapToggle } from "../../../src/ui/minimap";
 import { clock } from "../../../src/ui/missionText";
 import { CONFIRM_STEPS } from "../../../src/missions/director";
 import {
   isAboutToggle,
+  isBigMapToggle,
   isChangelogToggle,
   isOptionsToggle,
   isVehiclesToggle,

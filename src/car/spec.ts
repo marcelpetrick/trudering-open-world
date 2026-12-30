@@ -80,9 +80,11 @@ export interface Print {
   readonly behind: number;
 }
 
-/** The models of these load after the start (src/car/lateVehicles.ts); their numbers do not. */
-export type LateVehicleId = "bus" | "bicycle";
-export type VehicleId = "hatchback" | "buggy" | "tank" | LateVehicleId;
+/** These carry people whose figures and sounds come with their models. */
+export type RideId = "bus" | "bicycle";
+/** The models of these are not in the code of the start (src/car/lateVehicles.ts); their numbers are. */
+export type LateVehicleId = "buggy" | "tank" | RideId;
+export type VehicleId = "hatchback" | LateVehicleId;
 
 /** The door of the driver: 1 is the left side and -1 the right one, and metres before the middle. */
 export interface Exit {

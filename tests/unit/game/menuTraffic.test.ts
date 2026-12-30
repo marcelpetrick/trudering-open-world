@@ -29,7 +29,7 @@ function layerOf(log: string[], name = "") {
   return { layer: layer as unknown as People, ways };
 }
 
-function setup({ broken = [] as number[], empty = false } = {}) {
+function setup({ broken = [] as number[], empty = false, offline = 0 } = {}) {
   const log: string[] = [];
   const first = layerOf(log);
   const listeners: ((people: People) => void)[] = [];
@@ -46,9 +46,9 @@ function setup({ broken = [] as number[], empty = false } = {}) {
     return Promise.resolve();
   });
   const models = {
-    loadBus: () => {
-      log.push("load the bus");
-      return Promise.resolve();
+    load: (type: number) => {
+      log.push(`load ${type}`);
+      return type === offline ? Promise.reject(new Error("offline")) : Promise.resolve();
     },
     // eslint-disable-next-line require-yield -- built in one step
     *prepare(type: number): Generator<undefined, VehicleModel> {
@@ -66,16 +66,18 @@ function setup({ broken = [] as number[], empty = false } = {}) {
   });
   return { log, first, people, listeners, failed, compile, done };
 }
-const BUILT = (type: number) => [`build ${type}`, `dress ${type}`, "compile", `admit ${type}`];
+const BUILT = (type: number) => [
+  ...[`load ${type}`, `build ${type}`, `dress ${type}`, "compile", `admit ${type}`],
+];
 
 describe("REQ-103 the menu's vehicles come into the traffic", () => {
   it("each once its form and its shaders are there, the long ones with their lanes", async () => {
     const { log, first, failed, done } = setup();
-    // Nothing happens in the turn of the start.
-    expect(log).toEqual([]);
+    // Nothing is built in the turn of the start.
+    expect(log).toEqual([`load ${RED_CAR}`]);
     await done;
     expect(log).toEqual([
-      ...[...BUILT(RED_CAR), ...BUILT(BUGGY), "load the bus", ...BUILT(BUS)],
+      ...[...BUILT(RED_CAR), ...BUILT(BUGGY), ...BUILT(BUS)],
       ...[`admit ${HIGH_VAN}`, `admit ${BOX_VAN}`],
     ]);
     const [bus, van] = [BUS_BODY, VAN_BODY].map((body) => longWays(graph, body, surfaceAt));
@@ -91,6 +93,15 @@ describe("REQ-103 the menu's vehicles come into the traffic", () => {
       [RED_CAR, BUS, HIGH_VAN, BOX_VAN].map((type) => `admit ${type}`),
     );
     expect(failed.mock.calls).toEqual([[new Error(`no model ${BUGGY}`)]]);
+  });
+
+  it("the others come when the code of one does not load (REQ-073)", async () => {
+    const { log, failed, done } = setup({ offline: BUGGY });
+    await done;
+    expect(log.filter((line) => line.startsWith("admit"))).toEqual(
+      [RED_CAR, BUS, HIGH_VAN, BOX_VAN].map((type) => `admit ${type}`),
+    );
+    expect(failed.mock.calls).toEqual([[new Error("offline")]]);
   });
 
   it("a new layer of the people after an error gets all that is ready (REQ-080)", async () => {
@@ -121,7 +132,7 @@ describe("REQ-103 the menu's vehicles come into the traffic", () => {
       get: () => (gone.log.length === 0 ? layer : undefined),
     });
     await gone.done;
-    expect(gone.log).toEqual([`build ${RED_CAR}`]);
+    expect(gone.log).toEqual([`load ${RED_CAR}`, `build ${RED_CAR}`]);
     for (const listener of gone.listeners) listener(layer);
     await new Promise((go) => setTimeout(go, 0));
     expect(gone.log).toEqual(BUILT(RED_CAR));

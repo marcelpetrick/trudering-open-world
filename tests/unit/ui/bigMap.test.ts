@@ -2,12 +2,8 @@
 // REQ-063, A-62: the big map, its keys, its fingers and what it draws.
 import { afterEach, describe, expect, it } from "vitest";
 import { BIG_MAP_KEY } from "../../../src/input/keys";
-import {
-  isBigMapToggle,
-  renderBigMap,
-  type BigMapModel,
-  type BigMapNow,
-} from "../../../src/ui/bigMap";
+import { renderBigMap, type BigMapModel, type BigMapNow } from "../../../src/ui/bigMap";
+import { isBigMapToggle } from "../../../src/ui/overlayKeys";
 import { GARAGE_MARK, OWN_GOAL, PLACE, POLICE, RACE, STOP } from "../../../src/map/markPen";
 import type { Place, PlaceKind } from "../../../src/missions/places";
 import { setLanguage } from "../../../src/text/language";

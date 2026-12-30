@@ -3,7 +3,7 @@
  * REQ-103: the points of a menu vehicle as the traffic draws it (menuCars.ts). The numbers of the
  * points say what the shader does with them; src/car/streetModels.ts makes them from the models.
  */
-import { BufferAttribute, BufferGeometry } from "three";
+import { BufferAttribute, BufferGeometry, type MeshPhysicalMaterial } from "three";
 
 /** What a point is made of. The numbers are in the shader too. */
 export const KIND = {
@@ -21,6 +21,9 @@ export type Kind = (typeof KIND)[keyof typeof KIND];
 /** What moves or comes off: 0 is the body. The wheels and the bumpers are in the order of CarDamage. */
 export const PIECES = { wheel: 1, bumper: 5 } as const;
 
+/** What a hit has broken, as bits of one number: four lamps, four wheels, the glass, two bumpers. */
+export const BROKEN = { lamp: 0, wheel: 4, glass: 8, bumper: 9 } as const;
+
 export interface Look {
   readonly kind: Kind;
   readonly piece: number;
@@ -30,10 +33,14 @@ export interface Look {
   readonly metalness: number;
 }
 
-/** One type of vehicle at its two levels of detail. */
+/**
+ * One type of vehicle at its two levels of detail. The forms bring their material (menuMaterial.ts), so
+ * that its shader is not in the code of the start (REQ-073).
+ */
 export interface MenuForms {
   readonly near: BufferGeometry;
   readonly far: BufferGeometry;
+  readonly material: (near: boolean) => MeshPhysicalMaterial;
 }
 
 interface Corners {

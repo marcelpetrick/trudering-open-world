@@ -20,11 +20,10 @@ import { freeMesh, levelFor, paintColour, type CarPose, type Placed } from "./ca
 import { ALL_SHAPES, type CarShape } from "./carShapes";
 import { writeTransform } from "./instances";
 import type { MenuForms } from "./menuForm";
-import { createMenuMaterial } from "./menuMaterial";
 import type { HeightsLeft } from "./press";
 
 /**
- * What a hit has done: 0 to 1 for the sheet, the bits of BROKEN (menuMaterial.ts), and which share of
+ * What a hit has done: 0 to 1 for the sheet, the bits of BROKEN (menuForm.ts), and which share of
  * its height the vehicle has left under a tank, from the rear to the front.
  */
 export interface Harm {
@@ -51,7 +50,12 @@ interface Level {
   ) => void;
 }
 
-function createLevel(form: BufferGeometry, near: boolean, count: number, name: string): Level {
+function createLevel(
+  form: BufferGeometry,
+  material: MeshPhysicalMaterial,
+  count: number,
+  name: string,
+): Level {
   const buffer = new InstancedInterleavedBuffer(new Float32Array(NUMBERS * count), NUMBERS);
   buffer.setUsage(DynamicDrawUsage);
   // The points stay with the form: a new layer of the traffic (REQ-080) takes them again.
@@ -70,7 +74,7 @@ function createLevel(form: BufferGeometry, near: boolean, count: number, name: s
   const lamps = add("instanceLamps", 4, 8);
   const harms = add("instanceHarm", 2, 12);
   const heights = add("instanceLeft", 4, 14);
-  const mesh: Mesh = new InstancedMesh(geometry, createMenuMaterial(near), count);
+  const mesh: Mesh = new InstancedMesh(geometry, material, count);
   mesh.name = name;
   mesh.count = 0;
   mesh.visible = false;
@@ -94,10 +98,10 @@ function createLevel(form: BufferGeometry, near: boolean, count: number, name: s
 }
 
 /** The meshes of one type, near first. They can wait for their shaders before they join. */
-export function createMenuMeshes(variant: number, { near, far }: MenuForms, count: number) {
+export function createMenuMeshes(variant: number, forms: MenuForms, count: number) {
   const { name } = ALL_SHAPES[variant] as CarShape;
-  return [near, far].map((form, level) =>
-    createLevel(form, level === 0, count, `NPC ${name} ${level}`),
+  return [forms.near, forms.far].map((form, level) =>
+    createLevel(form, forms.material(level === 0), count, `NPC ${name} ${level}`),
   );
 }
 

@@ -15,6 +15,7 @@ import {
 } from "three";
 import { ALL_SHAPES, BUGGY, BUS, RED_CAR, type CarShape } from "../cars/carShapes";
 import { KIND, PIECES, menuGeometry, type Kind, type Look, type MenuForms } from "../cars/menuForm";
+import { createMenuMaterial } from "../cars/menuMaterial";
 import { joined, reduce, shaded, type Form } from "../cars/simplify";
 import type { Steps } from "../guard/steps";
 import type { VehicleModel } from "./vehicleModel";
@@ -212,5 +213,6 @@ export function* bakeStreetModel(
   return {
     near: yield* geometryOf(near, table, shape),
     far: yield* geometryOf(far, table, shape),
+    material: createMenuMaterial,
   };
 }

@@ -17,12 +17,8 @@ import type { Moment } from "../../../src/game/frame";
 import type { ModeState } from "../../../src/game/mode";
 import { STEP } from "../../../src/game/walker";
 import { createFrameProfile } from "../../../src/perf/frameProfile";
-import {
-  createContacts,
-  createProfileHooks,
-  createSceneHooks,
-  type Stage,
-} from "../../../src/perf/hooks";
+import { createContacts, createSceneHooks, type Stage } from "../../../src/perf/hooks";
+import { createProfileHooks } from "../../../src/perf/profileHooks";
 import { update as moveTrees } from "../../../src/trees";
 
 vi.mock("../../../src/trees", () => ({ update: vi.fn() }));
@@ -149,16 +145,19 @@ describe("the hooks of the scene tests", () => {
       endPicnic: base.note("endPicnic"),
       changeVehicle: base.note("vehicle"),
       placeCar: base.note("placeCar"),
-      show: base.note("show"),
+      show(look) {
+        base.note("show")(look);
+        return Promise.resolve();
+      },
       second: base.note("second"),
     });
     return { ...base, hooks, contacts, fog };
   }
 
-  it("show a vehicle with its paint and its decal (REQ-083)", () => {
+  it("show a vehicle with its paint and its decal (REQ-083)", async () => {
     const { hooks, take } = scenes();
     const look = { vehicle: "tank", colour: 0x2f7d46, decal: "hearts" } as const;
-    hooks.capture.show(look);
+    await hooks.capture.show(look);
     expect(take()).toEqual([`show ${JSON.stringify(look)}`]);
   });
 

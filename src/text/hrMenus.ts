@@ -316,10 +316,14 @@ export const hrMenus: MenuTexts = {
       bicycle: "Ovdje nema mjesta za dječji bicikl. Nađi slobodno mjesto i odaberi ponovno.",
     },
     loading: {
+      buggy: "Buggy stiže …",
+      tank: "Tenk stiže …",
       bus: "Školski autobus stiže …",
       bicycle: "Bicikl stiže …",
     },
     notLoaded: {
+      buggy: "Buggy se nije učitao. Provjeri vezu i odaberi ponovno.",
+      tank: "Tenk se nije učitao. Provjeri vezu i odaberi ponovno.",
       bus: "Školski autobus nije se učitao. Provjeri vezu i odaberi ponovno.",
       bicycle: "Bicikl se nije učitao. Provjeri vezu i odaberi ponovno.",
     },

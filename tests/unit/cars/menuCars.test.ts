@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-103: the red cars, the buggies and the buses of the traffic: two draw calls for each type in view.
-import { Group, InstancedMesh, Matrix4 } from "three";
+import { Group, InstancedMesh, Matrix4, type Material, type Object3D } from "three";
 import { describe, expect, it, vi } from "vitest";
 import { paintColour, STILL } from "../../../src/cars/carFleet";
 import { BUGGY, BUS, RED_CAR as RED } from "../../../src/cars/carShapes";
@@ -96,6 +96,12 @@ describe("REQ-103 the menu's vehicles in the traffic", () => {
     expect(parent.children).toHaveLength(2);
     expect(named("NPC red car 0")).toBe(mesh);
     expect([mesh.visible, mesh.frustumCulled, mesh.castShadow]).toEqual([false, false, false]);
+  });
+
+  it("have the material that comes with their form, one for each level (REQ-073)", () => {
+    const { parent } = cars(BUS);
+    const meshes = parent.children as (Object3D & { material: Material })[];
+    expect(meshes.map(({ material }) => material.name)).toEqual(["near", "far"]);
   });
 
   it("leave nothing behind, and the forms serve the next traffic (REQ-080)", () => {

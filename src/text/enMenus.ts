@@ -343,12 +343,16 @@ export const enMenus = {
       bus: "No room here for the school bus. Go to a free place and choose again.",
       bicycle: "No room here for the kids’ bicycle. Go to a free place and choose again.",
     },
-    /** These two load after the start, or when the player chooses one. */
+    /** These load after the start, or when the player chooses one. */
     loading: {
+      buggy: "The buggy is on its way …",
+      tank: "The tank is on its way …",
       bus: "The school bus is on its way …",
       bicycle: "The bicycle is on its way …",
     },
     notLoaded: {
+      buggy: "The buggy did not load. Check the connection and choose again.",
+      tank: "The tank did not load. Check the connection and choose again.",
       bus: "The school bus did not load. Check the connection and choose again.",
       bicycle: "The bicycle did not load. Check the connection and choose again.",
     },

@@ -14,7 +14,8 @@ import {
   type Material,
 } from "three";
 import { describe, expect, it, vi } from "vitest";
-import { TRACK_BELT, createTankModel, rehearseTank } from "../../../src/car/tank";
+import { rehearseTank } from "../../../src/car/tank";
+import { TRACK_BELT, createTankModel } from "../../../src/car/tankModel";
 import { createBuggyModel } from "../../../src/car/buggy";
 import { FULL_HEALTH } from "../../../src/car/damage";
 import type { CarState } from "../../../src/car/physics";

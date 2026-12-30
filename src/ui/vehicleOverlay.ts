@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The vehicle menu (REQ-058): the vehicle of the player, its colour and its decal (REQ-083). G, the
-// Vehicles button in the help or in the touch settings opens it. A choice counts at once; the bus and
-// the bicycle may have to load first (REQ-073).
+// Vehicles button in the help or in the touch settings opens it. A choice counts at once; all but the
+// red car may have to load first (REQ-073).
 import type { LateVehicleId, VehicleId, VehicleSpec } from "../car/spec";
 import type { VehicleAnswer, VehicleProblem } from "../game/vehicleChoice";
 import { say } from "../text/language";
