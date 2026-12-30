@@ -92,7 +92,7 @@ These are the standard keys. You can [change them](docs/playing.md#own-keys). [T
 | ![The traffic on Wasserburger Landstraße: a yellow school bus with its driver, and a red buggy on the other side of the street](docs/img/readme-traffic.png) | ![An olive tank has rolled out of a garage with an open door and black and yellow posts; the player and the two cats look at it](docs/img/tank-garage.png) | ![The window Own keys: a set of keys for one player, for Red and for Blue, and a list of actions with their keys](docs/img/own-keys.png) |
 | School buses and buggies in the traffic | The tank garage | Your own keys |
 
-More: [the race for two](docs/media/trudering-race-for-two-v0.42.0-4x5.mp4), [the police chase](docs/media/trudering-police-chase-v0.30.36-4x5.mp4), [trouble in the suburb](docs/media/trudering-trouble-v0.33.0-4x5.mp4) and [funny rides](docs/media/trudering-funny-rides-v0.33.0-4x5.mp4) as videos, [all clips](docs/media/README.md) and [a picture of every release](docs/timeline.md).
+More: [the race for two](docs/media/trudering-race-for-two-v0.42.0-4x5.mp4) and [the race at night](docs/media/trudering-race-at-night-v0.42.0-4x5.mp4), [the police chase](docs/media/trudering-police-chase-v0.30.36-4x5.mp4), [trouble in the suburb](docs/media/trudering-trouble-v0.33.0-4x5.mp4) and [funny rides](docs/media/trudering-funny-rides-v0.33.0-4x5.mp4) as videos, [all clips](docs/media/README.md) and [a picture of every release](docs/timeline.md).
 
 ## Controls
 
@@ -174,7 +174,7 @@ Press O and clear Police chases to turn the chases off, or Arrest scene to be he
 
 ## Current state
 
-**v0.41 playable preview.** The world covers 1 km around each of three schools: Turnerschule, Markgrafenschule and Feldbergschule. Streets, houses and trees stand where they stand in Trudering today. The [plan](docs/plan.md) says what comes next.
+**v0.42 playable preview.** The world covers 1 km around each of three schools: Turnerschule, Markgrafenschule and Feldbergschule. Streets, houses and trees stand where they stand in Trudering today. The [plan](docs/plan.md) says what comes next.
 
 ## Build and test
 

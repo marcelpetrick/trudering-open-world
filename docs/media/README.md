@@ -30,6 +30,37 @@
 - **How it was made:** by a script outside this repository, so `npm run clip` does not make it again. The script turns the clock of the game by hand, presses the keys of both players, draws each frame on its own and records the sound of the same play. The cameras and the display are those of the game. The captions and the end card are not part of the game. The picture behind the end card is the finish again, out of focus.
 - **What was staged:** the address of the page chooses the day; a race otherwise begins by day or at night by chance. The script sets the place and the speed of both cars at the start of each shot after the first one, and it waits until the lanes are free of traffic. When a lane stays full, it takes both cars away for a moment, and the streets fill anew. Between the shots it moves both cars along the course without driving; the arches, the laps and the clock count as always. So the times in the results are not those of a driven race. The shots come from three runs of the same race. The script also types the names Mia and Ben.
 
+## The race at night, v0.42.0
+
+[trudering-race-at-night-v0.42.0-4x5.mp4](trudering-race-at-night-v0.42.0-4x5.mp4) shows the race for two on a split screen after dark, with the police and the tank, for LinkedIn, made on 2026-12-30 with build 0.41.16, shortly before v0.42.0. Red is above, blue is below, as in the game. Six shots with hard cuts and an end card:
+
+| Time | Shot | Text in the picture |
+|---|---|---|
+| 0.0 to 2.9 s | START. Both cars leave the grid with their headlights on, and red boosts through the start arch. | Same race. After dark. |
+| 2.9 to 6.0 s | The police want both racers. Red rams an oncoming police car, and blue runs into the same crash. | Ram the police. More will come. |
+| 6.0 to 9.1 s | An officer beats red with a baton beside the car, while blue drives past. | Arrested. The clock runs on. |
+| 9.1 to 11.7 s | Red stands before the garage, and the tank rolls out. Blue drives on, towards the red car that stands in the road. | There is a tank in the garage. |
+| 11.7 to 16.1 s | The tank stands across the way behind the fifth checkpoint. Its red paint bursts on the blue car. Blue crashes into the tank, and the car burns. | It fires paint. It blocks the road. |
+| 16.1 to 18.4 s | Red finishes in the tank. Blue stands beside the burning wreck. | Even a tank can win. |
+| 18.4 to 20.4 s | The name and the address of the game. | Trudering Open World. Free, in your browser. marcelpetrick.github.io/trudering-open-world |
+
+- **Format:** 1080 × 1350 (4:5), 20.4 seconds, 30 frames per second, H.264 with sound (AAC, 48 kHz, stereo, −16 LUFS), 17 MB.
+- **First picture for a post:** [trudering-race-at-night-v0.42.0-4x5-poster.png](trudering-race-at-night-v0.42.0-4x5-poster.png).
+- **Credit of the map:** it is in every frame; right after START a key hint covers part of it for less than half a second. Keep it when you crop the clip.
+- **Credit of the siren:** name it when you publish the clip. Copy this line: Siren: [WWS Policecarsiren](https://commons.wikimedia.org/wiki/File:WWS_Policecarsiren.ogg) by Work With Sounds / Konrad Gutkowski, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), changed: cut to a loop, mono, resampled, mixed with other sounds.
+- **Other sounds:** all come from the game, and none of them needs a credit, see [assets.md](../assets.md). There is no music.
+
+| Sound | Source | Licence |
+|---|---|---|
+| Siren | [WWS Policecarsiren](https://commons.wikimedia.org/wiki/File:WWS_Policecarsiren.ogg) by Work With Sounds / Konrad Gutkowski | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), needs the credit above |
+| Engine of the red and the blue car | [Car Engine Contact Recording - Mini Cooper S 2019 Gunning it](https://freesound.org/people/TheLittleCrow/sounds/669622/) and [Gear Shift](https://freesound.org/s/669623/) by TheLittleCrow | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Engine of the tank | [Diesel bus pulling away](https://freesound.org/s/831721/) by pnwheeler | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Gear lever | [Some sounds](https://opengameart.org/content/some-sounds-0) by Ziph | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Tyres, wind, crash, tracks, shot, paint, horns, steps, batons and voices | made by the game itself ([src/audio/](../../src/audio/)) | GPL-3.0-or-later (own work) |
+
+- **How it was made:** by a script outside this repository, so `npm run clip` does not make it again. The script turned the clock of the game by hand, drew each frame on its own in the size of the clip, and recorded the sound of the game in step. The picture was drawn by software, without a graphics card. The cameras and the display are those of the game. The captions and the end card are not part of the game.
+- **What was staged:** the shots come from four runs of the race. Between the shots the script set the places, the speeds and the health of both racers, and it took them through the checkpoints without driving the whole way; laps, checkpoints and the clock counted as always. It called the police for both racers and two more police cars, and switched the police option off and on to end a chase. It put red in front of a police car for the arrest, moved the red car away from the garage, and put the tank on the road as a road block and later before the finish line. The health of the blue car was set low, so that the crash wrecks it. In the shots, key presses drive the cars and fire the paint, and the hits, the arrest, the crash and the fire are those of the game.
+
 ## Trouble in the suburb, v0.33.0
 
 [trudering-trouble-v0.33.0-4x5.mp4](trudering-trouble-v0.33.0-4x5.mp4) shows the police, the crash damage and the paint tank, for LinkedIn, made on 2026-12-28 with build 0.32.56, shortly before v0.33.0. The red car passes a speed check at 84 km/h in a 30 zone, and the camera flashes. Next, the car rams the parked police car, and then ten police cars drive behind it. After that, the tank fires paint at a house front, a police car stops beside it, and an officer pulls the player out. The title and the address of the game stand over the last 1.5 seconds. The clip has English captions, so it also works without sound.
