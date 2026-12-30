@@ -4338,6 +4338,8 @@ F works as for all cars ([B63](#b63-taking-a-car-of-the-street-req-098)). The dr
 - **The pause.** Esc, or a window that loses the focus, sets `game.mode.paused`. Then no step runs, and the pictures go on.
 - **Who is done** brakes for 90 steps, then their vehicle stands beside the road, and the police want nothing of them any more.
 - **The boost** belongs to the vehicle (`boostInVehicle`): a new one is full, and a left one charges on.
+- **The gun of the tank** (REQ-097) fires with the key of the racer who sits in it. The reload of 2 s belongs to the gun, so it goes on without a driver, and a new driver does not make it faster ([scene.ts](../src/throws/scene.ts)). A ball flies through the vehicle of who has fired it and bursts on that of the rival, at no cost of health.
+- **The bars of a half** read what the features gave to the player: `gauges.read` ([gauges.ts](../src/ui/gauges.ts)). The bar **Reload** shows only in the tank.
 - **The arrow** lies on a layer of its own for each racer ([layers from 5 on](../src/modes/cityRace/view/arrow.ts)), so only their camera sees it, and nothing in the world hides it. It comes with START, so nothing covers the numbers of the countdown.
 - **The best times** stand under `trudering-open-world.city-race-times` with a version. A list of a newer version stays as it is.
 - **Not possible** on a touch device and in a window below 900 × 600 pixels: the start screen says why, and Start is off.

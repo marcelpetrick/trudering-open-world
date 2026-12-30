@@ -215,9 +215,9 @@ describe("the player of a racer", () => {
     ]);
   });
 
-  it("goes on with what is held, but gets in or opens a door only at a new press", () => {
+  it("goes on with what is held, but gets in, opens a door or fires only at a new press", () => {
     const act = vi.fn();
-    resume({ act }, ["forward", "enter", "use"]);
+    resume({ act }, ["forward", "enter", "use", "fire"]);
     expect(act.mock.calls).toEqual([["forward", true]]);
   });
 });

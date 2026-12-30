@@ -16,7 +16,7 @@ import type { HudState, PromptId } from "./view/contract";
 
 export interface Racer {
   readonly set: RaceSet;
-  readonly player: Pick<Person, "play" | "place" | "actions" | "held">;
+  readonly player: Pick<Person, "play" | "place" | "actions" | "held" | "gauges">;
   /** The cars of the street that they can take now. */
   readonly taking: { readonly offers: boolean };
   /** Their own vehicle is whole, and so near that they can get in. */
@@ -148,12 +148,13 @@ export function createRun(course: Course, racers: readonly Racer[], host: RunHos
       ...(host.garage()?.offers(foot) ? (["garage"] as const) : []),
     ];
   }
-  function vehicleOf({ player: { play } }: Racer): HudState["vehicle"] {
+  function vehicleOf({ player: { play, gauges } }: Racer): HudState["vehicle"] {
     if (play.mode.ground === "walk" || play.session.wreck !== undefined) return undefined;
     const { car, session, boost } = play;
     return {
       ...{ speed: Math.abs(car.speed) * KMH, health: session.damage.health },
       boost: boost?.reading,
+      reload: gauges.read("reload"),
     };
   }
   function bigWord(): HudState["big"] {

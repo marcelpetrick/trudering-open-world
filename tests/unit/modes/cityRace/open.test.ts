@@ -180,6 +180,8 @@ it("names the keys of each racer, and writes times in two ways", () => {
   ];
   expect([names.red("forward"), names.blue("forward")]).toEqual(["W", "↑"]);
   expect([names.red("garage"), names.red("pause")]).toEqual(["E", "Esc"]);
+  // Each of them has a key for the gun of the tank.
+  expect([names.red("fire"), names.blue("fire")]).toEqual(["T", ","]);
   // A key that is not there.
   expect(names.red("map" as never)).toBe(NO_KEY);
   expect([tenths(61.24), start.clock(61.25)]).toEqual(["1:01.2", "1:01.250"]);
@@ -188,9 +190,13 @@ it("names the keys of each racer, and writes times in two ways", () => {
 it("the keys belong to the start screen, and then to the race", async () => {
   const { keys, screen, start, people, load, step, picture, game } = setup();
   keys.key("red", "use", true);
+  keys.key("blue", "fire", true);
   // This key does nothing on the start screen.
   keys.key("red", "camera" as never, true);
-  expect(screen.key.mock.calls).toEqual([["red", "garage", true]]);
+  expect(screen.key.mock.calls).toEqual([
+    ["red", "garage", true],
+    ["blue", "fire", true],
+  ]);
   expect(keys.pause()).toBe(false);
   keys.lost();
   expect(screen.letGo).toHaveBeenCalledOnce();
@@ -214,7 +220,7 @@ it("the keys belong to the start screen, and then to the race", async () => {
   expect(game.mode.paused).toBe(true);
   keys.key("red", "forward", false);
   expect(act).toHaveBeenCalledExactlyOnceWith("forward", false);
-  expect(screen.key).toHaveBeenCalledOnce();
+  expect(screen.key).toHaveBeenCalledTimes(2);
 });
 
 it("begins with the first picture after Start, and nobody misses a number", async () => {

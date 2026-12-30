@@ -325,6 +325,10 @@ describe("what a half says", () => {
     red.play.boost = { gas: false, reading, step: (_car, input) => input };
     expect(run.hud(0).vehicle).toEqual({ speed: 36, health: 100, boost: reading });
     expect(run.hud(1).vehicle).toEqual({ speed: 0, health: 100, boost: undefined });
+    // The gun of a tank loads (REQ-097).
+    red.person.gauges.add("reload", () => ({ share: 0.2, state: "busy" }));
+    expect(run.hud(0).vehicle?.reload?.share).toBe(0.2);
+    expect(run.hud(1).vehicle?.reload).toBeUndefined();
     red.play.session = { ...red.play.session, wreck: 0 };
     expect(run.hud(0).vehicle).toBeUndefined();
     red.play.session = { ...red.play.session, wreck: undefined };

@@ -110,6 +110,7 @@ Two people race through the city at one keyboard, each with a picture of their o
 | Boost; on foot: run | Q | the key left of the right Shift: / on a US keyboard, - on a German one |
 | Handbrake | Space | right Shift |
 | Get in or out, take a car | F | Enter |
+| Fire, in the tank | T | , (comma) |
 | Open the tank garage | E | Backspace |
 | Give up (hold for 3 s) | X | . |
 
@@ -124,7 +125,7 @@ Two people race through the city at one keyboard, each with a picture of their o
 - **Any vehicle, or none.** You begin in a hatchback. Get out and take a car, a buggy, a bus or a van of the traffic, or a bicycle. The race goes on, also on foot. Nobody can take the car in which the other one has started.
 - **The boost** belongs to the vehicle. Another vehicle has a charge of its own.
 - **Hits.** Ram the other car: the lighter one takes more damage. There is no repair in the race. A wreck burns out, and nobody brings a new car. Walk on, or take another vehicle.
-- **The tank garage** is beside Kästlenstraße, near the round. The first press opens it, and whoever gets in first has the tank.
+- **The tank garage** is beside Kästlenstraße, near the round. The first press opens it, and whoever gets in first has the tank. It fires paint, at your rival too: that costs no health. The bar **Reload** shows when the gun is ready again.
 - **The police** chase each of you on your own: with four hits, a speed check or a police car that you take. After a catch you lose the time of the arrest and then go on, without a question. To race without police, clear **Police chases** in the options.
 - **Not in the race:** the airplane, the pogo stick, errands, maps, houses and the menus.
 

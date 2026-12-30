@@ -61,6 +61,7 @@ Two people race at one keyboard, on a computer with a window of 900 × 600 pixel
 | Boost; on foot: run | Q | the key left of the right Shift: / on a US keyboard, - on a German one |
 | Handbrake | Space | right Shift |
 | Get in or out, take a car | F | Enter |
+| Fire, in the tank | T | , (comma) |
 | Open the tank garage | E | Backspace |
 | Give up (hold for 3 s) | X | . |
 | Pause | Esc | Esc |

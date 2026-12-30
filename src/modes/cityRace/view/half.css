@@ -181,6 +181,9 @@
 .race-meter.boost span {
   background: #39ff14;
 }
+.race-meter.reload span {
+  background: #ffd54a;
+}
 .race-dash[data-boost="empty"] .boost span {
   background: #f0a830;
 }

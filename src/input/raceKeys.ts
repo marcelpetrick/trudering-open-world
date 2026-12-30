@@ -28,7 +28,7 @@ const pressesButton = ({ target, code }: KeyboardEvent) =>
   target instanceof HTMLButtonElement && ACTIVATE.some((key) => key === code);
 
 /** Those that work once at the press: a key that is still down when the race goes on does not count. */
-const ONCE: ReadonlySet<OwnId> = new Set(["enter", "use"]);
+const ONCE: ReadonlySet<OwnId> = new Set(["enter", "use", "fire"]);
 
 export function createRaceKeys(page: Window, { key, pause, lost }: RaceKeysOptions) {
   /** The keys that are down, and what each of them does. */

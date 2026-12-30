@@ -41,6 +41,8 @@ const RACE = {
   /** On foot it runs. */
   boost: ["KeyQ", "Slash"],
   handbrake: ["Space", "ShiftRight"],
+  /** In the tank (REQ-097). */
+  fire: ["KeyT", "Comma"],
   enter: ["KeyF", "Enter"],
   use: ["KeyE", "Backspace"],
   giveUp: ["KeyX", "Period"],

@@ -34,7 +34,7 @@ Each number comes from the code, the tests or a measurement of 2026-12-30. The s
 - More than 10,000 unit tests, and browser tests that play the real game: countdown, ramming, wreck, arrest, tank, finish and names.
 - A recorded run of the one-player game was compared with the new code, step by step, so nothing changed for one player by accident.
 - Each part was reviewed in a fresh context before its merge. One of the faults found: on a Mac a car could drive on after somebody pressed Cmd.
-- Nine keys for each player, chosen for a German keyboard. Blue does not use the right Ctrl key: with the W of red it would close the browser tab.
+- Ten keys for each player, chosen for a German keyboard. Blue does not use the right Ctrl key: with the W of red it would close the browser tab.
 - The start screen tests the keyboard, because many keyboards drop keys when two people press at once.
 
 ## Speed

@@ -2,6 +2,7 @@
 // REQ-104: one more player out of the parts of the first one: what is theirs, what both share, and what
 // they do not have.
 import { Group, PerspectiveCamera, Scene } from "three";
+import { createReadings } from "../../../src/ui/gauges";
 import { beforeEach, expect, it, vi } from "vitest";
 import { bicycle } from "../../../src/car/bicycleSpec";
 import { newCarSession } from "../../../src/car/session";
@@ -94,7 +95,7 @@ function setup() {
   const page = {} as HTMLElement;
   const joinPolice = vi.fn<SecondOptions["joinPolice"]>();
   const second = createSecondPlayer(crew as unknown as Crew, {
-    ...{ id: 1, vehicle, pose: POSE, gauges: { add: vi.fn() }, scene, riders, page },
+    ...{ id: 1, vehicle, pose: POSE, gauges: createReadings(), scene, riders, page },
     ...{ frame: { own }, joinPolice },
   });
   const [, options] = made.driving.mock.calls[0] as [object, DrivingOptions];

@@ -28,11 +28,11 @@ const GAVE_UP: RacerView = { ...RACER, status: "gaveUp", next: undefined };
 const KEYS: Record<Side, Record<Parameters<KeyName>[0], string>> = {
   red: {
     ...{ forward: "W", back: "S", left: "A", right: "D", boost: "Q", handbrake: "Space" },
-    ...{ enter: "F", garage: "E", giveUp: "X", pause: "Esc" },
+    ...{ fire: "T", enter: "F", garage: "E", giveUp: "X", pause: "Esc" },
   },
   blue: {
     ...{ forward: "↑", back: "↓", left: "←", right: "→", boost: "-", handbrake: "⇧" },
-    ...{ enter: "↵", garage: "⌫", giveUp: ".", pause: "Esc" },
+    ...{ fire: ",", enter: "↵", garage: "⌫", giveUp: ".", pause: "Esc" },
   },
 };
 
@@ -139,6 +139,11 @@ describe("the display of the vehicle", () => {
     expect(meter("boost")).toEqual(["meter", say().boost.charge, "50", "50%", "Boost"]);
     expect(meter("health")).toEqual(["meter", say().health.name, "63", "63%", "Health"]);
     expect(part("race-dash").attributes.get("data-boost")).toBe("active");
+    // Only a tank has a gun to load (REQ-097).
+    expect(part("race-meter reload").hidden).toBe(true);
+    half.show({ ...RACING, vehicle: { ...VEHICLE, reload: { share: 0.3 } } });
+    expect(part("race-meter reload").hidden).toBe(false);
+    expect(meter("reload")).toEqual(["meter", "Reload", "30", "30%", "Reload"]);
     half.show({ ...RACING, vehicle: { ...VEHICLE, boost: undefined } });
     expect([meter("boost")[2], part("race-dash").attributes.get("data-boost")]).toEqual([
       ...["0", "empty"],

@@ -13,5 +13,5 @@ export const CITY_RACE_RULES: Rules = {
   }),
   seats: new Set(["walk", "hatchback", "buggy", "tank", "bus", "bicycle"]),
   // Giving up and the pause get their actions with the keys of red and blue (section 5.1).
-  actions: new Set(["move", "turn", "run", "boost", "handbrake", "enter", "use", "sound"]),
+  actions: new Set(["move", "turn", "run", "boost", "handbrake", "fire", "enter", "use", "sound"]),
 };

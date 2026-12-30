@@ -12,6 +12,7 @@ import { canEnterCar } from "../../../game/mode";
 import { othersOf } from "../../../game/others";
 import { createSecondPlayer, seatFirst } from "../../../game/secondPlayer";
 import { joinPolice, type JoinedCase } from "../../../police/joinCase";
+import { createReadings } from "../../../ui/gauges";
 import { CITY_COURSE, gridOf } from "../course";
 import { roadsideOf } from "../roadside";
 import { openScene } from "./scene";
@@ -32,7 +33,7 @@ export async function castRace(game: Game, boxes: readonly HTMLElement[]) {
       wanted = joinPolice(game, host, boxes[1] as HTMLElement);
     },
     ...{ id: 1, vehicle: blue.vehicle, pose: right, frame, page: boxes[1] as HTMLElement },
-    ...{ scene: game.scene, riders: game.borrowing.riders, gauges: { add: () => undefined } },
+    ...{ scene: game.scene, riders: game.borrowing.riders, gauges: createReadings() },
   });
   const inside = (x: number, z: number) => game.world.area.contains(x, z);
   crew.vehicles.meet(createContacts({ grid: game.grid, contains: inside }));

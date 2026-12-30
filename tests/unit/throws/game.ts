@@ -6,16 +6,17 @@ import { vi } from "vitest";
 import type { VehicleSpec } from "../../../src/car/spec";
 import type { Particle } from "../../../src/fx/particles";
 import type { BodySources } from "../../../src/game/bodies";
+import type { Game } from "../../../src/game/features";
 import type { Moment, Work } from "../../../src/game/frame";
 import { seatOf, type Flight, type Play } from "../../../src/game/play";
 import { STEP } from "../../../src/game/walker";
 import type { ThrowSound } from "../../../src/audio/throwSound";
 import { newPlaneCamera } from "../../../src/plane/camera";
 import { newPlane } from "../../../src/plane/flight";
-import type { Player } from "../../../src/players/player";
+import { createPlayerList, type Player } from "../../../src/players/player";
 import type { GaugeReading } from "../../../src/ui/gauges";
 import { asVehicle, fakeVehicle, flatGame } from "../game/flatGame";
-import { gameOfOne } from "../game/players";
+import { fakePlayer, fakeView, gameOfOne } from "../game/players";
 import { yardOf, type Yard } from "./fixtures";
 
 /** An airplane that stands in the air, with its nose towards +z. */
@@ -98,6 +99,32 @@ export function throwGame({ yard, start, bodies, people = [], scenes, empty }: S
     world: { solids: { houses: place.source.houses, plants: place.source.plants } },
   });
 
+  const [first] = game.players as [Player];
+  const [firstView] = game.views as [Game["views"][number]];
+  const list = createPlayerList();
+  list.join(first);
+  const views = [firstView];
+  Object.assign(game, { players: list.all, onPlayer: list.onPlayer, views });
+  /** One more player, with a vehicle, keys, a bar and a camera of their own. */
+  function join(more: Partial<Play>) {
+    const { play, player: at } = flatGame({}, more);
+    const give = vi.fn<Player["actions"]["give"]>();
+    const gauge = vi.fn<Player["gauges"]["add"]>();
+    const note = vi.fn();
+    const camera = new PerspectiveCamera();
+    const player = fakePlayer(list.all.length, {
+      ...{ play, place: at, seat: () => seatOf(at().state, play.vehicle.spec.id) },
+      ...{ held: () => false, actions: { give }, gauges: { add: gauge }, notes: { show: note } },
+    });
+    list.join(player);
+    views.push(fakeView(player, { camera }));
+    return {
+      ...{ player, play, camera, note, give },
+      fire: () => give.mock.calls.find(([id]) => id === "fire")?.[1].press?.(),
+      reading: () => gauge.mock.calls[0]?.[1](),
+    };
+  }
+
   const moment = (steps: number): Moment => ({
     ...{ seconds: steps * STEP, steps, rest: 0, ticks: 0, first: false },
   });
@@ -114,6 +141,7 @@ export function throwGame({ yard, start, bodies, people = [], scenes, empty }: S
     for (let step = 0; step < steps; step++) picture();
   };
   return {
+    ...{ first, join },
     game,
     play,
     place,

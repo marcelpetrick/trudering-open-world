@@ -444,7 +444,7 @@ The wishes of the owner of 2026-12-30, after the release of the race for two. Th
 
 | Step | What | Done when | State |
 |---|---|---|---|
-| 76 | The garage tank fires in the race (REQ-104, REQ-097): red **T**, blue the comma key | both fire in a browser test, and the start screen and the options show the keys | in work |
+| 76 | The garage tank fires in the race (REQ-104, REQ-097): red **T**, blue the comma key | both fire in a browser test, and the start screen and the options show the keys | done (0.41.7) |
 | 77 | The police hunt the worse of two racers harder (REQ-104, A-416): both are hunted when both have done enough, and the ten cars are shared by what each one did | unit tests with two players; equal records give five cars each | in work |
 | 78 | Each race begins by day or at night, by chance (REQ-104, A-417) | unit test of the choice; the address can still choose | done (0.41.2) |
 | 79 | Review of all that v0.41.0 added, at most twenty findings, and all of them mended | [the review](reviews/2026-12-30.md) has a commit for each finding | in work |

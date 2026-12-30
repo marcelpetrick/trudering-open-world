@@ -17,6 +17,17 @@ export interface GaugeReading {
 export interface Gauges {
   /** `read` runs in each picture; undefined while the bar has nothing to show. */
   add(id: GaugeId, read: () => GaugeReading | undefined): void;
+  /** What this bar shows now, for a page with bars of its own (REQ-104). */
+  read(id: GaugeId): GaugeReading | undefined;
+}
+
+/** The readings of a player whose bars stand somewhere else (REQ-104). */
+export function createReadings(): Gauges {
+  const readings = new Map<GaugeId, () => GaugeReading | undefined>();
+  return {
+    add: (id, read) => void readings.set(id, read),
+    read: (id) => readings.get(id)?.(),
+  };
 }
 
 /** The smallest step that shows, in percent. */
@@ -100,6 +111,7 @@ export function createGauges(document: Document) {
 
   return {
     add,
+    read: (id: GaugeId) => bars.find((bar) => bar.id === id)?.read(),
     /** So many bars have something to show now. */
     count: () => bars.filter(({ read }) => read()).length,
     /** Call it once per picture, after the dial. */

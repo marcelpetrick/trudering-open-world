@@ -147,7 +147,6 @@ describe("REQ-104 the borders of the layers", () => {
       "src/border/open.ts",
       "src/look/fitPicture.ts",
       "src/race/open.ts",
-      "src/throws/open.ts",
       "src/ui/subtitlesOpen.ts",
     ]);
   });

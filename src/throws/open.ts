@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * REQ-096, REQ-097: the balloons in the game: they fly, burst, leave their marks, and are seen and heard. The
- * rules are in the files beside this one. All of it loads when the player first needs it (scene.ts).
+ * rules are in the files beside this one. All of it loads when a player first needs it (scene.ts).
+ * REQ-104: each ball belongs to the player who has fired it. It flies through their own vehicle and
+ * figure, and bursts on those of the others.
  */
 import { Group } from "three";
 import type { Muzzle } from "../car/vehicleModel";
 import { createRandom } from "../fx/random";
-import type { Body } from "../game/bodies";
+import { vehicleBox, type Body } from "../game/bodies";
 import type { Game } from "../game/features";
 import { STEP } from "../game/walker";
 import { REACT_SECONDS } from "../npc/splash";
 import type { Plane } from "../plane/flight";
+import type { Player } from "../players/player";
 import { takeAway } from "../takeAway";
-import { soloView } from "../views/view";
 import { createBalloons, type Hanging } from "./balloons";
 import { createBreakWatch } from "./broken";
 import {
@@ -55,6 +57,24 @@ interface Wet {
   left: number;
 }
 
+/** The balls in the air of one player, and what stops them. */
+interface Flight {
+  readonly balls: Ball[];
+  readonly air: ThrowWorld;
+}
+
+/** The others as a ball meets them: a vehicle up to its roof, and who walks or sits in the open. */
+const vehiclesOf = (others: readonly Player[]) =>
+  others.map(({ play: { car, vehicle } }): Body => ({
+    ...vehicleBox({ car, spec: vehicle.spec }),
+    height: vehicle.spec.height,
+  }));
+const figuresOf = (others: readonly Player[]) =>
+  others.flatMap(({ play: { mode, walker, car, vehicle } }): Pick<Ball, "x" | "z">[] => {
+    if (mode.ground === "walk") return [walker];
+    return vehicle.mount ? [car] : [];
+  });
+
 export async function openThrows(game: Game) {
   const { solids, street, posts, world } = game;
   const groundAt = (x: number, z: number) => game.groundAt(x, z);
@@ -72,7 +92,8 @@ export async function openThrows(game: Game) {
 
   const random = createRandom(1);
   const broken = createBreakWatch(game);
-  const balls: Ball[] = [];
+  const flights = new Map<Player, Flight>();
+  const balls = () => [...flights.values()].flatMap((flight) => flight.balls);
   /** Balloons with paint so far: each takes the next colour. */
   let painted = 0;
   let bursts = 0;
@@ -86,17 +107,28 @@ export async function openThrows(game: Game) {
   /** The cars and the people of this picture; read when the first ball asks. */
   let bodies: readonly Body[] | undefined;
   let people: ReturnType<typeof everybody> | undefined;
-  const air: ThrowWorld = {
-    solids: things,
-    bodies: () =>
-      (bodies ??= game.bodiesNow({ without: ["vehicle", "people", "walker", "picnic"] })),
-    people: () => (people ??= everybody()),
-  };
+  // The list of the game leaves out the vehicle of the first player only, so all players come apart.
+  const cityBodies = () =>
+    (bodies ??= game.bodiesNow({ without: ["vehicle", "people", "walker", "picnic", "others"] }));
+  const cityPeople = () => (people ??= everybody());
+  function flightOf(by: Player): Flight {
+    const known = flights.get(by);
+    if (known) return known;
+    const others = () => game.players.filter((player) => player !== by);
+    const air: ThrowWorld = {
+      solids: things,
+      bodies: () => [...cityBodies(), ...vehiclesOf(others())],
+      people: () => [...cityPeople(), ...figuresOf(others())],
+    };
+    const made: Flight = { balls: [], air };
+    flights.set(by, made);
+    return made;
+  }
 
   const colourOf = (load: Load) => (load === "water" ? WATER : paintOf(painted));
-  function add(ball: Ball) {
+  function add(by: Player, ball: Ball) {
     if (ball.load === "paint") painted += 1;
-    balls.push(ball);
+    flightOf(by).balls.push(ball);
   }
 
   function land(burst: Burst) {
@@ -107,8 +139,10 @@ export async function openThrows(game: Game) {
     const { at, size } = markOf(burst, groundAt);
     marks.add(at, size, bursts);
     const floor = groundAt(x, z);
-    const { x: eyeX, y: eyeY, z: eyeZ } = soloView(game).camera.position;
-    const scale = splashScale(Math.hypot(x - eyeX, y - eyeY, z - eyeZ));
+    const eyes = game.views.map(({ camera: { position: eye } }) =>
+      Math.hypot(x - eye.x, y - eye.y, z - eye.z),
+    );
+    const scale = splashScale(Math.min(...eyes));
     for (const drop of spray(burst, floor, random, scale)) game.effects.puff(drop);
     const ear = game.ear(burst);
     const level = loudness(Math.hypot(x - ear.x, y - ear.y, z - ear.z));
@@ -123,7 +157,7 @@ export async function openThrows(game: Game) {
   function shake() {
     for (const one of wet) {
       if (one.left % SHAKE.every === 0) {
-        for (const { x, z } of air.people()) {
+        for (const { x, z } of cityPeople()) {
           if (Math.hypot(x - one.x, z - one.z) > SHAKEN) continue;
           for (const drop of shakenDrops({ x, z }, groundAt(x, z), random)) game.effects.puff(drop);
         }
@@ -136,19 +170,19 @@ export async function openThrows(game: Game) {
   return {
     /** What the tests read. */
     get state() {
-      return { balls: balls.length, marks: marks.count, bursts, hit, last };
+      return { balls: balls().length, marks: marks.count, bursts, hit, last };
     },
     /** The balls in the air, and where one has just burst: what the camera of the airplane looks at. */
     get watched() {
-      return [...balls, ...fresh.map(({ burst }) => burst)];
+      return [...balls(), ...fresh.map(({ burst }) => burst)];
     },
     /** One balloon falls from the airplane. */
-    drop: (plane: Plane, load: Load) => {
-      add(dropFrom(plane, load, colourOf(load)));
+    drop: (by: Player, plane: Plane, load: Load) => {
+      add(by, dropFrom(plane, load, colourOf(load)));
     },
     /** One ball with paint leaves the gun of the tank, which moves at vx, vz (m/s). */
-    fire(muzzle: Muzzle, vx: number, vz: number) {
-      add(shotFrom(muzzle, vx, vz, colourOf("paint")));
+    fire(by: Player, muzzle: Muzzle, vx: number, vz: number) {
+      add(by, shotFrom(muzzle, vx, vz, colourOf("paint")));
       for (const puff of muzzleSmoke(muzzle, random)) game.effects.puff(puff);
     },
     /** The fixed steps of one picture. */
@@ -159,7 +193,7 @@ export async function openThrows(game: Game) {
         shake();
         for (const one of fresh) one.left -= 1;
         fresh = fresh.filter(({ left }) => left > 0);
-        stepBalls(balls, air, land);
+        for (const flight of flights.values()) stepBalls(flight.balls, flight.air, land);
       }
     },
     /** One picture; `hanging` is the balloon that waits below the airplane. */
@@ -169,7 +203,7 @@ export async function openThrows(game: Game) {
       hanging?: Omit<Hanging, "colour"> & { readonly load: Load },
     ) {
       marks.update(seconds);
-      balloons.update(balls, hanging && { ...hanging, colour: colourOf(hanging.load) }, rest);
+      balloons.update(balls(), hanging && { ...hanging, colour: colourOf(hanging.load) }, rest);
     },
     /** Out of the scene and off the graphics card. */
     remove() {

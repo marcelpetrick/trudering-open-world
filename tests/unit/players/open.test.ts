@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-104: a player is made by a function, so there can be two; and how they change their seat.
 import { BoxGeometry, Float32BufferAttribute, Scene } from "three";
+import { createReadings } from "../../../src/ui/gauges";
 import { describe, expect, it, vi } from "vitest";
 import { bicycle } from "../../../src/car/bicycleSpec";
 import { newCarSession, WRECK_SECONDS } from "../../../src/car/session";
@@ -30,7 +31,7 @@ function person(more: Partial<PersonOptions> = {}, blocked?: (x: number, z: numb
     vehicle: asVehicle(fakeVehicle()),
     places: { ...flat.world, contains: () => true, bodiesNow: flat.bodiesNow },
     ...{ inside: () => state.inside, held: () => state.held, called: () => state.called },
-    ...{ notes: { show: vi.fn() }, gauges: { add: vi.fn() } },
+    ...{ notes: { show: vi.fn() }, gauges: createReadings() },
     ...more,
   });
   return { flat, state, made };

@@ -302,6 +302,72 @@ test("REQ-105 blue opens the garage with their own key, and red takes the tank",
     .toEqual(["tank", "car"]);
 });
 
+test("REQ-104 red and blue fire the garage tank in the race, each with their own key", async ({
+  page,
+}) => {
+  await toStart(page);
+  await expect
+    .poll(() => page.evaluate(() => window.__game?.loading), { timeout: 240_000 })
+    .toBe(0);
+  const throws = () =>
+    page.evaluate(() => {
+      const { actions, ...now } = window.__game?.throws ?? {};
+      return { ...now, red: actions?.fire.allowed() };
+    });
+  // Nobody sits in a tank: the keys do nothing, and the paint has not loaded.
+  await page.keyboard.press("KeyT");
+  await page.keyboard.press("Comma");
+  await steps(page, 10);
+  expect(await throws()).toMatchObject({ ready: false, bursts: 0, balls: 0, red: false });
+
+  // Red opens the garage beside the way of the tank, and gets in.
+  const beside = { ...placeAt(HOUSE.length / 2 + 3, -4.4), heading: GARAGE.heading };
+  await page.evaluate((pose) => window.__game?.twoPlayers?.put(0, pose), beside);
+  await expect.poll(() => page.evaluate(() => window.__game?.garage?.built)).toBe(true);
+  await page.keyboard.press("KeyF");
+  await expect(half(page, "Red")).toContainText("Open the garage");
+  await page.keyboard.press("KeyE");
+  await expect.poll(() => page.evaluate(() => window.__game?.garage?.phase)).toBe("out");
+  await beforeGate(page, RED, 1);
+  await put(page, "walker", { ...placeAt(TANK_OUT, 3), heading: GARAGE.heading });
+  await expect(half(page, "Red")).toContainText("Get in");
+  await page.keyboard.press("KeyF");
+  await expect.poll(async () => (await car(page, RED)).vehicle).toBe("tank");
+  await expect.poll(async () => (await throws()).ready).toBe(true);
+
+  // The key of blue, who sits in their own car, fires nothing.
+  await page.keyboard.press("Comma");
+  await steps(page, 10);
+  expect(await throws()).toMatchObject({ bursts: 0, balls: 0, reload: 1, red: true });
+  await page.keyboard.press("KeyT");
+  await expect.poll(async () => (await throws()).bursts).toBe(1);
+  expect(await throws()).toMatchObject({ marks: 1, last: { load: "paint" } });
+  await expect.poll(async () => (await throws()).reload).toBe(1);
+
+  // Red gets out and goes away; blue takes the tank.
+  await page.keyboard.press("KeyF");
+  await expect.poll(async () => (await car(page, RED)).seat).toBe("walk");
+  await put(page, "walker", { ...placeAt(TANK_OUT + 20, 3), heading: GARAGE.heading });
+  await expect.poll(async () => (await car(page, RED)).vehicle).toBe("hatchback");
+  await page.evaluate((pose) => window.__game?.twoPlayers?.put(1, pose), beside);
+  await expect(half(page, "Blue")).toContainText("Get out");
+  await page.keyboard.press("Enter");
+  await expect(half(page, "Blue")).toContainText("Get in");
+  await beforeGate(page, BLUE, 1);
+  await steps(page, 10);
+  await expect(half(page, "Blue")).toContainText("Get in");
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await car(page, BLUE)).vehicle).toBe("tank");
+  await page.keyboard.press("KeyT");
+  await steps(page, 10);
+  expect(await throws()).toMatchObject({ bursts: 1, balls: 0, red: false });
+  const health = (await race(page)).cars.map((one) => one.health);
+  await page.keyboard.press("Comma");
+  await expect.poll(async () => (await throws()).bursts).toBe(2);
+  expect((await throws()).marks).toBe(2);
+  expect((await race(page)).cars.map((one) => one.health)).toEqual(health);
+});
+
 test("REQ-104 both finish at night, their names and times stay, and they race again", async ({
   page,
 }) => {

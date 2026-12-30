@@ -28,7 +28,7 @@ export interface Point {
 /** What the keys of a racer do. The pause belongs to both. */
 export const RACE_KEYS = [
   ...(["forward", "back", "left", "right", "boost", "handbrake"] as const),
-  ...(["enter", "garage", "giveUp"] as const),
+  ...(["fire", "enter", "garage", "giveUp"] as const),
 ] as const;
 export type RaceKey = (typeof RACE_KEYS)[number];
 /** What stands on the key of an action now, for example "⌫". */
@@ -76,6 +76,8 @@ export interface VehicleView {
   readonly health: number;
   /** The charge of the boost, from 0 to 1; undefined for a vehicle without one. */
   readonly boost?: { readonly share: number; readonly state: string } | undefined;
+  /** How far the gun has loaded, from 0 to 1; undefined for a vehicle without one. */
+  readonly reload?: { readonly share: number } | undefined;
 }
 
 /** One line of the end: the number of the racer (0 is red), and no place and time for who gave up. */

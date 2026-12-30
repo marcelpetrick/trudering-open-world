@@ -75,7 +75,9 @@ export function createHalf(parent: HTMLElement, { side, keyName, clock }: HalfMo
     box.setAttribute("role", "meter");
     box.append(fill, label);
     dash.append(box);
-    return (word: string, name: string, percent: number) => {
+    return (word: string, name: string, percent: number | undefined) => {
+      reveal(box, percent !== undefined);
+      if (percent === undefined) return;
       write(label, word);
       if (box.getAttribute("aria-label") !== name) box.setAttribute("aria-label", name);
       const now = String(percent);
@@ -85,7 +87,8 @@ export function createHalf(parent: HTMLElement, { side, keyName, clock }: HalfMo
     };
   };
   dash.append(speed);
-  const [showBoost, showHealth] = [meter("boost"), meter("health")];
+  const [showReload, showBoost] = [meter("reload"), meter("boost")];
+  const showHealth = meter("health");
   root.append(bar, big, foot, dash);
   // It is empty until the first picture.
   root.hidden = true;
@@ -139,7 +142,9 @@ export function createHalf(parent: HTMLElement, { side, keyName, clock }: HalfMo
       if (vehicle) {
         write(speedName, hud.speed);
         write(number, String(Math.round(vehicle.speed)));
-        const { boost, health } = say();
+        const { boost, health, reload } = say();
+        const loaded = vehicle.reload && 2 * Math.round(50 * vehicle.reload.share);
+        showReload(reload.name, reload.name, loaded);
         // Steps of two percent: the page changes less often.
         showBoost(hud.boost, boost.charge, 2 * Math.round(50 * (vehicle.boost?.share ?? 0)));
         showHealth(hud.health, health.name, Math.round(vehicle.health));

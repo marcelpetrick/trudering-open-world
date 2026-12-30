@@ -55,11 +55,11 @@ describe("the standard keys (REQ-106)", () => {
     const keys = (set: SetId) => placesOf(set).map(({ id }) => [id, ...keysOf(set, id)].join(" "));
     expect(keys("red")).toEqual([
       ...["forward KeyW", "back KeyS", "left KeyA", "right KeyD", "boost KeyQ"],
-      ...["handbrake Space", "enter KeyF", "use KeyE", "giveUp KeyX"],
+      ...["handbrake Space", "fire KeyT", "enter KeyF", "use KeyE", "giveUp KeyX"],
     ]);
     expect(keys("blue")).toEqual([
       ...["forward ArrowUp", "back ArrowDown", "left ArrowLeft", "right ArrowRight", "boost Slash"],
-      ...["handbrake ShiftRight", "enter Enter", "use Backspace", "giveUp Period"],
+      ...["handbrake ShiftRight", "fire Comma", "enter Enter", "use Backspace", "giveUp Period"],
     ]);
   });
 
@@ -172,6 +172,16 @@ describe("the choices of the player (REQ-106)", () => {
     expect(keys.keysOf("red", "use")).toEqual([]);
     // One player alone may use a key that a racer uses too.
     expect(keys.keysOf("alone", "use")).toEqual(["KeyE"]);
+  });
+
+  it("win over the keys of the gun in the race, which a stored choice may have had before", () => {
+    const keys = createKeys({ red: { boost: ["Comma"] }, blue: { handbrake: ["KeyT"] } });
+    expect([keys.actionOf("red", "Comma"), keys.actionOf("blue", "KeyT")]).toEqual([
+      ...["boost", "handbrake"],
+    ]);
+    expect([keys.keysOf("red", "fire"), keys.keysOf("blue", "fire")]).toEqual([[], []]);
+    // The key of a player alone stays.
+    expect(keys.keysOf("alone", "fire")).toEqual(["KeyT"]);
   });
 
   it("leave an action without a key, and share a key that never meets", () => {

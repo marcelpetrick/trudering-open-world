@@ -211,17 +211,18 @@ describe("the choice", () => {
   });
 });
 
+/** What the gun was asked for, in order. */
+function gun(x = 0) {
+  const asked: string[] = [];
+  const muzzle = vi.fn(() => {
+    asked.push("muzzle");
+    return { x, y: 2.12, z: 7, heading: 0 };
+  });
+  const kick = vi.fn(() => void asked.push("kick"));
+  return { asked, vehicle: vehicleOf(tank, { muzzle, kick }) };
+}
+
 describe("the tank", () => {
-  /** What the gun was asked for, in order. */
-  function gun() {
-    const asked: string[] = [];
-    const muzzle = vi.fn(() => {
-      asked.push("muzzle");
-      return { x: 0, y: 2.12, z: 7, heading: 0 };
-    });
-    const kick = vi.fn(() => void asked.push("kick"));
-    return { asked, vehicle: vehicleOf(tank, { muzzle, kick }) };
-  }
   const inTank = (options: Setup = {}) => {
     const { asked, vehicle } = gun();
     const made = setup({ start: { vehicle, mode: DRIVING }, ...options });
@@ -346,6 +347,104 @@ describe("the tank", () => {
   });
 });
 
+describe("two players, each with a gun (REQ-097)", () => {
+  const WALKING = { ground: "walk", flying: false } as const;
+  /** Red walks beside their car, and blue sits in the tank. */
+  const two = () => {
+    const made = setup();
+    const { asked, vehicle } = gun(100);
+    const blue = made.join({ vehicle, mode: DRIVING });
+    return { ...made, asked, vehicle, blue };
+  };
+
+  it("the paint loads when one of them first sits in a tank, also who has joined later", async () => {
+    const { blue, picture, flying } = two();
+    blue.play.mode = WALKING;
+    picture();
+    expect(openThrows).not.toHaveBeenCalled();
+    blue.play.mode = DRIVING;
+    await flying();
+    expect(openThrows).toHaveBeenCalledOnce();
+  });
+
+  it("blue fires with their own gun, speed and bar, and red has none of it", async () => {
+    const { blue, flying, asked, calls, view, press, run } = two();
+    await flying();
+    const { play } = blue;
+    expect(blue.give.mock.calls.map(([id]) => id)).toEqual(["fire"]);
+    expect([blue.reading(), calls.gauge.mock.calls[0]?.[1]()]).toEqual([
+      { share: 1, state: "ready" },
+      undefined,
+    ]);
+    press("fire");
+    expect(asked).toEqual([]);
+    play.session = { ...play.session, car: { ...play.car, heading: Math.PI / 2, speed: 5 } };
+    blue.fire();
+    blue.fire();
+    expect([asked, view().balls]).toEqual([["muzzle", "kick"], 1]);
+    expect(blue.reading()).toEqual({ share: 0, state: "busy" });
+    expect(calls.burst.mock.calls).toEqual([["shot", 1]]);
+    run(120);
+    expect(view().last?.x).toBeGreaterThan(105);
+    expect(calls.burst).toHaveBeenLastCalledWith("loaded", 1);
+    expect(blue.reading()).toEqual({ share: 1, state: "ready" });
+  });
+
+  it("the gun loads no faster for the next driver, and is silent while nobody sits there", async () => {
+    const { play, blue, flying, press, run, calls, view, vehicle, asked } = two();
+    await flying();
+    blue.fire();
+    run(60);
+    blue.play.mode = WALKING;
+    blue.play.vehicle = vehicleOf(redHatchback);
+    Object.assign(play, { vehicle, mode: DRIVING });
+    expect(calls.gauge.mock.calls[0]?.[1]()).toEqual({ share: 0.5, state: "busy" });
+    expect(view().reload).toBe(0.5);
+    press("fire");
+    expect(asked).toEqual(["muzzle", "kick"]);
+    run(59);
+    expect(calls.burst).not.toHaveBeenCalledWith("loaded", 1);
+    run(1);
+    expect(calls.burst).toHaveBeenLastCalledWith("loaded", 1);
+    press("fire");
+    expect(asked).toHaveLength(4);
+    calls.burst.mockClear();
+    play.mode = WALKING;
+    run(120);
+    expect(calls.burst).not.toHaveBeenCalledWith("loaded", 1);
+    expect(view().reload).toBe(1);
+  });
+
+  it("two tanks fire at the same time, and each loads for itself", async () => {
+    const { play, blue, flying, press, run, view } = two();
+    Object.assign(play, { vehicle: gun().vehicle, mode: DRIVING });
+    await flying();
+    press("fire");
+    blue.fire();
+    expect(view().balls).toBe(2);
+    run(120);
+    press("fire");
+    expect([view().reload, blue.reading()?.share]).toEqual([0, 1]);
+  });
+
+  it("both get the shot that they asked for while the paint loaded", async () => {
+    const { play, blue, press, loaded, view } = two();
+    Object.assign(play, { vehicle: gun().vehicle, mode: DRIVING });
+    press("fire");
+    blue.fire();
+    await loaded();
+    expect(view().balls).toBe(2);
+  });
+
+  it("who has asked reads that the paint does not load, and the other one does not", async () => {
+    const { blue, calls } = two();
+    openThrows.mockRejectedValueOnce(new Error("offline"));
+    blue.fire();
+    await vi.waitFor(() => expect(wordsOf(blue.note)).toEqual([["load", say().load.missing]]));
+    expect(calls.note).not.toHaveBeenCalled();
+  });
+});
+
 describe("an error", () => {
   it("leaves the camera of the airplane nothing to look at", async () => {
     const { flying, press, picture, parts, play } = setup({ start: inFlight() });
@@ -383,7 +482,7 @@ describe("an error", () => {
   });
 
   it("while they load leaves nothing of the old ones in the scene", async () => {
-    const { parts, picture, scene, loaded, press } = setup({ start: inFlight() });
+    const { parts, picture, scene, loaded, press, view } = setup({ start: inFlight() });
     press("drop");
     parts.breakNext("balloons");
     picture();
@@ -392,6 +491,8 @@ describe("an error", () => {
     expect(openThrows).toHaveBeenCalledTimes(2);
     await Promise.all(openThrows.mock.results.map(({ value }) => value as Promise<unknown>));
     expect(scene.children).toHaveLength(1);
+    // The press from before the error is lost, and does not take the place of the new one.
+    expect(view().balls).toBe(1);
   });
 });
 

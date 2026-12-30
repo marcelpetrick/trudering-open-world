@@ -3,7 +3,7 @@
 // they write to the page only for a change that shows.
 import { afterEach, describe, expect, it } from "vitest";
 import { setLanguage } from "../../../src/text/language";
-import { createGauges, type GaugeReading } from "../../../src/ui/gauges";
+import { createGauges, createReadings, type GaugeReading } from "../../../src/ui/gauges";
 import type { DialRoom } from "../../../src/ui/speedometer";
 import { MARKED, strays } from "../text/marked";
 import { TestElement, textOf } from "./testDom";
@@ -141,4 +141,16 @@ describe("the bars beside the dial", () => {
       "⟦Boost!⟧",
     ]);
   });
+});
+
+it("REQ-104 the readings can be asked for by a page that has bars of its own", () => {
+  const { gauges } = setup();
+  for (const own of [gauges, createReadings()]) {
+    expect(own.read("reload")).toBeUndefined();
+    let share = 0.5;
+    own.add("reload", () => ({ share, state: "busy" }));
+    share = 0.75;
+    expect(own.read("reload")).toEqual({ share: 0.75, state: "busy" });
+    expect(own.read("boost")).toBeUndefined();
+  }
 });

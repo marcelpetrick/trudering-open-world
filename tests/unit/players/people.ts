@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-104: players as the game makes them, on a flat map, for the tests of what belongs to a player.
 import { vi } from "vitest";
+import { createReadings } from "../../../src/ui/gauges";
 import { createPerson } from "../../../src/players/open";
 import { asVehicle, fakeVehicle, flatGame, GROUND } from "../game/flatGame";
 
@@ -15,7 +16,7 @@ export function flatPerson(id = 0, more: Parameters<typeof flatGame>[0] = {}) {
     vehicle: asVehicle(fakeVehicle()),
     places: { ...flat.world, contains: () => true, bodiesNow: flat.bodiesNow },
     ...{ inside: () => false, held: () => false, called: () => false },
-    ...{ notes: { show: vi.fn() }, gauges: { add: vi.fn() } },
+    ...{ notes: { show: vi.fn() }, gauges: createReadings() },
   });
   /** A key goes down and up again. */
   const press = (code: string) => {

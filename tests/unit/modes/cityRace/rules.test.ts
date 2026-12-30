@@ -37,6 +37,6 @@ it("is run on foot and in every vehicle, and nowhere else", () => {
 it("has the keys that the owner lists, and no others", () => {
   const { actions } = CITY_RACE_RULES;
   expect(ACTION_IDS.filter((id) => actions.has(id))).toEqual([
-    ...["move", "turn", "run", "boost", "handbrake", "enter", "use", "sound"],
+    ...["move", "turn", "run", "boost", "handbrake", "fire", "enter", "use", "sound"],
   ]);
 });
