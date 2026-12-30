@@ -7,6 +7,7 @@ import { LAMPS_OF, STREET_LAMPS } from "../../../src/night/vehicles";
 import { createNpcLayer, type NpcLayerOptions, type WreckFx } from "../../../src/npc";
 import { carPose, halfLength } from "../../../src/npc/traffic";
 import { smallForms } from "../cars/menuForms";
+import { ONE, alone, picture } from "./alone";
 import { hitAt, straight } from "./fixtures";
 
 const DT = 1 / 60;
@@ -23,7 +24,7 @@ function street(type: number, options: Partial<NpcLayerOptions> = {}) {
   });
   const { simulation } = layer;
   layer.dress(type, smallForms());
-  simulation.step(DT, { x: 0, z: 30 });
+  simulation.step(DT, alone({ x: 0, z: 30 }));
   for (const { id } of [...simulation.cars]) simulation.removeCar(id);
   simulation.admit(type, new Set([0]));
   const id = simulation.send(type, { x: 0, z: -300 });
@@ -36,7 +37,7 @@ function street(type: number, options: Partial<NpcLayerOptions> = {}) {
     camera.position.set(x + away, 3, z);
     camera.lookAt(x, 0, z);
     camera.updateMatrixWorld();
-    layer.update(seconds, { x: 0, z: 30 }, camera);
+    picture(layer, seconds, { x: 0, z: 30 }, camera);
   };
   const run = (seconds: number) => {
     for (let t = 0; t < seconds - 1e-9; t += DT) step();
@@ -56,7 +57,7 @@ function street(type: number, options: Partial<NpcLayerOptions> = {}) {
   };
   const hit = (kmh: number) => {
     const { x, z } = carPose(graph, car);
-    simulation.throwCar(car, 0, hitAt([x, z + halfLength(car)], [0, 1], kmh));
+    simulation.throwCar(car, 0, hitAt([x, z + halfLength(car)], [0, 1], kmh), true, ONE);
   };
   return { layer, simulation, car, step, run, drawn, numbers, hit, far: () => (away = 60) };
 }
@@ -88,11 +89,11 @@ describe("REQ-103 the menu's vehicles in the picture of the traffic", () => {
     camera.position.set(x, 3, z - 4);
     camera.lookAt(x, 3, z - 100);
     camera.updateMatrixWorld();
-    layer.update(0, { x: 0, z: 30 }, camera);
+    picture(layer, 0, { x: 0, z: 30 }, camera);
     expect(drawn()).toEqual(["NPC school bus 0: 1"]);
     camera.position.z = z - 12;
     camera.updateMatrixWorld();
-    layer.update(0, { x: 0, z: 30 }, camera);
+    picture(layer, 0, { x: 0, z: 30 }, camera);
     expect(drawn()).toEqual([]);
   });
 

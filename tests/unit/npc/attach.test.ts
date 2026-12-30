@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createNpcLayer, type LayerLife, type NpcLayerOptions } from "../../../src/npc";
 import { legSwing } from "../../../src/npc/pedestrians";
 import { carPose, halfLength } from "../../../src/npc/traffic";
+import { ONE, alone, picture } from "./alone";
 import { hitAt, straight, town } from "./fixtures";
 
 const DT = 1 / 60;
@@ -23,24 +24,30 @@ describe("REQ-088 the street life on the layer", () => {
     const people = layer.object3d.children.find(({ name }) => name === "NPC people");
     const seen: unknown[] = [];
     const life = {
-      step: vi.fn<LayerLife["step"]>(({ seconds, view, canSee, eye: from, frustum }) => {
+      step: vi.fn<LayerLife["step"]>(({ seconds, view, canSee, eyes }) => {
         seen.push(layer.simulation.time, (people as InstancedMesh).count);
-        expect([seconds, view, from.z]).toEqual([DT, { x: 1, z: 2 }, 200]);
+        expect([seconds, view, eyes.map(({ z }) => z)]).toEqual([
+          ...[DT, alone({ x: 1, z: 2 }), [200]],
+        ]);
         expect([canSee(0, 0), canSee(0, 300)]).toEqual([true, false]);
+      }),
+      show: vi.fn<LayerLife["show"]>(({ eye: from, frustum, share, clear }) => {
+        seen.push((people as InstancedMesh).count);
+        expect([from.z, share, clear]).toEqual([200, 1, 0]);
         expect(frustum.planes).toHaveLength(6);
       }),
       harm: vi.fn<LayerLife["harm"]>(),
     };
-    layer.harm({ kind: "hedge", x: 1, z: 2, by: "vehicle" });
+    layer.harm({ who: ONE, kind: "hedge", x: 1, z: 2, by: "vehicle" });
     layer.attach(life);
-    layer.update(DT, { x: 1, z: 2 }, eye());
-    expect(seen).toEqual([layer.simulation.time, 0]);
+    picture(layer, DT, { x: 1, z: 2 }, eye());
+    expect(seen).toEqual([layer.simulation.time, 0, 0]);
     expect((people as InstancedMesh).count).toBeGreaterThan(0);
-    layer.harm({ kind: "sign", x: 3, z: 4, by: "vehicle" });
-    expect(life.harm.mock.calls).toEqual([[{ kind: "sign", x: 3, z: 4, by: "vehicle" }]]);
+    layer.harm({ who: ONE, kind: "sign", x: 3, z: 4, by: "vehicle" });
+    expect(life.harm.mock.calls).toEqual([[{ who: ONE, kind: "sign", x: 3, z: 4, by: "vehicle" }]]);
     layer.attach(undefined);
-    layer.update(DT, { x: 1, z: 2 }, eye());
-    layer.harm({ kind: "sign", x: 3, z: 4, by: "vehicle" });
+    picture(layer, DT, { x: 1, z: 2 }, eye());
+    layer.harm({ who: ONE, kind: "sign", x: 3, z: 4, by: "vehicle" });
     expect([life.step.mock.calls.length, life.harm.mock.calls.length]).toEqual([1, 1]);
   });
 
@@ -65,7 +72,7 @@ describe("REQ-088 the street life on the layer", () => {
       const camera = eye(x, z + 20, 12);
       camera.lookAt(x, 0, z);
       camera.updateMatrixWorld();
-      layer.update(DT, { x: 0, z: 0 }, camera);
+      picture(layer, DT, { x: 0, z: 0 }, camera);
     };
     step();
     step();
@@ -95,7 +102,7 @@ describe("REQ-088 the street life on the layer", () => {
       const camera = eye(x + 15, z + 6, 12);
       camera.lookAt(x, 0, z);
       camera.updateMatrixWorld();
-      layer.update(DT, { x, z: z + 20 }, camera);
+      picture(layer, DT, { x, z: z + 20 }, camera);
     };
     step();
     step();
@@ -111,7 +118,7 @@ describe("REQ-088 the street life on the layer", () => {
         .map(({ geometry }) => geometry.getAttribute("instanceLamps").getW(0));
     expect(drivers()).toEqual([1]);
     const { x, z } = carPose(graph, car);
-    layer.simulation.throwCar(car, 0, hitAt([x, z + halfLength(car)], [0, 1], 20));
+    layer.simulation.throwCar(car, 0, hitAt([x, z + halfLength(car)], [0, 1], 20), true, ONE);
     for (let i = 0; i < 600 && layer.simulation.aftermath.drivers.length === 0; i++) step();
     expect(layer.simulation.aftermath.drivers).toHaveLength(1);
     expect(layer.simulation.cars).toHaveLength(1);

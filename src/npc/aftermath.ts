@@ -20,6 +20,7 @@ import {
 import { bodyBox, bodyHeading, toBodyFrame, type Body, type FlightWorld } from "../cars/flight";
 import type { Pose, RoadGraph } from "./graph";
 import { isFlat, type Wreck, type WreckEvent } from "../cars/pileup";
+import { awayFrom, nearestOf, type Who } from "./share";
 import { sameCrash } from "./street/startRules";
 
 /** At most so many damaged cars drive in the traffic: each one is a draw call of its own. */
@@ -63,11 +64,18 @@ export interface Around {
   readonly people: readonly { readonly x: number; readonly z: number; readonly radius: number }[];
   /** The railings of bridges, for the drivers on foot: a car knows them from `wall`. */
   readonly railings?: readonly Box[] | undefined;
-  /** The player, at whom the drivers yell (REQ-088). */
-  readonly player?: { readonly x: number; readonly z: number } | undefined;
+  /** The players, at whom the drivers yell (REQ-088). */
+  readonly players?: readonly PlayerPlace[] | undefined;
 }
 
-/** A crash with the player, and when (s) the last contact was. */
+/** REQ-104: where a player is. */
+export interface PlayerPlace {
+  readonly who: Who;
+  readonly x: number;
+  readonly z: number;
+}
+
+/** A crash with a player, and when (s) the last contact was. */
 interface Crash extends CrashMemory {
   last: number;
 }
@@ -89,7 +97,7 @@ export function createAftermath(
 ) {
   const records = new Map<number, CrashRecord>();
   /** Apart from the damage: a car that is whole again for the picture still knows the player. */
-  const crashes = new Map<number, Crash>();
+  const crashes = new Map<number, Crash[]>();
   const drivers = createDrivers();
   /** REQ-098: those whose car the player takes, and the cars as they stood. */
   const robbed = createDrivers();
@@ -104,9 +112,18 @@ export function createAftermath(
     return record;
   }
 
-  /** The crash that a contact now belongs to. */
-  function lasting(id: number): Crash | undefined {
-    const crash = crashes.get(id);
+  /** The last crash of this car, whoever drove. Each player has one at most, the last one comes last. */
+  const crashOf = (id: number): Crash | undefined => crashes.get(id)?.at(-1);
+  const crashWith = (id: number, who: Who) =>
+    crashes.get(id)?.find((crash) => crash.who.id === who.id);
+
+  /** The place of the player who crashed into a car or takes it; without one the nearest player. */
+  const playerFor = (players: readonly PlayerPlace[]) => (who: Who | undefined, at: Pose) =>
+    players.find((one) => one.who.id === who?.id) ?? nearestOf(players, at);
+
+  /** The crash that a contact of this player now belongs to. */
+  function lasting(id: number, who: Who): Crash | undefined {
+    const crash = crashWith(id, who);
     return crash && sameCrash(time - crash.last, drivers.isOut(id)) ? crash : undefined;
   }
 
@@ -167,21 +184,30 @@ export function createAftermath(
       return [...taken.values()].map(({ box }) => box);
     },
     /**
-     * REQ-098: the player takes the car that stands here. Its driver gets out, or leaves the damage
-     * that they look at, and complains.
+     * REQ-098: a player takes the car that stands here. Its driver gets out, or leaves the damage
+     * that they look at, and complains. False while another player takes it (REQ-104).
      */
-    rob(id: number, box: Box) {
-      if (taken.has(id)) return;
-      const crash = { rear: false, again: false, yelled: false, looked: false, smoked: false };
+    rob(id: number, box: Box, who: Who): boolean {
+      const earlier = taken.get(id);
+      if (earlier) return earlier.crash?.who.id === who.id;
+      const done = { yelled: false, looked: false, smoked: false };
+      const crash = { who, rear: false, again: false, ...done };
       taken.set(id, { id, box, still: true, drives: false, hitAt: 0, crash, taken: true });
       const driver = drivers.release(id);
       if (driver) robbed.adopt(driver);
+      return true;
     },
-    /** REQ-098: the player has gone before the car was theirs. Its driver is one as before. */
-    letGo(id: number) {
+    /**
+     * REQ-098: the player has gone before the car was theirs. Its driver is one as before. False when
+     * another player takes it (REQ-104).
+     */
+    letGo(id: number, who: Who): boolean {
+      const car = taken.get(id);
+      if (car && car.crash?.who.id !== who.id) return false;
       taken.delete(id);
       const driver = robbed.release(id);
       if (driver) drivers.adopt(driver);
+      return true;
     },
     /** REQ-098: takes the drivers without a car away for whom this is true. */
     forgetTaken(gone: (driver: Driver) => boolean) {
@@ -192,23 +218,25 @@ export function createAftermath(
     },
     /** True once they are back in the car and it may drive on. */
     ready: drivers.ready,
-    /** REQ-088: true while the driver has something to do with a player at this place. */
-    busy: (id: number, player: { readonly x: number; readonly z: number }): boolean =>
-      drivers.busy(id, player, crashes.get(id)),
-    /** REQ-088: the last crash of this car with the player. */
-    crashOf: (id: number): CrashMemory | undefined => crashes.get(id),
-    /** REQ-088: the player crashed into this car, maybe from behind. */
-    crash(id: number, rear: boolean) {
-      const same = lasting(id);
+    /** REQ-088: true while the driver has something to do with the player who crashed into the car. */
+    busy: (id: number, players: readonly PlayerPlace[]): boolean =>
+      drivers.busy(id, playerFor(players), crashOf(id)),
+    /** REQ-088: the last crash of this car with a player. */
+    crashOf: crashOf as (id: number) => CrashMemory | undefined,
+    /** REQ-088: this player crashed into this car, maybe from behind. */
+    crash(id: number, rear: boolean, who: Who) {
+      const same = lasting(id, who);
       if (same) same.last = time;
       else {
         const done = { yelled: false, looked: false, smoked: false };
-        crashes.set(id, { rear, again: crashes.has(id), ...done, last: time });
+        const again = crashWith(id, who) !== undefined;
+        const others = (crashes.get(id) ?? []).filter((crash) => crash.who.id !== who.id);
+        crashes.set(id, [...others, { who, rear, again, ...done, last: time }]);
       }
     },
-    /** REQ-088: the player touches the car: the crash goes on, but this is none of its own. */
-    touch(id: number) {
-      const same = lasting(id);
+    /** REQ-088: this player touches the car: the crash goes on, but this is none of its own. */
+    touch(id: number, who: Who) {
+      const same = lasting(id, who);
       if (same) same.last = time;
     },
     /**
@@ -216,7 +244,7 @@ export function createAftermath(
      * Returns them for the scene; undefined when they do not.
      */
     smoke(id: number): Driver | undefined {
-      const crash = crashes.get(id);
+      const crash = crashOf(id);
       const driver = crash && !crash.smoked ? drivers.smoke(id) : undefined;
       if (crash && driver) crash.smoked = true;
       return driver;
@@ -228,11 +256,11 @@ export function createAftermath(
       if (wreck) place(wreck.body, pose, speed);
     },
     /**
-     * REQ-082: at most so many damaged cars drive with a shape of their own. The farthest from the
-     * eye are whole again; nobody looks at them closely.
+     * REQ-082: at most so many damaged cars drive with a shape of their own. The farthest from all
+     * eyes are whole again; nobody looks at them closely.
      */
-    heal(most: number, eye: { readonly x: number; readonly z: number }) {
-      const distance = ({ body }: Wreck) => Math.hypot(body.x - eye.x, body.z - eye.z);
+    heal(most: number, eyes: readonly { readonly x: number; readonly z: number }[]) {
+      const distance = ({ body }: Wreck) => awayFrom(eyes, body);
       const nearest = [...battered.values()].sort((a, b) => distance(a) - distance(b));
       for (const { id } of nearest.slice(Math.max(0, most))) {
         battered.delete(id);
@@ -282,17 +310,17 @@ export function createAftermath(
         const still = body.resting && !drive;
         if (able) places -= 1;
         const box = bodyBox(body);
-        const crash = crashes.get(id);
+        const crash = crashOf(id);
         return { id, box, still, hitAt, crushed, drives: able && places >= 0, crash };
       });
       for (const car of standing.filter(({ id }) => !taken.has(id)))
         cars.push({
           ...{ ...car, still: true, crushed: false, drives: true },
-          crash: crashes.get(car.id),
+          crash: crashOf(car.id),
         });
       const all = [...around.boxes, ...wrecks.map(boxOf)];
-      const { railings, player } = around;
-      const seen: DriverWorld = { boxes: all, inside, railings, player };
+      const { railings, players = [] } = around;
+      const seen: DriverWorld = { boxes: all, inside, railings, playerFor: playerFor(players) };
       for (const cue of drivers.step(dt, cars, seen)) onCue(cue, false);
       for (const cue of robbed.step(dt, [...taken.values()], seen)) onCue(cue, true);
       for (const wreck of wrecks) {

@@ -7,6 +7,7 @@ import { createNpcLayer } from "../../../src/npc";
 import { coloursOf } from "../../../src/npc/palette";
 import { pedestrianPose } from "../../../src/npc/pedestrians";
 import { createNpcSimulation, MORE_ADOPTED, type Guest } from "../../../src/npc/simulation";
+import { alone, picture } from "./alone";
 import { straight, town, walkGraph } from "./fixtures";
 
 const DT = 1 / 60;
@@ -25,7 +26,7 @@ describe("somebody who got off the bus (REQ-090)", () => {
 
   it("goes on as one of the crowd: the same number, clothes, spot and step", () => {
     const npc = started();
-    npc.step(DT, { x: 0, z: 0, guests: [guest()] });
+    npc.step(DT, alone({ x: 0, z: 0, guests: [guest()] }));
     expect(npc.everybody()).toEqual([{ x: 10, z: 0.6 }]);
     expect(npc.adopt(guest(), 0, 10, true)).toBe(true);
     const [person] = npc.pedestrians;
@@ -48,7 +49,7 @@ describe("somebody who got off the bus (REQ-090)", () => {
     let before = pedestrianPose(graph.walk, person);
     const start = before.x;
     for (let i = 0; i < 120; i++) {
-      npc.step(DT, { x: 0, z: 0 });
+      npc.step(DT, alone({ x: 0, z: 0 }));
       const now = pedestrianPose(graph.walk, person);
       expect(Math.hypot(now.x - before.x, now.z - before.z)).toBeLessThan(0.05);
       before = now;
@@ -59,7 +60,7 @@ describe("somebody who got off the bus (REQ-090)", () => {
 
   it("keeps the paint on their clothes (REQ-096)", () => {
     const npc = started();
-    npc.step(DT, { x: 0, z: 0, guests: [guest()] });
+    npc.step(DT, alone({ x: 0, z: 0, guests: [guest()] }));
     npc.splash(10, 0, 2, "paint", 0xff0000);
     const mark = npc.splashOf("guest", 7000);
     expect(mark).toMatchObject({ load: "paint" });
@@ -95,7 +96,7 @@ describe("the others and the guests (REQ-090)", () => {
       npc.adopt(guest({ id: 1, x: 5, z: 0.4 }), 0, 5, true);
       let least = Infinity;
       for (let i = 0; i < 600; i++) {
-        npc.step(DT, { x: 0, z: 0, guests });
+        npc.step(DT, alone({ x: 0, z: 0, guests }));
         const [person] = npc.pedestrians;
         if (!person) throw new Error("nobody");
         const at = pedestrianPose(graph.walk, person);
@@ -114,10 +115,10 @@ describe("the others and the guests (REQ-090)", () => {
         pedestrianRing: NOBODY,
       });
       const guests = [guest({ x, z: -300, heading: Math.PI / 2 })];
-      npc.step(DT, { x: 0, z: -40, guests });
+      npc.step(DT, alone({ x: 0, z: -40, guests }));
       const [car] = npc.states().cars;
       if (!car) throw new Error("no car");
-      for (let i = 0; i < 40 * 60; i++) npc.step(DT, { x: 0, z: -40, guests });
+      for (let i = 0; i < 40 * 60; i++) npc.step(DT, alone({ x: 0, z: -40, guests }));
       return npc.states().cars[0]?.z ?? -Infinity;
     };
     expect(run(0)).toBeGreaterThan(-300);
@@ -135,7 +136,7 @@ describe("how the guests are drawn (REQ-090)", () => {
     const layer = createNpcLayer(town(), { heightAt: () => 3, pedestrianRing: NOBODY });
     let guests = [guest({ x: 1, z: 2, arm: 0.7 }), guest({ id: 7001, x: 4, z: 5, pace: 1.5 })];
     layer.host(() => guests);
-    layer.update(DT, { x: 0, z: 0 }, camera);
+    picture(layer, DT, { x: 0, z: 0 }, camera);
     const mesh = layer.object3d.children.find(({ name }) => name === "NPC people") as InstancedMesh;
     expect(mesh.count).toBe(2);
     const place = (slot: number) =>
@@ -160,16 +161,16 @@ describe("how the guests are drawn (REQ-090)", () => {
 
     // Water shows on them, too (REQ-096).
     layer.simulation.splash(1, 2, 1, "water", 0);
-    layer.update(DT, { x: 0, z: 0 }, camera);
+    picture(layer, DT, { x: 0, z: 0 }, camera);
     expect(mesh.geometry.getAttribute("instanceBlotch").getW(0)).toBe(1);
     expect(mesh.geometry.getAttribute("instanceBlotch").getW(1)).toBe(0);
 
     // In the bus they are not in the street.
     guests = [];
-    layer.update(DT, { x: 0, z: 0 }, camera);
+    picture(layer, DT, { x: 0, z: 0 }, camera);
     expect(mesh.count).toBe(0);
     layer.host(undefined);
-    layer.update(DT, { x: 0, z: 0 }, camera);
+    picture(layer, DT, { x: 0, z: 0 }, camera);
     expect(mesh.count).toBe(0);
   });
 });

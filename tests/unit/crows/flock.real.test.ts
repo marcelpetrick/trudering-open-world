@@ -105,7 +105,9 @@ describe("REQ-070 the crows in the shipped world", () => {
     const { x, z } = pitches[0] as Pitch;
     const hand = { x, z, y: groundAt(x, z) + 1.2, heading: 0 };
     const player = { state: "foot", x, z, heading: 0, speed: 0, height: 0 } as const;
-    const around: Neighbours = { player, cars: [], plane: undefined, people: [], cats: [] };
+    const around: Neighbours = {
+      ...{ players: [player], cars: [], planes: [], people: [], cats: [] },
+    };
     const flown = new Set<number>();
     const seen = { walls: 0, trunks: 0, posts: 0, low: 0, away: 0 };
     let followers = 0;

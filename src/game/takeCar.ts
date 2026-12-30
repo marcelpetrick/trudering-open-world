@@ -19,6 +19,7 @@ import type { createGuard } from "../guard";
 import type { OpenHouse, Porch } from "../inside/porch";
 import type { Rules } from "../modes/rules";
 import type { PeopleScene } from "../npc/scene";
+import type { Who } from "../npc";
 import type { NpcSimulation } from "../npc/simulation";
 import type { Player } from "../players/player";
 import type { PoliceCase } from "../police/scene";
@@ -87,6 +88,8 @@ interface Waiting {
 
 export interface TakeGame {
   readonly rules: Pick<Rules, "newCarAfterWreck">;
+  /** REQ-104: the player who takes the cars. */
+  readonly who: Who;
   readonly guard: Pick<ReturnType<typeof createGuard>, "part">;
   readonly play: Play;
   readonly npcs: Pick<PeopleScene, "now">;
@@ -147,7 +150,7 @@ export function createTakeCar(game: TakeGame, options: TakeOptions) {
       // The driver does not wait for ever beside a car that nobody takes.
       const left = waiting;
       waiting = target = undefined;
-      left?.people.letGo(left.target.id);
+      left?.people.letGo(left.target.id, game.who);
     },
     restart: () => undefined,
   });
@@ -301,7 +304,7 @@ export function createTakeCar(game: TakeGame, options: TakeOptions) {
     if (now && people.aftermath.isOut(id)) waiting.out += seconds;
     const wants = afoot() && gapTo(play.walker, box) <= GIVES_UP && waiting.seconds < PATIENCE;
     if (!now || !wants) {
-      if (same) people.letGo(id);
+      if (same) people.letGo(id, game.who);
       waiting = undefined;
     } else if (waiting.out >= SIT_DOWN) take(wanted);
   }
@@ -357,8 +360,9 @@ export function createTakeCar(game: TakeGame, options: TakeOptions) {
         const people = npcs.now?.simulation;
         if (wanted.kind !== "traffic" || !people) take(wanted);
         else {
-          people.rob(wanted.id, wanted.box);
-          waiting = { target: wanted, people, seconds: 0, out: 0 };
+          // The driver may be on the way out for another player: then nobody waits here.
+          const mine = people.rob(wanted.id, wanted.box, game.who);
+          if (mine) waiting = { target: wanted, people, seconds: 0, out: 0 };
         }
         return true;
       }, false),

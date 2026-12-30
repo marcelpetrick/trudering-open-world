@@ -14,7 +14,7 @@ import { distanceToCar, START_MODE, type ModeState } from "../game/mode";
 import type { Play } from "../game/play";
 import type { PostScene } from "../game/postScene";
 import { RADIUS } from "../game/walker";
-import type { Broken } from "../npc";
+import type { Broken, Who } from "../npc";
 import type { PeopleScene } from "../npc/scene";
 import type { Player } from "../players/player";
 import { parkedCarAt } from "../police/chase";
@@ -35,6 +35,8 @@ type Spot = Pick<CarState, "x" | "z">;
 
 /** What the events need of the game. */
 export interface EventGame {
+  /** REQ-104: the player whose vehicle it is. */
+  readonly who: Who;
   readonly play: Play;
   readonly world: { readonly heightAt: (x: number, z: number) => number };
   readonly npcs: Pick<PeopleScene, "now">;
@@ -96,7 +98,7 @@ export function createCarEvents(game: EventGame, options: EventOptions) {
   function harm(kind: Broken["kind"], [x, z]: readonly [number, number]) {
     // Nobody blames the player for a car that rolls on without them.
     if (play.mode.ground !== "car") return;
-    game.npcs.now?.harm({ kind, x, z, by: "vehicle" });
+    game.npcs.now?.harm({ who: game.who, kind, x, z, by: "vehicle" });
   }
 
   /** The rule for the vehicle of the player: breaks an obstacle or lets it hold (stepCarSession). */
@@ -163,7 +165,7 @@ export function createCarEvents(game: EventGame, options: EventOptions) {
       if (kind === "parked") {
         options.breaking.press(id, point, speed, spec.mass);
         harm("parkedCar", point);
-      } else game.npcs.now?.landOn(id, point, speed, spec);
+      } else game.npcs.now?.landOn(id, point, speed, spec, game.who);
       police.hit(kind, id);
     },
     land(event) {

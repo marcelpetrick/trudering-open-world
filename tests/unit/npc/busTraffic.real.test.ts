@@ -18,6 +18,7 @@ import { createNpcSimulation } from "../../../src/npc/simulation";
 import { CAR_RING, PEDESTRIAN_RING } from "../../../src/npc/spawn";
 import { loadRealStops } from "../riders/realStops";
 import { loadRealWorld } from "../police/realWorld";
+import { alone } from "./alone";
 import { lightsOf } from "./realLights";
 
 const DT = 1 / 30;
@@ -84,7 +85,7 @@ it("two buses drive among 45 cars for six minutes: they touch nobody, and nobody
   let [touching, metres] = [0, 0];
   for (let i = 0; i < 360 / DT; i++) {
     now = i * DT;
-    npc.step(DT, PLACE);
+    npc.step(DT, alone(PLACE));
     if (i % 30 !== 0) continue;
     const { cars } = npc;
     const boxes = npc.carBoxes();

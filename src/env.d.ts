@@ -93,6 +93,8 @@ interface WindowEventMap {
       kind: "car";
       /** The hit traffic car; a crash without it is not a counted hit (REQ-051). */
       id?: number;
+      /** REQ-104: the player who drove. */
+      who?: import("./npc").Who;
     }
   >;
   /** Crash damage, explosion or respawn of the player's vehicle. */

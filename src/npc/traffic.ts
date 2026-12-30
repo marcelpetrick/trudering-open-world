@@ -1634,7 +1634,7 @@ export function stepTraffic(
   const passing = passObstacles(graph, placed);
   const obstacles = passing.length > 0 ? [...input.obstacles, ...passing] : input.obstacles;
   grid.fill(obstacles);
-  const walker = input.obstacles.find(({ player, box }) => player === true && !box);
+  const onFoot = input.obstacles.filter(({ player, box }) => player === true && !box);
   const kept: TrafficCar[] = [];
   for (const [index, car] of cars.entries()) {
     car.honking = Math.max(0, car.honking - dt);
@@ -1681,8 +1681,9 @@ export function stepTraffic(
     if (stop < Infinity && car.speed < 0.5) car.waited += time;
     askForTurn(car, limit, time);
     // Before a red light it would wait anyway, but it cannot come at green either.
-    const barred = walker && car.speed < STANDING && meets(path, car, walker);
-    car.barred = barred && barred.gap <= BLOCK_REACH ? (car.barred ?? 0) + time : 0;
+    const bars = (walker: Obstacle) => (meets(path, car, walker)?.gap ?? Infinity) <= BLOCK_REACH;
+    const barred = car.speed < STANDING && onFoot.some(bars);
+    car.barred = barred ? (car.barred ?? 0) + time : 0;
     const held = car.speed < STANDING && waitsFor !== undefined;
     car.waitsFor = held ? waitsFor : undefined;
     car.stood = held ? car.stood + time : 0;

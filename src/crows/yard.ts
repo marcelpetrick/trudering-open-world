@@ -89,9 +89,9 @@ export function createYard<C extends Crows>({ pitches, load, warn, free }: YardO
     get throws() {
       return throws;
     },
-    /** Once per frame: from where the game is seen, and the player while they walk outside. */
-    look(from: Spot, walker: Spot | undefined) {
-      distance = pitchDistance(pitches, from);
+    /** Once per step: from where the players see the game, and who can feed the crows: they walk outside. */
+    look(from: readonly Spot[], walker: Spot | undefined) {
+      distance = Math.min(...from.map((spot) => pitchDistance(pitches, spot)));
       // After a failed try the next visit loads again; a load on its way counts for that visit too.
       if (distance >= CROW_RANGE) asked = loading || crows !== undefined;
       else if (!asked) open();

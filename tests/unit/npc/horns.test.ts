@@ -18,9 +18,9 @@ import {
   type HonkEvent,
   type NpcEvent,
   type NpcOptions,
-  type NpcView,
 } from "../../../src/npc/simulation";
 import type { LightState, Obstacle, TrafficCar, ViewAhead } from "../../../src/npc/traffic";
+import { ONE, alone, type ViewOfOne } from "./alone";
 import { graphOf, lane } from "./fixtures";
 
 const DT = 1 / 30;
@@ -55,15 +55,15 @@ function behind(z: number, gap = 2, temper: Temper = "normal", options: NpcOptio
     onShout: (event) => shouts.push(event),
     ...options,
   });
-  npc.step(DT, { x: 1.5, z });
+  npc.step(DT, alone({ x: 1.5, z }));
   const [car] = npc.cars;
   if (!car) throw new Error("no car");
   const place = { id: idOf(temper), variant: 0, lane: 0, speed: 0, route: [1, 2] };
   Object.assign(car, { ...place, s: -z - 2.05 - 1.95 - gap });
-  const run = (seconds: number, view: Partial<NpcView> | ((t: number) => Partial<NpcView>)) => {
+  const run = (seconds: number, view: Partial<ViewOfOne> | ((t: number) => Partial<ViewOfOne>)) => {
     for (let i = 0; i < Math.round(seconds / DT); i++) {
       const given = typeof view === "function" ? view(i * DT) : view;
-      npc.step(DT, { x: 1.5, z, ...given });
+      npc.step(DT, alone({ x: 1.5, z, ...given }));
     }
   };
   const honks = () => npc.events.filter(({ kind }) => kind === "honk");
@@ -105,6 +105,17 @@ describe("REQ-078 traffic cars honk at a player who holds them up", () => {
       expect(shouts.map(({ kind }) => kind)).toEqual(["complain"]);
     },
   );
+
+  it("at the one of two players who holds them up, in both orders of the list (REQ-104)", () => {
+    for (const turned of [false, true]) {
+      const { npc, honks } = behind(-100);
+      const far = { who: { id: 0 }, x: 900, z: 900, ...parked(900, { x: 900 }) };
+      const near = { who: { id: 1 }, x: 1.5, z: -100, ...parked(-100, { speed: 1 }) };
+      const players = turned ? [near, far] : [far, near];
+      for (let i = 0; i < 3 / DT; i++) npc.step(DT, { players });
+      expect(honks()).toMatchObject([{ reason: "blocked", pattern: "tap" }]);
+    }
+  });
 
   it("begins again with a tap after the player has let it go", () => {
     const { run, honks } = behind(-100);
@@ -251,9 +262,8 @@ describe("REQ-078 traffic cars honk at a danger", () => {
     expect(npc.states().cars[0]).toMatchObject({ flash: 1 });
     expect(npc.carAt(car.id)).toMatchObject({ x: 1.5, z: -car.s });
     npc.collideCar(touching);
-    npc.throwCar(car, 0, {
-      ...{ point: [1.5, -car.s + 2], normal: [0, 1], mass: 1200, vx: 0, vz: -9 },
-    });
+    const hit = { point: [1.5, -car.s + 2], normal: [0, 1], mass: 1200, vx: 0, vz: -9 } as const;
+    npc.throwCar(car, 0, hit, true, ONE);
     expect(npc.carAt(car.id)).toBeUndefined();
     run(20, { car: touching });
     // The next car may come and honk, but not this one.
@@ -305,7 +315,7 @@ function drivers(count: number, temper: Temper, apart: number, seen: (i: number)
   const body: Obstacle = { x: 0, z: 0, radius: 2, player: true, speed: 0 };
   const run = (seconds: number, player: Partial<PlayerInTraffic> = {}) => {
     for (let i = 0; i < Math.round(seconds / DT); i++) {
-      horns.watch(DT, { body, ...player });
+      horns.watch(DT, [{ who: ONE, body, ...player }]);
       time += DT;
       horns.step(DT, cars, poses);
     }
@@ -396,7 +406,7 @@ describe("REQ-078 no concert", () => {
         z += speed * DT;
         const car = { x: 0, z, heading: 0, speed, halfLength: 2, halfWidth: 0.9 };
         run(DT, { car });
-        if (pauses) horns.watch(0, { car });
+        if (pauses) horns.watch(0, [{ who: ONE, car }]);
       }
       return honks.map(({ reason }) => reason);
     };
@@ -406,7 +416,7 @@ describe("REQ-078 no concert", () => {
 
   it("a time without a step changes nothing, and a car that has gone is forgotten", () => {
     const { cars, horns, honks, run } = drivers(2, "normal", 5, () => BLOCKED);
-    horns.watch(0, { walker: { x: 0, z: 0 } });
+    horns.watch(0, [{ who: ONE, walker: { x: 0, z: 0 } }]);
     run(1.9);
     cars.pop();
     run(0.2);

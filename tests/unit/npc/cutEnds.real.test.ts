@@ -10,6 +10,7 @@ import { createNpcSimulation } from "../../../src/npc/simulation";
 import { CAR_RING, PEDESTRIAN_RING } from "../../../src/npc/spawn";
 import { carPose } from "../../../src/npc/traffic";
 import { loadRealWorld } from "../realWorld";
+import { alone } from "./alone";
 import { lightsOf } from "./realLights";
 
 const DT = 1 / 30;
@@ -75,7 +76,7 @@ it("where a one-way street comes towards the end, no car turns through one that 
   const turned = new Set<number>();
   let deepest = 0;
   for (let i = 0; i < 240 / DT; i++) {
-    npc.step(DT, place);
+    npc.step(DT, alone(place));
     const boxes = npc.carBoxes();
     for (const [k, { id, lane }] of npc.cars.entries()) {
       if (lanes[lane]?.from !== 1696) continue;
@@ -112,7 +113,7 @@ it("whoever turned round stops at the light behind the turn, at (-2809, -1200) t
   // Five rounds of the light.
   for (let i = 0; i < 210 / DT; i++) {
     now = i * DT;
-    npc.step(DT, { x: -2752, z: -1172 });
+    npc.step(DT, alone({ x: -2752, z: -1172 }));
     const boxes = npc.carBoxes();
     for (const [k, { id, lane, speed }] of npc.cars.entries()) {
       const { x, z } = boxes[k] as (typeof boxes)[number];
@@ -158,7 +159,7 @@ describe("a player who looks at an end for two minutes", () => {
     let [vanished, longest] = [0, 0];
     let before = new Map<number, { x: number; z: number }>();
     for (let i = 0; i < 120 / DT; i++) {
-      npc.step(DT, { ...place, canSee, canSeeCar: canSee });
+      npc.step(DT, alone({ ...place, canSee, canSeeCar: canSee }));
       const here = new Map(npc.cars.map((car) => [car.id, carPose(graph, car)]));
       for (const [id, { x, z }] of before) if (!here.has(id) && canSee(x, z)) vanished += 1;
       for (const { id, lane, speed } of npc.cars) {

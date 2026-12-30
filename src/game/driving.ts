@@ -256,7 +256,7 @@ export function createDriving(game: DrivingGame, options: DrivingOptions) {
     if (!npc || play.session.wreck !== undefined) return;
     const { spec } = play.vehicle;
     if (spec.crushes) police.patrol?.rollOver(play.car, spec);
-    const freed = limitCar(play.car, npc.collideCar(play.car, spec), contains);
+    const freed = limitCar(play.car, npc.collideCar(play.car, spec, game.who), contains);
     if (freed !== play.car) play.session = { ...play.session, car: freed };
   }
 

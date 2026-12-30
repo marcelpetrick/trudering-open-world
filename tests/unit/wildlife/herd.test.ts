@@ -52,11 +52,11 @@ function herdOf(
     seconds: number,
     dangers: readonly Danger[] | (() => readonly Danger[]) = [],
     each: () => void = () => undefined,
-    player: Spot = AWAY,
+    player: Spot | readonly Spot[] = AWAY,
     canSee: (x: number, z: number) => boolean = unseen,
   ) => {
     for (let step = 0; step < Math.round(seconds / STEP); step++) {
-      herd.step(STEP, player, typeof dangers === "function" ? dangers() : dangers, canSee);
+      herd.step(STEP, [player].flat(), typeof dangers === "function" ? dangers() : dangers, canSee);
       each();
     }
   };
@@ -80,6 +80,46 @@ describe("REQ-092 who is awake", () => {
     expect(awake(low)).toEqual([100]);
     const [first] = high.herd.animals;
     expect(first).toMatchObject({ kind: "fawn", x: 100, y: 1, z: 0, state: "graze" });
+  });
+
+  it("wakes those near each of two players, and nobody sleeps while one is near (REQ-104)", () => {
+    const pair = [
+      { x: 0, z: 0 },
+      { x: 1000, z: 0 },
+    ];
+    for (const players of [pair, pair.toReversed()]) {
+      const world = herdOf([homeAt("fawn", { x: 100, z: 0 }), homeAt("fawn", { x: 1100, z: 0 })]);
+      world.live(1, [], undefined, players);
+      expect(awake(world).sort((a, b) => a - b)).toEqual([100, 1100]);
+      // One of them goes: only the herd near them does so too.
+      world.live(1, [], undefined, [{ x: 0, z: 0 }, AWAY]);
+      expect(awake(world)).toEqual([100]);
+      // Only the one who was put there fills the homes in view.
+      const seen = () => true;
+      world.live(
+        1,
+        [],
+        undefined,
+        [
+          { x: 20, z: 0 },
+          { x: 1090, z: 0 },
+        ],
+        seen,
+      );
+      expect(awake(world).sort((a, b) => a - b)).toEqual([100, 1100]);
+    }
+  });
+
+  it("fills no home in view near a player who only walks, while the other one is put elsewhere", () => {
+    const world = herdOf([homeAt("fawn", { x: 0, z: 100 })]);
+    const seen = () => true;
+    const go = (...players: Spot[]) => {
+      world.live(0.5, [], undefined, players, seen);
+      return world.herd.animals.length;
+    };
+    expect(go({ x: 0, z: -70 }, { x: 900, z: 0 })).toBe(0);
+    expect(go({ x: 0, z: -30 }, { x: 900, z: 900 })).toBe(0);
+    expect(go({ x: 0, z: 90 }, { x: 900, z: 900 })).toBe(1);
   });
 
   it("puts them to sleep beyond 200 m, and at home again", () => {

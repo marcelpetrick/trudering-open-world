@@ -14,7 +14,9 @@ import type { Speech } from "../../ui/speech";
 import { DOG_NAMES, dogPlaces } from "../dogWalkers";
 import { YELL_RANGE, type DriverCue } from "../drivers";
 import type { WalkGraph } from "../graph";
-import type { LayerLife, LayerStep } from "../index";
+import type { LayerLife, LayerShow, LayerStep } from "../index";
+import { createBetween } from "../between";
+import { nearestOf, type Who } from "../share";
 import { pedestrianPose, pedestrianState } from "../pedestrians";
 import type { People } from "../scene";
 import type { NpcEvent } from "../simulation";
@@ -29,17 +31,23 @@ import { ROUNDING } from "./startRules";
 import { createVoices, type Pool, type Wish } from "./voices";
 import { createWitnesses, type Bystander } from "./witness";
 
+/** REQ-104: what the streets know of one player. */
+export interface LifePlayer {
+  readonly who: Who;
+  place(): XZ;
+  /** They sit at the wheel of a vehicle. */
+  drives(): boolean;
+  /** Nobody speaks to them now: an arrest, a house, or high above the street. */
+  quiet(): boolean;
+}
+
 /** What the life of the streets needs of the game. */
 export interface LifeWorld {
   readonly walk: WalkGraph;
   readonly heightAt: (x: number, z: number) => number;
   readonly insideFootprint: (x: number, z: number) => boolean;
-  readonly player: () => XZ;
-  /** The player sits at the wheel of a vehicle. */
-  readonly drives: () => boolean;
-  /** Nobody speaks to the player now: an arrest, a house, or high above the street. */
-  readonly quiet: () => boolean;
-  /** What stands near the player, beside the cars of the traffic: parked cars, the own one, the police. */
+  readonly players: () => readonly LifePlayer[];
+  /** What stands near the players, beside the cars of the traffic: parked cars, their own, the police. */
   readonly bodies: () => readonly Box[];
   readonly speech: Speech;
   readonly talk: (at: XZ, manner: "talk" | "mutter" | "smoke") => void;
@@ -78,12 +86,19 @@ export function createLife(layer: People, world: LifeWorld, options: LifeOptions
   const { simulation, fenceBetween } = layer;
   const { seed } = options;
   const incidents = createIncidents();
-  const nearMisses = createNearMisses();
+  /** By the number of the player. */
+  const nearMisses = new Map<number, ReturnType<typeof createNearMisses>>();
+  function missesOf({ id }: Who) {
+    const misses = nearMisses.get(id) ?? createNearMisses();
+    nearMisses.set(id, misses);
+    return misses;
+  }
   const witnesses = createWitnesses();
   const bubbles = createLongBubbles(options.canvas);
   const heard: Heard[] = [];
   /** The near misses of which somebody speaks. */
   const asked = new WeakSet<Incident>();
+  const playerOf = (who: Who) => world.players().find((one) => one.who.id === who.id);
   /** The last event of the layer that was there. */
   let last: NpcEvent | undefined = simulation.events.at(-1);
 
@@ -141,13 +156,18 @@ export function createLife(layer: People, world: LifeWorld, options: LifeOptions
     pack: createDogs(world.walk),
     picture: createDogMesh(dogPlaces(layer.most)),
     fenceBetween,
+    // Where they and those who hold them were before the last step.
+    ...{ before: createBetween(), holders: createBetween() },
   };
+  /** The cigarette shows, unless a camera is too near. */
+  let smokes = false;
 
   /** A driver begins to say something. True when they say a long line in place of their short one. */
   function hear(cue: DriverCue): boolean {
-    const { kind, driver, again, rear } = cue;
-    if (world.quiet()) return false;
-    const player = world.player();
+    const { kind, driver, again, rear, who } = cue;
+    const all = world.players().map((one) => ({ ...one, ...one.place() }));
+    const player = all.find((one) => one.who.id === who?.id) ?? nearestOf(all, driver);
+    if (!player || player.quiet()) return false;
     if (smoke.look(cue, player)) {
       incidents.crash(cue, simulation.time);
       return true;
@@ -168,19 +188,22 @@ export function createLife(layer: People, world: LifeWorld, options: LifeOptions
     return true;
   }
 
-  /** The people whom the player's vehicle has narrowly missed, and what they mutter about it. */
+  /** The people whom the vehicle of a player has narrowly missed, and what they mutter about it. */
   function watchMisses({ view }: LayerStep) {
-    const { length, width } = view.vehicle ?? redHatchback;
     const { time, events } = simulation;
-    const vehicle: Passer | undefined =
-      view.car && world.drives()
-        ? { ...view.car, halfLength: length / 2, halfWidth: width / 2 }
-        : undefined;
     const from = last ? events.lastIndexOf(last) + 1 : 0;
     last = events.at(-1);
-    for (const { kind, id, by, time: at } of events.slice(from))
-      if (vehicle && kind === "flee") nearMisses.jumped(id, by, vehicle, at);
-    for (const miss of nearMisses.step(time, vehicle, placeOf)) incidents.nearMiss(miss, time);
+    const flights = events.slice(from).filter(({ kind }) => kind === "flee");
+    for (const { who, car, vehicle: spec = redHatchback } of view.players) {
+      const misses = missesOf(who);
+      const vehicle: Passer | undefined =
+        car && playerOf(who)?.drives()
+          ? { ...car, halfLength: spec.length / 2, halfWidth: spec.width / 2 }
+          : undefined;
+      for (const { id, by, who: from, time: at } of flights)
+        if (vehicle && from?.id === who.id) misses.jumped(id, by, vehicle, at);
+      for (const miss of misses.step(time, vehicle, placeOf)) incidents.nearMiss(miss, time);
+    }
     for (const incident of incidents.all) {
       const { kind, who, due, again } = incident;
       if (kind !== "nearMiss" || asked.has(incident) || time < due - ROUNDING) continue;
@@ -199,9 +222,15 @@ export function createLife(layer: People, world: LifeWorld, options: LifeOptions
       return { id: person.id, x, z, heading, state: pedestrianState(world.walk, person) };
     });
 
-  function stepDogs({ seconds, view, eye, frustum, canSee, clear }: LayerStep) {
+  function stepDogs({ seconds, view, eyes, canSee }: LayerStep) {
     if (!dogs) return;
-    const { pack, picture } = dogs;
+    const { pack, before, holders } = dogs;
+    before.begin();
+    holders.begin();
+    for (const dog of pack.all) {
+      before.keep(dog.id, dog);
+      holders.keep(dog.id, dog.holder);
+    }
     pack.step(seconds, simulation.pedestrians, {
       insideFootprint: world.insideFootprint,
       fenceBetween: dogs.fenceBetween,
@@ -211,11 +240,20 @@ export function createLife(layer: People, world: LifeWorld, options: LifeOptions
         ...(view.lying ?? []),
         ...world.bodies(),
       ],
-      eye,
-      canSee,
+      ...{ eyes, canSee },
+    });
+  }
+  function showDogs({ eye, frustum, share, clear }: LayerShow) {
+    if (!dogs) return;
+    const { pack, picture, before, holders } = dogs;
+    const drawn = pack.all.map((dog) => {
+      const at = { ...dog, holder: { ...dog.holder } };
+      before.blend(dog.id, at, share);
+      holders.blend(dog.id, at.holder, share);
+      return at;
     });
     const distance = layer.most <= SMALL_CROWD ? NEAR_DOGS : DOG_DISTANCE;
-    picture.update(pack.all, world.heightAt, eye, frustum, distance, clear);
+    picture.update(drawn, world.heightAt, eye, frustum, distance, clear);
   }
 
   const { guard } = options;
@@ -231,16 +269,23 @@ export function createLife(layer: People, world: LifeWorld, options: LifeOptions
     ] as readonly InstancedMesh[],
     step(now: LayerStep) {
       watchMisses(now);
-      voices.step(now.seconds, world.quiet());
-      bubbles.step(now.seconds, now.layout);
+      const quiet = world.players().every((one) => one.quiet());
+      voices.step(now.seconds, quiet);
+      bubbles.step(now.seconds);
       smoke.step(now.seconds);
-      // Whoever smokes right before the camera of a scene is not drawn (REQ-061).
-      const { x, z } = smoke.mesh.position;
-      if (Math.hypot(x - now.eye.x, z - now.eye.z) < now.clear) smoke.mesh.visible = false;
+      smokes = smoke.mesh.visible;
       stepDogs(now);
     },
-    harm({ kind, x, z, by }: Parameters<LayerLife["harm"]>[0]) {
-      if (world.quiet()) return;
+    /** REQ-104: what one camera of the picture sees. */
+    show(now: LayerShow) {
+      bubbles.show(now.layout);
+      // Whoever smokes right before the camera of a scene is not drawn (REQ-061).
+      const { x, z } = smoke.mesh.position;
+      smoke.mesh.visible = smokes && Math.hypot(x - now.eye.x, z - now.eye.z) >= now.clear;
+      showDogs(now);
+    },
+    harm({ who, kind, x, z, by }: Parameters<LayerLife["harm"]>[0]) {
+      if (playerOf(who)?.quiet()) return;
       const { time } = simulation;
       const about = incidents.harm({ what: damageOf(kind), x, z, by }, time);
       const witness = witnesses.find(about, time, bystanders(), world.insideFootprint);

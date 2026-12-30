@@ -9,6 +9,7 @@ import { boxContact } from "../../../src/cars/collision";
 import { createNpcSimulation } from "../../../src/npc/simulation";
 import { createBreakables, type Breakables } from "../../../src/street/breakables";
 import { loadRealWorld } from "../police/realWorld";
+import { alone } from "./alone";
 
 type World = ReturnType<typeof loadRealWorld>;
 let world: World;
@@ -61,7 +62,7 @@ function watch(index: number, kmh: number, seconds: number, seed = 3) {
   const stands = new Map<number, number>();
   let [longest, deepest] = [0, 0];
   for (let tick = 0; tick < seconds * 30; tick++) {
-    npc.step(1 / 30, { x: box.x, z: box.z, lying });
+    npc.step(1 / 30, alone({ x: box.x, z: box.z, lying }));
     const speeds = npc.cars.map(({ id, speed }) => ({ id, speed }));
     npc.carBoxes().forEach((place, at) => {
       const { id = 0, speed = 0 } = speeds[at] ?? {};

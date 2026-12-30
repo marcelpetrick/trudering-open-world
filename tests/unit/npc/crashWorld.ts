@@ -9,6 +9,7 @@ import { wreckGrid } from "../../../src/npc/wreckGrid";
 import { createBreakables } from "../../../src/street/breakables";
 import { collectPosts, createPostField } from "../../../src/street/posts";
 import type { loadRealWorld } from "../police/realWorld";
+import { ONE, picture } from "./alone";
 
 export const STEP = 1 / 60;
 export type RealWorld = ReturnType<typeof loadRealWorld>;
@@ -98,9 +99,14 @@ export function drive(
       breaks: (obstacle, contact, car, earlier, { mass, width }) =>
         field.strike(obstacle, contact, { ...car, mass, width }, earlier),
     }).session;
-    session = { ...session, car: layer.collideCar(session.car, spec) };
+    session = { ...session, car: layer.collideCar(session.car, spec, ONE) };
     field.step(STEP, { ...session.car, length: spec.length, width: spec.width });
-    layer.update(STEP, { ...start, car: session.car, vehicle: spec, lying: field.lying() }, camera);
+    picture(
+      layer,
+      STEP,
+      { ...start, car: session.car, vehicle: spec, lying: field.lying() },
+      camera,
+    );
     each(session, step);
   }
   return session;

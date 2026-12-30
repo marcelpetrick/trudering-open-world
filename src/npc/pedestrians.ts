@@ -31,6 +31,7 @@ import {
   type Dog,
 } from "./dogWalkers";
 import type { Pose, WalkEdge, WalkGraph } from "./graph";
+import { nearestOf, type Who } from "./share";
 import { SHOUT_SECONDS, shoutLine } from "./shout";
 import {
   ASIDE,
@@ -55,6 +56,8 @@ export interface PedestrianEvent {
   readonly id: number;
   /** REQ-088: the player's vehicle or something else, only for a flee. */
   readonly by?: "player" | "other";
+  /** REQ-104: whose vehicle it was. */
+  readonly who?: Who | undefined;
 }
 
 export interface Pedestrian {
@@ -170,21 +173,21 @@ export interface PedestrianWorld {
   readonly pushers: readonly Pusher[];
   /** The player's car, thrown cars and what lies on the street. */
   readonly boxes: readonly Solid[];
-  /** The player's car with its speed in m/s (signed, positive forwards). */
-  readonly playerCar?: Threat | undefined;
+  /** The cars of the players with their speed in m/s (signed, positive forwards). */
+  readonly playerCars?: readonly (Threat & { readonly who?: Who })[];
   /**
    * REQ-039: thrown traffic cars, each with the heading it moves in (not the one it faces) and
    * its speed. People jump from their path as from the player's car.
    */
   readonly threats?: readonly Threat[];
-  /** The walker, when the player is on foot. */
-  readonly walker?: { readonly x: number; readonly z: number } | undefined;
-  /** REQ-088: where the player is, at whom people scold. */
-  readonly player?: Place | undefined;
+  /** The players who are on foot. */
+  readonly walkers?: readonly Place[];
+  /** REQ-088: where the players are: people scold at the nearest one. */
+  readonly players?: readonly Place[];
   /** Crashes since the last step. */
   readonly crashes?: readonly { readonly x: number; readonly z: number }[];
-  /** The centre of the exposed picnic blanket (REQ-035). */
-  readonly picnic?: { readonly x: number; readonly z: number } | undefined;
+  /** The centres of the exposed picnic blankets (REQ-035). */
+  readonly picnics?: readonly Place[];
   /** CR-09, REQ-087: true for a path that nobody takes, or nobody with a dog (dogWalkers.ts). */
   readonly closed?: ((edge: number, withDog: boolean) => boolean) | undefined;
   /** CR-09: nobody goes through a fence. REQ-087: with a dog they look for a side without a hedge. */
@@ -823,13 +826,14 @@ function threat(
   band: number,
   passing: boolean,
 ) {
-  const { playerCar, threats } = world;
-  const danger = playerCar && threatOf(playerCar, walk, person, band, passing);
-  if (danger) return { ...danger, by: "player" as const };
-  if (!threats) return undefined;
+  const { playerCars = [], threats = [] } = world;
+  for (const car of playerCars) {
+    const danger = threatOf(car, walk, person, band, passing);
+    if (danger) return { ...danger, by: "player" as const, who: car.who };
+  }
   for (const car of threats) {
     const other = threatOf(car, walk, person, band, passing);
-    if (other) return { ...other, by: "other" as const };
+    if (other) return { ...other, by: "other" as const, who: undefined };
   }
   return undefined;
 }
@@ -873,7 +877,7 @@ function threatOf(
 function scare(walk: WalkGraph, person: Pedestrian, world: PedestrianWorld) {
   const danger = threat(walk, person, world, FLEE_PATH, false);
   if (!danger) return undefined;
-  const { x, z, fx, fz, left, wider, by } = danger;
+  const { x, z, fx, fz, left, wider, by, who } = danger;
   // Away from the line; straight ahead, odd ids jump right and even ids left. Where walls or
   // fences stand on both sides, they stay put: the car pushes them along (keepClear).
   const away = left !== 0 ? Math.sign(left) : person.id % 2 === 1 ? -1 : 1;
@@ -896,7 +900,7 @@ function scare(walk: WalkGraph, person: Pedestrian, world: PedestrianWorld) {
   person.resting = 0;
   person.jumpX = (fz * jump) / JUMP_SECONDS;
   person.jumpZ = (-fx * jump) / JUMP_SECONDS;
-  return by;
+  return { by, who };
 }
 
 /** The people of this step. */
@@ -976,14 +980,15 @@ const facing = (from: Place, to: Place) => Math.atan2(to.x - from.x, to.z - from
 /** Starts or stops the reactions of REQ-028; returns true while the person stands still. */
 function react(walk: WalkGraph, person: Pedestrian, dt: number, world: PedestrianWorld) {
   const emit = (kind: PedestrianEvent["kind"]) => world.onEvent?.({ kind, id: person.id });
-  if (!world.picnic) person.sawPicnic = false;
+  const { walkers = [], players = [], picnics = [] } = world;
+  if (picnics.length === 0) person.sawPicnic = false;
   person.shouting = Math.max(0, person.shouting - dt);
-  const by = person.fleeing <= 0 ? scare(walk, person, world) : undefined;
-  if (by) {
+  const from = person.fleeing <= 0 ? scare(walk, person, world) : undefined;
+  if (from) {
     person.shouts += 1;
     person.shouting = SHOUT_SECONDS;
     person.line = shoutLine(person.id, person.shouts);
-    world.onEvent?.({ kind: "flee", id: person.id, by });
+    world.onEvent?.({ kind: "flee", id: person.id, ...from });
   }
   if (person.fleeing > 0) {
     const moving = Math.min(dt, Math.max(0, person.fleeing - (FLEE_SECONDS - JUMP_SECONDS)));
@@ -1006,14 +1011,15 @@ function react(walk: WalkGraph, person: Pedestrian, dt: number, world: Pedestria
   person.dodgeZ *= fade;
   const pose = writePose(walk, person, spot);
   if (person.scolding > 0) {
-    if (world.player) person.heading = facing(pose, world.player);
+    const player = nearestOf(players, pose);
+    if (player) person.heading = facing(pose, player);
     person.scolding = Math.max(0, person.scolding - dt);
     person.looking = 0;
     person.greeting = 0;
     return true;
   }
   const crash = world.crashes?.find(({ x, z }) => Math.hypot(x - pose.x, z - pose.z) <= LOOK_RANGE);
-  const picnic = world.picnic;
+  const picnic = nearestOf(picnics, pose);
   const noticePicnic =
     !crash &&
     picnic &&
@@ -1031,15 +1037,16 @@ function react(walk: WalkGraph, person: Pedestrian, dt: number, world: Pedestria
     emit("look");
   }
   if (person.looking > 0) {
-    if (person.follows && world.player) {
-      person.lookX = world.player.x;
-      person.lookZ = world.player.z;
+    const player = person.follows ? nearestOf(players, pose) : undefined;
+    if (player) {
+      person.lookX = player.x;
+      person.lookZ = player.z;
     }
     person.heading = facing(pose, { x: person.lookX, z: person.lookZ });
     person.looking = Math.max(0, person.looking - dt);
     return true;
   }
-  const walker = world.walker;
+  const walker = nearestOf(walkers, pose);
   const distance = walker ? Math.hypot(walker.x - pose.x, walker.z - pose.z) : Infinity;
   if (distance > GREET_RESET) person.greeted = false;
   if (walker && distance <= GREET_RANGE && !person.greeted) {

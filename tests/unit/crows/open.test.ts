@@ -13,8 +13,8 @@ const goals: GoalSite[] = [
   [-45, 0, 0, 7.32],
 ];
 const nobody: Neighbours = {
-  player: { state: "foot", x: 0, z: 0, heading: 0, speed: 0, height: 0 },
-  ...{ cars: [], plane: undefined, people: [], cats: [] },
+  players: [{ state: "foot", x: 0, z: 0, heading: 0, speed: 0, height: 0 }],
+  ...{ cars: [], planes: [], people: [], cats: [] },
 };
 const warmUp = vi.fn();
 const options = (over: Partial<OpenCrows> = {}): OpenCrows => ({

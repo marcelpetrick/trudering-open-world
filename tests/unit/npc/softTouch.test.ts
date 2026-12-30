@@ -9,6 +9,7 @@ import { bodyHeading } from "../../../src/cars/flight";
 import { redHatchback } from "../../../src/car/spec";
 import { createNpcLayer } from "../../../src/npc";
 import { carPose, halfLength } from "../../../src/npc/traffic";
+import { ONE, picture } from "./alone";
 import { straight } from "./fixtures";
 import { overhead } from "./crashWorld";
 
@@ -25,7 +26,7 @@ function street() {
   });
   const camera = overhead(0, 0);
   const update = (seconds = DT) => {
-    layer.update(seconds, { x: 0, z: 30 }, camera);
+    picture(layer, seconds, { x: 0, z: 30 }, camera);
   };
   update();
   const [car] = layer.simulation.cars;
@@ -38,7 +39,7 @@ function street() {
     ...{ x: x - gap * Math.sin(heading), z: z - gap * Math.cos(heading), heading, steerAngle: 0 },
   };
   const touch = (kmh: number, spec = bicycle) =>
-    layer.collideCar<CarState>({ ...at, speed: kmh / 3.6 }, spec);
+    layer.collideCar<CarState>({ ...at, speed: kmh / 3.6 }, spec, ONE);
   return { layer, car, onCrash, bump, touch, update, at };
 }
 
@@ -87,7 +88,7 @@ describe("the soft touch of the bicycle", () => {
     const gap = half + bicycle.length / 2 - 0.05;
     const heading = bodyHeading(wreck.body);
     const start = { x: x - gap * Math.sin(heading), z: z - gap * Math.cos(heading) };
-    const stopped = layer.collideCar({ ...start, heading, speed: 6 }, bicycle);
+    const stopped = layer.collideCar({ ...start, heading, speed: 6 }, bicycle, ONE);
     expect(stopped.speed).toBeLessThan(6);
     expect({ x: wreck.body.x, z: wreck.body.z }).toEqual(before);
     expect(bump).not.toHaveBeenCalled();
@@ -103,7 +104,7 @@ describe("the soft touch of the bicycle", () => {
         typeof stepCarSession
       >[2];
       session = stepCarSession(session, input, grid, { spawn: at, spec: bicycle }).session;
-      session = { ...session, car: layer.collideCar(session.car, bicycle) };
+      session = { ...session, car: layer.collideCar(session.car, bicycle, ONE) };
       update();
     }
     expect(Math.hypot(session.car.x - at.x, session.car.z - at.z)).toBeGreaterThan(1);

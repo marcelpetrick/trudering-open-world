@@ -2,7 +2,7 @@
 // A street with real people and traffic for the tests of its life, and what is seen and heard of it.
 import { PerspectiveCamera } from "three";
 import { vi } from "vitest";
-import { createNpcLayer, type NpcLayerOptions, type NpcView } from "../../../../src/npc";
+import { createNpcLayer, type NpcLayerOptions } from "../../../../src/npc";
 import { pedestrianPose } from "../../../../src/npc/pedestrians";
 import { createLife, type LifeOptions, type LifeWorld } from "../../../../src/npc/street/life";
 import type { LongPainter } from "../../../../src/npc/street/longBubbles";
@@ -10,6 +10,7 @@ import type { XZ } from "../../../../src/npc/street/nearMiss";
 import { carPose, halfLength, type TrafficCar } from "../../../../src/npc/traffic";
 import { fakeCanvas, fakeContext, type Call } from "../../street/fakeCanvas";
 import { graphOf, hitAt, lane } from "../fixtures";
+import { ONE, picture, type ViewOfOne } from "../alone";
 
 export const DT = 1 / 30;
 export const GROUND = 3;
@@ -71,9 +72,9 @@ export function street(
     walk: graph.walk,
     heightAt: () => GROUND,
     insideFootprint: () => false,
-    player: () => at,
-    drives: () => state.drives,
-    quiet: () => state.quiet,
+    players: () => [
+      { who: ONE, place: () => at, drives: () => state.drives, quiet: () => state.quiet },
+    ],
     bodies: () => [],
     speech: { say: vi.fn(), hush: vi.fn() },
     talk: vi.fn(),
@@ -97,10 +98,10 @@ export function street(
     ...change,
   });
   layer.attach(life);
-  const step = (view: Partial<NpcView> = {}, seconds = DT, clear = 0) => {
-    layer.update(seconds, { ...at, ...view }, eyeAt(at), clear);
+  const step = (view: Partial<ViewOfOne> = {}, seconds = DT, clear = 0) => {
+    picture(layer, seconds, { ...at, ...view }, eyeAt(at), clear);
   };
-  const run = (seconds: number, view?: Partial<NpcView>) => {
+  const run = (seconds: number, view?: Partial<ViewOfOne>) => {
     for (let t = 0; t < seconds - 1e-9; t += DT) step(view);
   };
   step();
@@ -132,7 +133,7 @@ export function street(
       const blow = side
         ? hitAt([pose.x - 0.9, pose.z], [-1, 0], kmh)
         : hitAt([pose.x, pose.z + halfLength(car)], [0, 1], kmh);
-      simulation.throwCar(car, 0, blow);
+      simulation.throwCar(car, 0, blow, true, ONE);
       return pose;
     },
   };

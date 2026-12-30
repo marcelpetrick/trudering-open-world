@@ -24,7 +24,6 @@ import {
   type Material,
 } from "three";
 import { keepRolling } from "../car/crush";
-import { redHatchback } from "../car/spec";
 import type { FetchFile } from "../guard/worldFetch";
 import { uploadSlots } from "../uploadSlots";
 import { createBubbleLayout, type BubbleLayout } from "./bubbleLayout";
@@ -51,7 +50,9 @@ import {
   SHOULDER_HEIGHT,
   createFigureGeometry,
 } from "./look";
+import { createBetween, createBodiesBetween } from "./between";
 import { armRaise, legSwing, writePose } from "./pedestrians";
+import type { Who } from "./share";
 import {
   createNpcSimulation,
   type Guest,
@@ -81,7 +82,8 @@ import type { TrafficCar } from "./traffic";
 import { createWrecks, type NpcCrash } from "../cars/wrecks";
 
 export type { RoadGraph } from "./graph";
-export type { NpcEvent, NpcStates, NpcView } from "./simulation";
+export type { Who } from "./share";
+export type { CityPlayer, NpcEvent, NpcStates, NpcView } from "./simulation";
 export type { LightState, TrafficLightState } from "./traffic";
 export { lightsOff } from "./traffic";
 export type { NpcCrash } from "../cars/wrecks";
@@ -109,13 +111,18 @@ export interface WreckFx {
   readonly byPlayer: boolean;
 }
 
+/** REQ-104: a crash with a car of the traffic names the player who drove. */
+export interface PlayerCrash extends NpcCrash {
+  readonly who: Who;
+}
+
 export interface NpcLayerOptions extends Omit<NpcOptions, "onWreck" | "groundAt"> {
   /** Ground height in the local frame (terrain, or the road surface once roads are wired). */
   readonly heightAt: (x: number, z: number) => number;
   /** REQ-077: the parked cars, who draw the traffic in their meshes; without them it has its own. */
   readonly carHost?: CarHost | undefined;
-  /** Called when the player's car hits an NPC car (kind "car": 5 % damage to the player). */
-  readonly onCrash?: (crash: NpcCrash) => void;
+  /** Called when the car of a player hits an NPC car (kind "car": 5 % damage to the player). */
+  readonly onCrash?: (crash: PlayerCrash) => void;
   /** A canvas for the speech bubble atlas (REQ-031); without it there are no bubbles. */
   readonly canvas?: BubbleCanvas;
   /** REQ-039: stops thrown cars at houses, walls and trunks (the car collision grid). */
@@ -124,8 +131,9 @@ export interface NpcLayerOptions extends Omit<NpcOptions, "onWreck" | "groundAt"
   readonly onWreck?: (fx: WreckFx) => void;
 }
 
-/** REQ-088: something that the player broke or knocked down. */
+/** REQ-088: something that a player broke or knocked down. */
 export interface Broken {
+  readonly who: Who;
   readonly kind: BreakKind | PostKind;
   readonly x: number;
   readonly z: number;
@@ -137,19 +145,37 @@ export interface Broken {
 export interface LayerStep {
   readonly seconds: number;
   readonly view: NpcView;
-  readonly eye: { readonly x: number; readonly y: number; readonly z: number };
-  readonly frustum: Frustum;
+  /** Where the cameras are, and whether one of them sees a place. */
+  readonly eyes: readonly Point[];
   readonly canSee: (x: number, z: number) => boolean;
-  /** The places of all speech bubbles in this picture. */
+}
+
+/** One view of a picture, for what hangs on the layer. */
+export interface LayerShow {
+  readonly eye: Point;
+  readonly frustum: Frustum;
+  /** How far the picture is from the step before (0) to the last one (1). */
+  readonly share: number;
+  /** The places of all speech bubbles in this view. */
   readonly layout: Pick<BubbleLayout, "fitFor">;
   /** Nobody within so many metres of the eye is drawn (REQ-061). */
   readonly clear: number;
 }
 
+/** REQ-104: what `show` draws. */
+export interface Shown extends Pick<LayerShow, "share"> {
+  readonly camera: Camera;
+  /** The time since the picture before (s). */
+  readonly seconds: number;
+  readonly clear?: number;
+}
+
 /** REQ-088: the part of the street life that loads late (src/npc/street). */
 export interface LayerLife {
-  /** After the step of the simulation and before the picture. */
+  /** After each step of the simulation. */
   readonly step: (now: LayerStep) => void;
+  /** Before the people of each view. */
+  readonly show: (now: LayerShow) => void;
   readonly harm: (broken: Broken) => void;
 }
 
@@ -358,6 +384,14 @@ interface PersonItem extends Pose {
 /** REQ-096: wet clothes have this share of the light of dry ones. */
 const WET = 0.45;
 
+/** What a player touches. */
+interface Touch {
+  /** Time of the last contact with each NPC car (s since the layer started). */
+  readonly contacts: Map<number, number>;
+  /** The traffic car that the player presses against, and for how long (s). */
+  pressing: { readonly id: number; readonly seconds: number };
+}
+
 /** How a driver who complains waves an arm (rad), and how fast. */
 const WAVE = [0.9, 0.5, 9] as const;
 /** The look of the driver of a car: the same for each car. */
@@ -403,7 +437,13 @@ export function createNpcLayer(streets: RoadGraph, options: NpcLayerOptions) {
   const bubbles =
     options.canvas && createBubbles(options.canvas, PERSON_PLACES, [...SHOUTS, ...DRIVER_LINES]);
   if (bubbles) object3d.add(bubbles.mesh);
-  const layout = createBubbleLayout();
+  /** REQ-104: each camera has the bubbles at places of its own. */
+  const layouts = new WeakMap<Camera, BubbleLayout>();
+  function layoutOf(camera: Camera): BubbleLayout {
+    const layout = layouts.get(camera) ?? createBubbleLayout();
+    layouts.set(camera, layout);
+    return layout;
+  }
   // REQ-068: what lies on the road after a crash, the marks of the tyres, and steam.
   const looseParts = createLooseParts(object3d, options.heightAt);
   const skidMarks = createSkidMarks(object3d, options.heightAt);
@@ -458,11 +498,41 @@ export function createNpcLayer(streets: RoadGraph, options: NpcLayerOptions) {
   /** A car-sized sphere for the view test of a spawn or removal place. */
   const probe = new Sphere(undefined, 3);
   const projection = new Matrix4();
-  /** Time of the last contact with each NPC car (s since the layer started). */
-  const contacts = new Map<number, number>();
-  /** The traffic car that the player presses against, and for how long (s). */
-  let pressing = { id: -1, seconds: 0 };
+  const seenBy = ({ projectionMatrix, matrixWorldInverse }: Camera, target: Frustum) =>
+    target.setFromProjectionMatrix(
+      projection.multiplyMatrices(projectionMatrix, matrixWorldInverse),
+    );
+  /** What a player touches, by the number of the player. */
+  const touches = new Map<number, Touch>();
+  function touchOf({ id }: Who): Touch {
+    const touch = touches.get(id) ?? { contacts: new Map(), pressing: { id: -1, seconds: 0 } };
+    touches.set(id, touch);
+    return touch;
+  }
+  /** Where everybody was before the last step. */
+  const before = {
+    ...{ cars: createBetween(), people: createBetween() },
+    ...{ drivers: createBetween(), guests: createBetween(), bodies: createBodiesBetween() },
+  };
+  const spot: Pose = { x: 0, z: 0, heading: 0 };
+  function keepPoses() {
+    for (const kind of [before.cars, before.people, before.drivers, before.guests]) kind.begin();
+    const { cars, pedestrians, aftermath, guests } = simulation;
+    simulation.carBoxes().forEach((box, i) => {
+      before.cars.keep((cars[i] as TrafficCar).id, box);
+    });
+    for (const person of pedestrians) {
+      const { x, z, heading } = writePose(graph.walk, person, spot);
+      before.people.keep(person.id, { x, z, heading, phase: person.phase });
+    }
+    for (const driver of aftermath.drivers) before.drivers.keep(driver.id, driver);
+    for (const guest of guests) before.guests.keep(guest.id, guest);
+    before.bodies.keep(ownMeshes());
+  }
   let time = 0;
+  let begun = false;
+  /** A step has come since the last `show`. */
+  let stepped = false;
   let stepMs = 0;
 
   /** Used again in every frame, so that many people make no garbage. */
@@ -505,16 +575,14 @@ export function createNpcLayer(streets: RoadGraph, options: NpcLayerOptions) {
     marked = marks;
   }
 
-  function draw(camera: Camera, seconds: number, clear: number) {
-    const eye = camera.position;
-    const boxes = simulation.carBoxes();
-    motion.step(seconds, simulation.cars, boxes);
-    const carItems = boxes
-      .map((box, i) => ({
-        ...box,
-        y: options.heightAt(box.x, box.z),
-        car: simulation.cars[i] as TrafficCar,
-      }))
+  function draw(eye: Point, layout: BubbleLayout, share: number, clear: number) {
+    const carItems = simulation
+      .carBoxes()
+      .map((box, i) => {
+        const car = simulation.cars[i] as TrafficCar;
+        before.cars.blend(car.id, box, share);
+        return { ...box, y: options.heightAt(box.x, box.z), car };
+      })
       .filter(({ car }) => !simulation.aftermath.battered.has(car.id));
     // REQ-088: whoever stands beside their car is not in it, too.
     const outside = new Set(simulation.aftermath.drivers.map(({ id }) => id));
@@ -549,7 +617,9 @@ export function createNpcLayer(streets: RoadGraph, options: NpcLayerOptions) {
       const { id, x, z, heading, phase, pace, shouting, waving, line } = driver;
       const [up, swing, rate] = WAVE;
       const item = itemAt(i);
-      Object.assign(item, { x, z, heading, phase, y: options.heightAt(x, z) });
+      Object.assign(item, { x, z, heading, phase });
+      before.drivers.blend(id, item, share);
+      item.y = options.heightAt(item.x, item.z);
       item.key = -1 - id;
       item.swing = pace > 0 ? SWING : 0;
       item.arm = waving > 0 ? up + swing * Math.sin(rate * waving) : driver.raise;
@@ -561,7 +631,9 @@ export function createNpcLayer(streets: RoadGraph, options: NpcLayerOptions) {
     });
     for (const { id, x, z, heading, phase, pace, arm, look } of simulation.guests) {
       const item = itemAt(personItems.length);
-      Object.assign(item, { x, z, heading, phase, arm, look, y: options.heightAt(x, z) });
+      Object.assign(item, { x, z, heading, phase, arm, look });
+      before.guests.blend(id, item, share);
+      item.y = options.heightAt(item.x, item.z);
       item.swing = pace > 0 ? SWING : 0;
       item.fold = 0;
       item.row = -1;
@@ -571,9 +643,10 @@ export function createNpcLayer(streets: RoadGraph, options: NpcLayerOptions) {
     for (const person of pedestrians) {
       const item = itemAt(personItems.length);
       writePose(graph.walk, person, item);
+      item.phase = person.phase;
+      before.people.blend(person.id, item, share);
       item.key = person.id;
       item.y = options.heightAt(item.x, item.z);
-      item.phase = person.phase;
       item.swing = legSwing(person);
       item.arm = armRaise(person);
       item.fold = 0;
@@ -614,22 +687,22 @@ export function createNpcLayer(streets: RoadGraph, options: NpcLayerOptions) {
   /** REQ-090: tells who of the bus is in the street now. */
   let guests: (() => readonly Guest[]) | undefined;
 
-  function reportCrash(crash: NpcCrash) {
+  function reportCrash(crash: PlayerCrash) {
     // People nearby stop and look (REQ-028).
     simulation.alarm(crash.point[0], crash.point[1]);
     options.onCrash?.(crash);
   }
 
   /** REQ-058: a tank keeps its place and most of its speed on top of a car. */
-  function rollOver<T extends MovingCar & Flying>(car: T, vehicle: PlayerVehicle): T {
+  function rollOver<T extends MovingCar & Flying>(car: T, vehicle: PlayerVehicle, who: Who): T {
     ramming = true;
-    const crushed = simulation.crushCars(car, vehicle);
+    const crushed = simulation.crushCars(car, vehicle, who);
     ramming = false;
     let next = car;
     for (const { id, point, normal, closing } of crushed) {
       next = { ...next, speed: next.speed * keepRolling("parked", vehicle) };
       if (closing >= CRASH_SPEED)
-        reportCrash({ kind: "car", id, point, normal, impactSpeed: closing });
+        reportCrash({ kind: "car", id, point, normal, impactSpeed: closing, who });
     }
     return next;
   }
@@ -647,7 +720,7 @@ export function createNpcLayer(streets: RoadGraph, options: NpcLayerOptions) {
     host(next: (() => readonly Guest[]) | undefined) {
       guests = next;
     },
-    /** REQ-088: the player broke something; whoever saw it may say so. */
+    /** REQ-088: a player broke something; whoever saw it may say so. */
     harm(broken: Broken) {
       life?.harm(broken);
     },
@@ -679,35 +752,38 @@ export function createNpcLayer(streets: RoadGraph, options: NpcLayerOptions) {
       wrecks.dispose();
       for (const child of object3d.children as unknown as Drawn[]) freeMesh(child);
     },
+    /** False until the first step: before it the streets are empty. */
+    get begun(): boolean {
+      return begun;
+    },
     /**
-     * Steps the simulation by `seconds` around the player and draws what the camera sees, without
-     * the people within `clear` metres of it.
+     * One fixed step of `seconds` around the players. The cameras are those of the last picture: nothing
+     * new appears where one of them looks, and nothing there goes (REQ-026).
      */
-    update(seconds: number, view: NpcView, camera: Camera, clear = 0) {
+    step(seconds: number, view: NpcView, cameras: readonly Camera[]) {
       const start = performance.now();
+      begun = stepped = true;
       time += seconds;
-      for (const [id, at] of contacts) if (time - at > REARM_SECONDS) contacts.delete(id);
-      projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-      frustum.setFromProjectionMatrix(projection);
-      // REQ-026: nothing new appears in view, and nothing in view is removed.
-      const eye = camera.position;
-      const seesUpTo = (distance: number) => (x: number, z: number) => {
-        if (Math.hypot(x - eye.x, z - eye.z) > distance) return false;
-        probe.center.set(x, options.heightAt(x, z) + 1, z);
-        return frustum.intersectsSphere(probe);
-      };
+      for (const { contacts } of touches.values())
+        for (const [id, at] of contacts) if (time - at > REARM_SECONDS) contacts.delete(id);
+      keepPoses();
+      const eyes = cameras.map(({ position }) => position);
+      const sights = cameras.map((camera) => seenBy(camera, new Frustum()));
+      const seesUpTo = (distance: number) => (x: number, z: number) =>
+        eyes.some((eye, i) => {
+          if (Math.hypot(x - eye.x, z - eye.z) > distance) return false;
+          probe.center.set(x, options.heightAt(x, z) + 1, z);
+          return (sights[i] as Frustum).intersectsSphere(probe);
+        });
       const canSee = seesUpTo(DRAW_DISTANCE);
       const canSeeCar = seesUpTo(CAR_DRAW_DISTANCE);
       simulation.step(seconds, { ...view, guests: guests?.(), canSee, canSeeCar });
       stepMs = performance.now() - start;
-      // The long lines come first, so the shouts make way for them.
-      layout.begin(camera, seconds);
-      life?.step({ seconds, view, eye, frustum, canSee, clear, layout });
+      life?.step({ seconds, view, eyes, canSee });
       const { aftermath } = simulation;
-      aftermath.heal(OWN_SHAPES - simulation.wrecks.length - (view.dentedPolice ?? 0), eye);
+      aftermath.heal(OWN_SHAPES - simulation.wrecks.length - (view.dentedPolice ?? 0), eyes);
       const own = ownMeshes();
       syncWrecks(own);
-      wrecks.refresh();
       const outside = new Set(aftermath.drivers.map(({ id }) => id));
       // One who drives on can flash the headlights too (REQ-078).
       const flashing = new Set(simulation.cars.flatMap(({ id, flash }) => (flash ? [id] : [])));
@@ -720,8 +796,27 @@ export function createNpcLayer(streets: RoadGraph, options: NpcLayerOptions) {
         seconds,
         own.map(({ id, body }) => ({ body, steam: (aftermath.damageOf(id) as CarDamage).steam })),
       );
+      motion.step(seconds, simulation.cars, simulation.carBoxes());
+    },
+    /**
+     * REQ-104: puts everybody whom this camera sees where they are between the last two steps. Call it
+     * for each view right before the view is drawn: all views share the same meshes.
+     */
+    show({ camera, seconds, share, clear = 0 }: Shown) {
       options.profile?.begin("npcDraw");
-      draw(camera, seconds, clear);
+      seenBy(camera, frustum);
+      const eye = camera.position;
+      const layout = layoutOf(camera);
+      // The long lines come first, so the shouts make way for them.
+      layout.begin(camera, seconds);
+      life?.show({ eye, frustum, share, layout, clear });
+      const bodyOf = (id: number, body: Body) => before.bodies.at(id, body, share);
+      wrecks.stand(bodyOf);
+      menuWrecks.stand(bodyOf);
+      // One new mesh for a hit in each picture is enough, however many cameras it has.
+      if (stepped) wrecks.refresh();
+      stepped = false;
+      draw(eye, layout, share, clear);
       options.profile?.end("npcDraw");
     },
     /**
@@ -730,17 +825,17 @@ export function createNpcLayer(streets: RoadGraph, options: NpcLayerOptions) {
      * wreck again, and goes to onCrash once. The player's car keeps the part of its speed that
      * the push leaves; any touch of a wreck pushes it. A traffic car that the player only presses
      * against gives way too, after PRESS_SECONDS (REQ-068). A soft one (the bicycle) only stops
-     * there. Call it once in each step.
+     * there. Call it once in each step for each player who drives.
      */
-    collideCar<T extends MovingCar & Flying>(car: T, vehicle: PlayerVehicle = redHatchback): T {
-      if (vehicle.crushes) return rollOver(car, vehicle);
+    collideCar<T extends MovingCar & Flying>(car: T, vehicle: PlayerVehicle, who: Who): T {
+      if (vehicle.crushes) return rollOver(car, vehicle, who);
+      const touch = touchOf(who);
+      const { contacts, pressing } = touch;
       const result = simulation.collideCar(car, vehicle);
       const target = result.hit ?? result.wreck;
       const pressed = result.hit && result.impact > 0 && result.hit.id === pressing.id;
-      pressing = {
-        id: result.hit?.id ?? -1,
-        seconds: pressed ? pressing.seconds + FLIGHT_STEP : 0,
-      };
+      const seconds = pressed ? pressing.seconds + FLIGHT_STEP : 0;
+      touch.pressing = { id: result.hit?.id ?? -1, seconds };
       if (!target) return result.car;
       const last = contacts.get(target.id);
       contacts.set(target.id, time);
@@ -751,37 +846,38 @@ export function createNpcLayer(streets: RoadGraph, options: NpcLayerOptions) {
       const [vx, vz] = [car.speed * aside, car.speed * ahead];
       // REQ-093: the bicycle moves nothing and hurts nobody; from 5 km/h the driver gets out.
       if (vehicle.soft) {
-        if (fresh && result.hit) simulation.bump(result.hit, { point, vx, vz }, impact);
+        if (fresh && result.hit) simulation.bump(result.hit, { point, vx, vz }, impact, who);
         return result.car;
       }
       const hit: Hit = { point, normal, mass: vehicle.mass, vx, vz };
       ramming = true;
       const struck = result.wreck
-        ? simulation.pushWreck(result.wreck, hit, crashed)
-        : result.hit && (crashed || pressing.seconds >= PRESS_SECONDS)
-          ? simulation.throwCar(result.hit, result.hitSpeed, hit, crashed)
+        ? simulation.pushWreck(result.wreck, hit, crashed, who)
+        : result.hit && (crashed || seconds >= PRESS_SECONDS)
+          ? simulation.throwCar(result.hit, result.hitSpeed, hit, crashed, who)
           : undefined;
       ramming = false;
       if (crashed) {
-        reportCrash({ kind: "car", id: target.id, point, normal, impactSpeed: impact });
+        reportCrash({ kind: "car", id: target.id, point, normal, impactSpeed: impact, who });
       }
       if (!struck) return result.car;
       const [kickX, kickZ] = struck.kick;
       return { ...result.car, speed: car.speed + kickX * aside + kickZ * ahead };
     },
     /**
-     * REQ-067: the player's car comes down on this car at `speed` m/s (stepCarSession), which is no
+     * REQ-067: the car of a player comes down on this car at `speed` m/s (stepCarSession), which is no
      * crash of its own for onCrash.
      */
     landOn(
       id: number,
       point: readonly [number, number],
       speed: number,
-      { mass }: PlayerVehicle = redHatchback,
+      { mass }: PlayerVehicle,
+      who: Who,
     ) {
-      contacts.set(id, time);
+      touchOf(who).contacts.set(id, time);
       ramming = true;
-      simulation.pressDown(id, point, closingFor(speed, mass));
+      simulation.pressDown(id, point, closingFor(speed, mass), who);
       ramming = false;
       simulation.alarm(...point);
     },

@@ -41,8 +41,9 @@ export interface HerdOptions {
 /** Metres. A home wakes out of view, or in view when it is farther than `wake` less this. */
 const FAR_OFF = 20;
 const SLEEP = 200;
-/** The player was moved when they are so far away after one check: all homes fill at once. */
+/** A player was moved when they are so far away after one check: all homes near them fill at once. */
 const JUMP = 50;
+const NOWHERE: Spot = { x: Infinity, z: Infinity };
 /** Seconds between two looks at who is awake. */
 const CHECK = 0.25;
 /** So long after a pause only fawns wake up (s). */
@@ -155,7 +156,8 @@ export function createHerd(world: HerdWorld, { seed, wake = 160, leap = LEAP }: 
   let time = 0;
   let nextCheck = 0;
   let wolvesFrom = 0;
-  let seen: Spot | undefined;
+  /** Where the players were at the last look, in the order of the list. */
+  let seen: readonly Spot[] = [];
 
   const awake = () => groups.filter(({ beasts }) => beasts.length > 0);
   const isClear = ({ x, z }: Spot, room: number) => collider.clearance(x, z, room) >= room;
@@ -173,10 +175,12 @@ export function createHerd(world: HerdWorld, { seed, wake = 160, leap = LEAP }: 
   }
 
   /** Who wakes up and who goes to sleep. */
-  function tend(player: Spot, canSee: (x: number, z: number) => boolean) {
-    const jumped = !seen || apart(seen, player) > JUMP;
-    seen = { x: player.x, z: player.z };
-    const far = ({ beasts }: Group) => Math.min(...beasts.map((beast) => apart(beast, player)));
+  function tend(players: readonly Spot[], canSee: (x: number, z: number) => boolean) {
+    const jumped = players.filter((player, i) => apart(seen[i] ?? NOWHERE, player) > JUMP);
+    seen = players.map(({ x, z }) => ({ x, z }));
+    /** To the nearest player. */
+    const away = (spot: Spot) => Math.min(...players.map((player) => apart(spot, player)));
+    const far = ({ beasts }: Group) => Math.min(...beasts.map(away));
     const up = awake();
     for (const group of up) if (far(group) > SLEEP) group.beasts = [];
     const count = (kind: AnimalKind) =>
@@ -192,14 +196,15 @@ export function createHerd(world: HerdWorld, { seed, wake = 160, leap = LEAP }: 
     // A computer that never has time still shows some fawns.
     if (mood === "pause") return;
     const asleep = groups
-      .map((group) => ({ group, distance: apart(group.home, player) }))
+      .map((group) => ({ group, distance: away(group.home) }))
       .filter(({ group, distance }) => group.beasts.length === 0 && distance < wake)
       .sort((a, b) => a.distance - b.distance);
     for (const { group, distance } of asleep) {
       const { kind, x, z, spots } = group.home;
       if (kind === "wolf" && time < wolvesFrom) continue;
       if (count(kind) + spots.length > most[kind]) continue;
-      if (!jumped && distance < wake - FAR_OFF && canSee(x, z)) continue;
+      const fills = jumped.some((player) => apart(group.home, player) < wake);
+      if (!fills && distance < wake - FAR_OFF && canSee(x, z)) continue;
       group.beasts = spots.map((spot) => newBeast(group, spot));
     }
   }
@@ -416,17 +421,17 @@ export function createHerd(world: HerdWorld, { seed, wake = 160, leap = LEAP }: 
     get animals(): readonly Animal[] {
       return animals;
     },
-    /** `dangers` are those of `game.dangers()`; `player` is where the picture is made. */
+    /** `dangers` are those of `game.dangers()`; `players` are where the pictures are made. */
     step(
       dt: number,
-      player: Spot,
+      players: readonly Spot[],
       dangers: readonly Danger[],
       canSee: (x: number, z: number) => boolean,
     ) {
       time += dt;
       if (time >= nextCheck) {
         nextCheck = time + CHECK;
-        tend(player, canSee);
+        tend(players, canSee);
         animals = groups.flatMap(({ beasts }) => beasts);
       }
       const feared = [...dangers, ...noises].filter(isFeared);

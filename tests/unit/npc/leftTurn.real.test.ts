@@ -3,6 +3,7 @@
 // the junctions that it crosses. Another one at the far end of its new street once stopped all traffic.
 import { beforeAll, expect, it } from "vitest";
 import { loadRealWorld } from "../police/realWorld";
+import { picture } from "./alone";
 import { trafficAt, type RealWorld } from "./crashWorld";
 import { lightsOf } from "./realLights";
 
@@ -23,7 +24,7 @@ it.each([6, 28, 29])("REQ-026 the traffic near (470, -125) goes on for 40 s, see
   });
   for (let i = 0; i < 40 / DT; i++) {
     now += DT;
-    layer.update(DT, at, camera);
+    picture(layer, DT, at, camera);
   }
   expect(layer.simulation.time).toBeCloseTo(40, 6);
   expect(layer.simulation.cars.length).toBeGreaterThan(5);

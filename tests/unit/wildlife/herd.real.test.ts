@@ -57,7 +57,7 @@ describe("REQ-092 the herds in the shipped woods", () => {
           { kind: "vehicle", x: car.x, z: car.z, vx, vz, box },
         ];
         if (step % 1500 === 1499) herd.alarm(player);
-        herd.step(STEP, player, dangers, () => false);
+        herd.step(STEP, [player], dangers, () => false);
         flights += herd.takeFled().length;
         most = Math.max(most, herd.animals.length);
         const now = new Map<object, Spot>();

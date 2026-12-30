@@ -7,10 +7,11 @@ import { FLIGHT_STEP } from "../../../src/cars/flight";
 import { INCIDENT_SPEED, fromBehind } from "../../../src/npc/aftermath";
 import { LOOK_SECONDS, YELL_RANGE, type DriverCue } from "../../../src/npc/drivers";
 import { CRASH_SPEED } from "../../../src/npc/index";
-import { createNpcSimulation, type NpcOptions, type NpcView } from "../../../src/npc/simulation";
+import { createNpcSimulation, type NpcOptions } from "../../../src/npc/simulation";
 import { carPose, halfLength, type TrafficCar } from "../../../src/npc/traffic";
 import { SAME_CRASH_SECONDS } from "../../../src/npc/street/startRules";
 import type { Wreck } from "../../../src/cars/pileup";
+import { ONE, alone, type ViewOfOne } from "./alone";
 import { hitAt, straight } from "./fixtures";
 
 const none = { min: 0, max: 1, despawn: 200, target: 0 };
@@ -27,8 +28,8 @@ function street({
     pedestrianRing: none,
     ...options,
   });
-  let view: NpcView = { x: 0, z: 30, canSee: () => true };
-  npc.step(FLIGHT_STEP, view);
+  let view: ViewOfOne = { x: 0, z: 30, canSee: () => true };
+  npc.step(FLIGHT_STEP, alone(view));
   const [car] = npc.cars;
   if (!car) throw new Error("no car");
   for (const one of npc.cars) one.speed = 0;
@@ -39,9 +40,9 @@ function street({
     cues.push({ ...cue });
     return false;
   });
-  const run = (seconds: number, now: Partial<NpcView> = {}) => {
+  const run = (seconds: number, now: Partial<ViewOfOne> = {}) => {
     for (let t = 0; t < seconds - 1e-9; t += FLIGHT_STEP)
-      npc.step(FLIGHT_STEP, { ...view, ...now });
+      npc.step(FLIGHT_STEP, alone({ ...view, ...now }));
   };
   /** The hit in the middle of the rear end of a car that faces the north. */
   const rear = (one: TrafficCar, kmh: number) => {
@@ -52,7 +53,7 @@ function street({
     ...{ graph, npc, car, id: car.id, run, rear, cues, off, view },
     kinds: () => cues.map(({ kind }) => kind),
     /** The player drives into its rear end. */
-    hit: (kmh = 20) => npc.throwCar(car, 0, rear(car, kmh)),
+    hit: (kmh = 20) => npc.throwCar(car, 0, rear(car, kmh), true, ONE),
     driver: () => npc.states().drivers.find((one) => one.id === car.id),
     here: () => npc.cars.find((one) => one.id === car.id),
   };
@@ -66,7 +67,7 @@ const theWreck = ({ npc }: ReturnType<typeof street>): Wreck => {
 const push = (scene: ReturnType<typeof street>, kmh: number, crash = true) => {
   const wreck = theWreck(scene);
   const { x, z } = wreck.body;
-  scene.npc.pushWreck(wreck, hitAt([x - wreck.body.halfWidth, z], [-1, 0], kmh), crash);
+  scene.npc.pushWreck(wreck, hitAt([x - wreck.body.halfWidth, z], [-1, 0], kmh), crash, ONE);
 };
 
 describe("REQ-088 one crash with the player", () => {
@@ -132,7 +133,7 @@ describe("REQ-088 one crash with the player", () => {
     // Whoever leans on the car keeps the crash going, but a touch opens none.
     expect(later(SAME_CRASH_SECONDS + 0.1, true).same).toBe(true);
     const calm = street();
-    calm.npc.throwCar(calm.car, 0, calm.rear(calm.car, 2), false);
+    calm.npc.throwCar(calm.car, 0, calm.rear(calm.car, 2), false, ONE);
     push(calm, 2, false);
     expect(calm.npc.aftermath.crashOf(calm.id)).toBeUndefined();
     calm.run(20);
@@ -151,9 +152,9 @@ describe("REQ-088 one crash with the player", () => {
     const back = scene.here();
     if (!back) throw new Error("it is not in the traffic");
     // Healed for the picture: they do not forget the player (REQ-082).
-    scene.npc.aftermath.heal(0, scene.view);
+    scene.npc.aftermath.heal(0, [scene.view]);
     expect(scene.npc.aftermath.battered.size).toBe(0);
-    scene.npc.throwCar(back, 0, scene.rear(back, 20));
+    scene.npc.throwCar(back, 0, scene.rear(back, 20), true, ONE);
     const { x, z } = theWreck(scene).body;
     scene.run(4, { x: x + 5, z });
     expect(scene.cues.at(-1)).toMatchObject({ kind: "yell", again: true });
@@ -170,7 +171,7 @@ describe("REQ-088 one crash with the player", () => {
       TrafficCar,
     ];
     second.s = first.s + 8;
-    chain.npc.throwCar(first, 0, chain.rear(first, 60));
+    chain.npc.throwCar(first, 0, chain.rear(first, 60), true, ONE);
     chain.run(2);
     expect(chain.npc.wrecks.map(({ id }) => id)).toEqual([first.id, second.id]);
     expect(chain.npc.aftermath.crashOf(second.id)).toBeUndefined();
@@ -185,10 +186,10 @@ describe("REQ-088 one crash with the player", () => {
     const at = { x: 60, z: -300 };
     scene.npc.takePolice({ ...at, heading: 0, speed: 0 });
     const wreck = theWreck(scene);
-    scene.npc.pushWreck(wreck, hitAt([at.x - wreck.body.halfWidth, at.z], [-1, 0], 20));
-    scene.npc.crushCars({ ...at, heading: 0, speed: 5 }, tank);
+    scene.npc.pushWreck(wreck, hitAt([at.x - wreck.body.halfWidth, at.z], [-1, 0], 20), true, ONE);
+    scene.npc.crushCars({ ...at, heading: 0, speed: 5 }, tank, ONE);
     expect(wreck.press).toBeDefined();
-    scene.npc.pressDown(wreck.id, [at.x, at.z], 5);
+    scene.npc.pressDown(wreck.id, [at.x, at.z], 5, ONE);
     expect(scene.npc.aftermath.crashOf(wreck.id)).toBeUndefined();
   });
 
@@ -196,8 +197,8 @@ describe("REQ-088 one crash with the player", () => {
     const land = (closing: number, wreckFirst = false) => {
       const scene = street();
       const { x, z } = carPose(scene.graph, scene.car);
-      if (wreckFirst) scene.npc.throwCar(scene.car, 0, scene.rear(scene.car, 2), false);
-      scene.npc.pressDown(scene.id, [x, z], closing);
+      if (wreckFirst) scene.npc.throwCar(scene.car, 0, scene.rear(scene.car, 2), false, ONE);
+      scene.npc.pressDown(scene.id, [x, z], closing, ONE);
       return scene.npc.aftermath.crashOf(scene.id);
     };
     expect(land(INCIDENT_SPEED)).toMatchObject({ rear: false, again: false });
@@ -205,13 +206,13 @@ describe("REQ-088 one crash with the player", () => {
     expect(land(INCIDENT_SPEED - 0.01)).toBeUndefined();
     // One that is gone already.
     const gone = street();
-    gone.npc.pressDown(99, [0, 0], 5);
+    gone.npc.pressDown(99, [0, 0], 5, ONE);
     expect(gone.npc.wrecks).toEqual([]);
     const roll = (speed: number) => {
       const scene = street();
       const { x, z } = carPose(scene.graph, scene.car);
       const hull = { x, z: z + 4, heading: Math.PI, speed };
-      expect(scene.npc.crushCars(hull, tank)).toHaveLength(1);
+      expect(scene.npc.crushCars(hull, tank, ONE)).toHaveLength(1);
       return scene.npc.aftermath.crashOf(scene.id);
     };
     expect(roll(INCIDENT_SPEED)).toMatchObject({ rear: true });
@@ -222,7 +223,7 @@ describe("REQ-088 one crash with the player", () => {
 describe("REQ-088 a hit car that stays on its lane", () => {
   /** The bicycle runs into the rear end. */
   const bump = (scene: ReturnType<typeof street>, kmh: number) => {
-    scene.npc.bump(scene.car, scene.rear(scene.car, kmh), kmh / 3.6);
+    scene.npc.bump(scene.car, scene.rear(scene.car, kmh), kmh / 3.6, ONE);
   };
 
   it("from 5 km/h the bicycle brings the driver out, and the car does not move until they are back", () => {
@@ -257,7 +258,7 @@ describe("REQ-088 a hit car that stays on its lane", () => {
     bump(scene, 10);
     // Another one at the front does not move them.
     const { x, z } = carPose(scene.graph, scene.car);
-    scene.npc.bump(scene.car, hitAt([x, z - halfLength(scene.car)], [0, -1], 10), 3);
+    scene.npc.bump(scene.car, hitAt([x, z - halfLength(scene.car)], [0, -1], 10), 3, ONE);
     scene.run(12);
     expect(scene.driver()?.stage).toBe("look");
     expect(scene.driver()?.z).toBeGreaterThan(z + 1);
@@ -278,10 +279,10 @@ describe("REQ-088 a hit car that stays on its lane", () => {
     expect(thrown.hit()).toBeUndefined();
     const landed = street(all);
     const { x, z } = carPose(landed.graph, landed.car);
-    landed.npc.pressDown(landed.id, [x, z], 5);
+    landed.npc.pressDown(landed.id, [x, z], 5, ONE);
     const rolled = street(all);
     const hull = { ...carPose(rolled.graph, rolled.car), heading: Math.PI, speed: 5 };
-    expect(rolled.npc.crushCars(hull, tank)).toEqual([]);
+    expect(rolled.npc.crushCars(hull, tank, ONE)).toEqual([]);
     for (const scene of [thrown, landed, rolled]) {
       const { s } = scene.car;
       scene.run(2);
@@ -290,9 +291,9 @@ describe("REQ-088 a hit car that stays on its lane", () => {
     }
     // Only pressed, or a touch: it stands still for a while, and nobody gets out.
     const pressed = street(all);
-    pressed.npc.throwCar(pressed.car, 0, pressed.rear(pressed.car, 2), false);
+    pressed.npc.throwCar(pressed.car, 0, pressed.rear(pressed.car, 2), false, ONE);
     const slow = street(all);
-    slow.npc.crushCars({ ...carPose(slow.graph, slow.car), heading: Math.PI, speed: 1 }, tank);
+    slow.npc.crushCars({ ...carPose(slow.graph, slow.car), heading: Math.PI, speed: 1 }, tank, ONE);
     expect(slow.car.stalled).toBeGreaterThan(0);
     for (const scene of [pressed, slow]) {
       scene.run(2);
@@ -391,7 +392,7 @@ describe("REQ-088 whoever speaks the lines of the drivers", () => {
     aftermath.drivers.forEach((one) => (one.stage = "look"));
     expect(aftermath.smoke(scene.id)).toBeUndefined();
     const calm = street();
-    calm.npc.throwCar(calm.car, 0, calm.rear(calm.car, 2), false);
+    calm.npc.throwCar(calm.car, 0, calm.rear(calm.car, 2), false, ONE);
     calm.run(10);
     expect(calm.driver()?.stage).toBe("look");
     expect(calm.npc.aftermath.smoke(calm.id)).toBeUndefined();

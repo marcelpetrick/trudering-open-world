@@ -320,7 +320,7 @@ describe("a walker who is hit (REQ-096)", () => {
   it("who jumps aside goes on doing that, and only has the mark", () => {
     const playerCar = { x: 49.5, z: -5, heading: 0, speed: 10 };
     const someone = person();
-    run(someone, DT, world({ playerCar }));
+    run(someone, DT, world({ playerCars: [playerCar] }));
     expect(pedestrianState(walk, someone)).toBe("flee");
     const line = someone.line;
     hit(someone, "paint", 0, 1);
@@ -330,7 +330,7 @@ describe("a walker who is hit (REQ-096)", () => {
     const other = person();
     hit(other, "water", 0, 1);
     expect(run(other, 1)).toBeCloseTo(1, 6);
-    run(other, DT, world({ playerCar }));
+    run(other, DT, world({ playerCars: [playerCar] }));
     expect(pedestrianState(walk, other)).toBe("flee");
     run(other, 0.4);
     expect(Math.abs(pedestrianPose(walk, other).x - 49.5)).toBeGreaterThan(2);
@@ -343,7 +343,7 @@ describe("a walker who is hit (REQ-096)", () => {
     const events: PedestrianEvent[] = [];
     const walker = { x: 50, z: 1.5 };
     const crashes = [{ x: 45, z: 0 }];
-    const given = world({ walker, crashes, onEvent: (event) => events.push(event) });
+    const given = world({ walkers: [walker], crashes, onEvent: (event) => events.push(event) });
     run(someone, 1, given);
     expect(events).toEqual([{ kind: "splash", id: 1 }]);
     expect([someone.looking, someone.greeting]).toEqual([0, 0]);

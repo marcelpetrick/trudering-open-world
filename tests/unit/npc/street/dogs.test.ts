@@ -42,7 +42,7 @@ const around = (change: Partial<DogWorld> = {}): DogWorld => ({
   insideFootprint: () => false,
   fenceBetween: () => false,
   boxes: [],
-  eye: { x: 0, z: 0 },
+  eyes: [{ x: 0, z: 0 }],
   canSee: () => false,
   ...change,
 });
@@ -187,7 +187,7 @@ describe("what a dog does not run through (REQ-087)", () => {
           x += speed * DT;
           const car = { x, z: line, heading: EAST, speed };
           const box = { ...car, halfLength: 2, halfWidth: 0.9, vx: speed, vz: 0 };
-          const dog = last(run(DT, { playerCar: car, boxes: [box] }));
+          const dog = last(run(DT, { playerCars: [car], boxes: [box] }));
           states.add(dog.state);
           expect(circleOutOfBox(dog.x, dog.z, DOG_RADIUS, box), `${speed} ${line}`).toBeUndefined();
         }
@@ -251,7 +251,7 @@ describe("what a dog does not run through (REQ-087)", () => {
     run(1);
     const { x } = place();
     const playerCar = { x: x - 6, z: 0.3, heading: EAST, speed: 10 };
-    run(DT, { playerCar });
+    run(DT, { playerCars: [playerCar] });
     const dog = last(run(0.5));
     expect(dog.state).toBe("fright");
     // The walker has jumped north, and the dog is 0.5 m farther north.
@@ -263,7 +263,7 @@ describe("what a dog does not run through (REQ-087)", () => {
     run(2);
     const person = { x: 50 + 2.6, z: 0 };
     const views = run(0.2, {
-      playerCar: { x: person.x - 6, z: 0, heading: EAST, speed: 3 },
+      playerCars: [{ x: person.x - 6, z: 0, heading: EAST, speed: 3 }],
       insideFootprint: (_x, z) => Math.abs(z) > 0.8,
     });
     const dog = last(views);
@@ -319,7 +319,7 @@ describe("what a dog does not run through (REQ-087)", () => {
     const { dogs, run } = pair(person, {
       fenceBetween: (...way) => line(...way),
       canSee: () => canSee,
-      eye: { x: 50, z: 0 },
+      eyes: [{ x: 50, z: 0 }],
     });
     run(1);
     line = fence([0, -0.2], [400, -0.2]);
@@ -346,7 +346,7 @@ describe("the list of the dogs (REQ-087)", () => {
   it("shows a dog first when it is far away or out of view (REQ-026)", () => {
     const at = (x: number, canSee: boolean) => {
       const dogs = createDogs(straight);
-      const given = around({ eye: { x: 50 + x, z: 0 }, canSee: () => canSee });
+      const given = around({ eyes: [{ x: 50 + x, z: 0 }], canSee: () => canSee });
       dogs.step(DT, [owner({ speed: 0 })], given);
       return { dogs, shown: dogs.all[0]?.shown };
     };
@@ -355,7 +355,7 @@ describe("the list of the dogs (REQ-087)", () => {
     ]);
     // Once shown it stays, also in view.
     const { dogs } = at(10, false);
-    dogs.step(DT, [owner({ speed: 0 })], around({ eye: { x: 50, z: 0 }, canSee: () => true }));
+    dogs.step(DT, [owner({ speed: 0 })], around({ eyes: [{ x: 50, z: 0 }], canSee: () => true }));
     expect(dogs.all[0]?.shown).toBe(true);
   });
 

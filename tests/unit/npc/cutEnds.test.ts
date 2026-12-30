@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { joinCutEnds } from "../../../src/npc/cutEnds";
 import { lanePose, type Lane } from "../../../src/npc/graph";
 import { createNpcLayer } from "../../../src/npc/index";
+import { alone } from "./alone";
 import { graphOf, lane } from "./fixtures";
 
 const [STREET, YARD] = [50, 7];
@@ -226,7 +227,7 @@ it("the traffic of the game turns round there, and no car vanishes in view", () 
   let before = new Set<number>();
   let lost = 0;
   for (let i = 0; i < 60 * 30; i++) {
-    layer.simulation.step(1 / 30, { x: 100, z: 30, canSeeCar: () => true });
+    layer.simulation.step(1 / 30, alone({ x: 100, z: 30, canSeeCar: () => true }));
     const { cars } = layer.simulation;
     const here = new Set(cars.map(({ id }) => id));
     lost += [...before].filter((id) => !here.has(id)).length;

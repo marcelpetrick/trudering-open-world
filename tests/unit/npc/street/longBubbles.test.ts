@@ -177,7 +177,8 @@ describe("the long bubbles (REQ-088)", () => {
         return { x: 7, y: 8, z: 9, size: 0.5 };
       },
     };
-    long.step(0.1, layout);
+    long.step(0.1);
+    long.show(layout);
     expect(asked.map(({ key }) => key)).toEqual([loud, quiet]);
     expect(asked.map(({ at }) => at)).toEqual([
       { x: 1, y: 2 + LONG_LIFT, z: 3, size: 1 },

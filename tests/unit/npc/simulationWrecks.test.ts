@@ -7,8 +7,9 @@ import { circleOutOfBox } from "../../../src/cars/collision";
 import { FLIGHT_STEP, type Body, type PostHit } from "../../../src/cars/flight";
 import { PERSON_RADIUS, pedestrianPose } from "../../../src/npc/pedestrians";
 import type { WreckEvent } from "../../../src/cars/pileup";
-import { createNpcSimulation, type NpcOptions, type NpcView } from "../../../src/npc/simulation";
+import { createNpcSimulation, type NpcOptions } from "../../../src/npc/simulation";
 import { carPose, halfLength, type TrafficCar } from "../../../src/npc/traffic";
+import { ONE, alone, type ViewOfOne } from "./alone";
 import { graphOf, hitOf, lane, straight } from "./fixtures";
 
 const DT = FLIGHT_STEP;
@@ -44,9 +45,9 @@ function redLight(walk?: { xz: number[]; e: number[] }) {
   );
 }
 
-function settle(options: NpcOptions, graph = redLight(), view: NpcView = { x: 0, z: 30 }) {
+function settle(options: NpcOptions, graph = redLight(), view: ViewOfOne = { x: 0, z: 30 }) {
   const npc = createNpcSimulation(graph, { trafficLightState: () => "red", ...options });
-  for (let t = 0; t < 30 / DT; t++) npc.step(DT, { ...view, canSee: seen });
+  for (let t = 0; t < 30 / DT; t++) npc.step(DT, alone({ ...view, canSee: seen }));
   return { npc, graph };
 }
 
@@ -64,7 +65,7 @@ function ram(npc: ReturnType<typeof createNpcSimulation>, player: ReturnType<typ
   const contact = npc.collideCar(player);
   if (!contact.hit) throw new Error("no hit");
   const hit = hitOf(contact, player);
-  return { contact, thrown: npc.throwCar(contact.hit, contact.hitSpeed, hit) };
+  return { contact, thrown: npc.throwCar(contact.hit, contact.hitSpeed, hit, true, ONE) };
 }
 
 describe("thrown traffic cars in the simulation (REQ-039)", () => {
@@ -89,7 +90,7 @@ describe("thrown traffic cars in the simulation (REQ-039)", () => {
     expect(events.map(({ kind, id }) => [kind, id])).toEqual([["thrown", car.id]]);
     let wreck = npc.states().wrecks[0];
     expect(wreck).toMatchObject({ id: car.id, resting: false, face: "wheels" });
-    for (let t = 0; t < 1 / DT; t++) npc.step(DT, { x: 0, z: 30, canSee: seen });
+    for (let t = 0; t < 1 / DT; t++) npc.step(DT, alone({ x: 0, z: 30, canSee: seen }));
     wreck = npc.states().wrecks[0];
     expect(pose.x - (wreck?.x ?? 0)).toBeGreaterThan(8);
     expect(wreck?.peak).toBeGreaterThan(0.3);
@@ -99,7 +100,7 @@ describe("thrown traffic cars in the simulation (REQ-039)", () => {
 
   it("keeps the traffic car moving with its own speed when it is thrown", () => {
     const npc = createNpcSimulation(straight(), { carRing: cars(1), pedestrianRing: none });
-    npc.step(DT, { x: 0, z: -100 });
+    npc.step(DT, alone({ x: 0, z: -100 }));
     const [car] = npc.cars;
     if (!car) throw new Error("no car");
     const speed = car.speed;
@@ -117,19 +118,19 @@ describe("thrown traffic cars in the simulation (REQ-039)", () => {
   it("blocks the lane while it lies there and frees it once it is gone out of view", () => {
     const graph = straight();
     const npc = createNpcSimulation(graph, { carRing: cars(2), pedestrianRing: none });
-    npc.step(DT, { x: 0, z: 30 });
+    npc.step(DT, alone({ x: 0, z: 30 }));
     const [first, second] = [...npc.cars].sort((a, b) => b.s - a.s) as [TrafficCar, TrafficCar];
     // A gentle shove: the wreck stays on the lane, and the next car stops behind it.
     ram(npc, beside(carPose(graph, first), 8));
-    for (let t = 0; t < 20 / DT; t++) npc.step(DT, { x: 0, z: 30, canSee: seen });
+    for (let t = 0; t < 20 / DT; t++) npc.step(DT, alone({ x: 0, z: 30, canSee: seen }));
     expect(npc.states().wrecks[0]?.resting).toBe(true);
     expect(second.speed).toBeLessThan(0.1);
     expect(second.state).toBe("wait");
     const wreck = npc.states().wrecks[0];
     expect(carPose(graph, second).z - (wreck?.z ?? 0)).toBeLessThan(15);
-    for (let t = 0; t < 1.2 / DT; t++) npc.step(DT, { x: 0, z: 30, canSee: unseen });
+    for (let t = 0; t < 1.2 / DT; t++) npc.step(DT, alone({ x: 0, z: 30, canSee: unseen }));
     expect(npc.states().wrecks).toEqual([]);
-    for (let t = 0; t < 3 / DT; t++) npc.step(DT, { x: 0, z: 30, canSee: unseen });
+    for (let t = 0; t < 3 / DT; t++) npc.step(DT, alone({ x: 0, z: 30, canSee: unseen }));
     expect(npc.cars).toContain(second);
     expect(second.speed).toBeGreaterThan(2);
   });
@@ -152,8 +153,8 @@ describe("thrown traffic cars in the simulation (REQ-039)", () => {
     };
     const contact = npc.collideCar(player);
     if (!contact.hit) throw new Error("no hit");
-    npc.throwCar(contact.hit, 0, hitOf(contact, player));
-    for (let t = 0; t < 2 / DT; t++) npc.step(DT, { x: 0, z: 30, canSee: seen });
+    npc.throwCar(contact.hit, 0, hitOf(contact, player), true, ONE);
+    for (let t = 0; t < 2 / DT; t++) npc.step(DT, alone({ x: 0, z: 30, canSee: seen }));
     expect(events.filter(({ kind }) => kind === "thrown").map(({ id }) => id)).toEqual([
       rear.id,
       front.id,
@@ -192,10 +193,10 @@ describe("thrown traffic cars in the simulation (REQ-039)", () => {
     };
     const contact = npc.collideCar(player);
     if (!contact.hit) throw new Error("no hit");
-    npc.throwCar(contact.hit, 0, hitOf(contact, player));
+    npc.throwCar(contact.hit, 0, hitOf(contact, player), true, ONE);
     let touched = 0;
     for (let t = 0; t < 3 / DT; t++) {
-      npc.step(DT, { x: 0, z: 30, canSee: seen });
+      npc.step(DT, alone({ x: 0, z: 30, canSee: seen }));
       const boxes = npc.wreckBoxes().filter(({ low }) => low);
       for (const person of npc.pedestrians) {
         const at = pedestrianPose(graph.walk, person);
@@ -213,7 +214,7 @@ describe("thrown traffic cars in the simulation (REQ-039)", () => {
     if (!car) throw new Error("no car");
     const pose = carPose(graph, car);
     ram(npc, beside(pose, 10));
-    for (let t = 0; t < 1 / DT; t++) npc.step(DT, { x: 0, z: 30, canSee: seen });
+    for (let t = 0; t < 1 / DT; t++) npc.step(DT, alone({ x: 0, z: 30, canSee: seen }));
     const [box] = npc.wreckBoxes();
     if (!box) throw new Error("no wreck");
     // Low enough to stop a walker (src/game/bodies.ts).
@@ -223,7 +224,7 @@ describe("thrown traffic cars in the simulation (REQ-039)", () => {
     expect(again.hit).toBeUndefined();
     expect(again.wreck?.id).toBe(car.id);
     const wreck = again.wreck as NonNullable<typeof again.wreck>;
-    expect(npc.pushWreck(wreck, hitOf(again, player)).closing).toBeCloseTo(30 / 3.6, 5);
+    expect(npc.pushWreck(wreck, hitOf(again, player), true, ONE).closing).toBeCloseTo(30 / 3.6, 5);
   });
 
   it("asks the wall callback for each step of a moving wreck", () => {
@@ -237,7 +238,7 @@ describe("thrown traffic cars in the simulation (REQ-039)", () => {
     const [car] = npc.cars;
     if (!car) throw new Error("no car");
     ram(npc, beside(carPose(graph, car), 40));
-    npc.step(DT, { x: 0, z: 30 });
+    npc.step(DT, alone({ x: 0, z: 30 }));
     expect(wall).toHaveBeenCalledTimes(1);
     expect(npc.states().wrecks[0]?.y).toBeGreaterThan(2);
   });
@@ -256,7 +257,7 @@ describe("thrown traffic cars in the simulation (REQ-039)", () => {
     if (!car) throw new Error("no car");
     ram(npc, beside(carPose(graph, car), 40));
     const speed = -(npc.wrecks[0]?.body.vx ?? NaN);
-    npc.step(DT, { x: 0, z: 30 });
+    npc.step(DT, alone({ x: 0, z: 30 }));
     expect(knock).toHaveBeenCalledTimes(1);
     const [[hit]] = knock.mock.calls as unknown as [[PostHit]];
     expect(hit.normal).toEqual([1, 0]);
@@ -269,7 +270,7 @@ describe("thrown traffic cars in the simulation (REQ-039)", () => {
     const fly = () => {
       const { npc, graph } = settle({ carRing: cars(1), pedestrianRing: none, seed: 9 });
       ram(npc, beside(carPose(graph, npc.cars[0] as TrafficCar), 110));
-      for (let t = 0; t < 4 / DT; t++) npc.step(DT, { x: 0, z: 30, canSee: seen });
+      for (let t = 0; t < 4 / DT; t++) npc.step(DT, alone({ x: 0, z: 30, canSee: seen }));
       return npc.states().wrecks;
     };
     expect(fly()).toEqual(fly());

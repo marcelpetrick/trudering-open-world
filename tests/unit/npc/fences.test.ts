@@ -12,6 +12,7 @@ import {
 import { createNpcSimulation } from "../../../src/npc/simulation";
 import { createFenceBetween, type FenceBetween } from "../../../src/street/fenceBetween";
 import type { Stretch } from "../../../src/street/barriers";
+import { alone } from "./alone";
 import { graphOf } from "./fixtures";
 
 const DT = 1 / 30;
@@ -160,11 +161,11 @@ describe("the crowd and the fences", () => {
 
   it("nobody starts on a closed path or takes one", () => {
     const free = crowd();
-    free.step(0, view);
+    free.step(0, alone(view));
     expect(free.pedestrians.some(({ edge }) => edge === 1)).toBe(true);
     const npc = crowd(across);
     for (let i = 0; i < 60 / DT; i++) {
-      npc.step(DT, view);
+      npc.step(DT, alone(view));
       expect(npc.pedestrians.some(({ edge }) => edge === 1)).toBe(false);
     }
     expect(npc.pedestrians.length).toBeGreaterThan(10);

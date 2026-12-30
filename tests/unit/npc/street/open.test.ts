@@ -14,6 +14,7 @@ import type { LifeStates } from "../../../../src/npc/street/life";
 import { createNearBodies, openStreetLife } from "../../../../src/npc/street/open";
 import { showSpeech } from "../../../../src/ui/speech";
 import { fakePlayer, gameOfOne } from "../../game/players";
+import { ONE, picture } from "../alone";
 import { DT, GROUND, eyeAt, graph, longCanvas, peopleLayer } from "./street";
 
 afterEach(() => {
@@ -50,13 +51,13 @@ function setup(search = "", { compile = () => Promise.resolve() } = {}) {
     lanes: graph,
   };
   let layer = peopleLayer();
-  layer.update(DT, place, eyeAt(place));
+  picture(layer, DT, place, eyeAt(place));
   openStreetLife(gameOfOne(game), longCanvas, search);
   const speech = { say: vi.fn(), hush: vi.fn() };
   showSpeech(speech);
   const names = () => layer.object3d.children.map(({ name }) => name);
   const step = () => {
-    layer.update(DT, place, eyeAt(place));
+    picture(layer, DT, place, eyeAt(place));
   };
   /** Somebody sees a hedge break. */
   const witness = () => {
@@ -64,7 +65,7 @@ function setup(search = "", { compile = () => Promise.resolve() } = {}) {
     if (!one) throw new Error("nobody");
     const { x, z, heading } = one;
     const at = { x: x + 3 * Math.sin(heading), z: z + 3 * Math.cos(heading) };
-    layer.harm({ kind: "hedge", ...at, by: "vehicle" });
+    layer.harm({ who: ONE, kind: "hedge", ...at, by: "vehicle" });
     step();
   };
   return {
@@ -75,7 +76,7 @@ function setup(search = "", { compile = () => Promise.resolve() } = {}) {
     renew() {
       const old = layer;
       layer = peopleLayer({ seed: 9 });
-      layer.update(DT, place, eyeAt(place));
+      picture(layer, DT, place, eyeAt(place));
       hang(layer);
       return old;
     },
@@ -133,7 +134,7 @@ describe("REQ-080 the life of the streets in the game", () => {
     expect(old.object3d.children.some(({ name }) => OURS.includes(name))).toBe(false);
     expect(scene.names().slice(-3)).toEqual(OURS);
     expect(scene.now()?.heard).toEqual([]);
-    old.harm({ kind: "hedge", x: 0, z: 0, by: "vehicle" });
+    old.harm({ who: ONE, kind: "hedge", x: 0, z: 0, by: "vehicle" });
     expect(scene.now()?.incidents).toEqual([]);
     scene.witness();
     expect(scene.now()?.heard).toHaveLength(1);
@@ -209,7 +210,7 @@ describe("REQ-088 what the player hears", () => {
     if (!car || !box) throw new Error("no car");
     Object.assign(scene.place, { x: box.x + 4, z: box.z + 8 });
     const hit = { point: [box.x, box.z + box.halfLength], normal: [0, 1], mass: 1500 } as const;
-    layer.simulation.throwCar(car, 0, { ...hit, vx: 0, vz: -6 });
+    layer.simulation.throwCar(car, 0, { ...hit, vx: 0, vz: -6 }, true, ONE);
     for (let i = 0; i < 30 / DT && scene.audio.lighter.mock.calls.length < 2; i++) scene.step();
     expect(scene.audio.lighter.mock.calls.map(([, flame]) => flame as boolean)).toEqual([
       false,
@@ -233,7 +234,7 @@ describe("REQ-088 what the player hears", () => {
       for (let far = 14; far > -12; far -= 10 * DT) {
         const car = { x: one.x - 1, z: one.z + far, heading: Math.PI, speed: 10 };
         Object.assign(scene.place, { x: car.x, z: car.z });
-        scene.layer().update(DT, { ...scene.place, car }, eyeAt(car));
+        picture(scene.layer(), DT, { ...scene.place, car }, eyeAt(car));
       }
       expect(scene.now()?.incidents.length).toBe(misses);
     }
@@ -260,7 +261,7 @@ describe("REQ-087 what stands in the way of a dog", () => {
         asked.push(kind);
         return bodies();
       });
-    const near = createNearBodies({ bodiesNow }, { place: () => place as never });
+    const near = createNearBodies({ bodiesNow, players: [{ place: () => place } as never] });
     const xs = () => near().map(({ x }) => x);
     expect(xs()).toEqual([10, 140, 1, 2]);
     parked = [box(11)];
@@ -274,5 +275,35 @@ describe("REQ-087 what stands in the way of a dog", () => {
     expect(xs()).toEqual([11, 1, 2]);
     place.x = 21;
     expect(xs()).toEqual([12, 170, 1, 2]);
+  });
+
+  it("are the parked cars near each of two players, read again when one has moved (REQ-104)", () => {
+    const box = (x: number) => ({ x, z: 0, heading: 0, halfLength: 2, halfWidth: 1 });
+    let parked = [box(10), box(500), box(1010)];
+    const bodiesNow = ({ without }: { without?: readonly string[] }) =>
+      without?.includes("parked") ? [] : parked;
+    const [red, blue] = [
+      { x: 0, z: 0 },
+      { x: 1000, z: 0 },
+    ];
+    for (const places of [
+      [red, blue],
+      [blue, red],
+    ]) {
+      parked = [box(10), box(500), box(1010)];
+      blue.x = 1000;
+      const players = places.map((place) => ({ place: () => place }) as never);
+      const near = createNearBodies({ bodiesNow: bodiesNow as never, players });
+      const xs = () => near().map(({ x }) => x);
+      expect(xs()).toEqual([10, 1010]);
+      parked = [box(11), box(1011)];
+      expect(xs()).toEqual([10, 1010]);
+      blue.x = 1021;
+      expect(xs()).toEqual([11, 1011]);
+      // Somebody who joins sees at once what is parked near them.
+      parked = [box(500)];
+      players.push({ place: () => ({ x: 510, z: 0 }) } as never);
+      expect(xs()).toEqual([500]);
+    }
   });
 });

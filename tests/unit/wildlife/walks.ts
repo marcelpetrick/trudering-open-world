@@ -72,7 +72,7 @@ export function createWalks({ places, collider, trees }: ReturnType<typeof loadW
           const [dx, dz] = [px - x, pz - z];
           return dx * Math.sin(heading) + dz * Math.cos(heading) >= VIEW * Math.hypot(dx, dz);
         };
-        herd.step(STEP, player, dangersOf(player, []), inView);
+        herd.step(STEP, [player], dangersOf(player, []), inView);
         time += STEP;
         each(herd.animals, player);
         for (const animal of herd.animals) {

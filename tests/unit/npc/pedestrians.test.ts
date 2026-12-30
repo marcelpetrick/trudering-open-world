@@ -185,7 +185,7 @@ describe("pedestrians", () => {
 
   it("finish a started greeting while the walker is absent", () => {
     const walker = person(0, 10, true);
-    run([walker], DT, world({ walker: { x: 10, z: 0.1 } }));
+    run([walker], DT, world({ walkers: [{ x: 10, z: 0.1 }] }));
     run([walker], DT);
     expect(walker.greeting).toBeCloseTo(1.6 - 2 * DT, 12);
     expect(pedestrianPose(walk, walker)).toEqual({ x: 10, z: 0.4, heading: Math.PI });

@@ -26,7 +26,7 @@ async function crossing(crossAt: number) {
   const letGo = vi.fn();
   const simulation = {
     takeable: () => cars,
-    ...{ rob: vi.fn(), letGo },
+    ...{ rob: () => true, letGo },
     takeCar: () => (cars = []),
     aftermath: { isOut: () => out },
   };

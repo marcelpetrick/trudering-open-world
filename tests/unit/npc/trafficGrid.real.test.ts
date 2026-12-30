@@ -5,6 +5,7 @@ import { PEDESTRIAN_RING, CAR_RING } from "../../../src/npc/spawn";
 import { signalGroups } from "../../../src/street/approaches";
 import { carAspect } from "../../../src/street/signals";
 import { loadRealWorld } from "../police/realWorld";
+import { alone } from "./alone";
 
 const DT = 1 / 30;
 const GRID = "../../../src/npc/trafficGrid";
@@ -63,7 +64,7 @@ async function drive(everybody: boolean) {
   let slowed = 0;
   for (let i = 0; i < 40 / DT; i++) {
     now = i * DT;
-    npc.step(DT, { x: -80, z: -91 });
+    npc.step(DT, alone({ x: -80, z: -91 }));
     steps.push(JSON.stringify(npc.cars));
     slowed += npc.cars.filter(({ state }) => state === "wait").length;
   }

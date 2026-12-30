@@ -78,7 +78,7 @@ describe("pedestrian states (REQ-028)", () => {
     // The car stands 7 m north of the person (z = -7), 1 m to their west, and drives south
     // (+z) towards them.
     const given = world({
-      playerCar: playerCar(49, -7, 25),
+      playerCars: [playerCar(49, -7, 25)],
       onEvent: (event) => events.push(event),
     });
     run([someone], DT, given);
@@ -102,9 +102,9 @@ describe("pedestrian states (REQ-028)", () => {
   });
 
   it("stay calm on the far side of every flee threshold", () => {
-    const calm = (car: ReturnType<typeof playerCar>) => {
+    const calm = (...cars: ReturnType<typeof playerCar>[]) => {
       const someone = person();
-      run([someone], DT, world({ playerCar: car }));
+      run([someone], DT, world({ playerCars: cars }));
       return pedestrianState(walk, someone);
     };
     const R = FLEE_RANGE;
@@ -122,7 +122,7 @@ describe("pedestrian states (REQ-028)", () => {
     expect(calm(playerCar(50 - (FLEE_PATH - 0.1), -5, 25))).toBe("flee");
     expect(calm(playerCar(50 - (FLEE_PATH + 0.1), -5, 25))).toBe("walk");
     // No car at all.
-    expect(calm(undefined as unknown as ReturnType<typeof playerCar>)).toBe("walk");
+    expect(calm()).toBe("walk");
   });
 
   it("jump the other way when a building stands on the far side", () => {
@@ -130,15 +130,15 @@ describe("pedestrian states (REQ-028)", () => {
     run(
       [someone],
       0.7,
-      world({ playerCar: playerCar(49, -7, 25), insideFootprint: (x) => x > 51 }),
+      world({ playerCars: [playerCar(49, -7, 25)], insideFootprint: (x) => x > 51 }),
     );
     expect(pedestrianPose(walk, someone).x).toBeLessThan(49 - FLEE_PATH);
     // Straight ahead of the car, the id picks the side: odd ids jump to the car's right.
     const odd = person();
-    run([odd], 0.7, world({ playerCar: playerCar(50, -7, 25) }));
+    run([odd], 0.7, world({ playerCars: [playerCar(50, -7, 25)] }));
     expect(pedestrianPose(walk, odd).x).toBeLessThan(50 - FLEE_PATH);
     const even = { ...person(), id: 2 };
-    run([even], 0.7, world({ playerCar: playerCar(50, -7, 25) }));
+    run([even], 0.7, world({ playerCars: [playerCar(50, -7, 25)] }));
     expect(pedestrianPose(walk, even).x).toBeGreaterThan(50 + FLEE_PATH);
   });
 
@@ -171,7 +171,7 @@ describe("pedestrian states (REQ-028)", () => {
     const someone = person();
     const events: PedestrianEvent[] = [];
     const walker = { x: 50, z: GREET_RANGE - 0.1 };
-    const given = world({ walker, onEvent: (event) => events.push(event) });
+    const given = world({ walkers: [walker], onEvent: (event) => events.push(event) });
     run([someone], DT, given);
     expect(pedestrianState(walk, someone)).toBe("greet");
     expect(someone.heading).toBeCloseTo(0, 9);
@@ -188,29 +188,29 @@ describe("pedestrian states (REQ-028)", () => {
     expect(armRaise(someone)).toBe(0);
     expect(someone.t).toBeGreaterThan(55);
     // Once the walker has gone, the next meeting brings a new wave.
-    run([someone], DT, world({ walker: { x: 0, z: 50 } }));
+    run([someone], DT, world({ walkers: [{ x: 0, z: 50 }] }));
     const back = pedestrianPose(walk, someone);
-    run([someone], DT, world({ walker: { x: back.x, z: 1 }, onEvent: (e) => events.push(e) }));
+    run([someone], DT, world({ walkers: [{ x: back.x, z: 1 }], onEvent: (e) => events.push(e) }));
     expect(events).toHaveLength(2);
   });
 
   it(`do not greet the walker ${GREET_RANGE + 0.1} m away`, () => {
     const someone = person();
-    run([someone], DT, world({ walker: { x: 50, z: GREET_RANGE + 0.1 } }));
+    run([someone], DT, world({ walkers: [{ x: 50, z: GREET_RANGE + 0.1 }] }));
     expect(pedestrianState(walk, someone)).toBe("walk");
   });
 
   it("flee before they look, and look before they greet", () => {
     const someone = person();
     const all = world({
-      playerCar: playerCar(49, -7, 25),
+      playerCars: [playerCar(49, -7, 25)],
       crashes: [{ x: 50, z: 10 }],
-      walker: { x: 50, z: 1 },
+      walkers: [{ x: 50, z: 1 }],
     });
     run([someone], DT, all);
     expect(pedestrianState(walk, someone)).toBe("flee");
     const other = person();
-    run([other], DT, world({ crashes: [{ x: 50, z: 10 }], walker: { x: 50, z: 1 } }));
+    run([other], DT, world({ crashes: [{ x: 50, z: 10 }], walkers: [{ x: 50, z: 1 }] }));
     expect(pedestrianState(walk, other)).toBe("look");
   });
 });

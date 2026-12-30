@@ -9,25 +9,26 @@ import { createNpcLayer } from "../../../src/npc";
 import type { Driver } from "../../../src/npc/drivers";
 import { pedestrianPose } from "../../../src/npc/pedestrians";
 import { SHOUTS } from "../../../src/npc/shout";
-import { createNpcSimulation, type NpcEvent, type NpcView } from "../../../src/npc/simulation";
+import { createNpcSimulation, type NpcEvent } from "../../../src/npc/simulation";
 import { splashPose } from "../../../src/npc/splash";
 import { carPose } from "../../../src/npc/traffic";
 import { fakeCanvas } from "../street/fakeCanvas";
+import { ONE, alone, picture, type ViewOfOne } from "./alone";
 import { NEAR_CARS, hitAt, town } from "./fixtures";
 
 const graph = town();
 const DT = 1 / 30;
 const RED = 0xe8352e;
 const FEW = { min: 60, max: 180, despawn: 2000, target: 20 };
-const view = (change: Partial<NpcView> = {}): NpcView => ({ x: 0, z: 0, ...change });
+const view = (change: Partial<ViewOfOne> = {}): ViewOfOne => ({ x: 0, z: 0, ...change });
 
 function started() {
   const shouts: NpcEvent[] = [];
   const onShout = (event: NpcEvent) => shouts.push(event);
   const npc = createNpcSimulation(graph, { seed: 4, pedestrianRing: FEW, onShout });
-  npc.step(DT, view());
-  const run = (seconds: number, change: Partial<NpcView> = {}) => {
-    for (let i = 0; i < Math.round(seconds / DT); i++) npc.step(DT, view(change));
+  npc.step(DT, alone(view()));
+  const run = (seconds: number, change: Partial<ViewOfOne> = {}) => {
+    for (let i = 0; i < Math.round(seconds / DT); i++) npc.step(DT, alone(view(change)));
   };
   const [person] = npc.pedestrians;
   if (!person) throw new Error("no people");
@@ -88,7 +89,7 @@ describe("a balloon that bursts among people (REQ-096)", () => {
   it("hits no officer and nobody in a house, who are not among the people outside", () => {
     const { npc } = started();
     const box = { heading: 0, halfLength: 0.3, halfWidth: 0.3, speed: 0 };
-    npc.step(DT, view({ police: [{ x: 300, z: 300, ...box }] }));
+    npc.step(DT, alone(view({ police: [{ x: 300, z: 300, ...box }] })));
     expect(npc.splash(300, 300, 2.5, "paint", RED)).toBe(0);
   });
 });
@@ -192,8 +193,8 @@ describe("how it looks (REQ-096)", () => {
     camera.position.set(0, 240, 0.01);
     camera.lookAt(0, 0, 0);
     camera.updateMatrixWorld();
-    const update = (seconds: number, change: Partial<NpcView> = {}) => {
-      layer.update(seconds, view(change), camera);
+    const update = (seconds: number, change: Partial<ViewOfOne> = {}) => {
+      picture(layer, seconds, view(change), camera);
     };
     update(DT);
     const blotch = people.geometry.getAttribute("instanceBlotch");
@@ -288,7 +289,7 @@ describe("how it looks (REQ-096)", () => {
     const [car] = simulation.cars;
     if (!car) throw new Error("no cars");
     const { x, z } = carPose(graph, car);
-    simulation.throwCar(car, 0, hitAt([x, z + 2], [0, 1], 20));
+    simulation.throwCar(car, 0, hitAt([x, z + 2], [0, 1], 20), true, ONE);
     for (let i = 0; i < 300 && simulation.aftermath.drivers.length === 0; i++) update(DT);
     const [driver] = simulation.aftermath.drivers;
     if (!driver) throw new Error("no driver");

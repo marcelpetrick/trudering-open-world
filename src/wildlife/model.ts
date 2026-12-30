@@ -69,15 +69,19 @@ export function createAnimalMesh(most: number) {
   const matrix = new Matrix4();
   const turn = new Euler(0, 0, 0, "YXZ");
 
-  /** Draws the first `most` of these, as far as the eye sees them; without a `frustum` on all sides. */
+  /** Draws the first `most` of these, as far as one of the eyes sees them; without a `frustum` on all sides. */
   function update(
     animals: readonly AnimalView[],
-    eye: { readonly x: number; readonly z: number },
+    eyes: readonly { readonly x: number; readonly z: number }[],
     frustum?: SphereTest,
   ) {
     mesh.count = packInstances(
-      animals.slice(0, most),
-      ...([eye, frustum, DRAW_DISTANCE, RADIUS] as const),
+      animals
+        .slice(0, most)
+        .filter(({ x, z }) =>
+          eyes.some((eye) => Math.hypot(x - eye.x, z - eye.z) <= DRAW_DISTANCE),
+        ),
+      ...([{ x: 0, z: 0 }, frustum, Infinity, RADIUS] as const),
       ({ kind, x, y, z, heading, phase, gait }, slot) => {
         const limbs = limbsOf(kind, phase, gait);
         matrix.makeRotationFromEuler(turn.set(limbs.lean, heading, 0));

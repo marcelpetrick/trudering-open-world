@@ -7,6 +7,7 @@
  */
 import { travelOf, type MovingCar } from "../cars/collision";
 import type { Pose } from "./graph";
+import type { Who } from "./share";
 import {
   MANNERS,
   aimsAt,
@@ -81,11 +82,16 @@ interface Driver {
   step: number;
   /** Seconds behind a traffic car that stands at green; the driver taps once. */
   asleep: number;
+  /** What they remember of each player, by their number. */
+  readonly known: Map<number, Known>;
+  touched: boolean;
+}
+
+interface Known {
   /** The player was on the way ahead; undefined before the first look. */
   ahead: boolean | undefined;
   /** Seconds since the player aimed at the car; Infinity when they did not. */
   aimed: number;
-  touched: boolean;
 }
 
 interface Sounding {
@@ -96,8 +102,9 @@ interface Sounding {
   readonly waiting: boolean;
 }
 
-/** The player as the drivers see them in one frame. */
+/** A player as the drivers see them now. */
 export interface PlayerInTraffic {
+  readonly who: Who;
   readonly car?:
     (MovingCar & { readonly halfLength: number; readonly halfWidth: number }) | undefined;
   readonly walker?: { readonly x: number; readonly z: number } | undefined;
@@ -115,6 +122,15 @@ export interface HornOptions {
   readonly onGiveUp: (car: TrafficCar, pose: Pose) => void;
 }
 
+/** A player and how they moved since the last look. */
+interface Watched extends PlayerInTraffic {
+  /** Their vehicle: its box and velocity, its speed and how hard it brakes (m/s²). */
+  readonly vehicle: (Moving & { readonly pace: number }) | undefined;
+  readonly braking: number;
+  /** They walk, so they block nobody. */
+  readonly strolls: boolean;
+}
+
 /** The box of a car at its place, with its velocity. */
 export const movingOf = (car: TrafficCar, pose: Pose): Moving => ({
   ...boxAt(car, pose),
@@ -126,20 +142,21 @@ export function createHorns({ seed, view, onHonk, onGiveUp }: HornOptions) {
   const drivers = new Map<number, Driver>();
   let sounding: Sounding[] = [];
   let time = 0;
-  /** The player's vehicle: its box and velocity, its speed and how hard it brakes (m/s²). */
-  let vehicle: (Moving & { readonly pace: number }) | undefined;
-  let braking = 0;
-  let walker: { readonly x: number; readonly z: number } | undefined;
-  let strolls = false;
-  let body: Obstacle | undefined;
-  let onFoot: Obstacle | undefined;
+  let watched: readonly Watched[] = [];
 
   function driverOf(id: number): Driver {
     const known = drivers.get(id) ?? {
       ...{ temper: temperOf(seed, id), count: 0, last: -Infinity, pattern: "tap" },
-      ...{ waited: 0, step: 0, asleep: 0, ahead: undefined, aimed: Infinity, touched: false },
+      ...{ waited: 0, step: 0, asleep: 0, known: new Map<number, Known>(), touched: false },
     };
     drivers.set(id, known);
+    return known;
+  }
+
+  /** What a driver knows of a player; nothing yet of a new one. */
+  function knownTo(driver: Driver, { who }: PlayerInTraffic): Known {
+    const known = driver.known.get(who.id) ?? { ahead: undefined, aimed: Infinity };
+    driver.known.set(who.id, known);
     return known;
   }
 
@@ -165,28 +182,27 @@ export function createHorns({ seed, view, onHonk, onGiveUp }: HornOptions) {
     return true;
   }
 
-  /** The danger that the player is for the car now, the worst one first. */
+  /** The danger that this player is for the car now, the worst one first. */
   function danger(
     car: TrafficCar,
     pose: Pose,
     driver: Driver,
     dt: number,
+    player: Watched,
     seen: ViewAhead | undefined,
   ): DangerReason | undefined {
+    const { vehicle, braking } = player;
+    const known = knownTo(driver, player);
     const thing = seen?.thing;
-    const before = driver.ahead;
-    driver.ahead = seen && thing !== undefined;
-    if (driver.touched) {
-      Object.assign(driver, { touched: false, aimed: Infinity });
-      return "touched";
-    }
-    if (!vehicle || !seen) {
-      driver.aimed = Infinity;
+    const before = known.ahead;
+    known.ahead = seen && thing !== undefined;
+    if (!vehicle || !seen || driver.touched) {
+      known.aimed = Infinity;
       return undefined;
     }
-    driver.aimed = aimsAt(vehicle, movingOf(car, pose)) ? 0 : driver.aimed + dt;
-    if (driver.aimed >= MISSED && driver.aimed < Infinity) {
-      driver.aimed = Infinity;
+    known.aimed = aimsAt(vehicle, movingOf(car, pose)) ? 0 : known.aimed + dt;
+    if (known.aimed >= MISSED && known.aimed < Infinity) {
+      known.aimed = Infinity;
       return "nearMiss";
     }
     if (!thing) return undefined;
@@ -201,8 +217,13 @@ export function createHorns({ seed, view, onHonk, onGiveUp }: HornOptions) {
     return undefined;
   }
 
-  /** Why the driver waits behind the player: undefined while nobody is to blame. */
-  function blame(car: TrafficCar, thing: Obstacle, seen: ViewAhead): WaitReason | undefined {
+  /** Why the driver waits behind a player: undefined while nobody is to blame. */
+  function blame(
+    car: TrafficCar,
+    { body, strolls }: Watched,
+    thing: Obstacle,
+    seen: ViewAhead,
+  ): WaitReason | undefined {
     const { thing: at, leader, line } = seen;
     // It queues behind another car, or gives way to one.
     if (!at || at.gap > BLOCK_REACH || car.waitsFor !== undefined) return undefined;
@@ -254,30 +275,35 @@ export function createHorns({ seed, view, onHonk, onGiveUp }: HornOptions) {
   }
 
   return {
-    /** Once per frame of `seconds`, before its steps: how the player moves. */
-    watch(seconds: number, player: PlayerInTraffic) {
-      const { car, walker: on } = player;
-      ({ body, onFoot } = player);
-      const pace = Math.abs(car?.speed ?? 0);
-      const most = pace * seconds + JUMP;
-      if (!car || !vehicle || Math.hypot(car.x - vehicle.x, car.z - vehicle.z) > most) {
-        braking = 0;
-        for (const driver of drivers.values()) {
-          Object.assign(driver, { ahead: undefined, aimed: Infinity });
+    /** Before the traffic moves by `seconds`: how the players move. */
+    watch(seconds: number, players: readonly PlayerInTraffic[]) {
+      watched = players.map((player): Watched => {
+        const { car, walker, who } = player;
+        const last = watched.find((one) => one.who.id === who.id);
+        const before = last?.vehicle;
+        let braking = last?.braking ?? 0;
+        const pace = Math.abs(car?.speed ?? 0);
+        const most = pace * seconds + JUMP;
+        if (!car || !before || Math.hypot(car.x - before.x, car.z - before.z) > most) {
+          braking = 0;
+          for (const driver of drivers.values()) driver.known.delete(who.id);
+        } else if (seconds > 0) {
+          const lost = (before.pace - pace) / seconds;
+          braking += (lost - braking) * (1 - Math.exp(-BRAKING_RATE * seconds));
         }
-      } else if (seconds > 0) {
-        const lost = (vehicle.pace - pace) / seconds;
-        braking += (lost - braking) * (1 - Math.exp(-BRAKING_RATE * seconds));
-      }
-      const [x, z] = car ? travelOf(car) : [0, 0];
-      vehicle = car && {
-        ...{ ...car, vx: pace * x, vz: pace * z, pace },
-      };
-      const step = on && walker ? Math.hypot(on.x - walker.x, on.z - walker.z) : 0;
-      if (seconds > 0) strolls = step > STANDING * seconds;
-      walker = on && { x: on.x, z: on.z };
+        const [x, z] = car ? travelOf(car) : [0, 0];
+        const from = last?.walker;
+        const way = walker && from ? Math.hypot(walker.x - from.x, walker.z - from.z) : 0;
+        return {
+          ...player,
+          walker: walker && { x: walker.x, z: walker.z },
+          vehicle: car && { ...car, vx: pace * x, vz: pace * z, pace },
+          braking,
+          strolls: seconds > 0 ? way > STANDING * seconds : (last?.strolls ?? false),
+        };
+      });
     },
-    /** The player's vehicle touches this car. */
+    /** The vehicle of a player touches this car. */
     touch(id: number) {
       driverOf(id).touched = true;
     },
@@ -292,13 +318,27 @@ export function createHorns({ seed, view, onHonk, onGiveUp }: HornOptions) {
           thing && Math.hypot(thing.x - pose.x, thing.z - pose.z) < NEAR
             ? { thing, seen: view(car, thing) }
             : undefined;
-        const [byCar, byFoot] = [see(body), see(onFoot)];
-        const reason = danger(car, pose, driver, dt, byCar?.seen);
+        /** The nearest of what the players have on the way of this car. */
+        let first: (Exclude<ReturnType<typeof see>, undefined> & { player: Watched }) | undefined;
+        let least = Infinity;
+        let reason: DangerReason | undefined;
+        for (const player of watched) {
+          const [byCar, byFoot] = [see(player.body), see(player.onFoot)];
+          const worse = danger(car, pose, driver, dt, player, byCar?.seen);
+          reason ??= worse;
+          for (const one of [byCar, byFoot]) {
+            const gap = one?.seen.thing?.gap ?? Infinity;
+            if (!one || gap >= least) continue;
+            first = { ...one, player };
+            least = gap;
+          }
+        }
+        if (driver.touched) reason = "touched";
+        driver.touched = false;
         if (reason) honk(car, pose, driver, reason, MANNERS[driver.temper].danger[reason], false);
-        const gap = (one: typeof byCar) => one?.seen.thing?.gap ?? Infinity;
-        const first = gap(byFoot) < gap(byCar) ? byFoot : byCar;
-        const stands = first && car.speed < STANDING && car.stalled === 0;
-        wait(car, pose, driver, dt, stands ? blame(car, first.thing, first.seen) : undefined);
+        const stands = car.speed < STANDING && car.stalled === 0;
+        const why = first && stands ? blame(car, first.player, first.thing, first.seen) : undefined;
+        wait(car, pose, driver, dt, why);
         wake(car, pose, driver, dt);
         car.flash = flashAt(driver.pattern, time - driver.last);
       });

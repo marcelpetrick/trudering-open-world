@@ -6,6 +6,7 @@ import { VEHICLES } from "../../../src/car/spec";
 import { bodyHeading } from "../../../src/cars/flight";
 import { carPose, halfLength } from "../../../src/npc/traffic";
 import { loadRealWorld } from "../police/realWorld";
+import { ONE, picture } from "./alone";
 import { STEP, drive, meetingPose, trafficAt, type Meeting } from "./crashWorld";
 import { hitAt } from "./fixtures";
 
@@ -38,7 +39,7 @@ function alone({ simulation }: ReturnType<typeof trafficAt>["layer"]) {
  */
 function push(spec: (typeof VEHICLES)[number], kmh: number, meeting: Meeting) {
   const scene = trafficAt(world, { x, z }, { seed: 1 });
-  for (let i = 0; i < 40; i++) scene.layer.update(0.25, { x, z }, scene.camera);
+  for (let i = 0; i < 40; i++) picture(scene.layer, 0.25, { x, z }, scene.camera);
   const car = alone(scene.layer);
   const start = meetingPose(world.graph, car, spec, meeting);
   let [still, longest, way] = [0, 0, 0];
@@ -72,13 +73,13 @@ it.each(PUSHING.flatMap((spec) => [3, 30].map((kmh) => ({ id: spec.id, spec, kmh
 function start(spec: (typeof VEHICLES)[number], throttle: 1 | -1, rise: number, grass: boolean) {
   const scene = trafficAt(world, { x, z }, { seed: 1 });
   const { simulation } = scene.layer;
-  for (let i = 0; i < 40; i++) scene.layer.update(0.25, { x, z }, scene.camera);
+  for (let i = 0; i < 40; i++) picture(scene.layer, 0.25, { x, z }, scene.camera);
   const car = alone(scene.layer);
   const at = carPose(world.graph, car);
   const [sin, cos] = [Math.sin(at.heading), Math.cos(at.heading)];
   const rear = [at.x - sin * halfLength(car), at.z - cos * halfLength(car)] as const;
-  simulation.throwCar(car, 0, hitAt(rear, [-sin, -cos], 5));
-  for (let i = 0; i < 90; i++) scene.layer.update(STEP, { x, z }, scene.camera);
+  simulation.throwCar(car, 0, hitAt(rear, [-sin, -cos], 5), true, ONE);
+  for (let i = 0; i < 90; i++) picture(scene.layer, STEP, { x, z }, scene.camera);
   const [wreck] = simulation.wrecks;
   if (!wreck?.body.resting) throw new Error("The car does not rest.");
   const ahead = bodyHeading(wreck.body);

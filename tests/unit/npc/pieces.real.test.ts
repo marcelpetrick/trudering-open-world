@@ -6,6 +6,7 @@ import { tank } from "../../../src/car/spec";
 import { createNpcSimulation, type Lying } from "../../../src/npc/simulation";
 import { createBreakables } from "../../../src/street/breakables";
 import { loadRealWorld } from "../police/realWorld";
+import { alone } from "./alone";
 
 const DT = 1 / 60;
 let world: ReturnType<typeof loadRealWorld>;
@@ -55,11 +56,11 @@ function looks(pieces: readonly Lying[], target: number) {
     carRing: { min: 60, max: 180, despawn: 200, target: 0 },
     pedestrianRing: { min: 60, max: 180, despawn: 200, target },
   });
-  npc.step(DT, { ...spawn, lying: counted });
+  npc.step(DT, alone({ ...spawn, lying: counted }));
   count = 0;
   const steps = 10;
   // The game makes a new list in every frame.
-  for (let step = 0; step < steps; step++) npc.step(DT, { ...spawn, lying: [...counted] });
+  for (let step = 0; step < steps; step++) npc.step(DT, alone({ ...spawn, lying: [...counted] }));
   return { count: count / steps, people: npc.pedestrians.length };
 }
 

@@ -10,12 +10,13 @@ import type { BodyKind } from "../../game/bodies";
 import type { Game } from "../../game/features";
 import { createJoin } from "../../game/late";
 import type { Seat } from "../../game/play";
-import { soloPlayer, type Player } from "../../players/player";
+import type { Player } from "../../players/player";
 import { speech } from "../../ui/speech";
 import type { RoadGraph } from "../graph";
 import type { LayerLife } from "../index";
 import type { People } from "../scene";
-import { createLife, type Life, type LifeOptions, type LifeWorld } from "./life";
+import { createLife, type Life, type LifeOptions, type LifePlayer, type LifeWorld } from "./life";
+import { awayFrom } from "../share";
 import type { XZ } from "./nearMiss";
 
 export type StreetGame = Pick<
@@ -30,7 +31,7 @@ const AWAY: readonly Seat[] = ["inside", "fly", "chute"];
 /** Parked cars hardly move: they are read again after so many steps, or so many metres (m) ... */
 const PARKED_STEPS = 30;
 const PARKED_WAY = 20;
-/** ... and only those this near (m) to the player: no dog is drawn farther away. */
+/** ... and only those this near (m) to a player: no dog is drawn farther away. */
 const PARKED_RANGE = 150;
 const ONLY_PARKED: readonly BodyKind[] = [
   ...(["traffic", "wrecks", "vehicle", "police", "people", "walker", "picnic"] as const),
@@ -40,30 +41,36 @@ const OWN_AND_POLICE: readonly BodyKind[] = [
   ...(["traffic", "wrecks", "parked", "people", "walker", "picnic"] as const),
 ];
 
-/** What stands near the player, for the dogs. */
-export function createNearBodies(
-  { bodiesNow }: Pick<Game, "bodiesNow">,
-  player: Pick<Player, "place">,
-) {
+/** What stands near the players, for the dogs. */
+export function createNearBodies({ bodiesNow, players }: Pick<Game, "bodiesNow" | "players">) {
   let parked: readonly Box[] = [];
   let steps = 0;
-  let read: XZ = { x: Infinity, z: Infinity };
+  /** Where the players were when the parked cars were read. */
+  let read: readonly XZ[] = [];
   return (): readonly Box[] => {
-    const { x, z } = player.place();
-    if (steps-- <= 0 || Math.hypot(x - read.x, z - read.z) > PARKED_WAY) {
+    const places = players.map((player) => player.place());
+    const went = ({ x, z }: XZ, i: number) =>
+      Math.hypot(x - (read[i]?.x ?? Infinity), z - (read[i]?.z ?? Infinity)) > PARKED_WAY;
+    if (steps-- <= 0 || places.some(went)) {
       steps = PARKED_STEPS;
-      read = { x, z };
+      read = places.map(({ x, z }) => ({ x, z }));
       parked = bodiesNow({ without: ONLY_PARKED }).filter(
-        (box) => Math.hypot(box.x - x, box.z - z) <= PARKED_RANGE,
+        (box) => awayFrom(places, box) <= PARKED_RANGE,
       );
     }
     return [...parked, ...bodiesNow({ without: OWN_AND_POLICE })];
   };
 }
 
+const lifePlayer = (player: Player): LifePlayer => ({
+  who: player,
+  place: () => player.place(),
+  drives: () => player.place().state === "car",
+  quiet: () => player.held() || AWAY.includes(player.seat()),
+});
+
 function worldOf(game: StreetGame, { walk }: RoadGraph): LifeWorld {
-  const player = soloPlayer(game);
-  /** How loud something on the ground is where the player hears it. */
+  /** How loud something on the ground is where a player hears it. */
   function gainAt({ x, z }: XZ): number {
     const ear = game.ear({ x, z });
     return honkGain(Math.hypot(x - ear.x, game.groundAt(x, z) - ear.y, z - ear.z));
@@ -72,10 +79,8 @@ function worldOf(game: StreetGame, { walk }: RoadGraph): LifeWorld {
     walk,
     heightAt: game.groundAt,
     insideFootprint: game.collider.insideFootprint,
-    player: () => player.place(),
-    drives: () => player.place().state === "car",
-    quiet: () => player.held() || AWAY.includes(player.seat()),
-    bodies: createNearBodies(game, player),
+    players: () => game.players.map(lifePlayer),
+    bodies: createNearBodies(game),
     speech,
     talk: (at, manner) => {
       game.audio.shout(gainAt(at), manner);
@@ -113,6 +118,9 @@ export function openStreetLife(
     const hooks: LayerLife = {
       step: (now) => {
         life.step(now);
+      },
+      show: (now) => {
+        life.show(now);
       },
       harm: (broken) => {
         life.harm(broken);

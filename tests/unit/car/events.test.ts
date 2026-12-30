@@ -12,6 +12,7 @@ import type { Play } from "../../../src/game/play";
 import { RADIUS } from "../../../src/game/walker";
 import { crashStrength } from "../../../src/fx/shake";
 import type { Post } from "../../../src/street/posts";
+import { ONE } from "../npc/alone";
 import { asVehicle, fakeVehicle, flatGame, GROUND, heightAt } from "./../game/flatGame";
 import { lawOf } from "../game/players";
 
@@ -266,7 +267,7 @@ describe("a jump (REQ-067)", () => {
   it("that ends on a car presses that one down, by its kind", () => {
     const all = setup();
     all.send(roof("traffic"));
-    expect(all.landOn).toHaveBeenCalledExactlyOnceWith(9, [1, 2], 7, redHatchback);
+    expect(all.landOn).toHaveBeenCalledExactlyOnceWith(9, [1, 2], 7, redHatchback, ONE);
     expect(all.breaking.press).not.toHaveBeenCalled();
     all.send(roof("parked"));
     expect(all.landOn).toHaveBeenCalledOnce();
@@ -306,7 +307,7 @@ describe("what the player breaks, for those who see it (REQ-088)", () => {
     all.breaks.mockReturnValue(done);
     expect(strike(all)).toBe(done);
     expect(all.breaks.mock.calls[1]).toEqual([{}, { point: [1, 2] }, {}, 0, { mass: 1, width: 2 }]);
-    expect(all.harm.mock.calls).toEqual([[{ kind: "hedge", x: 3, z: 4, by: "vehicle" }]]);
+    expect(all.harm.mock.calls).toEqual([[{ who: ONE, kind: "hedge", x: 3, z: 4, by: "vehicle" }]]);
   });
 
   it("is not theirs when nobody is at the wheel: a car that rolls on", () => {
@@ -340,9 +341,9 @@ describe("what the player breaks, for those who see it (REQ-088)", () => {
       ({ type: "roof", roof: { kind, id: 9 }, point: [1, 2], speed: 7 }) as unknown as CarEvent;
     send(roof("parked"), roof("traffic"), roof("police"));
     expect(harm.mock.calls).toEqual([
-      [{ kind: "lamp", x: 5, z: 6, by: "vehicle" }],
-      [{ kind: "parkedCar", x: 1, z: 5, by: "vehicle" }],
-      [{ kind: "parkedCar", x: 1, z: 2, by: "vehicle" }],
+      [{ who: ONE, kind: "lamp", x: 5, z: 6, by: "vehicle" }],
+      [{ who: ONE, kind: "parkedCar", x: 1, z: 5, by: "vehicle" }],
+      [{ who: ONE, kind: "parkedCar", x: 1, z: 2, by: "vehicle" }],
     ]);
   });
 

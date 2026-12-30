@@ -12,6 +12,7 @@ import { CAR_RING, PEDESTRIAN_RING } from "../../../src/npc/spawn";
 import { carPose } from "../../../src/npc/traffic";
 import { loadRealWorld } from "../police/realWorld";
 import { worldJson } from "../worldFile";
+import { alone } from "./alone";
 import { lightsOf } from "./realLights";
 
 const DT = 1 / 30;
@@ -56,7 +57,7 @@ function traffic(
   npc.want({ cars: MOST?.cars ?? 0, people: people ? (MOST?.people ?? 0) : 0 }, true);
   for (let i = 0; i < seconds / DT || goesOn(); i++) {
     now = i * DT;
-    npc.step(DT, place);
+    npc.step(DT, alone(place));
     if (i % 30 === 0) each?.(npc);
   }
   return npc;

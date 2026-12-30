@@ -203,7 +203,7 @@ describe("the rhythm of a walk with a dog (REQ-087)", () => {
     stepPedestrians(walk, [person], DT, world());
     expect(pedestrianState(walk, person)).toBe("pause");
     const playerCar = { x: 5, z: 0.5, heading: Math.PI / 2, speed: 10 };
-    stepPedestrians(walk, [person], DT, world({ playerCar }));
+    stepPedestrians(walk, [person], DT, world({ playerCars: [playerCar] }));
     expect([pedestrianState(walk, person), person.resting]).toEqual(["flee", 0]);
   });
 });
@@ -299,7 +299,7 @@ describe("a dog in the way of a car (REQ-087)", () => {
   function jump(line: number, change: Partial<PedestrianWorld> = {}, dog: Dog = 2) {
     const person = owner({ t: 50, side: 0, dog, heading: Math.PI / 2, cycle: 50 });
     const playerCar = { x: 44, z: line, heading: Math.PI / 2, speed: 10 };
-    const given = world({ playerCar, ...change });
+    const given = world({ playerCars: [playerCar], ...change });
     stepPedestrians(walk, [person], DT, given);
     if (pedestrianState(walk, person) !== "flee") return undefined;
     for (let i = 0; i < 0.4 / DT; i++) stepPedestrians(walk, [person], DT, world(change));
@@ -321,7 +321,7 @@ describe("a dog in the way of a car (REQ-087)", () => {
     const flees = (x: number, dog: Dog) => {
       const person = owner({ t: 50, side: 0, dog, heading: Math.PI / 2, cycle: 50 });
       const playerCar = { x, z: 0, heading: Math.PI / 2, speed: 2 };
-      stepPedestrians(walk, [person], DT, world({ playerCar }));
+      stepPedestrians(walk, [person], DT, world({ playerCars: [playerCar] }));
       return pedestrianState(walk, person) === "flee";
     };
     expect([flees(41.8, 0), flees(41.8, 2), flees(41.5, 2)]).toEqual([false, true, false]);

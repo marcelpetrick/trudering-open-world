@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { outOfBodies } from "../../../src/game/bodies";
 import { pedestrianPose } from "../../../src/npc/pedestrians";
-import { createNpcSimulation, type NpcView } from "../../../src/npc/simulation";
+import { createNpcSimulation } from "../../../src/npc/simulation";
 import {
   CAR_RING,
   PEDESTRIAN_RING,
@@ -15,6 +15,7 @@ import {
 } from "../../../src/npc/spawn";
 import { carPose, halfLength as carHalfLength, type TrafficCar } from "../../../src/npc/traffic";
 import { mixSeed } from "../../../src/rng";
+import { alone, type ViewOfOne } from "./alone";
 import { NEAR_CARS, graphOf, lane, town } from "./fixtures";
 
 const graph = town();
@@ -23,7 +24,7 @@ const isMain = ({ lane: index }: TrafficCar) => (graph.lanes[index]?.speed ?? 0)
 const ALONG = CAR_RING.along ?? CAR_RING;
 /** Longer than the spawn period, so the ring is checked in one step. */
 const SPAWN_TICK = 1.5;
-const view = (x = 0, z = 0, change: Partial<NpcView> = {}): NpcView => ({ x, z, ...change });
+const view = (x = 0, z = 0, change: Partial<ViewOfOne> = {}): ViewOfOne => ({ x, z, ...change });
 
 describe("spawn slots", () => {
   it("lie on approach lanes and on walking paths that are not crossings", () => {
@@ -82,7 +83,7 @@ describe("spawn slots", () => {
 describe("NPC simulation", () => {
   it("asks once for each place where a new car may start, not for each try (REQ-073)", () => {
     const npc = createNpcSimulation(graph, { seed: 4 });
-    npc.step(1 / 60, view());
+    npc.step(1 / 60, alone(view()));
     const slots = new Set(laneSlots(graph, 15).map(({ x, z }) => `${x} ${z}`));
     const asked = new Map<string, number>();
     const canSee = (x: number, z: number) => {
@@ -91,14 +92,14 @@ describe("NPC simulation", () => {
       return false;
     };
     // Far from the first place some of the cars are gone, so new ones start.
-    npc.step(1, view(230, 0, { canSee }));
+    npc.step(1, alone(view(230, 0, { canSee })));
     expect(asked.size).toBeGreaterThan(50);
     expect(Math.max(...asked.values())).toBe(1);
   });
 
   it("fills the ring around the player at once (cars may have moved for one step)", () => {
     const npc = createNpcSimulation(graph, { seed: 4 });
-    npc.step(1 / 60, view());
+    npc.step(1 / 60, alone(view()));
     expect(npc.cars).toHaveLength(CAR_RING.target);
     expect(npc.pedestrians).toHaveLength(PEDESTRIAN_RING.target);
     const far = npc.cars.map((car) => {
@@ -118,8 +119,8 @@ describe("NPC simulation", () => {
 
   it("drops what is left behind and refills the ring where the player went", () => {
     const npc = createNpcSimulation(graph, { seed: 4 });
-    npc.step(1 / 60, view());
-    for (let i = 0; i < 600; i++) npc.step(1 / 60, view(500, 500));
+    npc.step(1 / 60, alone(view()));
+    for (let i = 0; i < 600; i++) npc.step(1 / 60, alone(view(500, 500)));
     for (const car of npc.cars) {
       const { x, z } = carPose(graph, car);
       const most = isMain(car) ? ALONG.despawn : CAR_RING.despawn;
@@ -141,7 +142,7 @@ describe("NPC simulation", () => {
 
   it("tops up the ring only out of the camera's view", () => {
     const npc = createNpcSimulation(graph, { seed: 3 });
-    npc.step(0.1, view());
+    npc.step(0.1, alone(view()));
     const known = new Set([...npc.cars, ...npc.pedestrians].map(({ id }) => id));
     const seen: number[] = [];
     // The camera sees everything east of x = 0.
@@ -152,7 +153,7 @@ describe("NPC simulation", () => {
         const first = npc.cars.find(({ id }) => known.has(id));
         if (first) npc.removeCar(first.id);
       }
-      npc.step(0.1, watching);
+      npc.step(0.1, alone(watching));
       for (const car of npc.cars) {
         if (known.has(car.id)) continue;
         known.add(car.id);
@@ -171,10 +172,10 @@ describe("NPC simulation", () => {
 
   it("removes what is out of view beyond 200 m but keeps what the camera still sees", () => {
     const npc = createNpcSimulation(graph, { seed: 4, carRing: NEAR_CARS });
-    npc.step(0.1, view());
+    npc.step(0.1, alone(view()));
     const ids = npc.cars.map(({ id }) => id);
     // The player jumps 230 m; the camera still sees the west half of the old ring.
-    npc.step(SPAWN_TICK, view(230, 0, { canSee: (x: number) => x < 0 }));
+    npc.step(SPAWN_TICK, alone(view(230, 0, { canSee: (x: number) => x < 0 })));
     for (const car of npc.cars) {
       if (!ids.includes(car.id)) continue;
       const { x, z } = carPose(graph, car);
@@ -187,14 +188,14 @@ describe("NPC simulation", () => {
 
   it("spawns nobody where the ring holds no slots", () => {
     const simulation = createNpcSimulation(graph, { seed: 3 });
-    simulation.step(1, view(50_000, 50_000));
+    simulation.step(1, alone(view(50_000, 50_000)));
     expect([simulation.cars.length, simulation.pedestrians.length]).toEqual([0, 0]);
   });
 
   it("tells how far its random numbers are, those of the cars apart from those of the people", () => {
     const npc = createNpcSimulation(graph, { seed: 4 });
     expect(npc.random).toEqual({ cars: 4, people: mixSeed(4, 26) });
-    npc.step(1 / 60, view());
+    npc.step(1 / 60, alone(view()));
     const { cars, people } = npc.random;
     expect(cars).not.toBe(4);
     expect(people).not.toBe(mixSeed(4, 26));
@@ -203,7 +204,7 @@ describe("NPC simulation", () => {
   it("is deterministic for a seed", () => {
     const states = [4, 4, 5].map((seed) => {
       const npc = createNpcSimulation(graph, { seed });
-      for (let i = 0; i < 300; i++) npc.step(1 / 60, view(i, 0));
+      for (let i = 0; i < 300; i++) npc.step(1 / 60, alone(view(i, 0)));
       return JSON.stringify([npc.cars, npc.pedestrians]);
     });
     expect(states[0]).toBe(states[1]);
@@ -212,7 +213,7 @@ describe("NPC simulation", () => {
 
   it("does not spawn people inside buildings", () => {
     const npc = createNpcSimulation(graph, { seed: 4, insideFootprint: (x) => x > 0 });
-    npc.step(1 / 60, view());
+    npc.step(1 / 60, alone(view()));
     expect(npc.pedestrians.length).toBeGreaterThan(0);
     for (const person of npc.pedestrians) {
       expect(pedestrianPose(graph.walk, person).x).toBeLessThanOrEqual(0);
@@ -221,7 +222,7 @@ describe("NPC simulation", () => {
 
   it("makes NPC cars an obstacle for the player's car and reports a crash", () => {
     const npc = createNpcSimulation(graph, { seed: 4 });
-    npc.step(1 / 60, view());
+    npc.step(1 / 60, alone(view()));
     const [target] = npc.cars;
     if (!target) throw new Error("no car");
     const pose = carPose(graph, target);
@@ -257,7 +258,7 @@ describe("NPC simulation", () => {
 
   it("keeps the walker out of NPC cars", () => {
     const npc = createNpcSimulation(graph, { seed: 4 });
-    npc.step(1 / 60, view());
+    npc.step(1 / 60, alone(view()));
     const [target] = npc.cars;
     if (!target) throw new Error("no car");
     const pose = carPose(graph, target);
@@ -267,33 +268,33 @@ describe("NPC simulation", () => {
 
   it("lets cars brake for the walker and the player's car", () => {
     const npc = createNpcSimulation(graph, { seed: 4 });
-    npc.step(1 / 60, view());
+    npc.step(1 / 60, alone(view()));
     const [target] = npc.cars;
     if (!target) throw new Error("no car");
     // Stand 12 m ahead of the first car, on its lane, for 10 s.
     const ahead = carPose(graph, { ...target, s: target.s + 12 });
     for (let i = 0; i < 600; i++) {
-      npc.step(1 / 60, view(ahead.x, ahead.z, { walker: { x: ahead.x, z: ahead.z } }));
+      npc.step(1 / 60, alone(view(ahead.x, ahead.z, { walker: { x: ahead.x, z: ahead.z } })));
     }
     const after = carPose(graph, target);
     expect(Math.hypot(after.x - ahead.x, after.z - ahead.z)).toBeGreaterThan(2);
     const car = { x: ahead.x, z: ahead.z, heading: 0, speed: 0 };
-    for (let i = 0; i < 60; i++) npc.step(1 / 60, view(ahead.x, ahead.z, { car }));
+    for (let i = 0; i < 60; i++) npc.step(1 / 60, alone(view(ahead.x, ahead.z, { car })));
     expect(target.speed).toBeLessThan(0.1);
   });
 
   it("splits a long frame into short steps", () => {
     const npc = createNpcSimulation(graph, { seed: 4 });
-    npc.step(1 / 60, view());
+    npc.step(1 / 60, alone(view()));
     const [target] = npc.cars;
     const s = target?.s ?? 0;
-    npc.step(0.5, view());
+    npc.step(0.5, alone(view()));
     expect(target?.s).toBeGreaterThan(s);
   });
 
   it("removes a car by its id", () => {
     const npc = createNpcSimulation(graph, { seed: 4 });
-    npc.step(1 / 60, view());
+    npc.step(1 / 60, alone(view()));
     const [first, second] = npc.cars;
     const count = npc.cars.length;
     npc.removeCar(first?.id ?? -1);
@@ -306,7 +307,7 @@ describe("NPC simulation", () => {
 
 it("reports no shout text for an unrecognized line index", () => {
   const npc = createNpcSimulation(graph, { seed: 4 });
-  npc.step(1 / 60, view());
+  npc.step(1 / 60, alone(view()));
   const person = npc.pedestrians[0];
   if (!person) throw new Error("Missing pedestrian");
   person.shouting = 1;
@@ -331,7 +332,7 @@ it("rejects a stale sidewalk spawn if its origin lies inside a building", () => 
     },
   );
   edges.length = 0;
-  npc.step(0, view());
+  npc.step(0, alone(view()));
   expect(positions).toEqual(Array.from({ length: 4 }, () => ({ x: 80, z: 0 })));
   expect(npc.states().pedestrians).toEqual([]);
 });
@@ -351,6 +352,6 @@ it("throws when the cached traffic spawn refers to a removed lane", () => {
   const lanes = [...data.lanes];
   const npc = createNpcSimulation({ ...data, lanes });
   lanes.length = 0;
-  expect(() => npc.step(0, view())).toThrow(TypeError);
+  expect(() => npc.step(0, alone(view()))).toThrow(TypeError);
   expect(npc.cars).toEqual([]);
 });

@@ -446,9 +446,9 @@ describe("the mesh of all animals", () => {
     expect([mesh.castShadow, mesh.receiveShadow, mesh.frustumCulled]).toEqual([false, true, false]);
     expect(mesh.material.customProgramCacheKey()).toBe("wild animals");
     expect(mesh.material.vertexColors).toBe(true);
-    update([animal({}), animal({ kind: "wolf" })], EYE);
+    update([animal({}), animal({ kind: "wolf" })], [EYE]);
     expect([mesh.count, mesh.visible]).toEqual([2, true]);
-    update([], EYE);
+    update([], [EYE]);
     expect([mesh.count, mesh.visible]).toEqual([0, false]);
   });
 
@@ -461,7 +461,7 @@ describe("the mesh of all animals", () => {
         animal({ x: 3, z: 4, heading: Math.PI / 2, ...run }),
         animal({ kind: "wolf", x: -5, ...look }),
       ],
-      EYE,
+      [EYE],
     );
     expect(values(mesh, "beastKind", 0)).toEqual([KIND.fawn]);
     expect(values(mesh, "beastKind", 1)).toEqual([KIND.wolf]);
@@ -483,7 +483,7 @@ describe("the mesh of all animals", () => {
 
   it("tips the whole fawn up at the start of a bound", () => {
     const { mesh, update } = createAnimalMesh(1);
-    update([animal({ heading: 1, ...after("fawn", "run", 0.55) })], EYE);
+    update([animal({ heading: 1, ...after("fawn", "run", 0.55) })], [EYE]);
     const nose = new Vector3(0, 0, 1).transformDirection(matrixOf(mesh, 0));
     expect(nose.y).toBeCloseTo(Math.sin(0.12), 5);
     expect(Math.atan2(nose.x, nose.z)).toBeCloseTo(1, 5);
@@ -492,7 +492,7 @@ describe("the mesh of all animals", () => {
   it("uploads only what is drawn", () => {
     const { mesh, update } = createAnimalMesh(26);
     const before = mesh.instanceMatrix.version;
-    update([animal({}), animal({})], EYE);
+    update([animal({}), animal({})], [EYE]);
     expect(mesh.instanceMatrix.version).toBeGreaterThan(before);
     expect(mesh.instanceMatrix.updateRanges).toEqual([{ start: 0, count: 32 }]);
   });
@@ -506,12 +506,19 @@ describe("the mesh of all animals", () => {
       new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
     );
     // The camera looks along -z.
-    update([animal({ z: 20 }), animal({ z: -20 }), animal({ z: -251 })], EYE, frustum);
+    update([animal({ z: 20 }), animal({ z: -20 }), animal({ z: -251 })], [EYE], frustum);
     expect(mesh.count).toBe(1);
     expect(new Vector3().setFromMatrixPosition(matrixOf(mesh, 0)).z).toBe(-20);
-    update([animal({ x: 1 }), animal({ x: 2 }), animal({ x: 3 })], EYE);
+    update([animal({ x: 1 }), animal({ x: 2 }), animal({ x: 3 })], [EYE]);
     expect(mesh.count).toBe(2);
     expect(new Vector3().setFromMatrixPosition(matrixOf(mesh, 1)).x).toBe(2);
+  });
+
+  it("draws what is near one of two players (REQ-104)", () => {
+    const { mesh, update } = createAnimalMesh(3);
+    update([animal({ x: 0 }), animal({ x: 600 }), animal({ x: 1000 })], [EYE, { x: 1000, z: 0 }]);
+    expect([0, 1].map((slot) => matrixOf(mesh, slot).elements[12])).toEqual([0, 1000]);
+    expect(mesh.count).toBe(2);
   });
 
   it("has every pose for both animals", () => {

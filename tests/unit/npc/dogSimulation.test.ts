@@ -4,14 +4,15 @@
 import { describe, expect, it } from "vitest";
 import { dogOf, dogPlaces } from "../../../src/npc/dogWalkers";
 import { pedestrianPose, writeDogHome, type Pedestrian } from "../../../src/npc/pedestrians";
-import { createNpcSimulation, type NpcOptions, type NpcView } from "../../../src/npc/simulation";
+import { createNpcSimulation, type NpcOptions } from "../../../src/npc/simulation";
 import { PEDESTRIAN_RING } from "../../../src/npc/spawn";
 import type { FenceBetween } from "../../../src/street/fenceBetween";
+import { alone, type ViewOfOne } from "./alone";
 import { graphOf, lane, town } from "./fixtures";
 
 const graph = town();
 const DT = 1 / 30;
-const view = (x = 0, z = 0, change: Partial<NpcView> = {}): NpcView => ({ x, z, ...change });
+const view = (x = 0, z = 0, change: Partial<ViewOfOne> = {}): ViewOfOne => ({ x, z, ...change });
 const noFence: FenceBetween = () => false;
 const crowd = (target: number, change: NpcOptions = {}) =>
   createNpcSimulation(graph, {
@@ -28,7 +29,7 @@ const person = ({ id, edge, t, forward, speed, side, look, mate }: Pedestrian) =
 describe("dogs in the crowd (REQ-087)", () => {
   it("has none without the fences: the game before the street life", () => {
     const npc = crowd(150);
-    npc.step(0, view());
+    npc.step(0, alone(view()));
     expect(withDogs(npc.pedestrians)).toEqual([]);
     expect(npc.states().pedestrians.some((one) => "dog" in one)).toBe(false);
   });
@@ -37,7 +38,7 @@ describe("dogs in the crowd (REQ-087)", () => {
     for (const seed of [1, 2, 3]) {
       const [before, after] = [{ seed }, { seed, fenceBetween: noFence }].map((change) => {
         const npc = crowd(150, change);
-        npc.step(0, view());
+        npc.step(0, alone(view()));
         return { people: npc.pedestrians.map(person), cars: npc.cars, npc };
       });
       expect(after?.people).toEqual(before?.people);
@@ -48,7 +49,7 @@ describe("dogs in the crowd (REQ-087)", () => {
 
   it("gives dogs only to people who start alone, all three breeds in turn", () => {
     const npc = crowd(176, { fenceBetween: noFence });
-    npc.step(0, view());
+    npc.step(0, alone(view()));
     const mates = new Set(npc.pedestrians.map(({ mate }) => mate));
     const owners = withDogs(npc.pedestrians);
     expect(owners.some((one) => one.mate ?? mates.has(one))).toBe(false);
@@ -78,7 +79,7 @@ describe("dogs in the crowd (REQ-087)", () => {
         return true;
       },
     });
-    npc.step(0, view());
+    npc.step(0, alone(view()));
     expect(withDogs(npc.pedestrians)).toEqual([]);
     expect(new Set(asked)).toEqual(new Set(["built"]));
   });
@@ -89,13 +90,13 @@ describe("dogs in the crowd (REQ-087)", () => {
     // A long thing with its near side 40 cm to the east of the middle.
     const thing = { x: 0.45, z: -400, heading: 0, halfLength: 400, halfWidth: 0.05 };
     /** The people with a dog who walk south, and how far to the east their dogs are. */
-    const southwards = (lying: NpcView["lying"]) => {
+    const southwards = (lying: ViewOfOne["lying"]) => {
       const found = Array.from({ length: 40 }, (_, seed) => {
         const npc = createNpcSimulation(path, {
           ...{ seed, fenceBetween: noFence },
           pedestrianRing: { ...PEDESTRIAN_RING, target: 60 },
         });
-        npc.step(0, view(100, -400, { lying }));
+        npc.step(0, alone(view(100, -400, { lying })));
         return npc.pedestrians.filter(({ forward }) => !forward);
       }).flat();
       const at = { x: 0, z: 0 };
@@ -116,7 +117,7 @@ describe("dogs in the crowd (REQ-087)", () => {
     const npc = crowd(10, { fenceBetween: noFence });
     let most = 0;
     for (let i = 0; i < 400; i++) {
-      npc.step(0.25, view(10 * i - 2000, 0));
+      npc.step(0.25, alone(view(10 * i - 2000, 0)));
       most = Math.max(most, withDogs(npc.pedestrians).length);
     }
     expect(most).toBe(dogPlaces(10));
@@ -138,7 +139,7 @@ describe("dogs in the crowd (REQ-087)", () => {
     });
     let [owners, others] = [0, 0];
     for (let i = 0; i < 120 / DT; i++) {
-      npc.step(DT, view(0, 100));
+      npc.step(DT, alone(view(0, 100)));
       for (const one of npc.pedestrians) {
         if (one.edge !== 1) continue;
         if (one.dog > 0) owners++;
@@ -170,7 +171,7 @@ describe("dogs in the crowd (REQ-087)", () => {
         carRing: { min: 0, max: 400, despawn: 900, target: 1 },
         pedestrianRing: { min: 0, max: 400, despawn: 900, target: 1 },
       });
-      npc.step(0, view(0, -200));
+      npc.step(0, alone(view(0, -200)));
       const [car, one] = [npc.cars[0], npc.pedestrians[0]];
       if (!car || !one) throw new Error("nobody there");
       Object.assign(car, { s: 100, speed: 8 });
@@ -179,7 +180,7 @@ describe("dogs in the crowd (REQ-087)", () => {
       expect(pedestrianPose(road.walk, one).x).toBeCloseTo(1.75, 9);
       let least = Infinity;
       for (let i = 0; i < 12 / DT; i++) {
-        npc.step(DT, view(0, -200));
+        npc.step(DT, alone(view(0, -200)));
         least = Math.min(least, car.speed, npc.cars[0]?.speed ?? 0);
       }
       return least;

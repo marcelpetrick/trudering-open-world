@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import { redHatchback } from "../../../src/car/spec";
 import { FLIGHT_STEP } from "../../../src/cars/flight";
 import { driverWords } from "../../../src/npc/drivers";
-import { createNpcSimulation, TAKE_SPEED, type NpcView } from "../../../src/npc/simulation";
+import { createNpcSimulation, TAKE_SPEED } from "../../../src/npc/simulation";
+import { ONE, alone, type ViewOfOne } from "./alone";
 import { hitAt, straight } from "./fixtures";
 
 const none = { min: 0, max: 1, despawn: 200, target: 0 };
@@ -17,10 +18,10 @@ function street(target = 1) {
     // Without a voice nobody notes what is said.
     onShout: () => undefined,
   });
-  let view: NpcView = { x: 0, z: 30, canSee: () => true };
+  let view: ViewOfOne = { x: 0, z: 30, canSee: () => true };
   const run = (seconds: number, each: () => void = () => undefined) => {
     for (let t = 0; t < seconds - 1e-9; t += FLIGHT_STEP) {
-      npc.step(FLIGHT_STEP, view);
+      npc.step(FLIGHT_STEP, alone(view));
       each();
     }
   };
@@ -33,7 +34,7 @@ function street(target = 1) {
     return at;
   };
   const offers = (reach = 6) => npc.takeable(place().x, place().z, reach);
-  return { npc, car, run, place, offers, look: (next: NpcView) => (view = next) };
+  return { npc, car, run, place, offers, look: (next: ViewOfOne) => (view = next) };
 }
 
 /** The car stands, and the player has it. */
@@ -62,8 +63,8 @@ describe("REQ-098 a car of the traffic", () => {
     const { npc, car, run, offer, place, look } = stopped();
     const before = place();
     look({ x: before.x + 3, z: before.z, canSee: () => true });
-    npc.rob(offer.id, offer.box);
-    npc.rob(offer.id, offer.box);
+    npc.rob(offer.id, offer.box, ONE);
+    npc.rob(offer.id, offer.box, ONE);
     run(4);
     expect(npc.aftermath.isOut(car.id)).toBe(true);
     expect(place()).toMatchObject({ x: before.x, z: before.z, speed: 0 });
@@ -77,7 +78,7 @@ describe("REQ-098 a car of the traffic", () => {
 
   it("is gone from the traffic once it is taken, and its driver goes home when nobody looks", () => {
     const { npc, car, run, offer, look } = stopped();
-    npc.rob(offer.id, offer.box);
+    npc.rob(offer.id, offer.box, ONE);
     run(3);
     npc.takeCar(car.id);
     expect(npc.cars.map(({ id }) => id)).not.toContain(car.id);
@@ -99,11 +100,11 @@ describe("REQ-098 a car of the traffic", () => {
       carRing: { min: 20, max: 150, despawn: 3000, target: 2 },
       pedestrianRing: none,
     });
-    const view: NpcView = { x: 0, z: 30, canSee: () => true };
+    const view: ViewOfOne = { x: 0, z: 30, canSee: () => true };
     const run = (seconds: number, each: () => void = () => undefined) => {
       for (let t = 0; t < seconds - 1e-9; t += FLIGHT_STEP) {
         each();
-        npc.step(FLIGHT_STEP, view);
+        npc.step(FLIGHT_STEP, alone(view));
       }
     };
     run(FLIGHT_STEP);
@@ -117,7 +118,7 @@ describe("REQ-098 a car of the traffic", () => {
     expect(zOf(behind.id)).toBeGreaterThan(place + 4);
     const [offer] = npc.takeable(0, place, 12).filter(({ id }) => id === front.id);
     if (!offer) throw new Error("no car to take");
-    npc.rob(offer.id, offer.box);
+    npc.rob(offer.id, offer.box, ONE);
     run(3);
     npc.takeCar(offer.id);
     run(20);
@@ -126,10 +127,10 @@ describe("REQ-098 a car of the traffic", () => {
 
   it("drives on at once when its driver is not out yet", () => {
     const { npc, car, run, offer, place } = stopped();
-    npc.rob(offer.id, offer.box);
+    npc.rob(offer.id, offer.box, ONE);
     run(0.2);
     expect(npc.aftermath.isOut(car.id)).toBe(false);
-    npc.letGo(car.id);
+    npc.letGo(car.id, ONE);
     const from = place();
     run(10);
     expect(npc.states().drivers).toEqual([]);
@@ -138,8 +139,8 @@ describe("REQ-098 a car of the traffic", () => {
 
   it("drives on when the player lets go before the driver has even heard of it", () => {
     const { npc, car, run, offer, place } = stopped();
-    npc.rob(offer.id, offer.box);
-    npc.letGo(car.id);
+    npc.rob(offer.id, offer.box, ONE);
+    npc.letGo(car.id, ONE);
     expect(npc.aftermath.isTaken(car.id)).toBe(false);
     const from = place();
     run(10);
@@ -147,11 +148,30 @@ describe("REQ-098 a car of the traffic", () => {
     expect(Math.hypot(place().x - from.x, place().z - from.z)).toBeGreaterThan(20);
   });
 
+  it("belongs to the player who got the driver out, not to the next one (REQ-104)", () => {
+    const [red, blue] = [{ id: 0 }, { id: 1 }];
+    for (const [first, second] of [
+      [red, blue],
+      [blue, red],
+    ] as const) {
+      const { npc, car, run, offer } = stopped();
+      expect(npc.rob(offer.id, offer.box, first)).toBe(true);
+      expect(npc.rob(offer.id, offer.box, second)).toBe(false);
+      expect(npc.rob(offer.id, offer.box, first)).toBe(true);
+      run(3);
+      // The other one goes away: the driver stays out.
+      npc.letGo(car.id, second);
+      expect([npc.aftermath.isTaken(car.id), npc.aftermath.isOut(car.id)]).toEqual([true, true]);
+      npc.letGo(car.id, first);
+      expect(npc.aftermath.isTaken(car.id)).toBe(false);
+    }
+  });
+
   it("drives on with its driver when the player goes away", () => {
     const { npc, car, run, offer, place } = stopped();
-    npc.rob(offer.id, offer.box);
+    npc.rob(offer.id, offer.box, ONE);
     run(3);
-    npc.letGo(car.id);
+    npc.letGo(car.id, ONE);
     const from = place();
     run(40);
     expect(npc.states().drivers).toEqual([]);
@@ -163,10 +183,16 @@ describe("REQ-098 a hit car", () => {
   const hitAtSpeed = (kmh: number) => {
     const scene = street();
     const { x, z } = scene.place();
-    scene.npc.throwCar(scene.car, 0, {
-      ...hitAt([x, z + 2.2], [0, 1], kmh),
-      mass: redHatchback.mass,
-    });
+    scene.npc.throwCar(
+      scene.car,
+      0,
+      {
+        ...hitAt([x, z + 2.2], [0, 1], kmh),
+        mass: redHatchback.mass,
+      },
+      true,
+      ONE,
+    );
     let body = scene.npc.wrecks[0]?.body;
     scene.run(5, () => (body = scene.npc.wrecks[0]?.body ?? body));
     if (!body) throw new Error("no wreck");
@@ -189,7 +215,7 @@ describe("REQ-098 a hit car", () => {
     expect([driver.stage, npc.aftermath.isOut(car.id)]).toEqual(["look", true]);
     const complaints = () => npc.events.filter(({ kind }) => kind === "complain").length;
     const before = complaints();
-    npc.rob(offer.id, offer.box);
+    npc.rob(offer.id, offer.box, ONE);
     // The same person, where they stood, among those whose car is gone.
     expect(npc.aftermath.driverOf(car.id)).toBe(driver);
     expect(npc.aftermath.drivers).toEqual([driver]);

@@ -18,6 +18,7 @@ import {
 import { signalGroups } from "../../../src/street/approaches";
 import { carAspect } from "../../../src/street/signals";
 import { loadRealWorld } from "../police/realWorld";
+import { alone } from "./alone";
 import { graphOf, lane } from "./fixtures";
 
 const DT = 1 / 30;
@@ -643,7 +644,7 @@ describe("a new car (REQ-026)", () => {
     ]);
     const rooms = Array.from({ length: 12 }, (_, seed) => {
       const npc = createNpcSimulation(graph, { seed, carRing: { ...CAR_RING, target: 1 } });
-      npc.step(DT, { x: 0, z: 0 });
+      npc.step(DT, alone({ x: 0, z: 0 }));
       return npc.states().cars[0]?.room ?? 0;
     });
     expect(Math.min(...rooms)).toBeGreaterThan(19);
@@ -680,7 +681,7 @@ describe("traffic on the shipped map (REQ-026)", () => {
       let longest = 0;
       for (let i = 0; i < 6 * 60 * 30; i++) {
         now = i * DT;
-        npc.step(DT, { x, z });
+        npc.step(DT, alone({ x, z }));
         for (const { id, speed } of npc.cars) {
           const time = speed < 0.1 ? (stood.get(id) ?? 0) + DT : 0;
           stood.set(id, time);
@@ -712,7 +713,7 @@ describe("traffic on the shipped map (REQ-026)", () => {
     for (let i = 0; i < 2 * 60 * 30; i++) {
       now = i * DT;
       const before = new Map(npc.cars.map(({ id, lane, reserved }) => [id, { lane, reserved }]));
-      npc.step(DT, { x: 164, z: -311 });
+      npc.step(DT, alone({ x: 164, z: -311 }));
       for (const { id, lane, variant } of npc.cars) {
         const was = before.get(id);
         if (!was || was.lane === lane || laneOf(was.lane).junction) continue;

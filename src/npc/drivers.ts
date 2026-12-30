@@ -15,6 +15,7 @@ import {
   type Velocity,
 } from "../cars/collision";
 import type { Pose } from "./graph";
+import type { Who } from "./share";
 
 interface XZ {
   readonly x: number;
@@ -43,6 +44,8 @@ export interface DriverCar {
  * most once in a crash. The driver sets `yelled` and `looked`, aftermath.ts the rest.
  */
 export interface CrashMemory {
+  /** REQ-104: the player who drove, or who takes the car. */
+  readonly who: Who;
   /** The player drove into the rear end. */
   readonly rear: boolean;
   /** The driver knows the player from an earlier crash. */
@@ -98,6 +101,8 @@ export interface DriverCue {
   readonly driver: Driver;
   readonly rear: boolean;
   readonly again: boolean;
+  /** REQ-104: the player whom it is about; undefined when no player had a part in it. */
+  readonly who: Who | undefined;
 }
 
 export interface DriverWorld {
@@ -107,8 +112,11 @@ export interface DriverWorld {
   readonly inside: (x: number, z: number) => boolean;
   /** The railings of bridges, which stop a walker (A-66). */
   readonly railings?: readonly Box[] | undefined;
-  /** The walker or the vehicle of the player. Without it nobody yells at them. */
-  readonly player?: XZ | undefined;
+  /**
+   * The walker or the vehicle of this player, or of the nearest one to a place. Without it nobody yells
+   * at them.
+   */
+  readonly playerFor?: ((who: Who | undefined, at: Pose) => XZ | undefined) | undefined;
 }
 
 /**
@@ -378,15 +386,21 @@ export function createDrivers() {
     const seconds = kind === "yell" ? YELL_SECONDS : SAY_SECONDS;
     const line = driverLine(driver.id, said, taken);
     Object.assign(driver, { said, line, silent: 0, shouting: seconds, waving: seconds });
-    cues.push({ kind, driver, rear: crash?.rear ?? false, again: crash?.again ?? false });
+    cues.push({
+      kind,
+      driver,
+      rear: crash?.rear ?? false,
+      again: crash?.again ?? false,
+      who: crash?.who,
+    });
   }
 
   /** REQ-088: they yell once in a crash. If the player is too far away then, they leave it out. */
-  function yell(driver: Driver, car: DriverCar, { player }: DriverWorld) {
+  function yell(driver: Driver, car: DriverCar, { playerFor }: DriverWorld) {
     const { crash } = car;
     if (!crash || crash.yelled) return;
     crash.yelled = true;
-    if (!isNear(driver, player)) return;
+    if (!isNear(driver, playerFor?.(crash.who, driver))) return;
     seek(driver, "yell");
     driver.pace = 0;
     say(driver, "yell", car);
@@ -428,7 +442,7 @@ export function createDrivers() {
       // What they did is over: they yell and smoke only once.
       seek(driver, "out");
     } else if (driver.stage === "yell" || driver.stage === "smoke") {
-      stand(driver, car, dt, world.player);
+      stand(driver, car, dt, world.playerFor?.(car.crash?.who, driver));
     } else {
       const place =
         driver.stage === "back"
@@ -446,7 +460,7 @@ export function createDrivers() {
       if (!there) near = nearEnd(box, at, place);
       if (driver.stage === "look") {
         // Their car is with the player, wherever that is.
-        const at = car.taken ? (world.player ?? box) : box;
+        const at = car.taken ? (world.playerFor?.(car.crash?.who, driver) ?? box) : box;
         face(driver, Math.atan2(at.x - driver.x, at.z - driver.z), dt);
         if (!there) seek(driver, "out");
         else if (car.drives && car.still && driver.seconds >= LOOK_SECONDS) seek(driver, "back");
@@ -492,8 +506,9 @@ export function createDrivers() {
     if (exit === undefined) {
       // Nobody can get out: they call from inside, and drive on when they can.
       if (drives && driver.seconds >= LOOK_SECONDS) enter(driver, "ready");
-      else if (crash && isNear(driver, world.player) && driver.silent >= ASIDE_EVERY)
-        say(driver, "aside", car);
+      else if (crash && driver.silent >= ASIDE_EVERY) {
+        if (isNear(driver, world.playerFor?.(crash.who, driver))) say(driver, "aside", car);
+      }
       return;
     }
     const place = placeAt(box, exit);
@@ -521,9 +536,13 @@ export function createDrivers() {
      * REQ-088: true while a driver has something to do with a player near them: until they have looked
      * at the damage, and for the time of the cigarette. So long nobody tows the car away.
      */
-    busy(id: number, player: XZ, crash: CrashMemory | undefined): boolean {
+    busy(
+      id: number,
+      playerFor: NonNullable<DriverWorld["playerFor"]>,
+      crash: CrashMemory | undefined,
+    ): boolean {
       const driver = drivers.get(id);
-      if (!driver || !crash || !isNear(driver, player)) return false;
+      if (!driver || !crash || !isNear(driver, playerFor(crash.who, driver))) return false;
       const { stage, seconds } = driver;
       if (stage === "in" || stage === "look") return seconds < LOOK_SECONDS;
       if (stage === "smoke") return seconds < SMOKE_SECONDS;

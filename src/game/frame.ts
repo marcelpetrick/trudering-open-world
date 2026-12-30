@@ -153,8 +153,8 @@ export const STEP_ORDER = [
   { name: "crowsRest", ...CITY, once: true, where: "house" },
   // The tank rolls out of its garage: it waits for everybody above, and the people for it (REQ-105).
   { name: "garage", ...CITY, scenes: false, open: true },
-  // Last of all that moves: they make way for everybody above. Their steps follow with REQ-104.
-  { name: "people", ...CITY, once: true, ...OUTSIDE, section: "npc" },
+  // Last of all that moves: they make way for everybody above.
+  { name: "people", ...CITY, ...OUTSIDE, section: "npc" },
   // The animals flee from everybody above (REQ-092).
   {
     name: "wildlife",
@@ -177,6 +177,9 @@ export const PICTURE_ORDER = [
   // The balloons and their marks, beside the other particles (REQ-096, REQ-097).
   { name: "throws", ...CITY, ...OUTSIDE, scenes: false, section: "throws", open: true },
   { name: "arrival", ...VIEW, where: "house" },
+  // Where this view sees them between two steps. All views share their meshes, so what a view shows
+  // here must be drawn before the next view comes.
+  { name: "people", ...VIEW, ...OUTSIDE, section: "npc" },
   // Before everything that looks through the camera; "steady" takes it back.
   { name: "shake", ...VIEW, ...OUTSIDE },
   { name: "trees", ...CITY, ...OUTSIDE, section: "trees" },

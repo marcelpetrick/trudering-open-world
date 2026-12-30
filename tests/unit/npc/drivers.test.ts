@@ -3,6 +3,7 @@
 // clear of everything and gets in again.
 import { describe, expect, it } from "vitest";
 import { bus } from "../../../src/car/busSpec";
+import { ONE } from "./alone";
 import { graphemes } from "./fixtures";
 import { circleOutOfBox, type Box, type Velocity } from "../../../src/cars/collision";
 import {
@@ -31,6 +32,7 @@ const nowhere = () => false;
 
 /** A crash with the player's vehicle that nobody has spoken of yet (REQ-088). */
 const crashOf = (more: Partial<CrashMemory> = {}): CrashMemory => ({
+  who: ONE,
   ...{ rear: false, again: false, yelled: false, looked: false, smoked: false },
   ...more,
 });
@@ -53,7 +55,7 @@ function scene(
       for (const { kind, rear, again, driver } of drivers.step(DT, [now], {
         boxes,
         inside,
-        player,
+        playerFor: () => player,
       })) {
         expect(driver.id).toBe(7);
         cues.push({ kind, rear, again, at: time });
@@ -595,10 +597,10 @@ describe("REQ-088 the driver of a car that the player hit", () => {
     for (let t = 0; t < 40 && !drivers.ready(7); t += DT) {
       run(DT);
       const stage = drivers.of(7)?.stage ?? "";
-      const now = `${stage} ${drivers.busy(7, near, memory)}`;
+      const now = `${stage} ${drivers.busy(7, () => near, memory)}`;
       if (now !== before) stages.push(now);
       before = now;
-      expect(drivers.busy(7, far, memory)).toBe(false);
+      expect(drivers.busy(7, () => far, memory)).toBe(false);
       expect(drivers.isOut(7)).toBe(!["in", "ready"].includes(stage));
     }
     expect(drivers.isOut(8)).toBe(false);
@@ -610,27 +612,27 @@ describe("REQ-088 the driver of a car that the player hit", () => {
       "back false",
       "ready false",
     ]);
-    expect(drivers.busy(8, near, memory)).toBe(false);
+    expect(drivers.busy(8, () => near, memory)).toBe(false);
     // A broken car can go once they have looked long enough, and after the cigarette.
     const broken = scene(hit({}, { drives: false }), nowhere, near);
     broken.run(GET_OUT_SECONDS + YELL_SECONDS + 8);
-    expect(broken.drivers.busy(7, near, memory)).toBe(true);
+    expect(broken.drivers.busy(7, () => near, memory)).toBe(true);
     broken.drivers.smoke(7);
     broken.run(SMOKE_SECONDS - 2 * DT);
-    expect(broken.drivers.busy(7, near, memory)).toBe(true);
+    expect(broken.drivers.busy(7, () => near, memory)).toBe(true);
     broken.run(3 * DT);
-    expect(broken.drivers.busy(7, near, memory)).toBe(false);
+    expect(broken.drivers.busy(7, () => near, memory)).toBe(false);
     broken.run(SMOKE_END);
-    expect(broken.drivers.busy(7, near, memory)).toBe(false);
+    expect(broken.drivers.busy(7, () => near, memory)).toBe(false);
     // Another car hit this one: nobody waits for its driver.
     const chain = scene(car, nowhere, near);
     chain.run(GET_OUT_SECONDS + 1);
-    expect(chain.drivers.busy(7, near, undefined)).toBe(false);
+    expect(chain.drivers.busy(7, () => near, undefined)).toBe(false);
     // Nobody can get out: the car does not wait for ever.
     const shut = scene(hit({}, { drives: false }), () => true, near);
     shut.run(LOOK_SECONDS - DT);
-    expect(shut.drivers.busy(7, near, memory)).toBe(true);
+    expect(shut.drivers.busy(7, () => near, memory)).toBe(true);
     shut.run(2 * DT);
-    expect(shut.drivers.busy(7, near, memory)).toBe(false);
+    expect(shut.drivers.busy(7, () => near, memory)).toBe(false);
   });
 });

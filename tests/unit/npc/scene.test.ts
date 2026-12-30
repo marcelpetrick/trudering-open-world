@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-026, REQ-080: the people and the traffic in the game: a new layer after an error, and the late
 // parts that attach to each one.
+import { redHatchback } from "../../../src/car/spec";
 import { Scene } from "three";
 import { describe, expect, it, vi } from "vitest";
 import { createParts, RESTARTS } from "../../../src/guard/parts";
@@ -8,6 +9,7 @@ import { peopleNow } from "../../../src/missions/people";
 import { createNpcLayer } from "../../../src/npc";
 import { createLayerPlace } from "../../../src/npc/layerPlace";
 import { createPeopleScene, type People } from "../../../src/npc/scene";
+import { ONE, alone } from "./alone";
 import { town } from "./fixtures";
 
 /** The people of a small town. `fail` ends the layer of now, as an error in the middle of a step. */
@@ -21,7 +23,7 @@ function crowd(graph: ReturnType<typeof town> | undefined = town()) {
   const people = createPeopleScene({ guard: parts, place, graph, make });
   const fail = () => {
     parts.breakNext("people");
-    people.now?.landOn(-1, [0, 0], 0);
+    people.now?.landOn(-1, [0, 0], 0, redHatchback, ONE);
   };
   return { scene, parts, make, people, fail, graph };
 }
@@ -60,7 +62,7 @@ describe("REQ-080 the layer of the people", () => {
     const old = people.now as People;
     fail();
     const car = { x: 0, z: 0, heading: 0, speed: 3 };
-    expect(old.collideCar(car)).toBe(car);
+    expect(old.collideCar(car, redHatchback, ONE)).toBe(car);
     expect(() => {
       old.rehearse()();
     }).not.toThrow();
@@ -83,7 +85,7 @@ describe("REQ-026 what the people say about themselves", () => {
   it("is what the simulation of now says", () => {
     const { people, graph } = crowd();
     const { simulation } = people.now as People;
-    simulation.step(1 / 60, { x: 0, z: 0, car: undefined, canSee: () => false });
+    simulation.step(1 / 60, alone({ x: 0, z: 0, car: undefined, canSee: () => false }));
     expect(simulation.cars.length).toBeGreaterThan(0);
     expect(simulation.pedestrians.length).toBeGreaterThan(0);
     expect(people.cars()).toEqual(simulation.carBoxes());

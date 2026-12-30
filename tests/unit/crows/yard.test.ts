@@ -51,9 +51,9 @@ function setup(load?: () => Promise<unknown>) {
 }
 async function atTheCrows(...args: Parameters<typeof setup>) {
   const all = setup(...args);
-  all.yard.look(HERE, HERE);
+  all.yard.look([HERE], HERE);
   await settled();
-  all.yard.look(HERE, HERE);
+  all.yard.look([HERE], HERE);
   return all;
 }
 
@@ -66,19 +66,30 @@ describe("the way to the sports ground (REQ-070)", () => {
     expect(pitchDistance([], HERE)).toBe(Infinity);
   });
 
+  it("is that of the player who is nearer (REQ-104)", async () => {
+    const { yard } = await atTheCrows();
+    for (const from of [
+      [FAR, NEAR],
+      [NEAR, FAR],
+    ]) {
+      yard.look(from, undefined);
+      expect(yard.distance).toBeCloseTo(CROW_RANGE - 0.1, 9);
+    }
+  });
+
   it("loads the crows once, within 250 m, and shows and moves them only there", async () => {
     const { yard, loads, crows, log, run, call } = setup();
-    yard.look(FAR, undefined);
+    yard.look([FAR], undefined);
     expect(loads).not.toHaveBeenCalled();
     expect([yard.distance, yard.crows]).toEqual([undefined, undefined]);
-    yard.look(NEAR, undefined);
+    yard.look([NEAR], undefined);
     // They are still on their way.
     run(DT);
     yard.show(0);
     expect(yard.takeCalls()).toEqual([]);
     expect(yard.distance).toBeUndefined();
     await settled();
-    yard.look(NEAR, undefined);
+    yard.look([NEAR], undefined);
     expect(yard.crows).toBe(crows);
     expect(yard.distance).toBeCloseTo(CROW_RANGE - 0.1, 9);
     run(DT);
@@ -86,14 +97,14 @@ describe("the way to the sports ground (REQ-070)", () => {
     expect(log).toEqual(["step", "show 0.01"]);
     expect(yard.takeCalls()).toEqual([call]);
 
-    yard.look(FAR, undefined);
+    yard.look([FAR], undefined);
     expect(crows.group.visible).toBe(false);
     expect(yard.distance).toBeUndefined();
     run(DT);
     yard.show(0);
     expect(yard.takeCalls()).toEqual([]);
     expect(log).toHaveLength(2);
-    yard.look(NEAR, undefined);
+    yard.look([NEAR], undefined);
     expect(crows.group.visible).toBe(true);
     expect(loads).toHaveBeenCalledTimes(1);
   });
@@ -101,13 +112,13 @@ describe("the way to the sports ground (REQ-070)", () => {
   it("loads one flock when the player leaves and comes back before it is there", async () => {
     let arrive: () => void = () => undefined;
     const { yard, loads, crows } = setup(() => new Promise<void>((done) => (arrive = done)));
-    for (const place of [NEAR, FAR, NEAR, FAR]) yard.look(place, undefined);
+    for (const place of [NEAR, FAR, NEAR, FAR]) yard.look([place], undefined);
     expect(loads).toHaveBeenCalledTimes(1);
     arrive();
     await settled();
-    yard.look(FAR, undefined);
+    yard.look([FAR], undefined);
     expect(crows.group.visible).toBe(false);
-    yard.look(NEAR, undefined);
+    yard.look([NEAR], undefined);
     expect(crows.group.visible).toBe(true);
     expect(loads).toHaveBeenCalledTimes(1);
   });
@@ -119,7 +130,7 @@ describe("the way to the sports ground (REQ-070)", () => {
     expect(there.yard.crows).toBeUndefined();
 
     const early = setup();
-    early.yard.look(HERE, HERE);
+    early.yard.look([HERE], HERE);
     early.yard.close();
     expect(early.free).not.toHaveBeenCalled();
     await settled();
@@ -132,15 +143,15 @@ describe("the way to the sports ground (REQ-070)", () => {
     const { yard, loads, warn } = setup(() =>
       online ? Promise.resolve() : Promise.reject(new Error("offline")),
     );
-    yard.look(HERE, HERE);
+    yard.look([HERE], HERE);
     await settled();
-    yard.look(HERE, HERE);
+    yard.look([HERE], HERE);
     expect(warn).toHaveBeenCalledExactlyOnceWith(new Error("offline"));
     expect(loads).toHaveBeenCalledTimes(1);
     expect(yard.press(false)).toBe(false);
     online = true;
-    yard.look(FAR, undefined);
-    yard.look(HERE, HERE);
+    yard.look([FAR], undefined);
+    yard.look([HERE], HERE);
     await settled();
     expect(yard.crows).toBeDefined();
   });
@@ -167,11 +178,11 @@ describe("the key E on the sports ground (REQ-070)", () => {
   it("is not for the crows while an errand waits for it, or beside the ground", async () => {
     const { yard, run, hands } = await atTheCrows();
     expect(yard.press(true)).toBe(false);
-    yard.look(NEAR, NEAR);
+    yard.look([NEAR], NEAR);
     expect(yard.feeds).toBe(false);
     expect(yard.press(false)).toBe(false);
     // In the car or in the air.
-    yard.look(HERE, undefined);
+    yard.look([HERE], undefined);
     expect(yard.feeds).toBe(false);
     expect(yard.press(false)).toBe(false);
     run(2);
@@ -187,7 +198,7 @@ describe("the key E on the sports ground (REQ-070)", () => {
     const pose = yard.pose(gait);
     expect(pose).not.toBe(gait);
     expect(pose.arms[1].pitch).toBeLessThan(-0.5);
-    yard.look(HERE, undefined);
+    yard.look([HERE], undefined);
     expect(yard.pose(gait)).toBe(gait);
     run(2);
     expect(hands).toEqual([]);

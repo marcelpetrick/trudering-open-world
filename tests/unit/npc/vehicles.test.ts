@@ -17,6 +17,7 @@ import {
 import { MAX_WRECKS } from "../../../src/cars/pileup";
 import { FLAT_HEIGHT, pressed } from "../../../src/cars/press";
 import { createNpcSimulation } from "../../../src/npc/simulation";
+import { ONE, alone, picture } from "./alone";
 import { NEAR_CARS, graphOf, town } from "./fixtures";
 
 const DT = 1 / 30;
@@ -52,7 +53,7 @@ function driveTank(kmh: number, people: Pedestrian[], reverse = false) {
       cars: [],
       pushers: [],
       boxes: [{ ...pose, ...size }],
-      playerCar: { ...pose, ...size },
+      playerCars: [{ ...pose, ...size }],
       onEvent: ({ id }) => fled.add(id),
     });
     for (const someone of people) {
@@ -92,13 +93,14 @@ describe("people and the tank (REQ-031)", () => {
         seed: 4,
         carRing: { min: 0, max: 1, despawn: 200, target: 0 },
       });
-      npc.step(DT, { x: 0, z: 0 });
+      npc.step(DT, alone({ x: 0, z: 0 }));
       const [first] = npc.states().pedestrians;
       if (!first) throw new Error("nobody");
       for (const person of npc.pedestrians) person.speed = 0;
       // Parked 3.2 m along: beside the red car's bumper, under the front of the tank.
       const car = { x: first.x, z: first.z - 3.2, heading: 0, speed: 0 };
-      for (let i = 0; i < 12; i++) npc.step(DT, { x: 0, z: 0, car, ...(vehicle && { vehicle }) });
+      for (let i = 0; i < 12; i++)
+        npc.step(DT, alone({ x: 0, z: 0, car, ...(vehicle && { vehicle }) }));
       const now = npc.states().pedestrians.find(({ id }) => id === first.id);
       return Math.hypot((now?.x ?? 0) - first.x, (now?.z ?? 0) - first.z);
     };
@@ -117,7 +119,7 @@ function above() {
 }
 
 /** A layer with traffic, and a vehicle that drives head-on into car `index` at `kmh`. */
-function ram(vehicle: VehicleSpec | undefined, kmh: number, index = 0, maxWrecks = MAX_WRECKS) {
+function ram(vehicle: VehicleSpec = redHatchback, kmh: number, index = 0, maxWrecks = MAX_WRECKS) {
   const crashes: NpcCrash[] = [];
   const fx: WreckFx[] = [];
   const layer = createNpcLayer(town(), {
@@ -126,19 +128,19 @@ function ram(vehicle: VehicleSpec | undefined, kmh: number, index = 0, maxWrecks
     onCrash: (crash) => crashes.push(crash),
     onWreck: (event) => fx.push(event),
   });
-  layer.update(1 / 60, { x: 0, z: 0 }, above());
+  picture(layer, 1 / 60, { x: 0, z: 0 }, above());
   const box = layer.simulation.carBoxes()[index];
   const target = layer.simulation.cars[index];
   if (!box || !target) throw new Error("no car");
   target.speed = 0;
-  const reach = (vehicle ?? redHatchback).length / 2 + box.halfLength - 0.05;
+  const reach = vehicle.length / 2 + box.halfLength - 0.05;
   const car = {
     x: box.x + reach * Math.sin(box.heading),
     z: box.z + reach * Math.cos(box.heading),
     heading: box.heading + Math.PI,
     speed: kmh / 3.6,
   };
-  return { layer, crashes, fx, car, id: target.id, after: layer.collideCar(car, vehicle) };
+  return { layer, crashes, fx, car, id: target.id, after: layer.collideCar(car, vehicle, ONE) };
 }
 
 describe("traffic cars and the mass of the vehicle", () => {
@@ -173,11 +175,11 @@ describe("traffic cars and the mass of the vehicle", () => {
     expect(fx.map(({ kind }) => kind)).toContain("hit");
     expect(layer.simulation.cars.some((other) => other.id === id)).toBe(false);
     // Once under the hull it is no obstacle for the tank, but one for the others until it is flat.
-    expect(layer.collideCar(after, tank)).toBe(after);
+    expect(layer.collideCar(after, tank, ONE)).toBe(after);
     const [flat] = layer.simulation.wreckBoxes();
     const red = { ...after, x: flat?.x ?? 0, z: flat?.z ?? 0 };
-    expect(layer.collideCar(red)).not.toEqual(red);
-    layer.update(1 / 60, { x: 0, z: 0 }, above());
+    expect(layer.collideCar(red, redHatchback, ONE)).not.toEqual(red);
+    picture(layer, 1 / 60, { x: 0, z: 0 }, above());
     const mesh = layer.object3d.children.find(({ name }) => name === "NPC wreck") as Mesh;
     const highest = () => {
       const points = mesh.geometry.getAttribute("position");
@@ -195,15 +197,15 @@ describe("traffic cars and the mass of the vehicle", () => {
         x: hull.x + (Math.sin(hull.heading) * car.speed) / 60,
         z: hull.z + (Math.cos(hull.heading) * car.speed) / 60,
       };
-      hull = layer.collideCar(hull, tank);
-      layer.update(1 / 60, { x: 0, z: 0 }, above());
+      hull = layer.collideCar(hull, tank, ONE);
+      picture(layer, 1 / 60, { x: 0, z: 0 }, above());
       heights.push(height());
     }
     expect(heights.every((now, i) => i === 0 || now <= (heights[i - 1] as number))).toBe(true);
     expect(height()).toBeLessThan(FLAT_HEIGHT);
     const [under] = layer.simulation.wreckBoxes();
     const over = { ...red, x: under?.x ?? 0, z: under?.z ?? 0 };
-    expect(layer.collideCar(over)).toBe(over);
+    expect(layer.collideCar(over, redHatchback, ONE)).toBe(over);
     expect(highest()).toBeLessThan(FLAT_HEIGHT + 0.03);
     expect(mesh.scale.toArray()).toEqual([1, 1, 1]);
     expect(mesh.position.y).toBeCloseTo(0, 2);
@@ -217,24 +219,24 @@ describe("traffic cars and the mass of the vehicle", () => {
     if (!wreck?.press) throw new Error("no pressed car");
     // The tank already stands in the middle of the car, but the driver still sits in it.
     const on = { ...car, x: wreck.body.x, z: wreck.body.z };
-    layer.collideCar(on, tank);
+    layer.collideCar(on, tank, ONE);
     expect(layer.simulation.aftermath.drivers).toEqual([]);
     expect([wreck.press.version, pressed(wreck.press)]).toEqual([0, 0]);
-    layer.update(1 / 60, { x: 0, z: 0 }, above());
+    picture(layer, 1 / 60, { x: 0, z: 0 }, above());
     expect(layer.simulation.aftermath.drivers).toHaveLength(1);
-    layer.collideCar(on, tank);
+    layer.collideCar(on, tank, ONE);
     expect(pressed(wreck.press)).toBeGreaterThan(0.5);
   });
 
   it("a tank that flies over a car under it does not press it (REQ-082)", () => {
     const { layer, car } = ram(tank, 20);
-    layer.update(1 / 60, { x: 0, z: 0 }, above());
+    picture(layer, 1 / 60, { x: 0, z: 0 }, above());
     const [wreck] = layer.simulation.wrecks;
     if (!wreck?.press) throw new Error("no pressed car");
     const on = { ...car, x: wreck.body.x, z: wreck.body.z };
-    layer.collideCar({ ...on, flight: { above: 3 } }, tank);
+    layer.collideCar({ ...on, flight: { above: 3 } }, tank, ONE);
     expect(wreck.press.version).toBe(0);
-    layer.collideCar({ ...on, flight: { above: 0.5 } }, tank);
+    layer.collideCar({ ...on, flight: { above: 0.5 } }, tank, ONE);
     expect(wreck.press.version).toBe(1);
   });
 
@@ -248,11 +250,11 @@ describe("traffic cars and the mass of the vehicle", () => {
 
   it("rolls over thrown cars, also when the pile-up is full", () => {
     const { layer, car, id } = ram(undefined, 20, 0, 3);
-    for (let i = 0; i < 90; i++) layer.update(1 / 60, { x: 0, z: 0 }, above());
+    for (let i = 0; i < 90; i++) picture(layer, 1 / 60, { x: 0, z: 0 }, above());
     const [wreck] = layer.simulation.wreckBoxes();
     if (!wreck) throw new Error("no wreck");
     const onIt = { ...car, x: wreck.x, z: wreck.z };
-    expect(layer.collideCar(onIt, tank).speed).toBeGreaterThan(0.97 * car.speed);
+    expect(layer.collideCar(onIt, tank, ONE).speed).toBeGreaterThan(0.97 * car.speed);
     expect(layer.simulation.wrecks.map((item) => item.id)).toEqual([id]);
     // More cars than the pile-up holds: no wreck in view goes (REQ-088), the tank never stops, and
     // the car too many stands still on its lane.
@@ -270,7 +272,7 @@ describe("traffic cars and the mass of the vehicle", () => {
       const box = layer.simulation.carBoxes()[index];
       if (!box) throw new Error("no car");
       const over = { x: box.x, z: box.z, heading: 0, speed: 10 };
-      expect(layer.collideCar(over, tank).speed).toBeGreaterThan(9.5);
+      expect(layer.collideCar(over, tank, ONE).speed).toBeGreaterThan(9.5);
     }
     expect(layer.simulation.wrecks.map((item) => item.id)).toEqual(ids.slice(0, 3));
     const last = layer.simulation.cars.find((item) => item.id === ids[3]);
@@ -282,7 +284,7 @@ describe("traffic cars and the mass of the vehicle", () => {
       ...{ heightAt: () => 0, seed: 4 },
       carRing: { min: 0, max: 1, despawn: 200, target: 0 },
     });
-    layer.update(1 / 60, { x: 0, z: 0 }, above());
+    picture(layer, 1 / 60, { x: 0, z: 0 }, above());
     const police = { x: 40, z: 60, heading: 0.4, speed: 5 };
     layer.overrun([police, { ...police, x: 60 }]);
     const [first, second] = layer.simulation.wrecks;
@@ -291,8 +293,8 @@ describe("traffic cars and the mass of the vehicle", () => {
     expect([first?.variant, first?.paint]).toEqual([POLICE_VARIANT, 0xb9bdc1]);
     const hull = { x: 40, z: 60, heading: 0, speed: 5 };
     for (let i = 0; i < 10; i++) {
-      layer.collideCar(hull, tank);
-      layer.update(1 / 60, { x: 0, z: 0 }, above());
+      layer.collideCar(hull, tank, ONE);
+      picture(layer, 1 / 60, { x: 0, z: 0 }, above());
     }
     expect(layer.simulation.aftermath.drivers.map(({ id }) => id)).toContain(-1);
     expect(first?.press && pressed(first.press)).toBeGreaterThan(0.5);
@@ -314,8 +316,8 @@ describe("traffic cars and the mass of the vehicle", () => {
     const alarm = vi.spyOn(layer.simulation, "alarm");
     const [box] = layer.simulation.carBoxes();
     if (!box) throw new Error("no car");
-    layer.collideCar({ x: box.x, z: box.z, heading: 0, speed: 10 }, tank);
+    layer.collideCar({ x: box.x, z: box.z, heading: 0, speed: 10 }, tank, ONE);
     expect(alarm).toHaveBeenCalledTimes(1);
-    expect(layer.collideCar({ x: 9999, z: 9999, heading: 0, speed: 10 }, tank).speed).toBe(10);
+    expect(layer.collideCar({ x: 9999, z: 9999, heading: 0, speed: 10 }, tank, ONE).speed).toBe(10);
   });
 });

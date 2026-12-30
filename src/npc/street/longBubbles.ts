@@ -232,11 +232,15 @@ export function createLongBubbles(canvas: LongCanvas) {
       place();
     },
     /** One step of simulated time: the bubbles follow their speakers, and go when their time is over. */
-    step(dt: number, layout?: Pick<BubbleLayout, "fitFor">) {
+    step(dt: number) {
       if (shown.length === 0) return;
       for (const one of shown) one.left -= dt;
       shown = shown.filter(({ left }) => left > ROUNDING);
-      place(layout);
+      place();
+    },
+    /** REQ-104: puts them where they fit in one view of the picture. */
+    show(layout: Pick<BubbleLayout, "fitFor">) {
+      if (shown.length > 0) place(layout);
     },
     dispose() {
       mesh.geometry.dispose();

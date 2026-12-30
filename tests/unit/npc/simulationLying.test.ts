@@ -8,6 +8,7 @@ import { PERSON_RADIUS, pedestrianPose } from "../../../src/npc/pedestrians";
 import type { WreckEvent } from "../../../src/cars/pileup";
 import { createNpcSimulation, type NpcOptions } from "../../../src/npc/simulation";
 import { BLOCKED_PASS_SECONDS, halfLength, type TrafficCar } from "../../../src/npc/traffic";
+import { alone } from "./alone";
 import { graphOf, lane, straight, town } from "./fixtures";
 
 const DT = 1 / 30;
@@ -23,19 +24,19 @@ describe("what lies on the street (REQ-059)", () => {
       carRing: { min: 40, max: 150, despawn: 400, target: 1 },
       pedestrianRing: nobody,
     });
-    npc.step(DT, { x: 0, z: -130 });
+    npc.step(DT, alone({ x: 0, z: -130 }));
     const [car] = npc.cars;
     if (!car) throw new Error("no car");
     Object.assign(car, { s: 140, speed: 50 / 3.6 });
     const lying = [trunk(-1.8, -200), trunk(0, -200), trunk(1.8, -200)];
-    npc.step(3 * BLOCKED_PASS_SECONDS + 10, { x: 0, z: -130, lying });
+    npc.step(3 * BLOCKED_PASS_SECONDS + 10, alone({ x: 0, z: -130, lying }));
     expect(car.speed).toBeLessThan(0.1);
     // It stops close before it, and not in it.
     const gap = 200 - 0.4 - (car.s + halfLength(car));
     expect(gap).toBeGreaterThan(1);
     expect(gap).toBeLessThan(4);
     expect(npc.events).toEqual([]);
-    npc.step(8, { x: 0, z: -130, lying: [trunk(6, -200)] });
+    npc.step(8, alone({ x: 0, z: -130, lying: [trunk(6, -200)] }));
     expect(car.s).toBeGreaterThan(200);
   });
 
@@ -54,13 +55,13 @@ describe("what lies on the street (REQ-059)", () => {
       carRing: { min: 40, max: 150, despawn: 400, target: 1 },
       pedestrianRing: nobody,
     });
-    npc.step(DT, { x: 0, z: -130 });
+    npc.step(DT, alone({ x: 0, z: -130 }));
     const [car] = npc.cars;
     if (!car) throw new Error("no car");
     Object.assign(car, { lane: 0, s: 160, speed: 50 / 3.6 });
-    npc.step(BLOCKED_PASS_SECONDS, view);
+    npc.step(BLOCKED_PASS_SECONDS, alone(view));
     expect(car.s).toBeLessThan(200);
-    npc.step(12, view);
+    npc.step(12, alone(view));
     expect(car.s).toBeGreaterThan(205);
     expect(npc.events).toMatchObject([{ kind: "pass", id: car.id }]);
   });
@@ -72,7 +73,7 @@ describe("what lies on the street (REQ-059)", () => {
       pedestrianRing: nobody,
       ...options,
     });
-    npc.step(DT, { x: 0, z: -130 });
+    npc.step(DT, alone({ x: 0, z: -130 }));
     const [car] = npc.cars;
     if (!car) throw new Error("no car");
     Object.assign(car, { s: 200, speed: 0, stalled: 60, variant: 0 });
@@ -81,7 +82,7 @@ describe("what lies on the street (REQ-059)", () => {
     body.vx = vx;
     const box = { ...pose, halfLength: body.halfLength, halfWidth: body.halfWidth };
     const step = (seconds = DT) =>
-      npc.step(seconds, { x: 0, z: -130, lying: [{ ...box, x: body.x, sliding: body }] });
+      npc.step(seconds, alone({ x: 0, z: -130, lying: [{ ...box, x: body.x, sliding: body }] }));
     const touches = () =>
       npc.carBoxes().some((other) => boxContact(bodyBox(body), other) !== undefined);
     return { npc, car, body, step, touches };
@@ -141,11 +142,11 @@ describe("what lies on the street (REQ-059)", () => {
         carRing: { min: 40, max: 150, despawn: 400, target: 1 },
         pedestrianRing: nobody,
       });
-      npc.step(DT, { x: 0, z: -130 });
+      npc.step(DT, alone({ x: 0, z: -130 }));
       Object.assign(npc.cars[0] as TrafficCar, { lane: 0, s: 160, speed: 50 / 3.6 });
       const body = createBody({ x: 0.6, z: -200, heading: 0, speed: vz }, CAR_SHAPES[0], 0);
       const lying = view.lying.map((box) => ({ ...box, sliding: body }));
-      npc.step(BLOCKED_PASS_SECONDS + 9, { ...view, lying });
+      npc.step(BLOCKED_PASS_SECONDS + 9, alone({ ...view, lying }));
       return npc.events.length;
     };
     expect(passes(0)).toBe(1);
@@ -158,21 +159,21 @@ describe("what lies on the street (REQ-059)", () => {
       pedestrianRing: nobody,
     });
     const beside = { ...trunk(0, -130), offStreet: true };
-    npc.step(DT, { x: 0, z: -100, lying: [beside] });
+    npc.step(DT, alone({ x: 0, z: -100, lying: [beside] }));
     const [car] = npc.cars;
     if (!car) throw new Error("it keeps new cars away");
     Object.assign(car, { s: 100, speed: 30 / 3.6 });
-    npc.step(6, { x: 0, z: -100, lying: [beside] });
+    npc.step(6, alone({ x: 0, z: -100, lying: [beside] }));
     expect(car.s).toBeGreaterThan(140);
 
     const graph = town();
     const crowd = createNpcSimulation(graph, { seed: 4 });
-    crowd.step(DT, { x: 0, z: 0 });
+    crowd.step(DT, alone({ x: 0, z: 0 }));
     const [person] = crowd.pedestrians;
     if (!person) throw new Error("no people");
     const here = pedestrianPose(graph.walk, person);
     const onTop = { ...trunk(here.x + 0.2, here.z), offStreet: true };
-    crowd.step(0.3, { x: 0, z: 0, lying: [onTop] });
+    crowd.step(0.3, alone({ x: 0, z: 0, lying: [onTop] }));
     const { x, z } = pedestrianPose(graph.walk, person);
     expect(circleOutOfBox(x, z, PERSON_RADIUS, onTop)).toBeUndefined();
   });
@@ -190,7 +191,7 @@ describe("what lies on the street (REQ-059)", () => {
         carRing: nobody,
         pedestrianRing: { min: 20, max: 100, despawn: 200, target: 1 },
       });
-      npc.step(DT, { x: 0, z: 0 });
+      npc.step(DT, alone({ x: 0, z: 0 }));
       const [person] = npc.pedestrians;
       if (!person) throw new Error("no people");
       const here = pedestrianPose(graph.walk, person);
@@ -202,7 +203,7 @@ describe("what lies on the street (REQ-059)", () => {
       while (body.x < here.x + 6) {
         body.x += speed * DT;
         const box = bodyBox(body);
-        npc.step(DT, { x: 0, z: 0, lying: [{ ...box, sliding: body }] });
+        npc.step(DT, alone({ x: 0, z: 0, lying: [{ ...box, sliding: body }] }));
         const { x, z } = pedestrianPose(graph.walk, person);
         const out = circleOutOfBox(x, z, PERSON_RADIUS, box);
         if (out) deepest = Math.max(deepest, Math.hypot(out.x - x, out.z - z));
@@ -217,7 +218,7 @@ describe("what lies on the street (REQ-059)", () => {
         carRing: { min: 20, max: 30, despawn: 200, target: 1 },
         pedestrianRing: nobody,
       });
-      npc.step(DT, { x: 0, z: -100, lying });
+      npc.step(DT, alone({ x: 0, z: -100, lying }));
       return npc.cars.length;
     };
     expect(spawned([])).toBe(1);
@@ -226,12 +227,12 @@ describe("what lies on the street (REQ-059)", () => {
 
     const graph = town();
     const npc = createNpcSimulation(graph, { seed: 4 });
-    npc.step(DT, { x: 0, z: 0 });
+    npc.step(DT, alone({ x: 0, z: 0 }));
     const [person] = npc.pedestrians;
     if (!person) throw new Error("no people");
     const here = pedestrianPose(graph.walk, person);
     const onTop = trunk(here.x + 0.2, here.z);
-    npc.step(0.3, { x: 0, z: 0, lying: [onTop] });
+    npc.step(0.3, alone({ x: 0, z: 0, lying: [onTop] }));
     const moved = pedestrianPose(graph.walk, person);
     expect(circleOutOfBox(moved.x, moved.z, PERSON_RADIUS, onTop)).toBeUndefined();
   });

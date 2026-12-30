@@ -11,6 +11,7 @@ import {
   type TrafficCar,
   type TrafficInput,
 } from "../../../src/npc/traffic";
+import { alone } from "./alone";
 import { NEAR_CARS, graphOf, lane, straight, town } from "./fixtures";
 
 const { main, street, yard } = TRAFFIC_SHARE;
@@ -151,7 +152,7 @@ describe("REQ-026 the cars around a player in the town", () => {
       pedestrianRing: { ...PEDESTRIAN_RING, target: 0 },
     });
     // To the east.
-    npc.step(1 / 60, { x, z, car: { x, z, heading: Math.PI / 2, speed } });
+    npc.step(1 / 60, alone({ x, z, car: { x, z, heading: Math.PI / 2, speed } }));
     return npc.cars.map((car) => {
       const at = carPose(graph, car);
       return { away: Math.hypot(at.x - x, at.z - z), ahead: at.x - x, share: shares[car.lane] };
@@ -236,14 +237,14 @@ describe("REQ-091 which car decides less often", () => {
       ...{ seed: 1, carRing: { ...NEAR_CARS, target: 1 } },
       pedestrianRing: { ...PEDESTRIAN_RING, target: 0 },
     });
-    npc.step(1 / 30, { x: 100, z: -50 });
+    npc.step(1 / 30, alone({ x: 100, z: -50 }));
     const [car] = npc.cars;
     if (!car) throw new Error("no car");
     Object.assign(car, { lane: 0, s: 50, route: [1, 2] }, change);
     const { z } = carPose(graph, car);
     return Array.from({ length: STEPS }, () => {
       const before = car.speed;
-      npc.step(1 / 30, { x: away, z });
+      npc.step(1 / 30, alone({ x: away, z }));
       return car.speed !== before;
     });
   }

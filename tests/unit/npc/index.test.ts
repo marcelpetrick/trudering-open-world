@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { redHatchback } from "../../../src/car/spec";
 import {
   Color,
   InstancedBufferAttribute,
@@ -31,6 +32,7 @@ import { carPose } from "../../../src/npc/traffic";
 import { mostEnd } from "../../../src/cars/crunch";
 import { MAX_DENT } from "../../../src/cars/wreck";
 import type { SlotBuffer } from "../../../src/uploadSlots";
+import { ONE, picture } from "./alone";
 import { NEAR_CARS, town } from "./fixtures";
 
 function compile(material: Material | undefined, base: "standard" | "depth") {
@@ -128,7 +130,7 @@ describe("NPC layer", () => {
     const meshes = children.slice(0, 3);
     expect(meshes.every((mesh) => mesh instanceof InstancedMesh)).toBe(true);
     expect(children.every((mesh) => !mesh.castShadow && !mesh.frustumCulled)).toBe(true);
-    layer.update(1 / 60, { x: 0, z: 0 }, camera());
+    picture(layer, 1 / 60, { x: 0, z: 0 }, camera());
     const people = instanced(meshes)[2];
     const cars = instanced(meshes).slice(0, 2) as InstancedMesh[];
     expect(countOf(cars)).toBeGreaterThan(0);
@@ -152,7 +154,7 @@ describe("NPC layer", () => {
       });
       return [...new Set<SlotBuffer>([instanceMatrix, ...own])];
     };
-    layer.update(1 / 60, { x: 0, z: 0 }, camera());
+    picture(layer, 1 / 60, { x: 0, z: 0 }, camera());
     for (const mesh of meshes) {
       const buffers = buffersOf(mesh);
       expect(buffers).toHaveLength(mesh === meshes[2] ? 7 : 2);
@@ -166,7 +168,7 @@ describe("NPC layer", () => {
     }
     const versions = () => meshes.flatMap((mesh) => buffersOf(mesh).map(({ version }) => version));
     const before = versions();
-    layer.update(1 / 60, { x: 0, z: 0 }, away());
+    picture(layer, 1 / 60, { x: 0, z: 0 }, away());
     expect(meshes.map(({ count }) => count)).toEqual([0, 0, 0]);
     expect(versions()).toEqual(before);
   });
@@ -191,7 +193,7 @@ describe("NPC layer", () => {
 
   it("turns the wheels of the cars that drive, and puts a driver in each (REQ-077)", () => {
     const layer = createNpcLayer(town(), { heightAt: () => 0, seed: 4 });
-    layer.update(0.1, { x: 0, z: 0 }, above());
+    picture(layer, 0.1, { x: 0, z: 0 }, above());
     // From 600 m above all cars are far away.
     const cars = instanced(layer.object3d.children).slice(0, 2) as InstancedMesh[];
     expect(cars.map(({ count }) => count)).toEqual([0, layer.stats.drawnCars]);
@@ -205,7 +207,7 @@ describe("NPC layer", () => {
     expect(far?.getAttribute("instanceLamps").getW(0)).toBe(1);
     // A layer that has not moved yet draws them standing.
     const still = createNpcLayer(town(), { heightAt: () => 0, seed: 4 });
-    still.update(0, { x: 0, z: 0 }, above());
+    picture(still, 0, { x: 0, z: 0 }, above());
     const poses = (still.object3d.children[1] as InstancedMesh).geometry;
     expect(poses.getAttribute("instancePose").getX(0)).toBe(0);
   });
@@ -213,13 +215,17 @@ describe("NPC layer", () => {
   it("reports crashes of the player's car and blocks the walker", () => {
     const onCrash = vi.fn<(crash: NpcCrash) => void>();
     const layer = createNpcLayer(town(), { heightAt: () => 0, seed: 4, onCrash });
-    layer.update(1 / 60, { x: 0, z: 0 }, camera());
+    picture(layer, 1 / 60, { x: 0, z: 0 }, camera());
     const [box] = layer.simulation.carBoxes();
     const id = layer.simulation.cars[0]?.id;
     if (!box) throw new Error("no car");
     const x = box.x + 3.5 * Math.sin(box.heading);
     const z = box.z + 3.5 * Math.cos(box.heading);
-    const car = layer.collideCar({ x, z, heading: box.heading + Math.PI, speed: 8, steerAngle: 0 });
+    const car = layer.collideCar(
+      { x, z, heading: box.heading + Math.PI, speed: 8, steerAngle: 0 },
+      redHatchback,
+      ONE,
+    );
     expect(car.steerAngle).toBe(0);
     expect(onCrash).toHaveBeenCalledTimes(1);
     const crash = onCrash.mock.calls[0]?.[0];
@@ -233,19 +239,23 @@ describe("NPC layer", () => {
     expect(crash.normal[1]).toBeCloseTo(Math.cos(box.heading), 9);
     expect(crash.point[0]).toBeCloseTo(box.x + box.halfLength * Math.sin(box.heading), 9);
     expect(crash.point[1]).toBeCloseTo(box.z + box.halfLength * Math.cos(box.heading), 9);
-    layer.collideCar({ x: 9999, z: 9999, heading: 0, speed: 8 });
+    layer.collideCar({ x: 9999, z: 9999, heading: 0, speed: 8 }, redHatchback, ONE);
     expect(onCrash).toHaveBeenCalledTimes(1);
     // A touch below the crash speed is no crash.
     const [, other] = layer.simulation.carBoxes();
     const standing = layer.simulation.cars[1];
     if (!other || !standing) throw new Error("no second car");
     standing.speed = 0;
-    layer.collideCar({
-      x: other.x + 3.5 * Math.sin(other.heading),
-      z: other.z + 3.5 * Math.cos(other.heading),
-      heading: other.heading + Math.PI,
-      speed: 0.3,
-    });
+    layer.collideCar(
+      {
+        x: other.x + 3.5 * Math.sin(other.heading),
+        z: other.z + 3.5 * Math.cos(other.heading),
+        heading: other.heading + Math.PI,
+        speed: 0.3,
+      },
+      redHatchback,
+      ONE,
+    );
     expect(onCrash).toHaveBeenCalledTimes(1);
     // Below the 5 km/h contact threshold, there is no crash either.
     expect(CRASH_SPEED).toBe(5 / 3.6);
@@ -253,25 +263,29 @@ describe("NPC layer", () => {
     const slow = layer.simulation.cars[2];
     if (!third || !slow) throw new Error("no third car");
     slow.speed = 0;
-    layer.collideCar({
-      x: third.x + 3.5 * Math.sin(third.heading),
-      z: third.z + 3.5 * Math.cos(third.heading),
-      heading: third.heading + Math.PI,
-      speed: 1.38,
-    });
+    layer.collideCar(
+      {
+        x: third.x + 3.5 * Math.sin(third.heading),
+        z: third.z + 3.5 * Math.cos(third.heading),
+        heading: third.heading + Math.PI,
+        speed: 1.38,
+      },
+      redHatchback,
+      ONE,
+    );
     expect(onCrash).toHaveBeenCalledTimes(1);
     expect(layer.stats.wrecks).toBe(1);
     // Without a crash hook a crash is still resolved.
     const quiet = createNpcLayer(town(), { heightAt: () => 0, seed: 4 });
-    quiet.update(1 / 60, { x: 0, z: 0 }, camera());
-    expect(quiet.collideCar({ x, z, heading: box.heading + Math.PI, speed: 8 }).speed).toBeLessThan(
-      8,
-    );
+    picture(quiet, 1 / 60, { x: 0, z: 0 }, camera());
+    expect(
+      quiet.collideCar({ x, z, heading: box.heading + Math.PI, speed: 8 }, redHatchback, ONE).speed,
+    ).toBeLessThan(8);
   });
 
   it("shows the NPC states and events, and raises the alarm after a crash (REQ-028)", () => {
     const layer = createNpcLayer(town(), { heightAt: () => 0, seed: 4 });
-    layer.update(1 / 60, { x: 0, z: 0 }, camera());
+    picture(layer, 1 / 60, { x: 0, z: 0 }, camera());
     expect(layer.stats.states.cars).toHaveLength(layer.stats.cars);
     expect(layer.stats.states.pedestrians).toHaveLength(layer.stats.pedestrians);
     expect(layer.stats.events).toEqual([]);
@@ -280,19 +294,19 @@ describe("NPC layer", () => {
     if (!box) throw new Error("no car");
     const x = box.x + 3.5 * Math.sin(box.heading);
     const z = box.z + 3.5 * Math.cos(box.heading);
-    layer.collideCar({ x, z, heading: box.heading + Math.PI, speed: 8 });
+    layer.collideCar({ x, z, heading: box.heading + Math.PI, speed: 8 }, redHatchback, ONE);
     expect(alarm).toHaveBeenCalledTimes(1);
     const [ax, az] = alarm.mock.calls[0] ?? [];
     expect(Math.hypot((ax ?? 0) - x, (az ?? 0) - z)).toBeLessThan(5);
     // A touch is no crash and raises no alarm.
-    layer.collideCar({ x: 9999, z: 9999, heading: 0, speed: 8 });
+    layer.collideCar({ x: 9999, z: 9999, heading: 0, speed: 8 }, redHatchback, ONE);
     expect(alarm).toHaveBeenCalledTimes(1);
   });
 
   it("raises the right arm of a person who greets the walker (REQ-028)", () => {
     const layer = createNpcLayer(town(), { heightAt: () => 0, seed: 4 });
     const view = above();
-    layer.update(1 / 60, { x: 0, z: 0 }, view);
+    picture(layer, 1 / 60, { x: 0, z: 0 }, view);
     const people = layer.object3d.children[2] as InstancedMesh;
     const walks = people.geometry.getAttribute("instanceWalk");
     const raised = () => Array.from({ length: people.count }, (_, i) => walks.getZ(i));
@@ -300,7 +314,7 @@ describe("NPC layer", () => {
     const person = layer.simulation.states().pedestrians[0];
     if (!person) throw new Error("no person");
     const walker = { x: person.x + 1, z: person.z };
-    for (let i = 0; i < 20; i++) layer.update(1 / 30, { x: 0, z: 0, walker }, view);
+    for (let i = 0; i < 20; i++) picture(layer, 1 / 30, { x: 0, z: 0, walker }, view);
     expect(Math.max(...raised())).toBeGreaterThan(0.5);
     // While greeting, the legs stand still.
     const index = raised().findIndex((value) => value > 0.5);
@@ -311,33 +325,34 @@ describe("NPC layer", () => {
     const onCrash = vi.fn();
     const layer = createNpcLayer(town(), { heightAt: () => 0, seed: 4, onCrash });
     const camera = above();
-    layer.update(1 / 60, { x: 0, z: 0 }, camera);
+    picture(layer, 1 / 60, { x: 0, z: 0 }, camera);
     const target = layer.simulation.cars[0];
     if (!target) throw new Error("no car");
     target.speed = 0;
     const pose = carPose(town(), target);
     // A touch below CRASH_SPEED is no crash: the car stays in its lane and the player keeps
     // the speed the contact leaves.
-    const touch = layer.collideCar(facing(pose, 3.5, CRASH_SPEED - 0.1));
+    const touch = layer.collideCar(facing(pose, 3.5, CRASH_SPEED - 0.1), redHatchback, ONE);
     expect(onCrash).not.toHaveBeenCalled();
     expect(layer.simulation.cars).toContain(target);
     expect(touch.speed).toBeCloseTo(0, 6);
-    layer.update(1, { x: 0, z: 0 }, camera);
+    picture(layer, 1, { x: 0, z: 0 }, camera);
     // The first crash throws the car; later contacts hit it where it lies now.
-    const ram = () => layer.collideCar(facing(layer.simulation.wreckBoxes()[0] ?? pose, 3.5, 8));
+    const ram = () =>
+      layer.collideCar(facing(layer.simulation.wreckBoxes()[0] ?? pose, 3.5, 8), redHatchback, ONE);
     ram();
     expect(layer.simulation.wrecks).toHaveLength(1);
     // Two contact checks in one frame, and a contact again 0.5 s later: one crash.
     ram();
-    layer.update(0.5, { x: 0, z: 0 }, camera);
+    picture(layer, 0.5, { x: 0, z: 0 }, camera);
     ram();
     expect(onCrash).toHaveBeenCalledTimes(1);
     // 0.9 s since the last contact: still the same contact.
-    layer.update(0.9, { x: 0, z: 0 }, camera);
+    picture(layer, 0.9, { x: 0, z: 0 }, camera);
     ram();
     expect(onCrash).toHaveBeenCalledTimes(1);
     // 1 s clear: a new crash.
-    layer.update(1, { x: 0, z: 0 }, camera);
+    picture(layer, 1, { x: 0, z: 0 }, camera);
     ram();
     expect(onCrash).toHaveBeenCalledTimes(2);
   });
@@ -349,14 +364,14 @@ describe("NPC layer", () => {
       ...{ heightAt: () => 2, seed: 4, carRing: NEAR_CARS, onWreck, wall },
     });
     const camera = above();
-    layer.update(1 / 60, { x: 0, z: 0 }, camera);
+    picture(layer, 1 / 60, { x: 0, z: 0 }, camera);
     const drawn = layer.stats.drawnCars;
     const target = layer.simulation.cars[0];
     if (!target) throw new Error("no car");
     // Standing, so that the impact speed is the player's speed alone.
     target.speed = 0;
     const pose = carPose(town(), target);
-    const after = layer.collideCar(facing(pose, 3.5, 6));
+    const after = layer.collideCar(facing(pose, 3.5, 6), redHatchback, ONE);
     // A head-on push through the middle: of 6 m/s the red car (1250 kg) loses 1.15 times the share
     // of the mass of the hit car (REQ-068).
     const { mass } = CAR_SHAPES[target.variant] as (typeof CAR_SHAPES)[number];
@@ -373,7 +388,7 @@ describe("NPC layer", () => {
     expect(
       Math.hypot(onWreck.mock.calls[0]?.[0].vx ?? 0, onWreck.mock.calls[0]?.[0].vz ?? 0),
     ).toBeCloseTo((1.15 * 6 * 1250) / (1250 + mass), 6);
-    layer.update(0.01, { x: 0, z: 0 }, camera);
+    picture(layer, 0.01, { x: 0, z: 0 }, camera);
     // The thrown car left the instanced batch and is its own mesh.
     expect(layer.stats).toMatchObject({ wrecks: 1, drawnCars: drawn - 1 });
     const wreck = wreckOf(layer);
@@ -386,12 +401,12 @@ describe("NPC layer", () => {
     // The hazard lamps blink.
     const lamps = wreck.geometry.getAttribute("instanceLamps");
     expect([lamps.getY(0), lamps.getZ(0)]).toEqual([1, 1]);
-    layer.update(0.4, { x: 0, z: 0 }, camera);
+    picture(layer, 0.4, { x: 0, z: 0 }, camera);
     expect([lamps.getY(0), lamps.getZ(0)]).toEqual([0, 0]);
-    layer.update(0.35, { x: 0, z: 0 }, camera);
+    picture(layer, 0.35, { x: 0, z: 0 }, camera);
     expect([lamps.getY(0), lamps.getZ(0)]).toEqual([1, 1]);
     // It slid away from the player's car, backwards along its lane, and rests.
-    for (let i = 0; i < 30; i++) layer.update(0.1, { x: 0, z: 0 }, camera);
+    for (let i = 0; i < 30; i++) picture(layer, 0.1, { x: 0, z: 0 }, camera);
     const rest = layer.simulation.wrecks[0]?.body;
     if (!rest) throw new Error("no wreck");
     expect(rest.resting).toBe(true);
@@ -414,12 +429,12 @@ describe("NPC layer", () => {
       }).filter(Boolean).length;
     };
     const crashAgain = (speed: number) => {
-      for (let i = 0; i < 25; i++) layer.update(0.1, { x: 0, z: 0 }, camera);
+      for (let i = 0; i < 25; i++) picture(layer, 0.1, { x: 0, z: 0 }, camera);
       const box = layer.simulation.wreckBoxes()[0];
       if (!box) throw new Error("no wreck");
-      layer.collideCar(facing(box, 3.5, speed));
+      layer.collideCar(facing(box, 3.5, speed), redHatchback, ONE);
       // The next picture shows the dent.
-      layer.update(0.01, { x: 0, z: 0 }, camera);
+      picture(layer, 0.01, { x: 0, z: 0 }, camera);
     };
     crashAgain(6);
     const second = largestDent(wreck, target.variant);
@@ -447,10 +462,10 @@ describe("NPC layer", () => {
     ).toBe(true);
     expect(layer.stats.wrecks).toBe(1);
     // At rest and out of view for more than a second: the wreck is gone.
-    for (let i = 0; i < 40; i++) layer.update(0.1, { x: 0, z: 0 }, camera);
-    layer.update(0.6, { x: 0, z: 0 }, away());
+    for (let i = 0; i < 40; i++) picture(layer, 0.1, { x: 0, z: 0 }, camera);
+    picture(layer, 0.6, { x: 0, z: 0 }, away());
     expect(layer.stats.wrecks).toBe(1);
-    layer.update(0.6, { x: 0, z: 0 }, away());
+    picture(layer, 0.6, { x: 0, z: 0 }, away());
     expect(layer.stats.wrecks).toBe(0);
     expect(layer.object3d.children.map(({ name }) => name)).toEqual(LAYER);
   });
@@ -468,19 +483,25 @@ describe("NPC layer", () => {
     const onWreck = vi.fn<(fx: WreckFx) => void>();
     const layer = createNpcLayer(graph, { heightAt: () => 0, seed: 4, onWreck });
     const camera = above();
-    layer.update(1 / 60, { x: 0, z: 0 }, camera);
+    picture(layer, 1 / 60, { x: 0, z: 0 }, camera);
     const target = layer.simulation.cars[0];
     if (!target) throw new Error("no car");
     const { x, z } = carPose(graph, target);
-    const thrown = layer.simulation.throwCar(target, 0, {
-      ...{ point: [x, z], normal: [-1, 0] },
-      ...{ mass: 1250, vx: 0, vz: 0 },
-    });
+    const thrown = layer.simulation.throwCar(
+      target,
+      0,
+      {
+        ...{ point: [x, z], normal: [-1, 0] },
+        ...{ mass: 1250, vx: 0, vz: 0 },
+      },
+      true,
+      ONE,
+    );
     if (!thrown) throw new Error("no wreck");
     const { body } = thrown.wreck;
     Object.assign(body, { qx: 0, qy: 0, qz: 1, qw: 0, y: body.halfHeight, vx: 12, vz: 0 });
 
-    layer.update(1 / 60, { x: 0, z: 0 }, camera);
+    picture(layer, 1 / 60, { x: 0, z: 0 }, camera);
 
     expect(onWreck.mock.calls.map(([fx]) => fx.kind)).toEqual(["thrown", "scrape"]);
     expect(onWreck.mock.calls[1]?.[0]).toMatchObject({
@@ -501,17 +522,17 @@ describe("NPC layer", () => {
       onCrash,
     });
     const camera = above();
-    layer.update(1 / 60, { x: 0, z: 0 }, camera);
+    picture(layer, 1 / 60, { x: 0, z: 0 }, camera);
     const target = layer.simulation.cars[0];
     if (!target) throw new Error("no car");
     target.speed = 0;
-    layer.collideCar(facing(carPose(town(), target), 3.5, 6));
-    for (let i = 0; i < 30; i++) layer.update(0.1, { x: 0, z: 0 }, camera);
+    layer.collideCar(facing(carPose(town(), target), 3.5, 6), redHatchback, ONE);
+    for (let i = 0; i < 30; i++) picture(layer, 0.1, { x: 0, z: 0 }, camera);
     const [wreck] = layer.simulation.wrecks;
     const box = layer.simulation.wreckBoxes()[0];
     if (!wreck || !box) throw new Error("no wreck");
     expect(wreck.body.resting).toBe(true);
-    const after = layer.collideCar(facing(box, 3.5, 1));
+    const after = layer.collideCar(facing(box, 3.5, 1), redHatchback, ONE);
     expect(onCrash).toHaveBeenCalledTimes(1);
     expect(wreck.body.resting).toBe(false);
     // Up to 1 m/s nothing bounces: both go on at one speed (REQ-068).
@@ -528,11 +549,11 @@ describe("NPC layer", () => {
       insideFootprint: () => true,
     });
     const camera = above();
-    layer.update(1 / 60, { x: 0, z: 0 }, camera);
+    picture(layer, 1 / 60, { x: 0, z: 0 }, camera);
     const hits = layer.simulation.cars.slice(0, maxWrecks + 1);
     for (const car of hits) {
       car.speed = 0;
-      layer.collideCar(facing(carPose(town(), car), 3.5, 8));
+      layer.collideCar(facing(carPose(town(), car), 3.5, 8), redHatchback, ONE);
     }
     // No room for the seventh thrown car while all others fly: it stops in its lane for 3 s.
     expect(layer.stats.wrecks).toBe(maxWrecks);
@@ -546,31 +567,31 @@ describe("NPC layer", () => {
     batch?.layers.enable(3);
     if (batch) batch.castShadow = true;
     // The others rest, but in view none of them disappears: it only stalls again.
-    for (let i = 0; i < 30; i++) layer.update(0.1, { x: 0, z: 0 }, camera);
-    layer.collideCar(facing(carPose(town(), last), 3.5, 8));
+    for (let i = 0; i < 30; i++) picture(layer, 0.1, { x: 0, z: 0 }, camera);
+    layer.collideCar(facing(carPose(town(), last), 3.5, 8), redHatchback, ONE);
     expect(layer.simulation.cars).toContain(last);
     // Nobody looks for a moment: a new crash throws it and drops one of them.
-    for (let i = 0; i < 12; i++) layer.update(0.1, { x: 0, z: 0 }, camera);
-    layer.update(0.1, { x: 0, z: 0 }, away());
+    for (let i = 0; i < 12; i++) picture(layer, 0.1, { x: 0, z: 0 }, camera);
+    picture(layer, 0.1, { x: 0, z: 0 }, away());
     expect(layer.stats.wrecks).toBe(maxWrecks);
-    layer.collideCar(facing(carPose(town(), last), 3.5, 8));
+    layer.collideCar(facing(carPose(town(), last), 3.5, 8), redHatchback, ONE);
     expect(layer.stats.wrecks).toBe(maxWrecks);
     expect(layer.simulation.cars).not.toContain(last);
-    layer.update(0.01, { x: 0, z: 0 }, camera);
+    picture(layer, 0.01, { x: 0, z: 0 }, camera);
     const thrown = layer.object3d.children.find(
       (mesh) => mesh.name === "NPC wreck" && mesh.castShadow,
     ) as Mesh;
     expect(thrown.receiveShadow).toBe(true);
     expect(thrown.layers.isEnabled(3)).toBe(true);
     // Far away and out of view, the resting wrecks go.
-    for (let i = 0; i < 30; i++) layer.update(0.1, { x: 5000, z: 0 }, away());
+    for (let i = 0; i < 30; i++) picture(layer, 0.1, { x: 5000, z: 0 }, away());
     expect(layer.stats.wrecks).toBe(0);
   });
 
   it("keeps the bubbles in the picture and off each other (CR-08)", () => {
     const layer = createNpcLayer(town(), { heightAt: () => 1, seed: 4, canvas: fakeCanvas() });
     const view = camera();
-    layer.update(1 / 60, { x: 0, z: 0 }, view);
+    picture(layer, 1 / 60, { x: 0, z: 0 }, view);
     const [first] = layer.simulation.pedestrians;
     if (!first) throw new Error("no people");
     const people = [1, 2].map((id) => ({ ...first, id, shouting: 1, line: id }));
@@ -580,7 +601,7 @@ describe("NPC layer", () => {
     view.position.set(x, 3, z + 10);
     view.lookAt(x - 5.2, 3, z);
     view.updateMatrixWorld();
-    layer.update(0, { x: 0, z: 0 }, view);
+    picture(layer, 0, { x: 0, z: 0 }, view);
     const mesh = layer.object3d.getObjectByName("Speech bubbles") as InstancedMesh;
     expect(mesh.count).toBe(2);
     const [low, high] = [12, 28].map((at) =>
@@ -602,7 +623,7 @@ describe("NPC layer", () => {
       ({ name }) => name === "Speech bubbles",
     ) as InstancedMesh;
     expect(bubbles.name).toBe("Speech bubbles");
-    layer.update(1 / 60, { x: 0, z: 0 }, above());
+    picture(layer, 1 / 60, { x: 0, z: 0 }, above());
     expect([bubbles.count, bubbles.visible, layer.stats.drawnBubbles]).toEqual([0, false, 0]);
     const [person] = layer.simulation.pedestrians;
     if (!person) throw new Error("no people");
@@ -613,7 +634,7 @@ describe("NPC layer", () => {
     near.position.set(there.x + 20, 8, there.z);
     near.lookAt(there.x, 1, there.z);
     near.updateMatrixWorld();
-    layer.update(1 / 30, { x: car.x, z: car.z, car }, near);
+    picture(layer, 1 / 30, { x: car.x, z: car.z, car }, near);
     expect([bubbles.count, bubbles.visible, layer.stats.drawnBubbles]).toEqual([1, true, 1]);
     const pose = pedestrianPose(town().walk, person);
     const matrix = bubbles.instanceMatrix.array;
@@ -621,11 +642,11 @@ describe("NPC layer", () => {
     expect(matrix[13]).toBeCloseTo(1 + BUBBLE_LIFT, 6);
     expect(bubbles.geometry.getAttribute("bubbleRow").getX(0)).toBe(person.line);
     // Out of view, no bubble is drawn.
-    layer.update(1 / 30, { x: car.x, z: car.z }, away());
+    picture(layer, 1 / 30, { x: car.x, z: car.z }, away());
     expect(layer.stats.drawnBubbles).toBe(0);
     // Without a canvas there are no bubbles.
     const plain = createNpcLayer(town(), { heightAt: () => 1, seed: 4 });
-    plain.update(1 / 30, { x: car.x, z: car.z, car }, near);
+    picture(plain, 1 / 30, { x: car.x, z: car.z, car }, near);
     expect(plain.object3d.children.map(({ name }) => name)).toEqual(LAYER);
     expect(plain.stats.drawnBubbles).toBe(0);
   });
@@ -662,7 +683,7 @@ describe("NPC layer", () => {
     const drawn = () => countOf(parked);
     const options = { heightAt, seed: 4, canvas: fakeCanvas() as unknown as BubbleCanvas };
     const layer = createNpcLayer(town(), { ...options, carHost: life.carHost });
-    layer.update(1 / 60, { x: 0, z: 0 }, camera());
+    picture(layer, 1 / 60, { x: 0, z: 0 }, camera());
     expect(drawn()).toBeGreaterThan(1);
     const meshes = [...layer.object3d.children, ...parked] as Mesh<BufferGeometry, Material>[];
     const names = layer.object3d.children.map(({ name }) => name);
@@ -673,7 +694,7 @@ describe("NPC layer", () => {
     expect(names).toContain("Speech bubbles");
     expect(freed.sort()).toEqual([...names, ...names].sort());
     const next = createNpcLayer(town(), { ...options, carHost: life.carHost });
-    next.update(1 / 60, { x: 0, z: 0 }, camera());
+    picture(next, 1 / 60, { x: 0, z: 0 }, camera());
     expect(drawn()).toBeGreaterThan(1);
   });
 
@@ -699,14 +720,14 @@ it("draws a pedestrian with a stale clothing index using the black fallback", ()
   const layer = createNpcLayer(town(), { heightAt: () => 1, seed: 4 });
   const view = { x: 0, z: 0 };
   const camera = above();
-  layer.update(1 / 60, view, camera);
+  picture(layer, 1 / 60, view, camera);
   const person = layer.simulation.pedestrians[0];
   if (!person) throw new Error("Missing pedestrian");
   vi.spyOn(layer.simulation, "pedestrians", "get").mockReturnValue([
     { ...person, look: -1 },
     ...layer.simulation.pedestrians.slice(1),
   ]);
-  layer.update(1 / 60, view, camera);
+  picture(layer, 1 / 60, view, camera);
   const people = instanced(layer.object3d.children)[2];
   expect(people?.count).toBe(100);
   const geometry = people?.geometry as BufferGeometry | undefined;

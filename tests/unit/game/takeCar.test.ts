@@ -17,6 +17,7 @@ import { createPorch, FADE, type PorchPhase } from "../../../src/inside/porch";
 import { FREE_ROAM } from "../../../src/modes/rules";
 import type { NpcSimulation, TakeableCar } from "../../../src/npc/simulation";
 import { POUND } from "../../../src/police/quiz";
+import { ONE } from "../npc/alone";
 import { asVehicle, fakeVehicle, flatGame } from "./flatGame";
 import { lawOf } from "./players";
 
@@ -53,7 +54,7 @@ function setup(more: Partial<TakeOptions> = {}) {
   const simulation = {
     takeable: (x: number, z: number, reach: number) =>
       street.traffic.filter(({ box }) => Math.hypot(box.x - x, box.z - z) < reach),
-    ...{ rob: vi.fn(), letGo: vi.fn() },
+    ...{ rob: vi.fn(() => true), letGo: vi.fn() },
     takeCar: vi.fn((id: number) => {
       street.traffic = street.traffic.filter((car) => car.id !== id);
     }),
@@ -138,7 +139,7 @@ describe("REQ-098 a car of the traffic", () => {
     expect(take.press()).toBe(true);
     // A second press does nothing new.
     expect(take.press()).toBe(true);
-    expect(simulation.rob).toHaveBeenCalledExactlyOnceWith(7, boxAt(NEXT));
+    expect(simulation.rob).toHaveBeenCalledExactlyOnceWith(7, boxAt(NEXT), ONE);
     run(2);
     expect([play.vehicle, take.state.waits, take.offers]).toEqual([own, 7, true]);
     street.out = true;
@@ -185,7 +186,7 @@ describe("REQ-098 a car of the traffic", () => {
       all.run(0.1);
       all.street.out = true;
       all.run(2);
-      expect(all.simulation.letGo).toHaveBeenCalledExactlyOnceWith(7);
+      expect(all.simulation.letGo).toHaveBeenCalledExactlyOnceWith(7, ONE);
       expect([all.play.vehicle, all.take.state.waits]).toEqual([all.own, undefined]);
     },
   );
@@ -196,12 +197,25 @@ describe("REQ-098 a car of the traffic", () => {
     take.press();
     parts.breakNext("taking cars");
     run(0.1);
-    expect(simulation.letGo).toHaveBeenCalledExactlyOnceWith(7);
+    expect(simulation.letGo).toHaveBeenCalledExactlyOnceWith(7, ONE);
     expect([take.state.waits, play.vehicle]).toEqual([undefined, own]);
     take.press();
     street.out = true;
     run(1);
     expect(play.car.x).toBe(NEXT);
+  });
+
+  it("is not waited for while its driver gets out for another player (REQ-104)", () => {
+    const { take, run, queue, street, simulation, play, own } = setup();
+    queue();
+    simulation.rob.mockReturnValueOnce(false);
+    // The key has done its work: nothing else happens with it.
+    expect(take.press()).toBe(true);
+    expect(take.waits).toBe(false);
+    street.out = true;
+    run(1);
+    expect(play.vehicle).toBe(own);
+    expect(simulation.letGo).not.toHaveBeenCalled();
   });
 
   it("is forgotten when the people start anew", () => {
@@ -480,7 +494,7 @@ describe("REQ-098, REQ-065 a door while the driver gets out", () => {
       expect([play.mode.ground, porch.press()]).toEqual(["walk", true]);
       run(0.5);
       expect([porch.phase, play.mode.ground, play.vehicle]).toEqual(["inside", "walk", own]);
-      expect(simulation.letGo).toHaveBeenCalledExactlyOnceWith(7);
+      expect(simulation.letGo).toHaveBeenCalledExactlyOnceWith(7, ONE);
       porch.press();
       run(5);
       expect([porch.phase, play.mode.ground, play.vehicle]).toEqual(["outside", "walk", own]);

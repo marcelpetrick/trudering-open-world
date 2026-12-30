@@ -17,6 +17,7 @@ import { DRIVER_LINES } from "../../../src/npc/drivers";
 import { ELBOW_HEIGHT } from "../../../src/npc/look";
 import { SHOUTS } from "../../../src/npc/shout";
 import { carPose, halfLength } from "../../../src/npc/traffic";
+import { ONE, picture } from "./alone";
 import { hitAt, instanceValues, straight } from "./fixtures";
 
 const DT = 1 / 60;
@@ -46,7 +47,7 @@ function street(options: Partial<NpcLayerOptions> = {}) {
     camera.position.set(x + 15, 12, z + 6);
     camera.lookAt(x, 0, z);
     camera.updateMatrixWorld();
-    layer.update(DT, { x: 0, z: 30 }, camera);
+    picture(layer, DT, { x: 0, z: 30 }, camera);
   };
   const run = (seconds: number) => {
     for (let t = 0; t < seconds - 1e-9; t += DT) step();
@@ -59,7 +60,13 @@ function street(options: Partial<NpcLayerOptions> = {}) {
   const hit = (kmh: number) => {
     const target = layer.simulation.cars.find(({ id }) => id === car.id) ?? car;
     const { x, z } = carPose(graph, target);
-    layer.simulation.throwCar(target, 0, hitAt([x, z + halfLength(target)], [0, 1], kmh));
+    layer.simulation.throwCar(
+      target,
+      0,
+      hitAt([x, z + halfLength(target)], [0, 1], kmh),
+      true,
+      ONE,
+    );
   };
   return { layer, car, run, hit, named, step };
 }
@@ -99,7 +106,7 @@ describe("REQ-068 a crash in the layer", () => {
     eye.lookAt(driver.x, 1, driver.z);
     eye.updateMatrixWorld();
     const drawn = (clear?: number) => {
-      layer.update(0, { x: driver.x, z: driver.z }, eye, clear);
+      picture(layer, 0, { x: driver.x, z: driver.z }, eye, clear);
       return [layer.stats.drawnPedestrians, layer.stats.drawnBubbles];
     };
     expect(drawn()).toEqual([1, 1]);
@@ -179,7 +186,7 @@ describe("REQ-068 a crash in the layer", () => {
     hit(20);
     run(45);
     const left = (dentedPolice: number) => {
-      layer.update(DT, { x: 0, z: 30, dentedPolice }, new PerspectiveCamera());
+      picture(layer, DT, { x: 0, z: 30, dentedPolice }, new PerspectiveCamera());
       return [layer.stats.battered, layer.ownShapes];
     };
     expect(left(OWN_SHAPES - 1)).toEqual([1, 1]);
@@ -198,7 +205,7 @@ describe("REQ-068 a crash in the layer", () => {
     const front = street();
     const pose = carPose(graph, front.car);
     const nose = pose.z - halfLength(front.car);
-    front.layer.simulation.throwCar(front.car, 0, hitAt([pose.x, nose], [0, -1], 80));
+    front.layer.simulation.throwCar(front.car, 0, hitAt([pose.x, nose], [0, -1], 80), true, ONE);
     front.run(1);
     expect(front.layer.stats.steam).toBeGreaterThan(5);
     expect(car.id).toBe(front.car.id);
@@ -211,13 +218,17 @@ describe("REQ-068 a crash in the layer", () => {
     // It drives towards +x into the left side; the nose is turned 40° out of the way.
     const [way, slipAngle, speed] = [Math.PI / 2, (40 * Math.PI) / 180, 60 / 3.6];
     const heading = way + slipAngle;
-    const after = layer.collideCar({
-      x: at.x - 2.6,
-      z: at.z,
-      heading,
-      speed,
-      tyres: { slipAngle },
-    });
+    const after = layer.collideCar(
+      {
+        x: at.x - 2.6,
+        z: at.z,
+        heading,
+        speed,
+        tyres: { slipAngle },
+      },
+      redHatchback,
+      ONE,
+    );
     const [, , hit] = throwCar.mock.calls[0] ?? [];
     expect(hit?.vx).toBeCloseTo(speed, 9);
     expect(hit?.vz).toBeCloseTo(0, 9);
@@ -234,7 +245,7 @@ describe("REQ-068 a crash in the layer", () => {
     const { x, z } = carPose(graph, car);
     expect(layer.simulation.roofs()).toMatchObject([{ kind: "traffic", id: car.id, x, z }]);
     const alarm = vi.spyOn(layer.simulation, "alarm");
-    layer.landOn(car.id, [x, z], 5, { ...redHatchback, mass: 2500 });
+    layer.landOn(car.id, [x, z], 5, { ...redHatchback, mass: 2500 }, ONE);
     const { height, mass } = CAR_SHAPES[car.variant] ?? CAR_SHAPES[0];
     // The heavier the vehicle, the harder the hit (closingFor).
     const speed = closingFor(5, 2500);
@@ -256,7 +267,7 @@ describe("REQ-068 a crash in the layer", () => {
     );
     // Hit once more, it is dented again.
     onWreck.mockClear();
-    layer.landOn(car.id, [x, z], 4);
+    layer.landOn(car.id, [x, z], 4, redHatchback, ONE);
     expect(onWreck.mock.calls[0]?.[0]).toMatchObject({ kind: "hit", id: car.id, speed: 4 });
     expect(wreck?.body.resting).toBe(false);
   });
@@ -271,10 +282,10 @@ describe("REQ-068 a crash in the layer", () => {
           ...{ x: pose.x + way * Math.sin(pose.heading), z: pose.z + way * Math.cos(pose.heading) },
           ...{ heading: pose.heading, speed: 1 },
         });
-        layer.collideCar(over(0), tank);
+        layer.collideCar(over(0), tank, ONE);
         // Its driver is out in the next step.
         run(DT);
-        for (let way = -5; way <= 5; way += 0.1) layer.collideCar(over(way), tank);
+        for (let way = -5; way <= 5; way += 0.1) layer.collideCar(over(way), tank, ONE);
       } else hit(20);
       run(2);
       const [box] = layer.simulation.wreckBoxes();
@@ -302,7 +313,7 @@ describe("REQ-068 a crash in the layer", () => {
         );
         session = next.session;
         roofs += next.events.filter(({ type }) => type === "roof").length;
-        session = { ...session, car: layer.collideCar(session.car, redHatchback) };
+        session = { ...session, car: layer.collideCar(session.car, redHatchback, ONE) };
         const now = session.car;
         const pace = Math.max(Math.abs(before.speed), Math.abs(now.speed));
         jump = Math.max(jump, Math.hypot(now.x - before.x, now.z - before.z) - pace / 60);
@@ -325,7 +336,7 @@ describe("REQ-068 a crash in the layer", () => {
     expect(flat.speed).toBeGreaterThan(5);
     // On the ground it stops nobody either (REQ-082): the car drives over it at full speed.
     const again = { ...flat.box, speed: 10 };
-    expect(flat.layer.collideCar(again)).toBe(again);
+    expect(flat.layer.collideCar(again, redHatchback, ONE)).toBe(again);
     const behind = [flat, whole].map(({ layer, box }) => {
       const { x, z, heading, halfLength: half } = box;
       // 10 cm into its rear end, however long it is.
@@ -336,7 +347,7 @@ describe("REQ-068 a crash in the layer", () => {
         heading,
         speed: 10,
       };
-      return layer.collideCar(from).speed;
+      return layer.collideCar(from, redHatchback, ONE).speed;
     });
     expect(behind[0]).toBe(10);
     expect(behind[1]).toBeLessThan(7);
@@ -346,12 +357,12 @@ describe("REQ-068 a crash in the layer", () => {
     const onWreck = vi.fn<(fx: WreckFx) => void>();
     const { layer, car } = street({ onWreck, maxWrecks: 0 });
     const { x, z } = carPose(graph, car);
-    layer.landOn(car.id, [x, z], 5);
+    layer.landOn(car.id, [x, z], 5, redHatchback, ONE);
     expect(onWreck).not.toHaveBeenCalled();
     expect(layer.stats).toMatchObject({ cars: 1, wrecks: 0 });
     expect(car).toMatchObject({ speed: 0, stalled: 3 });
     // A car that has gone in the meantime is no error.
-    layer.landOn(999, [x, z], 5);
+    layer.landOn(999, [x, z], 5, redHatchback, ONE);
     expect(layer.stats.cars).toBe(1);
   });
 
@@ -366,7 +377,7 @@ describe("REQ-068 a crash in the layer", () => {
       const heading = Math.PI;
       const gap = halfLength(car) + redHatchback.length / 2 - 0.02;
       const now = carPose(graph, car);
-      return layer.collideCar({ x: now.x, z: now.z + gap, heading, speed: 0.8 });
+      return layer.collideCar({ x: now.x, z: now.z + gap, heading, speed: 0.8 }, redHatchback, ONE);
     };
     let steps = 0;
     for (; steps < 60 && layer.simulation.wrecks.length === 0; steps++) {
@@ -385,8 +396,12 @@ describe("REQ-068 a crash in the layer", () => {
         const now = carPose(graph, other.car);
         other.car.speed = 0;
         const gap = halfLength(other.car) + redHatchback.length / 2 - 0.02;
-        other.layer.collideCar({ x: now.x, z: now.z + gap, heading: Math.PI, speed: 0.8 });
-      } else other.layer.collideCar({ x: 500, z: 500, heading: 0, speed: 0 });
+        other.layer.collideCar(
+          { x: now.x, z: now.z + gap, heading: Math.PI, speed: 0.8 },
+          redHatchback,
+          ONE,
+        );
+      } else other.layer.collideCar({ x: 500, z: 500, heading: 0, speed: 0 }, redHatchback, ONE);
       other.step();
     }
     expect(other.layer.stats.wrecks).toBe(0);

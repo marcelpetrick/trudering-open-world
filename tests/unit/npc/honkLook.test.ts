@@ -16,6 +16,7 @@ import {
 } from "../../../src/npc/pedestrians";
 import { createNpcSimulation } from "../../../src/npc/simulation";
 import { newSplash } from "../../../src/npc/splash";
+import { alone } from "./alone";
 import { graphOf, town, walkGraph } from "./fixtures";
 
 const DT = 1 / 30;
@@ -56,9 +57,9 @@ describe("somebody who hears a honk (REQ-086)", () => {
   it("turns with a vehicle that drives by", () => {
     const one = person();
     noticeHonk(walk, one, 44, 6, 0, 100);
-    run(one, DT, world({ player: { x: 44, z: 6 } }));
+    run(one, DT, world({ players: [{ x: 44, z: 6 }] }));
     expect(one.heading).toBeCloseTo(-Math.PI / 4, 9);
-    run(one, DT, world({ player: { x: 56, z: 6 } }));
+    run(one, DT, world({ players: [{ x: 56, z: 6 }] }));
     expect(one.heading).toBeCloseTo(Math.PI / 4, 9);
   });
 
@@ -111,8 +112,8 @@ describe("somebody who hears a honk (REQ-086)", () => {
     const one = person();
     noticeHonk(walk, one, 50, 5, 0, 100);
     const player = { x: 50, z: 5 };
-    run(one, DT, world({ player, crashes: [{ x: 50, z: -9 }] }));
-    run(one, LOOK_SECONDS - 0.2, world({ player }));
+    run(one, DT, world({ players: [player], crashes: [{ x: 50, z: -9 }] }));
+    run(one, LOOK_SECONDS - 0.2, world({ players: [player] }));
     expect(pedestrianState(walk, one)).toBe("look");
     expect(Math.abs(one.heading)).toBeCloseTo(Math.PI, 9);
   });
@@ -121,7 +122,7 @@ describe("somebody who hears a honk (REQ-086)", () => {
 it("the crowd: exactly those near the vehicle look, once (REQ-086)", () => {
   const ring = { min: 60, max: 180, despawn: 2000, target: 200 };
   const npc = createNpcSimulation(town(), { seed: 4, pedestrianRing: ring });
-  npc.step(DT, { x: 0, z: 0 });
+  npc.step(DT, alone({ x: 0, z: 0 }));
   const [one] = npc.pedestrians;
   if (!one) throw new Error("no people");
   const { x, z } = npc.states().pedestrians.find(({ id }) => id === one.id) ?? { x: 0, z: 0 };
@@ -133,6 +134,6 @@ it("the crowd: exactly those near the vehicle look, once (REQ-086)", () => {
   const looking = npc.states().pedestrians.filter(({ state }) => state === "look");
   expect(looking.map(({ id }) => id)).toEqual(near.map(({ id }) => id));
   expect(npc.honk(x, z, 0)).toBe(0);
-  for (let i = 0; i < 40; i++) npc.step(DT, { x, z });
+  for (let i = 0; i < 40; i++) npc.step(DT, alone({ x, z }));
   expect(npc.states().pedestrians.filter(({ state }) => state === "look")).toEqual([]);
 });

@@ -80,6 +80,7 @@ export function flatGame(
   const parts = createParts(() => undefined);
   return {
     ...{ play, player, bodiesNow, walkerWorld, footing },
+    who: { id: 0 },
     parts,
     guard: parts,
     rules: FREE_ROAM,

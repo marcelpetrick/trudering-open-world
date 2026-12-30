@@ -14,6 +14,7 @@ import {
   type SmokeOptions,
 } from "../../../../src/npc/street/smokeBreak";
 import { graphemes } from "../fixtures";
+import { ONE } from "../alone";
 
 const DT = 1 / 60;
 const NEAR = { x: 10, z: 5 };
@@ -47,6 +48,7 @@ function scene(options: Partial<SmokeOptions> = {}, delay = 0) {
     driver,
     rear: false,
     again: false,
+    who: ONE,
   });
   /** Steps until this many seconds of the scene, if nothing holds it. */
   const run = (seconds: number) => {

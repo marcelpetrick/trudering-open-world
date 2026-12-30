@@ -10,6 +10,7 @@ import { createBubbles } from "../../../src/npc/bubbles";
 import { pedestrianPose } from "../../../src/npc/pedestrians";
 import { MOST_GUESTS, MOST_PEOPLE, PERSON_PLACES } from "../../../src/npc/places";
 import { fakeCanvas } from "../street/fakeCanvas";
+import { picture } from "./alone";
 import { town } from "./fixtures";
 
 const FLOAT = Float32Array.BYTES_PER_ELEMENT;
@@ -54,7 +55,7 @@ function crowd() {
   const layer = createNpcLayer(town(), { heightAt: () => 1, seed: 4, canvas: fakeCanvas() });
   const mesh = (name: string) => layer.object3d.getObjectByName(name) as InstancedMesh;
   const look = (sees: boolean) => {
-    layer.update(1 / 60, { x: 0, z: 0 }, camera(sees));
+    picture(layer, 1 / 60, { x: 0, z: 0 }, camera(sees));
   };
   return { layer, look, people: mesh("NPC people"), bubbles: mesh("Speech bubbles") };
 }
@@ -119,7 +120,7 @@ describe("the places for people in the picture", () => {
     const near = camera(true);
     near.position.set(x, 60, z);
     near.updateMatrixWorld();
-    layer.update(0, { x: 0, z: 0 }, near);
+    picture(layer, 0, { x: 0, z: 0 }, near);
     expect([people.count, bubbles.count]).toEqual([PERSON_PLACES, PERSON_PLACES]);
   });
 });
@@ -155,7 +156,7 @@ describe("more people than places", () => {
     view.position.set(x, 60, z);
     view.lookAt(x, 0, z);
     view.updateMatrixWorld();
-    all.layer.update(0, { x: 0, z: 0 }, view);
+    picture(all.layer, 0, { x: 0, z: 0 }, view);
     const matrices = all.people.instanceMatrix.array;
     const drawnAt = Array.from({ length: all.people.count }, (_, slot) => matrices[slot * 16 + 12]);
     return { ...all, driver: drawnAt.filter((at) => at === Math.fround(driver.x)).length };

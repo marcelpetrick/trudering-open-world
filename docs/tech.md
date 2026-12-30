@@ -1098,7 +1098,14 @@ The diagrams are Mermaid flowcharts with the C4 level in the text above and the 
 - **A step slot without `once` runs in each step.** `now.steps` is 1 then, and `now.seconds` is its share. A picture without a step has one pass all the same, with `now.steps` 0. So write `for (let i = 0; i < steps; i++)`, and it is right in both kinds of slot.
 - **`now.view` and `now.indoors`** are those of the player for whom the slot runs. A slot of the city does not have them: one player drives while another one is in a house. `where: "outside"` on such a slot means that one player at least is outside, and `where: "house"` that all are inside.
 - **To change the order or the scope,** edit the list. The type check then shows each work that does not fit.
-- **The traffic, the people and the cats** still get the seconds of a whole picture, after its last step. Task T8 of the design gives the people and the traffic steps.
+- **The cats** still get the seconds of a whole picture, after its last step.
+
+**The traffic and the people for two players** ([step.ts](../src/city/step.ts), [index.ts](../src/npc/index.ts)). They live once for the whole city:
+
+- **`step(seconds, view, cameras)`** moves them by one fixed step. `view.players` lists each player with `who`, their place, and their walker or vehicle. The cameras say where nobody may appear or go.
+- **`show({ camera, seconds, share })`** draws them for one camera between the last two steps: `share` 0 is the step before, 1 the last one. All views share the same meshes. So call `show` for a view right before you render this view.
+- **The limits** are those of one city ([share.ts](../src/npc/share.ts)). Two players share them by halves when they are more than 360 m apart. A car or a person goes only when they are far from every player and no camera sees them, so the numbers change one by one.
+- **Who did it** is the last argument of `collideCar`, `landOn`, `rob` and `letGo`. The event `traffic-crash` and `harm` name it as `who`. `rob` gives `false` when another player gets this driver out already.
 
 **Where the members of `Game` went:**
 

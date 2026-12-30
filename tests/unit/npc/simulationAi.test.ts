@@ -3,9 +3,10 @@
 import { describe, expect, it } from "vitest";
 import { pedestrianPose } from "../../../src/npc/pedestrians";
 import { SHOUT_LINES, SHOUT_SECONDS, shoutLine } from "../../../src/npc/shout";
-import { createNpcSimulation, type NpcEvent, type NpcView } from "../../../src/npc/simulation";
+import { createNpcSimulation, type NpcEvent } from "../../../src/npc/simulation";
 import { carPose, halfLength } from "../../../src/npc/traffic";
 import { PEDESTRIAN_RING } from "../../../src/npc/spawn";
+import { alone, type ViewOfOne } from "./alone";
 import { graphOf, lane, straight, town } from "./fixtures";
 
 const graph = town();
@@ -14,7 +15,7 @@ const FEW = { ...PEDESTRIAN_RING, target: 16 };
 const DT = 1 / 30;
 /** Longer than the look, so the person walks again. */
 const LOOK_PAUSE = 3.5;
-const view = (x = 0, z = 0, change: Partial<NpcView> = {}): NpcView => ({ x, z, ...change });
+const view = (x = 0, z = 0, change: Partial<ViewOfOne> = {}): ViewOfOne => ({ x, z, ...change });
 
 /** A simulation with its ring filled around the origin, and its first car. */
 function started(onHonk?: (event: NpcEvent) => void) {
@@ -23,7 +24,7 @@ function started(onHonk?: (event: NpcEvent) => void) {
     pedestrianRing: FEW,
     ...(onHonk ? { onHonk } : {}),
   });
-  npc.step(DT, view());
+  npc.step(DT, alone(view()));
   const [first] = npc.cars;
   if (!first) throw new Error("no car");
   return { npc, first };
@@ -35,7 +36,7 @@ function approachingBlanket(z = -130) {
     pedestrianRing: { min: 20, max: 100, despawn: 200, target: 0 },
   });
   const picnic = { x: 0, z, yaw: Math.PI, halfSize: 0.8 };
-  npc.step(DT, view(picnic.x, picnic.z));
+  npc.step(DT, alone(view(picnic.x, picnic.z)));
   const [car] = npc.cars;
   if (!car) throw new Error("no approaching car");
   const contact = -picnic.z - picnic.halfSize - halfLength(car);
@@ -81,7 +82,7 @@ describe("NPC reactions in the simulation (REQ-028)", () => {
     };
     const seen = new Set<string>();
     for (let i = 0; i < 30 / DT; i++) {
-      npc.step(DT, view(parked.x, parked.z, { car: parked }));
+      npc.step(DT, alone(view(parked.x, parked.z, { car: parked })));
       seen.add(npc.states().cars.find((car) => car.id === first.id)?.state ?? "gone");
     }
     expect([...seen]).toEqual(expect.arrayContaining(["wait", "honk", "pass"]));
@@ -122,7 +123,7 @@ describe("NPC reactions in the simulation (REQ-028)", () => {
       });
       const picnic = { x: 1.5, z: -130, yaw: Math.PI / 4, halfSize: 0.8 };
       const given = view(picnic.x, picnic.z, { picnic, walker: { x: 1.5, z: -129.4 } });
-      npc.step(DT, given);
+      npc.step(DT, alone(given));
       const [waiting, oncoming] = npc.cars;
       if (!waiting) throw new Error("no approaching car");
       Object.assign(waiting, { lane: 0, s: 100, speed: 8, route: [] });
@@ -133,7 +134,7 @@ describe("NPC reactions in the simulation (REQ-028)", () => {
 
       let closestBeforePass = Infinity;
       for (let i = 0; i < 15 / DT; i++) {
-        npc.step(DT, given);
+        npc.step(DT, alone(given));
         if (npc.events.some(({ kind }) => kind === "pass")) break;
         closestBeforePass = Math.min(
           closestBeforePass,
@@ -147,7 +148,7 @@ describe("NPC reactions in the simulation (REQ-028)", () => {
       expect(closestBeforePass).toBeLessThan(3);
       expect(waiting.state).toBe(busy ? "wait" : "pass");
       if (oncoming) npc.removeCar(oncoming.id);
-      npc.step(12, given);
+      npc.step(12, alone(given));
       expect(waiting.s - halfLength(waiting)).toBeGreaterThan(131.2);
       expect([waiting.state, waiting.shift]).toEqual(["drive", 0]);
     },
@@ -157,13 +158,13 @@ describe("NPC reactions in the simulation (REQ-028)", () => {
     const { npc, car, picnic, contact } = approachingBlanket();
     Object.assign(car, { s: contact - gap, speed: 50 / 3.6 });
 
-    npc.step(1, view(picnic.x, picnic.z, { picnic }));
+    npc.step(1, alone(view(picnic.x, picnic.z, { picnic })));
     expect(car.s).toBeCloseTo(contact, 8);
     expect([car.speed, car.state]).toEqual([0, "wait"]);
-    npc.step(2, view(picnic.x, picnic.z, { picnic }));
+    npc.step(2, alone(view(picnic.x, picnic.z, { picnic })));
     expect(npc.events.map(({ kind }) => kind)).toEqual(["honk"]);
     expect(car.s).toBeCloseTo(contact, 8);
-    npc.step(1, view(picnic.x, picnic.z));
+    npc.step(1, alone(view(picnic.x, picnic.z)));
     expect(car.s).toBeGreaterThan(contact);
     expect(car.speed).toBeGreaterThan(0);
   });
@@ -171,7 +172,7 @@ describe("NPC reactions in the simulation (REQ-028)", () => {
   it("lets a car already above the blanket at activation clear it", () => {
     const { npc, car, picnic, contact } = approachingBlanket();
     Object.assign(car, { s: contact + 0.1, speed: 50 / 3.6 });
-    npc.step(1, view(picnic.x, picnic.z, { picnic }));
+    npc.step(1, alone(view(picnic.x, picnic.z, { picnic })));
     expect(car.s - halfLength(car)).toBeGreaterThan(-picnic.z + picnic.halfSize);
     expect(car.speed).toBeCloseTo(50 / 3.6, 8);
     expect(car.state).toBe("drive");
@@ -180,7 +181,7 @@ describe("NPC reactions in the simulation (REQ-028)", () => {
   it("keeps a picnic beyond the end of the lane out of the traffic path", () => {
     const { npc, car, picnic } = approachingBlanket(-435);
     Object.assign(car, { s: 365, speed: 8 });
-    npc.step(30, view(picnic.x, picnic.z, { picnic }));
+    npc.step(30, alone(view(picnic.x, picnic.z, { picnic })));
     expect(npc.cars).not.toContain(car);
     expect(car.s).toBeGreaterThan(400);
     expect(npc.events).toEqual([]);
@@ -189,7 +190,7 @@ describe("NPC reactions in the simulation (REQ-028)", () => {
   it("drives to the lane end when the blanket begins just behind it", () => {
     const { npc, car, picnic } = approachingBlanket(-401.3);
     Object.assign(car, { s: 365, speed: 8 });
-    npc.step(30, view(picnic.x, picnic.z, { picnic }));
+    npc.step(30, alone(view(picnic.x, picnic.z, { picnic })));
     expect(npc.cars).not.toContain(car);
     expect(npc.events).toEqual([]);
   });
@@ -197,7 +198,7 @@ describe("NPC reactions in the simulation (REQ-028)", () => {
   it("stops for a blanket overlapping the lane end even with its centre beyond it", () => {
     const { npc, car, picnic, contact } = approachingBlanket(-400.5);
     Object.assign(car, { s: 365, speed: 8 });
-    npc.step(30, view(picnic.x, picnic.z, { picnic }));
+    npc.step(30, alone(view(picnic.x, picnic.z, { picnic })));
     expect(npc.cars).toContain(car);
     expect(car.s).toBeCloseTo(contact - 2, 1);
     expect([car.speed, car.state]).toEqual([0, "wait"]);
@@ -216,20 +217,20 @@ describe("NPC reactions in the simulation (REQ-028)", () => {
     const here = pedestrianPose(graph.walk, person);
     const current = () => npc.states().pedestrians.find(({ id }) => id === person.id);
     const far = { ...here, x: here.x + 6.1, yaw: 0, halfSize: 0.8 };
-    npc.step(DT, { ...here, picnic: far });
+    npc.step(DT, alone({ ...here, picnic: far }));
     expect(current()?.state).toBe("walk");
     const picnic = { ...far, x: here.x + 5.9 };
-    npc.step(DT, { ...here, picnic });
+    npc.step(DT, alone({ ...here, picnic }));
     expect(current()?.state).toBe("look");
     expect(current()?.heading).toBeCloseTo(Math.PI / 2, 1);
-    npc.step(LOOK_PAUSE, { ...here, picnic });
+    npc.step(LOOK_PAUSE, alone({ ...here, picnic }));
     expect(current()?.state).toBe("walk");
     expect(npc.events.filter(({ kind, id }) => kind === "look" && id === person.id)).toHaveLength(
       1,
     );
-    npc.step(DT, here);
+    npc.step(DT, alone(here));
     const nearby = pedestrianPose(graph.walk, person);
-    npc.step(DT, { ...nearby, picnic: { ...picnic, ...nearby } });
+    npc.step(DT, alone({ ...nearby, picnic: { ...picnic, ...nearby } }));
     expect(current()?.state).toBe("look");
   });
 
@@ -239,21 +240,21 @@ describe("NPC reactions in the simulation (REQ-028)", () => {
     if (!one || !two) throw new Error("no people");
     const here = pedestrianPose(graph.walk, one);
     npc.alarm(here.x + 10, here.z);
-    npc.step(DT, view());
+    npc.step(DT, alone(view()));
     expect(npc.states().pedestrians.find(({ id }) => id === one.id)?.state).toBe("look");
     // A crash is reported once only.
-    npc.step(LOOK_PAUSE, view());
+    npc.step(LOOK_PAUSE, alone(view()));
     expect(npc.events.filter(({ kind, id }) => kind === "look" && id === one.id)).toHaveLength(1);
 
     const there = pedestrianPose(graph.walk, two);
     const car = { x: there.x, z: there.z - 6, heading: 0, speed: 30 / 3.6 };
-    npc.step(DT, view(car.x, car.z, { car }));
+    npc.step(DT, alone(view(car.x, car.z, { car })));
     expect(npc.states().pedestrians.find(({ id }) => id === two.id)?.state).toBe("flee");
 
     const third = npc.pedestrians.find(({ id }) => id !== one.id && id !== two.id);
     if (!third) throw new Error("no third person");
     const spot = pedestrianPose(graph.walk, third);
-    npc.step(DT, view(spot.x, spot.z, { walker: { x: spot.x + 1.5, z: spot.z } }));
+    npc.step(DT, alone(view(spot.x, spot.z, { walker: { x: spot.x + 1.5, z: spot.z } })));
     expect(npc.states().pedestrians.find(({ id }) => id === third.id)?.state).toBe("greet");
     const kinds = npc.events.map(({ kind }) => kind);
     expect(kinds).toEqual(expect.arrayContaining(["look", "flee", "greet"]));
@@ -266,14 +267,14 @@ describe("NPC reactions in the simulation (REQ-028)", () => {
       pedestrianRing: FEW,
       onShout: (event) => shouts.push(event),
     });
-    npc.step(DT, view());
+    npc.step(DT, alone(view()));
     const [person] = npc.pedestrians;
     if (!person) throw new Error("no people");
     const shown = () => npc.states().pedestrians.find(({ id }) => id === person.id);
     expect(shown()?.shout).toBeNull();
     const there = pedestrianPose(graph.walk, person);
     const car = { x: there.x, z: there.z - 6, heading: 0, speed: 30 / 3.6 };
-    npc.step(DT, view(car.x, car.z, { car }));
+    npc.step(DT, alone(view(car.x, car.z, { car })));
     expect(shown()?.state).toBe("flee");
     expect(shown()?.shout).toBe(SHOUT_LINES[shoutLine(person.id, 1)]);
     expect(shouts).toHaveLength(1);
@@ -281,12 +282,12 @@ describe("NPC reactions in the simulation (REQ-028)", () => {
     expect(shouts[0]?.x).toBeCloseTo(there.x, 0);
     expect(npc.events.filter(({ kind }) => kind === "flee")).toEqual(shouts);
     // Without a car the bubble goes after SHOUT_SECONDS.
-    npc.step(SHOUT_SECONDS + 0.1, view());
+    npc.step(SHOUT_SECONDS + 0.1, alone(view()));
     expect(shown()?.shout).toBeNull();
     // Without onShout a jump still works.
     const quiet = createNpcSimulation(graph, { seed: 4, pedestrianRing: FEW });
-    quiet.step(DT, view());
-    quiet.step(DT, view(car.x, car.z, { car }));
+    quiet.step(DT, alone(view()));
+    quiet.step(DT, alone(view(car.x, car.z, { car })));
     expect(quiet.states().pedestrians[0]?.state).toBe("flee");
   });
 
@@ -297,7 +298,7 @@ describe("NPC reactions in the simulation (REQ-028)", () => {
       if (!person) throw new Error("no people");
       const pose = pedestrianPose(graph.walk, person);
       npc.alarm(pose.x, pose.z);
-      npc.step(4, view());
+      npc.step(4, alone(view()));
     }
     expect(npc.events.length).toBeLessThanOrEqual(64);
     expect(npc.events.length).toBeGreaterThan(30);

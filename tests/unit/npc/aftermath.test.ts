@@ -7,14 +7,15 @@ import { CAR_SHAPES } from "../../../src/cars/carShapes";
 import { circleOutOfBox } from "../../../src/cars/collision";
 import { DRIVER_LINES, DRIVER_RADIUS } from "../../../src/npc/drivers";
 import { FLIGHT_STEP, createBody } from "../../../src/cars/flight";
-import { createNpcSimulation, type NpcOptions, type NpcView } from "../../../src/npc/simulation";
+import { createNpcSimulation, type NpcOptions } from "../../../src/npc/simulation";
 import { carPose, halfLength, type TrafficCar } from "../../../src/npc/traffic";
 import { createPileup, type Wreck } from "../../../src/cars/pileup";
 import { FLAT_HEIGHT, newPress } from "../../../src/cars/press";
+import { ONE, alone, type ViewOfOne } from "./alone";
 import { hitAt, straight, walkGraph } from "./fixtures";
 
 const none = { min: 0, max: 1, despawn: 200, target: 0 };
-const view: NpcView = { x: 0, z: 30, canSee: () => true };
+const view: ViewOfOne = { x: 0, z: 30, canSee: () => true };
 
 /** One car on a straight lane to the north, driving. */
 function oneCar(options: Partial<NpcOptions> = {}, target = 1, max = 150) {
@@ -24,11 +25,11 @@ function oneCar(options: Partial<NpcOptions> = {}, target = 1, max = 150) {
     pedestrianRing: none,
     ...options,
   });
-  npc.step(FLIGHT_STEP, view);
+  npc.step(FLIGHT_STEP, alone(view));
   const [car] = npc.cars;
   if (!car) throw new Error("no car");
   const run = (seconds: number, now = view) => {
-    for (let t = 0; t < seconds - 1e-9; t += FLIGHT_STEP) npc.step(FLIGHT_STEP, now);
+    for (let t = 0; t < seconds - 1e-9; t += FLIGHT_STEP) npc.step(FLIGHT_STEP, alone(now));
   };
   /** Something hits it at the middle of its rear end, or in its left side. */
   const hit = (kmh: number, side = false) => {
@@ -43,7 +44,7 @@ function oneCar(options: Partial<NpcOptions> = {}, target = 1, max = 150) {
           [x, z + halfLength(target)],
           [0, 1],
         ] as const);
-    npc.throwCar(target, 0, hitAt(point, normal, kmh));
+    npc.throwCar(target, 0, hitAt(point, normal, kmh), true, ONE);
   };
   return { graph, npc, car, id: car.id, run, hit };
 }
@@ -139,12 +140,12 @@ describe("REQ-068 after a crash of a traffic car", () => {
   it("a hit on the way to the lane stops it, and the driver gets out again", () => {
     const { npc, id, run, hit } = oneCar();
     hit(25, true);
-    for (let i = 0; i < 6000 && npc.aftermath.waits(id); i++) npc.step(FLIGHT_STEP, view);
+    for (let i = 0; i < 6000 && npc.aftermath.waits(id); i++) npc.step(FLIGHT_STEP, alone(view));
     expect(npc.states().drivers).toEqual([]);
     const [wreck] = npc.wrecks;
     if (!wreck) throw new Error("no wreck");
     const { x, z } = wreck.body;
-    npc.pushWreck(wreck, hitAt([x - 1, z], [-1, 0], 20));
+    npc.pushWreck(wreck, hitAt([x - 1, z], [-1, 0], 20), true, ONE);
     run(FLIGHT_STEP);
     expect(npc.aftermath.waits(id)).toBe(true);
     run(5);
@@ -154,7 +155,7 @@ describe("REQ-068 after a crash of a traffic car", () => {
   it("it waits for whoever stands in its way", () => {
     const { npc, id, run, hit } = oneCar();
     hit(25, true);
-    for (let i = 0; i < 6000 && npc.aftermath.waits(id); i++) npc.step(FLIGHT_STEP, view);
+    for (let i = 0; i < 6000 && npc.aftermath.waits(id); i++) npc.step(FLIGHT_STEP, alone(view));
     const { x, z } = npc.wrecks[0]?.body as { x: number; z: number };
     // The walker stands right in front of it and behind it stands the player's car.
     const car = { x, z: z + 5.2, heading: Math.PI, speed: 0 };
@@ -167,11 +168,11 @@ describe("REQ-068 after a crash of a traffic car", () => {
     const { npc, graph, car } = oneCar();
     const { x, z } = carPose(graph, car);
     const hull = { x, z: z + 5, heading: Math.PI, speed: 5 };
-    npc.crushCars(hull, tank);
+    npc.crushCars(hull, tank, ONE);
     for (let t = 0; t < 3; t += FLIGHT_STEP) {
       hull.z -= 5 * FLIGHT_STEP;
-      npc.crushCars(hull, tank);
-      npc.step(FLIGHT_STEP, { ...view, car: hull, vehicle: tank });
+      npc.crushCars(hull, tank, ONE);
+      npc.step(FLIGHT_STEP, alone({ ...view, car: hull, vehicle: tank }));
       if (!npc.wrecks[0]?.press) continue;
       const [driver] = npc.states().drivers;
       if (!driver) throw new Error("the driver is still inside");
@@ -187,14 +188,14 @@ describe("REQ-068 after a crash of a traffic car", () => {
     const [first, second] = [...npc.cars].sort((a, b) => b.s - a.s) as [TrafficCar, TrafficCar];
     const at = carPose(graph, first);
     first.speed = 0;
-    npc.crushCars({ x: at.x, z: at.z + 4, heading: Math.PI, speed: 5 }, tank);
+    npc.crushCars({ x: at.x, z: at.z + 4, heading: Math.PI, speed: 5 }, tank, ONE);
     // The driver gets out in the next step, and the car slides on a little.
     run(1);
     const [wreck] = npc.wrecks;
     if (npc.wrecks.length !== 1 || !wreck?.press) throw new Error("not one pressed car");
     const { x, z } = wreck.body;
     for (let way = 6; way >= until; way -= 0.1)
-      npc.crushCars({ x, z: z + way, heading: Math.PI, speed: 5 }, tank);
+      npc.crushCars({ x, z: z + way, heading: Math.PI, speed: 5 }, tank, ONE);
     /** How far (m) the second car has got past the pressed one, which lies in the north. */
     const past = () => wreck.body.z - carPose(graph, second).z;
     return { npc, run, past, id: wreck.id };
@@ -218,7 +219,7 @@ describe("REQ-068 after a crash of a traffic car", () => {
     const { npc, graph, car } = oneCar();
     const { x, z } = carPose(graph, car);
     // The nose points along z, the tank slides along +x.
-    npc.crushCars({ x, z, heading: 0, speed: 5, tyres: { slipAngle: -Math.PI / 2 } }, tank);
+    npc.crushCars({ x, z, heading: 0, speed: 5, tyres: { slipAngle: -Math.PI / 2 } }, tank, ONE);
     const { vx, vz } = npc.wrecks[0]?.body as { vx: number; vz: number };
     expect(vx).toBeCloseTo(0.5, 9);
     expect(vz).toBeCloseTo(0, 12);
@@ -229,7 +230,7 @@ describe("REQ-068 after a crash of a traffic car", () => {
       const { npc, graph, car } = oneCar();
       Object.assign(car, { variant });
       const { x, z } = carPose(graph, car);
-      return npc.crushCars({ x, z, heading: 0, speed: 5, flight: { above } }, tank).length;
+      return npc.crushCars({ x, z, heading: 0, speed: 5, flight: { above } }, tank, ONE).length;
     };
     const [small, van] = [4, 6];
     expect([small, van].map((variant) => CAR_SHAPES[variant]?.height)).toEqual([1.48, 2.25]);
@@ -247,7 +248,7 @@ describe("REQ-068 after a crash of a traffic car", () => {
       const target = npc.cars.find((car) => car.id === id);
       if (!target) throw new Error("gone");
       const { x, z } = carPose(graph, target);
-      npc.throwCar(target, 0, hitAt([x, z + halfLength(target)], [0, 1], 12));
+      npc.throwCar(target, 0, hitAt([x, z + halfLength(target)], [0, 1], 12), true, ONE);
     }
     const sizes = new Set<number>();
     for (let i = 0; i < 60; i++) {
@@ -262,9 +263,9 @@ describe("REQ-068 after a crash of a traffic car", () => {
     const far = [...battered.values()].sort((a, b) => a.body.z - b.body.z);
     expect(far.length).toBeGreaterThan(1);
     const eye = { x: 0, z: far.at(-1)?.body.z ?? 0 };
-    npc.aftermath.heal(far.length, eye);
+    npc.aftermath.heal(far.length, [eye]);
     expect(battered.size).toBe(far.length);
-    npc.aftermath.heal(1, eye);
+    npc.aftermath.heal(1, [eye]);
     expect([...battered.keys()]).toEqual([far.at(-1)?.id]);
     const [healed] = far as [(typeof far)[number]];
     expect(npc.aftermath.damageOf(healed.id)).toBeUndefined();
@@ -272,7 +273,7 @@ describe("REQ-068 after a crash of a traffic car", () => {
     // More wrecks than shapes leave less than none for them: all are whole again (REQ-088).
     const [wreck] = far as [Wreck];
     for (const id of [900, 901, 902]) (battered as Map<number, Wreck>).set(id, { ...wreck, id });
-    npc.aftermath.heal(-2, eye);
+    npc.aftermath.heal(-2, [eye]);
     expect(battered.size).toBe(0);
   }, 20_000);
 
@@ -301,7 +302,7 @@ describe("REQ-068 the driver among the others", () => {
       carRing: none,
       pedestrianRing: { min: 0, max: 100, despawn: 200, target: 5 },
     });
-    crowd.step(FLIGHT_STEP, { x: 0, z: 0 });
+    crowd.step(FLIGHT_STEP, alone({ x: 0, z: 0 }));
     const people = crowd.states().pedestrians.map(({ x, z }) => ({ x, z }));
     expect(people.length).toBeGreaterThan(0);
     expect(crowd.everybody()).toEqual(people);
@@ -325,7 +326,7 @@ describe("REQ-068 the driver among the others", () => {
     // A car that only stalls on its lane has a driver outside, too.
     asked.length = 0;
     const stalled = oneCar({ fencesNear: (x, z, reach) => (asked.push({ x, z, reach }), []) });
-    stalled.npc.bump(stalled.car, { point: [0, 0], vx: 0, vz: 0 }, 9);
+    stalled.npc.bump(stalled.car, { point: [0, 0], vx: 0, vz: 0 }, 9, ONE);
     stalled.run(0.1);
     expect(asked.at(-1)?.z).toBeCloseTo(carPose(stalled.graph, stalled.car).z, 6);
     expect(car).toBeDefined();

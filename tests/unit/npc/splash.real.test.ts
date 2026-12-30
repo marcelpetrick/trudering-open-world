@@ -6,6 +6,7 @@ import { pedestrianPose, type Pedestrian } from "../../../src/npc/pedestrians";
 import { createNpcSimulation } from "../../../src/npc/simulation";
 import { ASIDE_SECONDS, createLaneRoom, isReacting } from "../../../src/npc/splash";
 import { loadRealWorld } from "../police/realWorld";
+import { alone } from "./alone";
 
 const { graph, carSpawn, collider } = loadRealWorld();
 const [x = 0, , z = 0] = carSpawn;
@@ -16,7 +17,7 @@ const { insideFootprint } = collider;
 it("nobody steps nearer to a lane, from whatever side the balloon comes (REQ-096)", () => {
   const room = createLaneRoom(graph.lanes);
   const npc = createNpcSimulation(graph, { seed: 7, pedestrianRing: ring, insideFootprint });
-  npc.step(DT, { x, z });
+  npc.step(DT, alone({ x, z }));
   expect(npc.pedestrians.length).toBeGreaterThan(90);
   const placeOf = (one: Pedestrian) => pedestrianPose(graph.walk, one);
   let [hits, asides, nearRoad] = [0, 0, 0];
@@ -33,7 +34,7 @@ it("nobody steps nearer to a lane, from whatever side the balloon comes (REQ-096
     }
     for (let i = 0; i < 90; i++) {
       const before = npc.pedestrians.map((one) => ({ one, at: placeOf(one) }));
-      npc.step(DT, { x, z });
+      npc.step(DT, alone({ x, z }));
       for (const { one, at } of before) {
         if (!isReacting(one.splash)) continue;
         const had = rooms.get(one);
@@ -59,6 +60,6 @@ it("nobody steps nearer to a lane, from whatever side the balloon comes (REQ-096
   expect(worstStep).toBeLessThan(1e-5);
   // People who stand close together make room for each other, with or without a balloon.
   expect(worst).toBeLessThan(0.3);
-  for (let i = 0; i < 300; i++) npc.step(DT, { x, z });
+  for (let i = 0; i < 300; i++) npc.step(DT, alone({ x, z }));
   expect(npc.pedestrians.filter(({ splash }) => isReacting(splash))).toEqual([]);
 }, 60_000);

@@ -7,6 +7,7 @@ import { redHatchback } from "../../../src/car/spec";
 import { signalGroups } from "../../../src/street/approaches";
 import { carAspect } from "../../../src/street/signals";
 import { loadRealWorld } from "../police/realWorld";
+import { ONE, picture } from "./alone";
 import { meetingPose, trafficAt, type Meeting, type RealWorld } from "./crashWorld";
 
 const DT = 1 / 30;
@@ -33,7 +34,7 @@ function longestStop(x: number, z: number, seed: number, from: Meeting["from"], 
   );
   const step = () => {
     now += DT;
-    layer.update(DT, { x, z }, camera);
+    picture(layer, DT, { x, z }, camera);
   };
   for (let t = 0; t < 20; t += DT) step();
   const { simulation } = layer;
@@ -45,7 +46,7 @@ function longestStop(x: number, z: number, seed: number, from: Meeting["from"], 
   const car = simulation.cars[nearest];
   if (!car) throw new Error("no car");
   const pose = meetingPose(world.graph, car, redHatchback, { from, aside: 0.5 }, -0.1);
-  layer.collideCar({ ...pose, speed: kmh / 3.6 }, redHatchback);
+  layer.collideCar({ ...pose, speed: kmh / 3.6 }, redHatchback, ONE);
   expect(simulation.wrecks).toHaveLength(1);
   const stood = new Map<number, number>();
   let longest = 0;

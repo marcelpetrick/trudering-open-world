@@ -78,7 +78,7 @@ function drive({ kmh, people, startX, z = 0, seconds, insideFootprint }: Drive) 
       cars: [],
       pushers: [],
       boxes: [{ ...box, speed }],
-      playerCar: { x: box.x, z: box.z, heading: box.heading, speed },
+      playerCars: [{ x: box.x, z: box.z, heading: box.heading, speed }],
       onEvent: (event) => events.push(event),
     };
     stepPedestrians(walk, people, DT, world);
@@ -164,7 +164,7 @@ describe("people never under a thrown traffic car (REQ-039)", () => {
         cars: [],
         pushers: [],
         boxes: [],
-        playerCar,
+        playerCars: [playerCar],
       });
       return pedestrianState(walk, someone);
     };

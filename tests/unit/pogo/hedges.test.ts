@@ -30,7 +30,7 @@ function garden(
   const breaks = vi.fn<Breaks>((obstacle, contact, car, earlier, vehicle) =>
     breakables.strike(obstacle, contact, { ...car, ...vehicle }, earlier),
   );
-  const harm = vi.fn<(broken: Broken) => void>();
+  const harm = vi.fn<(broken: Omit<Broken, "who">) => void>();
   const land = createHedgeCrusher({ street, grid: () => breakables.grid, breaks, harm });
   return { breakables, breaks, harm, land };
 }

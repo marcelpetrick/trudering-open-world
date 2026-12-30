@@ -21,9 +21,10 @@ import {
   type PedestrianWorld,
 } from "../../../src/npc/pedestrians";
 import { SHOUTS } from "../../../src/npc/shout";
-import { createNpcSimulation, type NpcView } from "../../../src/npc/simulation";
+import { createNpcSimulation } from "../../../src/npc/simulation";
 import { PEDESTRIAN_RING } from "../../../src/npc/spawn";
 import { newSplash } from "../../../src/npc/splash";
+import { alone, type ViewOfOne } from "./alone";
 import { graphOf, straight, town } from "./fixtures";
 
 const DT = 1 / 30;
@@ -56,7 +57,7 @@ describe("REQ-088 somebody who scolds the player", () => {
     startScold(someone);
     expect(pedestrianState(walk, someone)).toBe("scold");
     expect([pedestrianMoving(someone), legSwing(someone)]).toEqual([false, 0]);
-    run(someone, DT, world({ player }));
+    run(someone, DT, world({ players: [player] }));
     expect(someone.heading).toBeCloseTo(0, 9);
     expect([someone.looking, someone.greeting]).toEqual([0, 0]);
     player.x = 60;
@@ -64,7 +65,7 @@ describe("REQ-088 somebody who scolds the player", () => {
     run(
       someone,
       1.5,
-      world({ player }),
+      world({ players: [player] }),
       () => void (highest = Math.max(highest, armRaise(someone))),
     );
     expect(someone.heading).toBeCloseTo(Math.PI / 4, 9);
@@ -114,7 +115,7 @@ describe("REQ-088 somebody who scolds the player", () => {
     const jumper = person();
     startScold(jumper);
     const playerCar = { x: 49, z: -7, heading: 0, speed: 7 };
-    run(jumper, DT, world({ playerCar }));
+    run(jumper, DT, world({ playerCars: [playerCar] }));
     expect([pedestrianState(walk, jumper), jumper.scolding]).toEqual(["flee", 0]);
     const wet = person({ splash: newSplash("water", 0, 50, 1) });
     startScold(wet);
@@ -128,8 +129,8 @@ describe("REQ-088 who caused a jump", () => {
     const events: PedestrianEvent[] = [];
     const onEvent = (event: PedestrianEvent) => void events.push(event);
     const car = { x: 49, z: -7, heading: 0, speed: 7 };
-    run(person(), DT, world({ playerCar: car, threats: [car], onEvent }));
-    run(person(), DT, world({ playerCar: { ...car, z: -70 }, threats: [car], onEvent }));
+    run(person(), DT, world({ playerCars: [car], threats: [car], onEvent }));
+    run(person(), DT, world({ playerCars: [{ ...car, z: -70 }], threats: [car], onEvent }));
     expect(events).toEqual([
       { kind: "flee", id: 1, by: "player" },
       { kind: "flee", id: 1, by: "other" },
@@ -139,19 +140,19 @@ describe("REQ-088 who caused a jump", () => {
 
 describe("REQ-088 the street in the simulation", () => {
   const FEW = { ...PEDESTRIAN_RING, target: 16 };
-  const view = (change: Partial<NpcView> = {}): NpcView => ({ x: 0, z: 0, ...change });
+  const view = (change: Partial<ViewOfOne> = {}): ViewOfOne => ({ x: 0, z: 0, ...change });
 
   it("lets the person with this number scold the player, wherever the player is", () => {
     const graph = town();
     const npc = createNpcSimulation(graph, { seed: 4, pedestrianRing: FEW });
     expect(npc.time).toBe(0);
-    npc.step(DT, view());
+    npc.step(DT, alone(view()));
     expect(npc.time).toBeCloseTo(DT, 9);
     const [someone] = npc.pedestrians;
     if (!someone) throw new Error("nobody");
     npc.scold(someone.id);
     npc.scold(-1);
-    npc.step(DT, view({ x: 5, z: 7 }));
+    npc.step(DT, alone(view({ x: 5, z: 7 })));
     const states = npc.states().pedestrians;
     expect(states.filter(({ state }) => state === "scold").map(({ id }) => id)).toEqual([
       someone.id,
@@ -167,11 +168,11 @@ describe("REQ-088 the street in the simulation", () => {
       carRing: { min: 20, max: 30, despawn: 40, target: 0 },
       pedestrianRing: { min: 0, max: 60, despawn: 400, target: 30 },
     });
-    npc.step(DT, view({ x: 50 }));
+    npc.step(DT, alone(view({ x: 50 })));
     // A car drives along the path again and again.
     for (let lap = 0; lap < 12; lap++)
       for (let x = -10; x < 110; x += 0.5)
-        npc.step(DT, view({ x: 50, car: { x, z: 0, heading: Math.PI / 2, speed: 15 } }));
+        npc.step(DT, alone(view({ x: 50, car: { x, z: 0, heading: Math.PI / 2, speed: 15 } })));
     const jumps = npc.events.filter(({ kind }) => kind === "flee");
     expect(jumps.length).toBeGreaterThan(20);
     expect(new Set(jumps.map(({ by }) => by))).toEqual(new Set(["player"]));
@@ -183,13 +184,13 @@ describe("REQ-088 the street in the simulation", () => {
 
 describe("REQ-026 where new people start", () => {
   const graph = town();
-  const start = (change: Partial<NpcView>, seed = 4) => {
+  const start = (change: Partial<ViewOfOne>, seed = 4) => {
     const npc = createNpcSimulation(graph, {
       seed,
       pedestrianRing: { ...PEDESTRIAN_RING, target: 300 },
     });
     // No time passes: everybody stands where they started.
-    npc.step(0, { x: 0, z: 0, ...change });
+    npc.step(0, alone({ x: 0, z: 0, ...change }));
     return npc;
   };
   const places = (npc: ReturnType<typeof start>) =>

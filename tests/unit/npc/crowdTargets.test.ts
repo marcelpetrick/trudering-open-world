@@ -4,16 +4,17 @@
 import { describe, expect, it } from "vitest";
 import { LEVELS, type CrowdLevel } from "../../../src/npc/levels";
 import { pedestrianPose, type Pedestrian } from "../../../src/npc/pedestrians";
-import { createNpcSimulation, type NpcOptions, type NpcView } from "../../../src/npc/simulation";
+import { createNpcSimulation, type NpcOptions } from "../../../src/npc/simulation";
 import { CAR_RING, PEDESTRIAN_RING } from "../../../src/npc/spawn";
 import { newSplash } from "../../../src/npc/splash";
 import { carPose, type TrafficCar } from "../../../src/npc/traffic";
+import { alone, type ViewOfOne } from "./alone";
 import { NEAR_CARS, town } from "./fixtures";
 
 const graph = town();
 /** One spawn check. */
 const CHECK = 0.25;
-const view = (change: Partial<NpcView> = {}): NpcView => ({ x: 0, z: 0, ...change });
+const view = (change: Partial<ViewOfOne> = {}): ViewOfOne => ({ x: 0, z: 0, ...change });
 const START = { people: 200, cars: 8 };
 const MORE = { people: 300, cars: 14 };
 
@@ -25,7 +26,7 @@ function crowd(change: NpcOptions = {}) {
     ...change,
   });
   const run = (checks: number, now = view()) => {
-    for (let i = 0; i < checks; i++) npc.step(CHECK, now);
+    for (let i = 0; i < checks; i++) npc.step(CHECK, alone(now));
   };
   const size = () => [npc.pedestrians.length, npc.cars.length] as const;
   return { npc, run, size };
@@ -81,7 +82,7 @@ describe("REQ-091 more people and cars", LONG, () => {
     npc.want(MORE, true);
     let came = 0;
     for (let i = 0; i < 40; i++) {
-      npc.step(CHECK, east);
+      npc.step(CHECK, alone(east));
       for (const one of [...npc.pedestrians, ...npc.cars]) {
         if (known.has(one.id)) continue;
         known.add(one.id);

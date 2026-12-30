@@ -73,7 +73,7 @@ describe("a crowd (REQ-026)", () => {
     for (let step = 1; step * DT * speed < 110; step++) {
       const car = { x: step * DT * speed - 5, z: 0.4, heading: Math.PI / 2, speed };
       const box = { ...car, halfLength: CAR_LENGTH / 2, halfWidth: CAR_WIDTH / 2 };
-      stepPedestrians(walk, people, DT, world({ playerCar: car, boxes: [box] }));
+      stepPedestrians(walk, people, DT, world({ playerCars: [car], boxes: [box] }));
       for (const person of people) {
         const { x, z } = pedestrianPose(walk, person);
         if (circleOutOfBox(x, z, PERSON_RADIUS, box)) touched++;

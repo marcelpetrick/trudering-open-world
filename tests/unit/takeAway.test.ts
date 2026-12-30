@@ -27,6 +27,7 @@ import { createNpcLayer } from "../../src/npc";
 import type { Box } from "../../src/cars/collision";
 import type { TrafficCar } from "../../src/npc/traffic";
 import { takeAway } from "../../src/takeAway";
+import { ONE, picture } from "./npc/alone";
 import { hitAt, town } from "./npc/fixtures";
 import { fakeCanvas } from "./street/fakeCanvas";
 
@@ -157,10 +158,10 @@ function people() {
     insideFootprint: () => false,
     canvas: fakeCanvas(),
   });
-  layer.update(1 / 60, { x: 0, z: 0 }, new PerspectiveCamera());
+  picture(layer, 1 / 60, { x: 0, z: 0 }, new PerspectiveCamera());
   const car = layer.simulation.cars[0] as TrafficCar;
   const { x, z } = layer.simulation.carBoxes()[0] as Box;
-  layer.simulation.throwCar(car, 0, hitAt([x, z], [0, 1], 40));
+  layer.simulation.throwCar(car, 0, hitAt([x, z], [0, 1], 40), true, ONE);
   return layer;
 }
 

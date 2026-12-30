@@ -36,8 +36,8 @@ export interface DogWorld {
   readonly fenceBetween: FenceBetween;
   /** The vehicles, driving and parked, and what lies on the street. */
   readonly boxes: readonly Box[];
-  /** The camera, and whether it sees a place: no dog appears in view (REQ-026). */
-  readonly eye: XZ;
+  /** The cameras, and whether one of them sees a place: no dog appears in view (REQ-026). */
+  readonly eyes: readonly XZ[];
   canSee(x: number, z: number): boolean;
 }
 
@@ -411,7 +411,7 @@ export function createDogs(walk: WalkGraph) {
   }
 
   const unseen = (at: XZ, world: DogWorld) =>
-    apart(at, world.eye) > APPEAR || !world.canSee(at.x, at.z);
+    world.eyes.every((eye) => apart(at, eye) > APPEAR) || !world.canSee(at.x, at.z);
 
   return {
     /** Follows the people by `seconds`. Call it after the people have moved. */

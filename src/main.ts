@@ -22,7 +22,8 @@ import { createTakenModel } from "./car/taken";
 import { createTakenMenu } from "./car/takenMenu";
 import type { GarageHost } from "./city/garage/desk";
 import { lampsOf, openCrowd, openGarage, openSoftGround, openStreets } from "./city/open";
-import { stepPeople, stepStreets } from "./city/step";
+import { createCrowd } from "./city/crowd";
+import { stepStreets } from "./city/step";
 import { readPitches } from "./crows/pitches";
 import { createYard } from "./crows/yard";
 import { createBodies, stepOut } from "./game/bodies";
@@ -80,6 +81,7 @@ import type { LampSources } from "./night/lamps";
 import { startTime } from "./night/timeOfDay";
 import type { Computer } from "./npc/governor";
 import { travelOf } from "./cars/collision";
+import { VIEW } from "./police/arrestView";
 import { createPoliceScene } from "./police/scene";
 import { createWayHome } from "./police/sendHome";
 import { rampWorld } from "./street/installRamps";
@@ -529,7 +531,7 @@ async function start() {
   // REQ-088: it crushes the hedge on which it lands, and whoever sees it complains.
   const crushHedge = createHedgeCrusher({
     ...{ street: streetObjects, grid: () => breakables.grid, breaks: breaking.breaks },
-    harm: (broken) => npcs.now?.harm(broken),
+    harm: (broken) => npcs.now?.harm({ ...broken, who: host.who }),
   });
   // The vehicle stays last: three.js picks the shadow shaders by the order of the objects, and a
   // vehicle before the police car would compile one more when the police car first shows.
@@ -537,6 +539,7 @@ async function start() {
   const solids = createSolids({ ...world.solids, groundAt: world.heightAt });
   // What the parts of the game with files of their own share.
   const host = {
+    who: person,
     ...{
       guard,
       play,
@@ -945,13 +948,13 @@ async function start() {
   function playCrows({ steps, rest }: Moment) {
     const crows = yard;
     if (!crows) return;
-    crows.look(focus, walking.strolls ? play.walker : undefined);
+    crows.look([focus], walking.strolls ? play.walker : undefined);
     const player = playerNow();
     if (crows.distance !== undefined) {
       const around = {
-        player,
+        players: players.all.map((one) => one.place()),
         cars: bodiesNow({ without: ["parked", "people", "walker", "picnic"] }),
-        plane: play.flight?.plane,
+        planes: players.all.flatMap((one) => one.play.flight?.plane ?? []),
         people: npcs.walkers(),
         cats: cats.state(),
       };
@@ -987,14 +990,6 @@ async function start() {
     flash(streetNow, police.flash);
   }
 
-  /** The parts of the town that the people and the traffic see. */
-  const inStreets = {
-    ...{ npcs, breakables, police, policeModel },
-    moveHorns() {
-      moveHorns(audio, hornEar, hornPlace);
-    },
-  };
-
   function ready() {
     progress.done();
     controls.start();
@@ -1026,6 +1021,15 @@ async function start() {
   players.join(person);
   const views = players.all.map((player): View => {
     return { player, camera, rectangle: WHOLE, page: hudLayer };
+  });
+  const crowdNow = createCrowd({
+    ...{ npcs, players: players.all, focus: () => focus, scenes: manual },
+    cameras: () => views.map((view) => view.camera),
+    streets: () => ({
+      police: police.patrol && [...police.patrol.boxes, ...cast],
+      ...{ dentedPolice: policeModel?.ownShapes, lying: breakables.lying() },
+    }),
+    clear: () => (police.films ? VIEW.clear : 0),
   });
   /** Whom a part of the picture follows that knows one player only (REQ-104). */
   const beside = () => nearestPlayer(players.all, camera.position);
@@ -1116,12 +1120,13 @@ async function start() {
         run() {
           audio.crows(undefined);
           // Nobody feeds the crows in a house, also not in one beside the sports ground (REQ-070).
-          yard?.look(play.walker, undefined);
+          yard?.look([play.walker], undefined);
         },
       },
       people: {
-        run({ seconds }) {
-          stepPeople(inStreets, { seconds, players: players.all, focus, cast, camera });
+        run(now) {
+          crowdNow.step(now);
+          moveHorns(audio, hornEar, hornPlace);
         },
       },
       lineInside: {
@@ -1143,6 +1148,7 @@ async function start() {
     picture: {
       effects: { run: () => picture.drawEffects(beside()) },
       arrival: { run: () => porch?.drawn() },
+      people: { run: (now, view) => crowdNow.show(now, view.camera) },
       shake: { run: (now, view) => picture.shake(now, view) },
       trees: {
         run() {

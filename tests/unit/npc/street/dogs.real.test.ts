@@ -9,6 +9,7 @@ import { createNpcSimulation } from "../../../../src/npc/simulation";
 import { LEASH, collarOf, createDogs, leashLength, type XZ } from "../../../../src/npc/street/dogs";
 import { createFenceBetween } from "../../../../src/street/fenceBetween";
 import { loadRealWorld } from "../../police/realWorld";
+import { alone } from "../alone";
 
 const DT = 1 / 30;
 const SECONDS = 120;
@@ -36,7 +37,7 @@ function watch(seed: number) {
   const walks = new Set<string>();
   const before = new Map<number, XZ>();
   let car: { x: number; z: number; heading: number; speed: number } | undefined;
-  npc.step(0, { x, z });
+  npc.step(0, alone({ x, z }));
   for (let i = 0; i < SECONDS / DT; i++) {
     const owners = npc.pedestrians.filter(({ dog }) => dog > 0);
     if (i % 150 === 0) {
@@ -56,10 +57,10 @@ function watch(seed: number) {
       car.x += Math.sin(heading) * speed * DT;
       car.z += Math.cos(heading) * speed * DT;
     }
-    npc.step(DT, { x, z, car });
+    npc.step(DT, alone({ x, z, car }));
     const boxes = [...npc.carBoxes(), ...parked, ...(car ? [{ ...car, ...size }] : [])];
     dogs.step(DT, npc.pedestrians, {
-      ...{ insideFootprint: inside, fenceBetween, boxes, eye: { x, z }, canSee: () => true },
+      ...{ insideFootprint: inside, fenceBetween, boxes, eyes: [{ x, z }], canSee: () => true },
     });
     for (const one of npc.pedestrians) if (one.dog > 0) walks.add(pedestrianState(graph.walk, one));
     for (const dog of dogs.all) {

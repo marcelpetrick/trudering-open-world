@@ -51,11 +51,14 @@ const [middle, turn, size] = [new Vector3(), new Quaternion(), new Vector3(1, 1,
 export function createMenuWrecks(onShatter: (at: At, body: Body, id: number) => void) {
   const items = new Map<number, Item>();
 
-  function put(item: Item, { body, press }: Pick<Wreck, "body" | "press">) {
-    item.body = body;
+  function stand({ place }: Item, body: Body) {
     middle.set(...fromBodyFrame(body, 0, -body.halfHeight, 0));
     turn.set(body.qx, body.qy, body.qz, body.qw);
-    item.place.compose(middle, turn, size);
+    place.compose(middle, turn, size);
+  }
+  function put(item: Item, { body, press }: Pick<Wreck, "body" | "press">) {
+    item.body = body;
+    stand(item, body);
     if (press) item.harm = { ...item.harm, left: heightsLeft(press) };
   }
   function at({ body }: Item, x: number, y: number, z: number): At {
@@ -90,6 +93,10 @@ export function createMenuWrecks(onShatter: (at: At, body: Body, id: number) => 
         }
         put(item, wreck);
       }
+    },
+    /** REQ-104: draws each one at the body that `bodyOf` gives for its own, until the next `sync`. */
+    stand(bodyOf: (id: number, body: Body) => Body) {
+      for (const item of items.values()) stand(item, bodyOf(item.id, item.body));
     },
     /** A hit at `speed` m/s: from SHATTER on its glass breaks. */
     dent(id: number, { speed }: { readonly speed: number }) {

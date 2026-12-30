@@ -33,7 +33,7 @@ export function createHedgeCrusher(options: {
   readonly grid: () => CarCollisionGrid;
   readonly breaks: Breaks;
   /** Tells the people in the street. */
-  readonly harm: (broken: Broken) => void;
+  readonly harm: (broken: Omit<Broken, "who">) => void;
 }) {
   const hedges = barrierPieces({ hedges: options.street.hedges, fences: [] }).flatMap((piece) =>
     piece.halfWidth === undefined ? [] : [{ piece, halfWidth: piece.halfWidth }],

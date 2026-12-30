@@ -131,7 +131,7 @@ describe("the order of the parts", () => {
     const { frame, take } = game();
     frame.draw();
     expect(take()).toEqual([
-      ...["effects", "shake", "trees", "streetView", "roads", "pose", "contact"],
+      ...["effects", "people", "shake", "trees", "streetView", "roads", "pose", "contact"],
       ...["errands", "buttons", "doorHint", "maps", "dial", "world", "counts", "steady"],
     ]);
   });
@@ -149,7 +149,7 @@ describe("the order of the parts", () => {
     expect(seen.at(-1)).toBe("mix");
     seen.length = 0;
     frame.draw();
-    expect(seen.slice(0, 2)).toEqual(["effects", "shake"]);
+    expect(seen.slice(0, 2)).toEqual(["effects", "people"]);
   });
 
   it("has each name once", () => {
@@ -226,8 +226,18 @@ describe("a part that throws", () => {
     ]);
     frame.draw();
     expect(take()).toEqual([
-      ...["effects", "shake", "trees", "streetView", "roads", "pose", "contact", "errands off"],
-      ...["no errands", "buttons", "doorHint", "maps", "dial", "world", "counts", "steady"],
+      ...["effects", "people", "shake", "trees", "streetView", "roads", "pose", "contact"],
+      ...[
+        "errands off",
+        "no errands",
+        "buttons",
+        "doorHint",
+        "maps",
+        "dial",
+        "world",
+        "counts",
+        "steady",
+      ],
     ]);
     expect(noted).toHaveLength(2);
   });
@@ -298,8 +308,8 @@ describe("the scenes of the tests", () => {
     ]);
     frame.draw();
     expect(take()).toEqual([
-      ...["effects", "shake", "trees", "streetView", "roads", "pose", "contact", "buttons"],
-      ...["world", "counts", "steady"],
+      ...["effects", "people", "shake", "trees", "streetView", "roads", "pose", "contact"],
+      ...["buttons", "world", "counts", "steady"],
     ]);
   });
 });
@@ -438,18 +448,9 @@ describe("the profile", () => {
     const { frame, now, sections } = game();
     frame.loop(0)(20);
     expect(sections).toEqual([
-      ...[
-        "+update",
-        "+car",
-        "-car",
-        "+walker",
-        "-walker",
-        "+cats",
-        "-cats",
-        "+streets",
-        "-streets",
-      ],
-      ...["+crows", "-crows", "+npc", "-npc", "-update", "+draw", "+trees", "-trees"],
+      ...["+update", "+car", "-car", "+walker", "-walker", "+cats", "-cats"],
+      ...["+streets", "-streets", "+crows", "-crows", "+npc", "-npc", "-update", "+draw"],
+      ...["+npc", "-npc", "+trees", "-trees"],
       ...["+streetView", "-streetView", "+roads", "-roads", "+figure", "-figure"],
       ...["+map", "-map", "+render", "-render", "-draw"],
     ]);
@@ -662,9 +663,10 @@ describe("REQ-104 one pass of the list for each step", () => {
       "walker",
       "repair",
     ];
+    const last = ["focus", "crows", "people"];
     expect(order).toEqual([
-      ...["clock", "sight", "posts", "door", ...each.slice(1), "focus", "crows"],
-      ...[...each, "focus", "crows"],
+      ...["clock", "sight", "posts", "door", ...each.slice(1), ...last],
+      ...[...each, ...last],
       ...[...each.slice(0, 8), "arrestView", "sounds", "police", "repair", "line", "figure"],
       ...["arrest", "cats", "streets", "focus", "sun", "crows", "people", "mix"],
     ]);
@@ -676,7 +678,7 @@ describe("REQ-104 one pass of the list for each step", () => {
     expect(seen.car).toEqual(
       [2, 3, 4].map((ticks) => ({ steps: 1, seconds: 0.06 / 3, rest: 0.004, ticks })),
     );
-    expect([seen.clock, seen.people, seen.line]).toEqual([[whole], [whole], [whole]]);
+    expect([seen.clock, seen.streets, seen.line]).toEqual([[whole], [whole], [whole]]);
     // The picture that follows reads the whole, too.
     expect(frame.now).toMatchObject(whole);
   });
@@ -727,7 +729,7 @@ describe("REQ-104 one pass of the list for each step", () => {
   it("closes the last section of each pass", () => {
     const { frame, sections } = game();
     frame.step(2 * STEP, 2, 0);
-    for (const name of ["walker", "crows"]) {
+    for (const name of ["walker", "crows", "npc"]) {
       expect(sections.filter((one) => one.endsWith(name))).toEqual([
         ...[`+${name}`, `-${name}`, `+${name}`, `-${name}`],
       ]);
@@ -774,8 +776,10 @@ describe("REQ-104 for whom a part runs", () => {
     const ran = take();
     const count = (name: string) => ran.filter((one) => one === name).length;
     expect(scopes.get("posts")).toBe("city");
-    expect([count("posts"), count("crows"), count("people"), count("clock")]).toEqual([3, 3, 1, 1]);
-    for (const name of ran) if (!/ \d$/.test(name)) expect(scopes.get(name)).toBe("city");
+    expect([count("posts"), count("crows"), count("people"), count("clock")]).toEqual([3, 3, 3, 1]);
+    // The people have a slot in the steps for the city, and one in the picture for each view.
+    const once = STEP_PARTS.filter(({ scope }) => scope === "city").map(({ name }) => name);
+    for (const name of ran) if (!/ \d$/.test(name)) expect(once).toContain(name);
   });
 
   it("a part of the player runs once for each player, and one of the view for each view", () => {
@@ -789,6 +793,7 @@ describe("REQ-104 for whom a part runs", () => {
     frame.draw();
     const drawn = take();
     expect(drawn.filter((name) => name.startsWith("world"))).toEqual(["world 0", "world 1"]);
+    expect(drawn.filter((name) => name.startsWith("people"))).toEqual(["people 0", "people 1"]);
     expect(drawn.filter((name) => name === "effects")).toHaveLength(1);
   });
 

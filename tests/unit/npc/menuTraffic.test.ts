@@ -4,9 +4,10 @@
 import { describe, expect, it } from "vitest";
 import { BUGGY, BUS, CAR_SHAPES, RED_CAR, isMenuType } from "../../../src/cars/carShapes";
 import { TRAFFIC_SHARE, trafficShares } from "../../../src/npc/graph";
-import { createNpcSimulation, type Guest, type NpcView } from "../../../src/npc/simulation";
+import { createNpcSimulation, type Guest } from "../../../src/npc/simulation";
 import type { Ring } from "../../../src/npc/spawn";
 import { carPose, type TrafficCar } from "../../../src/npc/traffic";
+import { ONE, alone, type ViewOfOne } from "./alone";
 import { hitAt, straight, town } from "./fixtures";
 
 const graph = town();
@@ -33,9 +34,9 @@ function newCars(rounds: number, scene: Scene = {}) {
   const npc = streets(scene);
   const all: TrafficCar[] = [];
   for (let i = 0; i < rounds; i++) {
-    npc.step(0.3, { x: 0, z: 0, guests: scene.guests });
+    npc.step(0.3, alone({ x: 0, z: 0, guests: scene.guests }));
     all.push(...npc.cars.map((car) => ({ ...car })));
-    npc.step(0.3, far);
+    npc.step(0.3, alone(far));
     expect(npc.cars).toHaveLength(0);
   }
   return all;
@@ -101,14 +102,14 @@ describe("REQ-103 the bus among the new cars", () => {
     const two = () => all().filter(({ variant }) => variant === BUS).length;
     let most = 0;
     let thrown = false;
-    const view: NpcView = { x: 0, z: 0 };
+    const view: ViewOfOne = { x: 0, z: 0 };
     for (let i = 0; i < 400; i++) {
-      npc.step(0.3, view);
+      npc.step(0.3, alone(view));
       most = Math.max(most, two());
       const bus = npc.cars.find(({ variant }) => variant === BUS);
       if (bus && !thrown) {
         const { x, z } = carPose(graph, bus);
-        thrown = npc.throwCar(bus, 0, hitAt([x, z], [0, 1], 60)) !== undefined;
+        thrown = npc.throwCar(bus, 0, hitAt([x, z], [0, 1], 60), true, ONE) !== undefined;
       }
       // The others go, so that new ones come.
       for (const { id, variant } of [...npc.cars]) if (variant !== BUS) npc.removeCar(id);
@@ -134,9 +135,9 @@ describe("REQ-103 the bus among the new cars", () => {
       const street = npc([BUS]);
       let buses = 0;
       for (let i = 0; i < 60; i++) {
-        street.step(0.3, { x: 100, z: -400, guests: people });
+        street.step(0.3, alone({ x: 100, z: -400, guests: people }));
         buses += count(street.cars, BUS);
-        street.step(0.3, far);
+        street.step(0.3, alone(far));
       }
       return buses;
     };
@@ -150,7 +151,7 @@ describe("REQ-103 a car that the browser tests send", () => {
 
   it("is of the type that they want, on a main street near the place, clear of the others", () => {
     const npc = streets();
-    npc.step(0.3, { x: 0, z: 0 });
+    npc.step(0.3, alone({ x: 0, z: 0 }));
     for (const type of [1, RED_CAR, BUGGY, BUS]) {
       const id = npc.send(type, { x: 0, z: 0 });
       const sent = npc.states().cars.find((car) => car.id === id);

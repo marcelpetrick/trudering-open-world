@@ -9,7 +9,10 @@ import { SMOKE_LINE } from "../../../../src/npc/street/smokeBreak";
 import { isPolish } from "../../../../src/npc/street/startRules";
 import type { Line } from "../../../../src/npc/street/voices";
 import { pedestrianPose, pedestrianState } from "../../../../src/npc/pedestrians";
-import { DT, GROUND, graph, street } from "./street";
+import { carPose, halfLength } from "../../../../src/npc/traffic";
+import { ONE, type ViewOfOne } from "../alone";
+import { hitAt } from "../fixtures";
+import { DT, GROUND, eyeAt, graph, street } from "./street";
 
 const words = (lines: readonly Line[]) => lines.flatMap(({ de, pl }) => [de, pl]);
 type Street = ReturnType<typeof street>;
@@ -109,6 +112,41 @@ describe("REQ-088 a near miss", () => {
     },
   );
 
+  it("is that of the player who drove, and of no other one (REQ-104)", () => {
+    const TWO = { id: 1 };
+    /** One of the two drives past somebody, and the other one stands far away. */
+    const heardOf = (drives: (id: number) => boolean, turned: boolean) => {
+      const place = { x: 0, z: 0 };
+      const far = { x: 3000, z: 3000 };
+      const quiet = () => false;
+      const both = [
+        { who: ONE, place: () => far, drives: () => drives(0), quiet },
+        { who: TWO, place: () => place, drives: () => drives(1), quiet },
+      ];
+      const scene = street({}, { players: () => (turned ? both.toReversed() : both) });
+      const { id } = somebody(scene);
+      alone(scene, id);
+      const start = scene.person(id) ?? place;
+      const step = (car?: ViewOfOne["car"]) => {
+        const view = [
+          { who: ONE, ...far, car: car && { ...car, ...far } },
+          { who: TWO, ...place, car },
+        ];
+        scene.layer.step(DT, { players: turned ? view.reverse() : view }, [eyeAt(place)]);
+      };
+      for (let z = start.z + 15; z > start.z - 12; z -= 10 * DT) {
+        Object.assign(place, { x: start.x - 1, z });
+        step({ ...place, heading: Math.PI, speed: 10 });
+      }
+      for (let t = 0; t < 3; t += DT) step();
+      return scene.life.states.incidents.map(({ kind, who }) => [kind, who === id]);
+    };
+    for (const turned of [false, true]) {
+      expect(heardOf((id) => id === 1, turned)).toEqual([["nearMiss", true]]);
+      expect(heardOf((id) => id === 0, turned)).toEqual([]);
+    }
+  });
+
   it("is none without the player at the wheel, or with a slow car", () => {
     const scene = street();
     const { id } = somebody(scene);
@@ -162,6 +200,18 @@ describe("REQ-088 a crash", () => {
     ]);
   });
 
+  it("without a player in it is one of which the driver tells whoever is nearest (REQ-104)", () => {
+    const scene = street();
+    const pose = carPose(graph, scene.car);
+    Object.assign(scene.car, { speed: 0 });
+    const blow = hitAt([pose.x, pose.z + halfLength(scene.car)], [0, 1], 20);
+    scene.go({ x: pose.x + 4, z: pose.z + 8 });
+    // A push of the vehicle, which is no crash of its player.
+    scene.simulation.throwCar(scene.car, 0, blow, false, ONE);
+    until(scene, () => scene.heard().length === 1);
+    expect(scene.heard()[0]).toMatchObject({ speaker: scene.car.id, manner: "grumble" });
+  });
+
   it("into the side has other lines, and the second one with the same driver, too", () => {
     const scene = street();
     scene.hit(20, true);
@@ -174,9 +224,14 @@ describe("REQ-088 a crash", () => {
     if (wreck) {
       const { x, z } = wreck.body;
       scene.go({ x: x + 4, z });
-      scene.simulation.pushWreck(wreck, {
-        ...{ point: [x, z], normal: [-1, 0], mass: 1500, vx: 6, vz: 0 },
-      });
+      scene.simulation.pushWreck(
+        wreck,
+        {
+          ...{ point: [x, z], normal: [-1, 0], mass: 1500, vx: 6, vz: 0 },
+        },
+        true,
+        ONE,
+      );
     } else scene.hit();
     const before = scene.heard().length;
     until(scene, () => scene.heard().length > before);
@@ -227,7 +282,7 @@ describe("REQ-088 a crash", () => {
   it("keeps the short line of a driver who steps aside while somebody else speaks", () => {
     const { scene, threat } = atTheDent();
     const { id } = somebody(scene);
-    scene.life.harm({ kind: "hedge", ...before(scene, id), by: "vehicle" });
+    scene.life.harm({ who: ONE, kind: "hedge", ...before(scene, id), by: "vehicle" });
     scene.step();
     expect(scene.heard().at(-1)?.manner).toBe("witness");
     threat();
@@ -239,7 +294,12 @@ describe("REQ-088 a crash", () => {
     const broken = () => {
       throw new Error("no place");
     };
-    const scene = street({}, { player: broken });
+    const scene = street(
+      {},
+      {
+        players: () => [{ who: ONE, place: broken, drives: () => false, quiet: () => false }],
+      },
+    );
     scene.hit();
     until(scene, () => scene.caught.length > 0);
     expect(DRIVER_LINES.some((one) => one === short(scene)[0])).toBe(true);
@@ -304,7 +364,7 @@ describe("REQ-088 a witness of damage", () => {
     const place = scene.person(person.id) ?? { x: 0, z: 0 };
     scene.go({ x: 0, z: place.z - 6 });
     const ahead = person.forward ? -5 : 5;
-    scene.life.harm({ kind: "hedge", x: place.x + 3, z: place.z + ahead, by: "vehicle" });
+    scene.life.harm({ who: ONE, kind: "hedge", x: place.x + 3, z: place.z + ahead, by: "vehicle" });
     scene.step();
     expect(pedestrianState(graph.walk, person)).toBe("scold");
     const now = pedestrianPose(graph.walk, person);
@@ -324,7 +384,7 @@ describe("REQ-088 a witness of damage", () => {
     until(scene, () => scene.heard().length === 1);
     const person = somebody(scene);
     alone(scene, person.id);
-    scene.life.harm({ kind: "sign", ...before(scene, person.id), by: "vehicle" });
+    scene.life.harm({ who: ONE, kind: "sign", ...before(scene, person.id), by: "vehicle" });
     until(scene, () => scene.heard().some(({ manner }) => manner === "witness"));
     expect(person.scolding).toBeGreaterThan(3);
   });
@@ -338,7 +398,7 @@ describe("REQ-088 a witness of damage", () => {
       const person = somebody(scene);
       alone(scene, person.id);
       const place = before(scene, person.id, scene === far ? 60 : 5);
-      scene.life.harm({ kind: "hedge", ...place, by: "foot" });
+      scene.life.harm({ who: ONE, kind: "hedge", ...place, by: "foot" });
       scene.step();
       expect(scene.heard()).toEqual([]);
       expect(person.scolding).toBe(0);
@@ -367,7 +427,7 @@ describe("REQ-088 the voices", () => {
     const { protection } = scene.layer;
     expect(protection.isProtected(person.id)).toBe(false);
     for (let i = 0; i < 18; i++) {
-      scene.life.harm({ kind: "hedge", ...before(scene, person.id), by: "vehicle" });
+      scene.life.harm({ who: ONE, kind: "hedge", ...before(scene, person.id), by: "vehicle" });
       scene.step();
       expect(protection.isProtected(person.id)).toBe(true);
       for (let t = 0; t < 8; t += 0.2) scene.step({}, 0.2);
@@ -436,7 +496,7 @@ describe("REQ-080 the end of a layer", () => {
     for (const mesh of scene.life.meshes) mesh.geometry.addEventListener("dispose", freed);
     const person = somebody(scene);
     alone(scene, person.id);
-    scene.life.harm({ kind: "hedge", ...before(scene, person.id), by: "vehicle" });
+    scene.life.harm({ who: ONE, kind: "hedge", ...before(scene, person.id), by: "vehicle" });
     scene.step();
     scene.layer.attach(undefined);
     scene.life.dispose();

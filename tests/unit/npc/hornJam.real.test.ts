@@ -10,6 +10,7 @@ import { carPose } from "../../../src/npc/traffic";
 import { signalGroups } from "../../../src/street/approaches";
 import { carAspect } from "../../../src/street/signals";
 import { loadRealWorld } from "../police/realWorld";
+import { picture } from "./alone";
 import { trafficAt, type RealWorld } from "./crashWorld";
 
 const DT = 1 / 30;
@@ -39,7 +40,7 @@ function jam(x: number, z: number, seed: number, seconds: number) {
   );
   const step = (car?: { x: number; z: number; heading: number; speed: number }) => {
     now += DT;
-    layer.update(DT, { x, z, ...(car && { car, vehicle: redHatchback }) }, camera);
+    picture(layer, DT, { x, z, ...(car && { car, vehicle: redHatchback }) }, camera);
   };
   for (let t = 0; t < 10; t += DT) step();
   const { simulation } = layer;

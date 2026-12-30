@@ -127,7 +127,7 @@ function show(item: Shown, next: Partial<OwnCar["pose"]>) {
 }
 
 /** The mesh stands on its bottom centre; the body turns about the centre of its box. */
-function place({ body, mesh }: Shown) {
+function place({ mesh }: Shown, body: Body) {
   const [x, y, z] = fromBodyFrame(body, 0, -body.halfHeight, 0);
   mesh.position.set(x, y, z);
   mesh.quaternion.set(body.qx, body.qy, body.qz, body.qw);
@@ -388,9 +388,13 @@ export function createWrecks(
         const item = before ?? create(wreck);
         item.body = wreck.body;
         item.press = wreck.press;
-        place(item);
+        place(item, item.body);
         if (!before && item.press && item.press.version > 0) renew(item);
       }
+    },
+    /** REQ-104: draws each one at the body that `bodyOf` gives for its own, until the next `sync`. */
+    stand(bodyOf: (id: number, body: Body) => Body) {
+      for (const item of shown.values()) place(item, bodyOf(item.id, item.body));
     },
     /**
      * REQ-082: call it once for each picture. It shows the hits and what the tank has pressed, but

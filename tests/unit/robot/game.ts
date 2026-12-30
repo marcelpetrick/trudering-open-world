@@ -109,6 +109,7 @@ import type { Manifest } from "../../../src/world";
 import { speechCanvas } from "../inside/fixtures";
 import { loadHouses } from "../inside/houses";
 import { worldFile, worldJson, worldTerrain } from "../worldFile";
+import { ONE, picture } from "../npc/alone";
 
 /** The airplane may leave the circles of the world by this much (m), as in plane/scene.ts. */
 export const FLY_MARGIN = 150;
@@ -343,7 +344,7 @@ export function createGame(map: GameMap, seed: number) {
     } else if (event.type === "roof") {
       const { kind, id } = event.roof;
       if (kind === "parked") breaking.press(id, event.point, event.speed, spec.mass);
-      else if (kind !== "police") people.landOn(id, event.point, event.speed, spec);
+      else if (kind !== "police") people.landOn(id, event.point, event.speed, spec, ONE);
       if (kind !== "police") countHit(kind, id);
     } else if (event.type === "explode") {
       seen.explosions++;
@@ -397,7 +398,7 @@ export function createGame(map: GameMap, seed: number) {
       }),
     );
     if (session.wreck === undefined) {
-      car = limitCar(car, people.collideCar(car, spec), area.contains);
+      car = limitCar(car, people.collideCar(car, spec, ONE), area.contains);
       const stopped = patrol.stopCar(car, spec);
       if (stopped) {
         const clear = collideCar(breakables.grid, start, stopped, undefined, 0, spec);
@@ -680,7 +681,8 @@ export function createGame(map: GameMap, seed: number) {
       : ({ mode, x, z } as const);
     director.step({ ...place, pogo: state === "pogo", speed });
     lookFrom(input);
-    people.update(
+    picture(
+      people,
       STEP,
       {
         ...{ x, z, car, vehicle: spec, police: patrol.boxes, lying: breakables.lying() },

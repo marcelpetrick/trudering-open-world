@@ -10,7 +10,6 @@ import type { Game } from "../game/features";
 import type { Moment } from "../game/frame";
 import { STEP } from "../game/walker";
 import { lookQuality, type QualityPage } from "../look/settings";
-import { soloPlayer } from "../players/player";
 import { takeAway } from "../takeAway";
 import { createBetween } from "./between";
 import { createHerd, type Herd } from "./herd";
@@ -63,17 +62,16 @@ export async function openWildlife(game: Game, page: WildlifePage): Promise<void
     const listen = createNoises(game.audio.stats);
 
     function step(steps: number) {
-      const one = soloPlayer(game);
-      const player = one.place();
       const loud = listen(game.audio.stats);
-      if (loud.vehicle) herd.alarm(one.play.car);
-      if (loud.player) herd.alarm(player);
+      for (const { play } of loud.vehicle ? game.players : []) herd.alarm(play.car);
+      const places = game.players.map((player) => player.place());
+      for (const place of loud.player ? places : []) herd.alarm(place);
       const dangers = herd.animals.length > 0 ? game.dangers() : [];
       // REQ-091: nobody new comes while the computer has no time. Without its numbers no limit holds.
       herd.limit(game.computer.mood?.() ?? "rise");
       for (let left = steps; left > 0; left--) {
         if (left === 1) between.keep(herd.animals);
-        herd.step(STEP, player, dangers, canSee);
+        herd.step(STEP, places, dangers, canSee);
       }
       for (const { x, z } of herd.takeFled()) {
         const ear = game.ear({ x, z });
@@ -83,7 +81,10 @@ export async function openWildlife(game: Game, page: WildlifePage): Promise<void
     }
     function run({ steps, rest }: Moment) {
       if (steps > 0) step(steps);
-      update(between.at(herd.animals, rest / STEP), soloPlayer(game).place());
+      update(
+        between.at(herd.animals, rest / STEP),
+        game.players.map((player) => player.place()),
+      );
     }
 
     const empty = game.frame.give("step", "wildlife", { guard: part, run });

@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import type { Dog } from "../../../src/npc/dogWalkers";
 import { createNpcSimulation, type Guest } from "../../../src/npc/simulation";
 import { SLOT_METRES, type Ring } from "../../../src/npc/spawn";
+import { alone } from "./alone";
 import { graphOf, lane, straight } from "./fixtures";
 
 /** So short that no car has moved when the test looks. */
@@ -41,7 +42,7 @@ function firstCars(
     carRing: RING,
     pedestrianRing: NOBODY,
   });
-  npc.step(MOMENT, { ...place, guests });
+  npc.step(MOMENT, alone({ ...place, guests }));
   return npc.cars.map(({ s }) => Math.round(s * 100) / 100);
 }
 const offSlots = (cars: readonly number[]) => [...new Set(cars.map((s) => s % SLOT_METRES))];
@@ -92,16 +93,16 @@ describe("a new car and somebody in its place (REQ-026)", () => {
       pedestrianRing: NOBODY,
     });
     const view = { ...ASIDE, guests: atEach(0) };
-    npc.step(MOMENT, view);
+    npc.step(MOMENT, alone(view));
     const [first] = npc.cars.map(({ id }) => id);
     npc.want({ people: 0, cars: 6 }, true);
     // The player sees all that is 1 to 7 m farther on than a place for a car.
     const canSeeCar = (_: number, z: number) => -z % SLOT_METRES > 1 && -z % SLOT_METRES < 7;
     const came = new Map(npc.cars.map(({ id }) => [id, 0]));
     for (let i = 0; i < 6; i++) {
-      npc.step(0.25 - MOMENT, { ...view, canSeeCar });
+      npc.step(0.25 - MOMENT, alone({ ...view, canSeeCar }));
       // The check for new cars comes in this short step.
-      npc.step(2 * MOMENT, { ...view, canSeeCar });
+      npc.step(2 * MOMENT, alone({ ...view, canSeeCar }));
       for (const { id, s } of npc.cars) if (!came.has(id)) came.set(id, s % SLOT_METRES);
     }
     came.delete(first as number);
@@ -131,7 +132,7 @@ describe("a new car and somebody in its place (REQ-026)", () => {
     });
     for (let at = 330; at <= 480; at += SLOT_METRES) npc.adopt(standing(at), 0, at, true);
     for (const person of npc.pedestrians) Object.assign(person, { side, dog, pushX: 0, pushZ: 0 });
-    npc.step(MOMENT, ASIDE);
+    npc.step(MOMENT, alone(ASIDE));
     expect(npc.cars.length).toBeGreaterThan(1);
     return offSlots(npc.cars.map(({ s }) => Math.round(s * 100) / 100));
   };

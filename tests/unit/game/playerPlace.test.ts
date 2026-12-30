@@ -10,6 +10,7 @@ import {
 } from "../../../src/game/playerPlace";
 import { createNpcSimulation } from "../../../src/npc/simulation";
 import { graphOf, lane } from "../npc/fixtures";
+import { alone } from "../npc/alone";
 
 const walker = { x: 1, z: 2, heading: 0.5, speed: 1.4 };
 const car = { x: 30, z: -40, heading: -1, speed: -3 };
@@ -124,13 +125,13 @@ describe("on foot", () => {
       const standing = { x: 0, z: -130, heading: 0, speed: 0 };
       const player = at({ walker: standing, ...sources });
       const view = { x: 0, z: -130, walker: onFoot(player) ? standing : undefined };
-      npc.step(1 / 60, view);
+      npc.step(1 / 60, alone(view));
       const [coming] = npc.cars;
       if (!coming) throw new Error("no car");
       Object.assign(coming, { lane: 0, s: 60, speed: 8, route: [] });
       let far = 0;
       for (let i = 0; i < 20 * 60; i++) {
-        npc.step(1 / 60, view);
+        npc.step(1 / 60, alone(view));
         if (npc.cars.includes(coming)) far = Math.max(far, coming.s);
       }
       const honks = npc.events.filter(({ kind, id }) => kind === "honk" && id === coming.id);
