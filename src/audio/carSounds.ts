@@ -59,11 +59,20 @@ const recordedKind = (spec: EngineSpec): RecordedKind => {
 };
 
 /**
+ * How loud an engine is at its speed and load. Under load it is twice as loud and much brighter than
+ * when it only rolls.
+ */
+export function loopLevel(rpm: number, load: number, spec: EngineSpec): number {
+  const { level = 1 } = timbreOf(spec);
+  return level * LOOP_GAIN * (0.5 + 0.5 * clamp(load)) * (0.6 + 0.4 * rpmFraction(rpm, spec));
+}
+
+/**
  * What the loops play at an engine speed and load (0 to 1). `kind` is another one than that of the
  * vehicle while its own files are on their way.
  */
 export function loopMix(rpm: number, load: number, spec: EngineSpec, kind = recordedKind(spec)) {
-  const { pitch, bright, rough, level = 1 } = timbreOf(spec);
+  const { pitch, bright, rough } = timbreOf(spec);
   const engine = RECORDED[kind];
   const turning = recordedRpm(rpm, spec, engine) * pitch;
   const r = rpmFraction(rpm, spec);
@@ -72,8 +81,7 @@ export function loopMix(rpm: number, load: number, spec: EngineSpec, kind = reco
     kind,
     rates: engine.loops.map((each) => turning / each.rpm),
     gains: loopGains(turning, engine.loops),
-    // Under load the engine is twice as loud and much brighter than when it only rolls.
-    level: level * LOOP_GAIN * (0.5 + 0.5 * l) * (0.6 + 0.4 * r),
+    level: loopLevel(rpm, load, spec),
     cutoffHz: bright * (900 + 5100 * l + 1500 * r),
     /** Depth and rate of the level flutter of a rough engine, at its crankshaft speed. */
     roughDepth: rough,

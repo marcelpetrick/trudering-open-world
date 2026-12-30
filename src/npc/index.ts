@@ -107,8 +107,8 @@ export interface WreckFx {
   readonly vz: number;
   /** Paint of the car as sRGB hex. */
   readonly paint: number;
-  /** True for the throw or hit by the player's car itself: its crash is the sound of that hit. */
-  readonly byPlayer: boolean;
+  /** The player whose car threw or hit it: its crash is the sound of their hit (REQ-104). */
+  readonly who: Who | undefined;
 }
 
 /** REQ-104: a crash with a car of the traffic names the player who drove. */
@@ -464,14 +464,14 @@ export function createNpcLayer(streets: RoadGraph, options: NpcLayerOptions) {
   }
   /** The cars with a mesh of their own; a car that is hit again is a wreck again. */
   const ownMeshes = () => [...simulation.aftermath.battered.values(), ...simulation.wrecks];
-  /** True while the player's car throws or hits a car (its events are the player's hit). */
-  let ramming = false;
+  /** The player whose car throws or hits a car just now (its events are their hit). */
+  let ramming: Who | undefined;
 
-  function forward(fx: Omit<WreckFx, "vx" | "vy" | "vz" | "paint" | "byPlayer">, body: Body) {
+  function forward(fx: Omit<WreckFx, "vx" | "vy" | "vz" | "paint" | "who">, body: Body) {
     // Only a car that is a wreck now is hit or loses glass.
     const { paint } = simulation.wrecks.find(({ id }) => id === fx.id) as Wreck;
-    const byPlayer = ramming && (fx.kind === "thrown" || fx.kind === "hit");
-    options.onWreck?.({ ...fx, vx: body.vx, vy: body.vy, vz: body.vz, paint, byPlayer });
+    const who = fx.kind === "thrown" || fx.kind === "hit" ? ramming : undefined;
+    options.onWreck?.({ ...fx, vx: body.vx, vy: body.vy, vz: body.vz, paint, who });
   }
 
   function scatter({ parts, body, paint }: Scatter) {
@@ -697,9 +697,9 @@ export function createNpcLayer(streets: RoadGraph, options: NpcLayerOptions) {
 
   /** REQ-058: a tank keeps its place and most of its speed on top of a car. */
   function rollOver<T extends MovingCar & Flying>(car: T, vehicle: PlayerVehicle, who: Who): T {
-    ramming = true;
+    ramming = who;
     const crushed = simulation.crushCars(car, vehicle, who);
-    ramming = false;
+    ramming = undefined;
     let next = car;
     for (const { id, point, normal, closing } of crushed) {
       next = { ...next, speed: next.speed * keepRolling("parked", vehicle) };
@@ -856,13 +856,13 @@ export function createNpcLayer(streets: RoadGraph, options: NpcLayerOptions) {
         return result.car;
       }
       const hit: Hit = { point, normal, mass: vehicle.mass, vx, vz };
-      ramming = true;
+      ramming = who;
       const struck = result.wreck
         ? simulation.pushWreck(result.wreck, hit, crashed, who)
         : result.hit && (crashed || seconds >= PRESS_SECONDS)
           ? simulation.throwCar(result.hit, result.hitSpeed, hit, crashed, who)
           : undefined;
-      ramming = false;
+      ramming = undefined;
       if (crashed) {
         reportCrash({ kind: "car", id: target.id, point, normal, impactSpeed: impact, who });
       }
@@ -882,9 +882,9 @@ export function createNpcLayer(streets: RoadGraph, options: NpcLayerOptions) {
       who: Who,
     ) {
       touchOf(who).contacts.set(id, time);
-      ramming = true;
+      ramming = who;
       simulation.pressDown(id, point, closingFor(speed, mass), who);
-      ramming = false;
+      ramming = undefined;
       simulation.alarm(...point);
     },
     /** REQ-082: the tank rolls over these police cars, which have left their chase. */

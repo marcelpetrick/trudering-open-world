@@ -1108,6 +1108,13 @@ The diagrams are Mermaid flowcharts with the C4 level in the text above and the 
 - **The limits** are those of one city ([share.ts](../src/npc/share.ts)). Two players share them by halves when they are more than 360 m apart. A car or a person goes only when they are far from every player and no camera sees them, so the numbers change one by one.
 - **Who did it** is the last argument of `collideCar`, `landOn`, `rob` and `letGo`. The event `traffic-crash` and `harm` name it as `who`. `rob` gives `false` when another player gets this driver out already.
 
+**The sound of two players** ([facade.ts](../src/audio/facade.ts), [ears.ts](../src/audio/ears.ts)). There is one sound for the whole page:
+
+- **`audio.of(player)`** gives all sounds of this player: engine, tyres, wind, squeal, scrape, tracks, propeller, horn, siren, steps and crashes. A call without `of`, such as `audio.update()`, is that of the first player. So give the parts of a second player `audio.of(player)` as their `game.audio`, and they need no other change.
+- **`setMode("walk")`** ends the engine of a player. Call it when they leave.
+- **`audio.crash(kind, gain, true, who)`** is the crash of a car that this player hit. `flush()` plays one hit for each player and step.
+- **`ears.distance(x, z)`** in [main.ts](../src/main.ts) is the way to the nearer player, and `ears.all()` gives the ears of all. A source of the city asks there, and never one player.
+
 **How a second view comes.** [list.ts](../src/views/list.ts) keeps the views:
 
 1. Call `views.join({ player, page })`. The canvas is cut across, and each view gets its part. The call returns the `View`.
@@ -1540,7 +1547,8 @@ The owner asked for engine sounds when you speed up, brake and shift gears, and 
   - A shift closes the throttle for the car's `shiftPause`, glides the engine speed to the new gear and plays one of four lever recordings, never the same twice in a row. The handbrake clicks once when it is pulled.
   - The engine of the red car and the levers load after the first drawn frame. The generated engine, shift and handbrake sound until every file is decoded, and for good when one fails. The files of another engine load when the player first has a vehicle with it. Until then, and when one fails, the engine of the red car plays at the engine speed of the game.
   - Measured on 2026-12-29 in an `OfflineAudioContext` with the code of the game, for an even rise from idle to the redline: the loudness (A-weighted, 0.25 s long) changes by at most 1.3 dB in 0.25 s for the red car, 0.9 dB for the sports car, 0.7 dB for the diesel and the bus and 0.6 dB for the small car. In a drive with full throttle the engines are between -22.8 dB (police car) and -28.3 dB (buggy), the red car at -25.2 dB and the electric car at -29.4 dB. The change from 1st to 2nd gear of the red car lets the engine speed fall from 6,387 to 4,264 rpm. The highest peak is 0.48 of full scale, so the limiter does nothing.
-- `webAudio.ts` is the glue. It maps those numbers onto oscillators, filters and gains, and loads the horns ([B56](#b56-horns-with-a-reason-req-078)) and [the later sounds](#the-later-sounds-req-086). It is excluded from unit coverage by name (see `vitest.config.ts`), because it needs a real audio context. The browser test [audio.spec.ts](../tests/e2e/audio.spec.ts) runs it in the real page.
+- [vehicleVoice.ts](../src/audio/vehicleVoice.ts) is the audio graph of one vehicle: engine, starter, levers, tyres, wind, brakes, scrape, tracks, propeller and own horn. Each player has one ([two players](#two-players-one-pair-of-speakers-req-104)).
+- `webAudio.ts` is the glue. It makes the output and the voices of the vehicles, plays the steps, the crashes, the siren and the crows, and loads the horns ([B56](#b56-horns-with-a-reason-req-078)) and [the later sounds](#the-later-sounds-req-086). It is excluded from unit coverage by name (see `vitest.config.ts`), because it needs a real audio context. The browser test [audio.spec.ts](../tests/e2e/audio.spec.ts) runs it in the real page.
 - `src/main.ts` wires it (REQ-019). Before that, the module was built and unit-tested but never imported, so the game made no sound. The wiring:
   1. The audio is created when the page starts, before the world loads, so an early key press counts.
   2. Each change of the mode calls `setMode` with `soundMode(playerNow())`: getting into the car closes the door and starts the engine; leaving it stops the engine. **V** counts as both: in the airplane the engine of the waiting vehicle is off (REQ-057), and it stays off after the player leaves the airplane (REQ-071).
@@ -1558,6 +1566,17 @@ The owner asked for engine sounds when you speed up, brake and shift gears, and 
   3. A browser under automation (`navigator.webdriver`) starts muted and opens no audio device, so test runs stay silent.
 - `?volume=0.5` sets the master volume.
 - Tests: [audio.spec.ts](../tests/e2e/audio.spec.ts) opens the page with `?mute=0&volume=0`, so the audio graph runs at master volume 0, and Chromium runs with `--mute-audio`. No test outputs sound. The test hook `window.__game.audio` shows the muted flag, whether the audio has started, the footsteps and honks that reached it, and live readings (context state, engine pitch and level, wind level).
+
+#### Two players, one pair of speakers (REQ-104)
+
+Both players of a split-screen race hear the same speakers ([design](split-screen-design.md)).
+
+- **Two ears.** A horn, a shout, a crash, a balloon, a crow or a leaf is as loud as for the nearer player ([ears.ts](../src/audio/ears.ts)). A horn also comes from the side where this player sees the car, and its pitch follows the speed of this player. When the other player gets nearer, the horn changes to their side. This is a first choice: the design names only the loudness.
+- **Two engines.** Each player has the engine of their own vehicle. Two engines together are at most 2 dB louder than the louder one alone ([together.ts](../src/audio/together.ts)). Two equal engines in step would add up to 6 dB, so each of them goes down to 63 % of its level then. An engine that idles beside one at full throttle changes little, and the motor of a taxi counts with the level that it has.
+- **All others are doubled as they are:** tyres, wind, squeal, scrape, tracks, propeller and horn. The limiter at the output holds the sum.
+- **The boost** has no sound of its own. It is heard in the engine and the wind.
+- **The siren of a chase** still has the distance to the first player.
+- **One player hears what they heard before.** [onePlayer.test.ts](../tests/unit/audio/onePlayer.test.ts) writes down each call to Web Audio and compares it with the calls from before the second player. Two players are in [twoPlayers.test.ts](../tests/unit/audio/twoPlayers.test.ts).
 
 #### The later sounds (REQ-086)
 

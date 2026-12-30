@@ -5,6 +5,8 @@
 import { FogExp2, PCFShadowMap, WebGLRenderer, type Texture } from "three";
 import version from "../VERSION?raw";
 import { carAudioOptions, honkGain, hornPlaces, moveHorns } from "./audio/bridge";
+import { createEars } from "./audio/ears";
+import { guardAudio } from "./audio/guarded";
 import { crowSounds, sirenCredit, smokeCredit } from "./audio/credits";
 import { createCarRecordings } from "./audio/carSounds";
 import { createCrowHearing } from "./audio/crowCalls";
@@ -44,7 +46,6 @@ import { createFrame, type Moment } from "./game/frame";
 import { createJoin, createLateQueue } from "./game/late";
 import { createDisplayOptions, createOptions } from "./game/options";
 import { createPointer } from "./game/pointer";
-import { earPoint, playerEar } from "./game/playerPlace";
 import { stepAside } from "./game/vehicleChoice";
 import { createAfterPress } from "./ui/afterPress";
 import { createFpsMeter, type FpsReading } from "./ui/fps";
@@ -80,7 +81,6 @@ import { FREE_ROAM } from "./modes/rules";
 import type { LampSources } from "./night/lamps";
 import { startTime } from "./night/timeOfDay";
 import type { Computer } from "./npc/governor";
-import { travelOf } from "./cars/collision";
 import { VIEW } from "./police/arrestView";
 import { createPoliceScene } from "./police/scene";
 import { createWayHome } from "./police/sendHome";
@@ -218,12 +218,7 @@ const soundPart = guard.part("sound", {
     audio = guardSounds();
   },
 });
-const guardSounds = () =>
-  soundPart.wrap(sounds, {
-    toggleMute: () => true,
-    probe: () => undefined,
-    honking: () => false,
-  });
+const guardSounds = () => guardAudio(soundPart, sounds);
 let audio = guardSounds();
 const muteViews = createMuteViews(audio.muted);
 muteViews.add(createSoundLabel(requireElement(".quiet"), audio.muted).set);
@@ -408,20 +403,12 @@ async function start() {
   const playerNow = () => person.place();
   /** The same as drawn between two steps, for the sun, the traffic area and the map. */
   const playerDrawn = () => person.drawn();
-  const earDistance = (x: number, z: number) => {
-    const ear = playerEar(playerNow());
-    return Math.hypot(x - ear.x, z - ear.z, ear.height);
-  };
+  // REQ-104: each source is as loud as for the nearer one of the players.
+  const ears = createEars(views.all);
+  const earDistance = ears.distance;
   // REQ-078: the horns of the traffic, and that of the own car when it has come (REQ-071).
-  const hornEar = () => {
-    const player = playerNow();
-    const [rightX, , rightZ] = camera.matrixWorld.elements;
-    const pace = player.state === "car" ? Math.abs(play.car.speed) : 0;
-    const [x, z] = travelOf(play.car);
-    return { ...playerEar(player), rightX, rightZ, vx: pace * x, vz: pace * z };
-  };
   const honk = (from: HonkingCar) =>
-    audio.honk(honkGain(earDistance(from.x, from.z)), from, hornEar());
+    audio.honk(honkGain(earDistance(from.x, from.z)), from, ears.all());
   const crowd = await openCrowd({
     ...{
       scenes: manual,
@@ -962,7 +949,6 @@ async function start() {
     const crows = yard;
     if (!crows) return;
     crows.look([focus], walking.strolls ? play.walker : undefined);
-    const player = playerNow();
     if (crows.distance !== undefined) {
       const around = {
         players: players.all.map((one) => one.place()),
@@ -974,10 +960,7 @@ async function start() {
       for (let step = 0; step < steps; step++) crows.step(STEP, walkerFrame, around);
       crows.show(rest);
     }
-    const [rightX, , rightZ] = camera.matrixWorld.elements;
-    audio.crows(
-      hearCrows(crows.takeCalls(), crows.distance, { ...playerEar(player), rightX, rightZ }),
-    );
+    audio.crows(hearCrows(crows.takeCalls(), crows.distance, ears.all()));
   }
 
   // What one part of a picture leaves for a later one; the order is in src/game/frame.ts.
@@ -1141,21 +1124,23 @@ async function start() {
       people: {
         run(now) {
           crowdNow.step(now);
-          moveHorns(audio, hornEar, hornPlace);
+          moveHorns(audio, ears.all, hornPlace);
         },
       },
       lineInside: {
         run() {
           // Nobody moves the horns in a house, so they stop at the door (REQ-078).
-          moveHorns(audio, hornEar, () => undefined);
+          moveHorns(audio, ears.all, () => undefined);
           display.lineInside();
         },
       },
       mix: {
         run() {
-          const { vehicle, session } = play;
-          const driven = playerNow().state === "car" && !police.busy && !session.wreck;
-          audio.ownSiren(sirenSounds(vehicle, driven));
+          for (const player of players.all) {
+            const { vehicle, session } = player.play;
+            const driven = player.place().state === "car" && !police.of(player).busy;
+            audio.of(player).ownSiren(sirenSounds(vehicle, driven && !session.wreck));
+          }
           audio.flush();
         },
       },
@@ -1353,7 +1338,7 @@ async function start() {
       return audio;
     },
     speakers: () => speakersOf(police, porch?.house),
-    ear: (from) => earPoint(nearestPlayer(players.all, from).place(), world.heightAt),
+    ear: (from) => ears.point(from, world.heightAt),
     grid: () => breakables.grid,
     people: () => npcs.now?.simulation,
     onPeople: npcs.onPeople,

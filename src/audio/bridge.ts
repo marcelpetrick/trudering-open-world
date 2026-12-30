@@ -61,15 +61,15 @@ export function honkGain(distance: number): number {
 }
 
 /**
- * REQ-078: once per frame, the horns move with their cars. The ear is read here and not in the sound:
- * an error in it is none of the sound (REQ-080). Nothing is read while no horn sounds.
+ * REQ-078: once per frame, the horns move with their cars. The ears are read here and not in the sound:
+ * an error in them is none of the sound (REQ-080). Nothing is read while no horn sounds.
  */
 export function moveHorns(
   audio: Pick<AudioApi, "honking" | "horns">,
-  ear: () => HornEar,
+  ears: () => HornEar | readonly HornEar[],
   placeOf: (id: number) => HornPlace | undefined,
 ): void {
-  if (audio.honking()) audio.horns(ear(), placeOf);
+  if (audio.honking()) audio.horns(ears(), placeOf);
 }
 
 /** The own car honks as number 0, which no car of the traffic has. */

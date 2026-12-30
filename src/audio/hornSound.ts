@@ -4,6 +4,7 @@
  * at 2.6 kHz, an attack in which the pitch rises, and a short release. All of a honk is planned when it
  * starts; each frame only moves it (side, level, air, pitch). It holds nodes only while it sounds.
  */
+import { earFor } from "./ears";
 import { hearHorn, hornOf, strokesOf, type HonkingCar, type HornEar, type HornPlace } from "./horn";
 
 /** Level of a horn next to the player. */
@@ -59,8 +60,10 @@ export function createHornSounds(ctx: BaseAudioContext, output: AudioNode) {
   }
 
   return {
-    /** A car begins to honk. */
-    play({ id, variant, pattern, seconds: length, x, z }: HonkingCar, ear: HornEar): void {
+    /** A car begins to honk. Of two players the nearer one hears it (REQ-104). */
+    play(car: HonkingCar, ears: HornEar | readonly HornEar[]): void {
+      const { id, variant, pattern, seconds: length, x, z } = car;
+      const ear = earFor(ears, car);
       const before = voices.get(id);
       if (before) cut(id, before);
       const { gain, pan, cutoff, cents } = hearHorn({ x, z, vx: ear.vx, vz: ear.vz }, ear);
@@ -118,7 +121,10 @@ export function createHornSounds(ctx: BaseAudioContext, output: AudioNode) {
       return voices.size > 0;
     },
     /** Once per frame: moves the horns with their cars. That of a car without a place ends. */
-    follow(ear: HornEar, placeOf: (id: number) => HornPlace | undefined): void {
+    follow(
+      ears: HornEar | readonly HornEar[],
+      placeOf: (id: number) => HornPlace | undefined,
+    ): void {
       const now = ctx.currentTime;
       for (const [id, voice] of voices) {
         const place = placeOf(id);
@@ -126,7 +132,7 @@ export function createHornSounds(ctx: BaseAudioContext, output: AudioNode) {
           cut(id, voice);
           continue;
         }
-        const horn = hearHorn(place, ear);
+        const horn = hearHorn(place, earFor(ears, place));
         voice.level.gain.setTargetAtTime(HORN_LEVEL * horn.gain, now, SMOOTH);
         voice.side.pan.setTargetAtTime(horn.pan, now, SMOOTH);
         voice.air.frequency.setTargetAtTime(horn.cutoff, now, SMOOTH);

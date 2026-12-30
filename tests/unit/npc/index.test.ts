@@ -382,8 +382,8 @@ describe("NPC layer", () => {
       id: target.id,
       speed: 6,
       paint: target.paint,
-      // Its crash is the sound of the player's hit (one crash per hit).
-      byPlayer: true,
+      // Its crash is the sound of the hit of this player (one crash per hit).
+      who: ONE,
     });
     expect(
       Math.hypot(onWreck.mock.calls[0]?.[0].vx ?? 0, onWreck.mock.calls[0]?.[0].vz ?? 0),
@@ -457,7 +457,7 @@ describe("NPC layer", () => {
     // Only the throw and the hits are the player's hit; its glass and panels sound on their own.
     expect(
       onWreck.mock.calls.every(
-        ([fx]) => fx.byPlayer === (fx.kind === "thrown" || fx.kind === "hit"),
+        ([fx]) => (fx.who === ONE) === (fx.kind === "thrown" || fx.kind === "hit"),
       ),
     ).toBe(true);
     expect(layer.stats.wrecks).toBe(1);
@@ -507,7 +507,7 @@ describe("NPC layer", () => {
     expect(onWreck.mock.calls[1]?.[0]).toMatchObject({
       id: target.id,
       paint: target.paint,
-      byPlayer: false,
+      who: undefined,
     });
     const wreck = wreckOf(layer);
     expect(largestDent(wreck, target.variant)).toBe(0);

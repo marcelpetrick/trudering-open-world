@@ -3,6 +3,7 @@
  * REQ-070: how the calls of the crows sound at the ear of the player: which cut of the recording,
  * how high, how loud and from which side. Pure; crows.ts plays it.
  */
+import { earFor } from "./ears";
 import { createRandom, type Random } from "./random";
 
 /** Start and length (s) of each call in crow-calls.wav, as tools/cut_crow_calls.py prints them. */
@@ -80,7 +81,10 @@ function fall(distance: number, near: number, far: number): number {
   return (near / Math.max(distance, near) - rest) / (1 - rest);
 }
 
-/** The calls with a level above 0, and the background at `distance` metres from the pitches. */
+/**
+ * The calls with a level above 0, and the background at `distance` metres from the pitches. Of two
+ * players the nearer one hears each call (REQ-104).
+ */
 export function createCrowHearing(random: Random = createRandom(5)) {
   function voice({ kind, x, z }: HeardCall, ear: Ear): CrowVoice[] {
     const [dx, dz] = [x - ear.x, z - ear.z];
@@ -96,10 +100,11 @@ export function createCrowHearing(random: Random = createRandom(5)) {
   return (
     calls: readonly HeardCall[],
     distance: number | undefined,
-    ear: Ear,
+    ears: Ear | readonly Ear[],
   ): CrowSound | undefined => {
     if (distance === undefined) return undefined;
-    const level = fall(Math.hypot(distance, ear.height), FLOCK_NEAR, FLOCK_FAR);
-    return { calls: calls.flatMap((call) => voice(call, ear)), level };
+    const height = Math.min(...[ears].flat().map((ear) => ear.height));
+    const level = fall(Math.hypot(distance, height), FLOCK_NEAR, FLOCK_FAR);
+    return { calls: calls.flatMap((call) => voice(call, earFor(ears, call))), level };
   };
 }

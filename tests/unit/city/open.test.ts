@@ -424,7 +424,7 @@ describe("what the people and the traffic tell the game", () => {
 
   const WRECK: WreckFx = {
     ...{ kind: "hit", id: 1, x: 2, y: 3, z: 4, speed: 20, vx: 3, vy: 0, vz: 4 },
-    ...{ paint: 0, byPlayer: true },
+    ...{ paint: 0, who: { id: 1 } },
   };
 
   it("a hit has sparks, and only its first sound merges with that of the player", async () => {
@@ -432,9 +432,11 @@ describe("what the people and the traffic tell the game", () => {
     people().onWreck?.(WRECK);
     expect(scrape.burst.mock.calls).toEqual([[{ x: 2, y: 3, z: 4 }, 50, expect.anything()]]);
     expect(effects.dust).not.toHaveBeenCalled();
-    expect(audio.crash.mock.calls.map(([kind, , mine]) => [kind, mine] as unknown)).toEqual([
-      ["metal", true],
-      ["glass", false],
+    expect(
+      audio.crash.mock.calls.map(([kind, , mine, whose]) => [kind, mine, whose] as unknown),
+    ).toEqual([
+      ["metal", true, WRECK.who],
+      ["glass", false, WRECK.who],
     ]);
     expect(panelDebris.shardsAt).not.toHaveBeenCalled();
   });

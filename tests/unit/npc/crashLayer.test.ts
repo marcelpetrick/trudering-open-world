@@ -251,7 +251,7 @@ describe("REQ-068 a crash in the layer", () => {
     const speed = closingFor(5, 2500);
     expect(speed).toBeGreaterThan(6);
     const [event] = onWreck.mock.calls[0] ?? [];
-    expect(event).toMatchObject({ kind: "thrown", id: car.id, x, z, y: height, byPlayer: true });
+    expect(event).toMatchObject({ kind: "thrown", id: car.id, x, z, y: height, who: ONE });
     expect(event?.speed).toBeCloseTo(speed, 9);
     expect(layer.stats).toMatchObject({ cars: 0, wrecks: 1 });
     expect(layer.simulation.aftermath.damageOf(car.id)?.wear).toBeCloseTo(speed * 3.6, 9);

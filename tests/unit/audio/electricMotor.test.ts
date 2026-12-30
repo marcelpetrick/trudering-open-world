@@ -45,8 +45,10 @@ describe("the motor in the audio graph", () => {
       ...motorVoice(10, 1).whineHz,
       ...motorVoice(10, 1).humHz,
     ]);
+    // On the scale of the engine loops (REQ-104): there the red car has 0.79 at this load.
+    expect(motor.loudness).toBeCloseTo(0.45, 2);
     motor.stop(0.05);
-    expect(motor.playing).toBe(false);
+    expect([motor.playing, motor.loudness]).toEqual([false, 0]);
     expect(tones().map(({ stop }) => stop.mock.calls)).toEqual(Array(5).fill([[1.4]]));
     // The first node is the way out.
     expect(created[0]?.gain.value).toBe(0);

@@ -4,6 +4,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { hornPlaces, moveHorns, OWN_CAR } from "../../../src/audio/bridge";
 import { createGameAudio } from "../../../src/audio/facade";
+import { guardAudio } from "../../../src/audio/guarded";
 import type { HonkingCar, HornEar } from "../../../src/audio/horn";
 import { createAudio } from "../../../src/audio/webAudio";
 import { createParts } from "../../../src/guard/parts";
@@ -32,12 +33,12 @@ function game() {
   const { ctx, created } = fakeContext();
   const warn = vi.fn();
   const parts = createParts(() => undefined);
-  const audio = parts.part("sound", { off: () => undefined }).wrap(
+  const audio = guardAudio(
+    parts.part("sound", { off: () => undefined }),
     createGameAudio(
       () => ({ ...createAudio(ctx, { warn }), wake: () => undefined, suspend: () => undefined }),
       false,
     ),
-    { toggleMute: () => true, probe: () => undefined, honking: () => false },
   );
   audio.unlock();
   const before = created.length;

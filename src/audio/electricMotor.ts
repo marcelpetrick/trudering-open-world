@@ -28,6 +28,11 @@ const WHINE_FROM = 4;
 const WHINE_DROWNS = 25;
 /** The share of the whine that is left when the car only rolls. */
 const ROLLS = 0.3;
+/**
+ * REQ-104: the tones have about 0.85 of their gain as mean level, a loop of an engine 0.12 (-18 dB). So
+ * this makes a gain here the same as one of `loopLevel` in carSounds.ts.
+ */
+const AS_LOOP = 7;
 const SMOOTH = 0.03;
 /** The nodes stop so many time constants after the fade begins, so without a click. */
 const FADES = 8;
@@ -79,14 +84,20 @@ export function createElectricMotor(ctx: BaseAudioContext, output: AudioNode) {
   }
 
   let playing: ReturnType<typeof start> | undefined;
+  let loudness = 0;
 
   return {
     get playing() {
       return playing !== undefined;
     },
+    /** How loud it is now, on the scale of `loopLevel` in carSounds.ts; 0 while it is off. */
+    get loudness() {
+      return loudness;
+    },
     play(speed: number, load: number): void {
       const voice = motorVoice(speed, load);
       playing ??= start(voice);
+      loudness = AS_LOOP * (voice.whineGain + voice.humGain);
       const { whine, hum, whines, hums } = playing;
       whines.forEach((tone, i) => set(tone.frequency, voice.whineHz[i] as number));
       hums.forEach((tone, i) => set(tone.frequency, voice.humHz[i] as number));
@@ -96,6 +107,7 @@ export function createElectricMotor(ctx: BaseAudioContext, output: AudioNode) {
     /** Fades with this time constant (s); then the nodes end. */
     stop(fade = SMOOTH): void {
       if (!playing) return;
+      loudness = 0;
       const { out, whines, hums } = playing;
       set(out.gain, 0, fade);
       for (const tone of [...whines, ...hums]) tone.stop(ctx.currentTime + FADES * fade);

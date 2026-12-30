@@ -90,9 +90,3 @@ export function playerEar({ state, x, z, height }: PlayerPlace) {
   if (state === "inside") return { x, z, height: WALLS };
   return { x, z, height: state === "plane" || state === "chute" ? height : 0 };
 }
-
-/** The same as a place in the world, for sounds that have a height of their own. */
-export function earPoint(player: PlayerPlace, groundAt: PlayerSources["groundAt"]) {
-  const { x, z, height } = playerEar(player);
-  return { x, y: groundAt(x, z) + height, z };
-}

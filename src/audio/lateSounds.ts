@@ -29,8 +29,6 @@ const LATE = 0.3;
 export interface LateGraph {
   readonly ctx: BaseAudioContext;
   readonly output: AudioNode;
-  /** Where the engines play. */
-  readonly engine: AudioNode;
   readonly noise: AudioBuffer;
   readonly random: Random;
   readonly shots: OneShots;
@@ -40,11 +38,17 @@ export interface LateGraph {
   readonly smokeLine: Pick<Recording, "buffer"> | undefined;
 }
 
-export function createLateSounds(graph: LateGraph, pressed: PressedHorn | undefined) {
-  const { ctx, output, noise, random, shots, ducked } = graph;
-  const crowd = createApplause(ctx, output, noise, random, ducked);
+/**
+ * REQ-104: what each player has of their own: the horn, and the electric motor, which plays where their
+ * engine does.
+ */
+function createOwnSounds(
+  ctx: BaseAudioContext,
+  output: AudioNode,
+  engine: AudioNode,
+  pressed: PressedHorn | undefined,
+) {
   const own = createOwnHorn(ctx, output);
-  const smokeLine = createSmokeLine(ctx, output, graph.smokeLine);
   let starts: HornStarts = {};
   const horn = {
     play(id: HornId, least?: number): void {
@@ -52,6 +56,8 @@ export function createLateSounds(graph: LateGraph, pressed: PressedHorn | undefi
       own.play(id, least);
     },
     release: () => own.release(),
+    /** Mute, hidden page: ends it at once. */
+    cut: () => own.cut(),
     /** For the test view: each reading stays as it is. */
     get starts() {
       return starts;
@@ -61,18 +67,25 @@ export function createLateSounds(graph: LateGraph, pressed: PressedHorn | undefi
     horn.play(pressed.horn, pressed.least);
     if (!pressed.held) horn.release();
   }
+  return { horn, motor: createElectricMotor(ctx, engine) };
+}
+export type OwnSounds = ReturnType<typeof createOwnSounds>;
+
+export function createLateSounds(graph: LateGraph) {
+  const { ctx, output, noise, random, shots, ducked } = graph;
+  const crowd = createApplause(ctx, output, noise, random, ducked);
+  const smokeLine = createSmokeLine(ctx, output, graph.smokeLine);
   return {
+    own: (engine: AudioNode, pressed: PressedHorn | undefined) =>
+      createOwnSounds(ctx, output, engine, pressed),
     crowd,
-    horn,
     talk: createTalk(ctx, output, shots, random, smokeLine),
     smokeLine,
     ride: createRideSounds(ctx, output, shots),
     throws: createThrowSounds(ctx, shots, random),
     race: createRaceSounds(ctx, shots),
-    motor: createElectricMotor(ctx, graph.engine),
     /** Mute, hidden page: ends what would go on after it. */
     stop(): void {
-      own.cut();
       crowd.stop();
       smokeLine.stop();
     },

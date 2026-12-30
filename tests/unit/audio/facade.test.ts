@@ -42,6 +42,7 @@ function fakeApi() {
     race: (...args) => void calls.push(["race", ...args]),
     rustle: (...args) => void calls.push(["rustle", ...args]),
     suspend: () => void calls.push(["suspend"]),
+    of: () => api,
     probe: () => ({
       state: "running",
       engineHz: 30,

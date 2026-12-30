@@ -322,7 +322,7 @@ export async function openCrowd(host: CrowdHost) {
         if (plan.dust > 0) effects.dust({ x, y: world.heightAt(x, z), z }, plan.dust);
         // The crash of the car the player's car hits merges with its impact: one per hit.
         crashMix(plan.sound, fx.speed).forEach(({ kind, gain }, i) => {
-          host.audio.crash(kind, gain, fx.byPlayer && i === 0);
+          host.audio.crash(kind, gain, fx.who !== undefined && i === 0, fx.who);
         });
       },
     });
