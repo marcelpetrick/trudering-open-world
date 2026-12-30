@@ -152,6 +152,18 @@ describe("the way to START", () => {
   });
 });
 
+describe("a racer whom the police hold", () => {
+  it("reads nothing about keys that do nothing now", () => {
+    const { run, red, blue, begin } = setup();
+    begin();
+    expect(run.hud(0).prompts).toEqual(["leave"]);
+    vi.spyOn(red.person, "held").mockReturnValue(true);
+    expect([run.hud(0).prompts, run.hud(1).prompts]).toEqual([[], ["leave"]]);
+    vi.spyOn(blue.person, "held").mockReturnValue(true);
+    expect(run.hud(1).prompts).toEqual([]);
+  });
+});
+
 describe("the desk of a racer", () => {
   it("lets no errand and no other race in", () => {
     const { red, begin } = setup();

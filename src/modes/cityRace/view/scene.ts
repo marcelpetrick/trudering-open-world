@@ -15,10 +15,10 @@ export interface SceneHost {
   readonly night: () => boolean;
 }
 
-/** The figure is so high (m). */
-const FIGURE = 1.75;
+/** The arrow of a walker counts from here (m), a little below the top of the head: all of it is in the half. */
+const FIGURE = 1.4;
 
-/** The top of the vehicle that somebody sits in, or of their head. */
+/** The top of the vehicle that somebody sits in, or the head of who walks. */
 export function roofOf({ play, walkerFrame }: Pick<Person, "play" | "walkerFrame">) {
   if (play.mode.ground === "walk")
     return { x: walkerFrame.x, y: walkerFrame.y + FIGURE, z: walkerFrame.z };

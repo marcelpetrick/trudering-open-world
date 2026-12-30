@@ -28,7 +28,7 @@ function setup() {
 it("the arrow stands over the vehicle, or over the head of who walks", () => {
   const { person, play } = flatPerson();
   person.walkerFrame.y = 2;
-  expect(roofOf(person)).toEqual({ x: 20, y: 3.75, z: 5 });
+  expect(roofOf(person)).toEqual({ x: 20, y: 3.4, z: 5 });
   play.mode = DRIVING;
   play.vehicle.root.position.set(1, 2, 3);
   expect(roofOf(person)).toEqual({ x: 1, y: 2 + redHatchback.height, z: 3 });

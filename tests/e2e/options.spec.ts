@@ -162,6 +162,9 @@ test("REQ-052 all options are on at first, work with the keyboard and stay after
   // arrow keys would choose another one.
   await expect(page.getByRole("radio", { name: "English", exact: true })).toBeFocused();
   await page.keyboard.press("Tab");
+  // REQ-104: the way to the race for two.
+  await expect(page.getByRole("button", { name: "Race for two in the city" })).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(page.getByRole("radio", { name: "Automatic", exact: true })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("radio", { name: "Day", exact: true })).toBeFocused();
@@ -389,7 +392,7 @@ for (const [name, viewport] of [
     test("REQ-052 Game options in the touch settings opens the options, which fit the screen or scroll", async ({
       page,
     }) => {
-      // 33 parts scroll into view one by one.
+      // 35 parts scroll into view one by one.
       test.setTimeout(300_000);
       const errors = await load(page);
       const gear = page.locator(".touch-settings summary");
@@ -414,10 +417,10 @@ for (const [name, viewport] of [
       const options = dialogOf(page);
       await expect(options).toBeVisible();
       await expectOnScreen(page, options);
-      // Close, the button of the keys (REQ-106), 6 checkboxes and 17 radio buttons (REQ-072, REQ-075, REQ-084), each with its label, and
+      // Close, the button of the keys (REQ-106), the race for two (REQ-104) and its note, 6 checkboxes and 17 radio buttons (REQ-072, REQ-075, REQ-084), each with its label, and
       // 8 notes. The notes of a language and of a night that did not load are empty.
       const parts = options.locator("button, label, p:not(:empty)");
-      await expect(parts).toHaveCount(33);
+      await expect(parts).toHaveCount(35);
       const boxes = [];
       for (const part of await parts.all()) {
         const box = await part.boundingBox();

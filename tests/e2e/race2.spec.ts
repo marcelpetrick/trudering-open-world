@@ -180,7 +180,7 @@ test("REQ-104 the police catch blue, red drives on past them, and the clock runs
   await page.evaluate(() => window.__game?.twoPlayers?.alarm(1));
   await expect.poll(async () => (await car(page, BLUE)).chase).toBe("chasing");
   await expect(half(page, "Blue").locator("..").getByRole("status")).toContainText("Stop");
-  await expect(half(page, "Red").locator("..").getByRole("status")).toBeEmpty();
+  await expect(page.locator(".race-view.red > [role=status]")).toHaveText("");
   await expect.poll(async () => (await car(page, BLUE)).act, { timeout: 180_000 }).toBeDefined();
   // Red is free: their keys work, and the clock of the race runs.
   const { seconds } = await race(page);

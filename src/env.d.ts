@@ -127,7 +127,8 @@ interface Window {
     readonly sendCar?: (type: number, x: number, z: number) => number | undefined;
     /** REQ-104: the race for two, while the page is for it. */
     readonly twoPlayers?: {
-      alarm(at: number): void;
+      /** An officer has seen this racer take a car. */
+      readonly alarm: (racer: number) => void;
       /** Undefined until both cars stand on the grid. */
       readonly phase: import("./modes/twoPlayers").RunOfTwo["phase"] | undefined;
       readonly racers: import("./modes/twoPlayers").RunOfTwo["racers"] | undefined;
@@ -152,6 +153,9 @@ interface Window {
         readonly boost: boolean;
         /** The vehicle stands on the carriageway. */
         readonly onStreet: boolean;
+        readonly chase: import("./police/chase").ChasePhase;
+        /** What the officers do with this racer now. */
+        readonly act: string | undefined;
       }[];
     };
     /** "walk", "car" or "fly". */

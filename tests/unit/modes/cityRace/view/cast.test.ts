@@ -103,7 +103,7 @@ it("the police want each racer on their own, until that racer is done", async ()
   options.joinPolice(host);
   expect(made.police).toHaveBeenCalledExactlyOnceWith(game, host, boxes[1]);
   cast.endChase(0);
-  expect(game.police.leave).toHaveBeenCalledExactlyOnceWith(first.person);
+  expect(vi.mocked(game.police).leave.mock.calls).toEqual([[first.person]]);
   expect(leave).not.toHaveBeenCalled();
   cast.endChase(1);
   expect(leave).toHaveBeenCalledOnce();

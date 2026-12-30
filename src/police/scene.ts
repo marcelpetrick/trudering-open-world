@@ -165,7 +165,7 @@ export function createPoliceScene(game: PoliceGame, { model, ...parts }: PoliceP
         ...bodiesNow({
           without: [
             ...(["parked", "police", "people", "walker", "picnic"] as const),
-            ...(apartFrom ? (["vehicle"] as const) : []),
+            ...(apartFrom ? (["vehicle", "others"] as const) : []),
           ],
         }),
         ...(apartFrom ? here.flatMap(([one], i) => (players[i]?.driven ? [] : [one.box()])) : []),

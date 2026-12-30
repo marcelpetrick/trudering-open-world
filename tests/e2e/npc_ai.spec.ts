@@ -175,7 +175,10 @@ test("REQ-028 a person jumps aside from the player's car coming at them", async 
 test("REQ-031 a person jumps clear of the car at 50 km/h, shouts and the car takes no damage", async ({
   page,
 }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(240_000);
+  // A bubble comes with a drawn picture. Without a graphics card one of the usual size can take longer
+  // than the shout.
+  await page.setViewportSize({ width: 640, height: 360 });
   const errors = await start(page);
   await expect
     .poll(async () => (await npc(page)).states.pedestrians.length, { timeout: 20_000 })
@@ -243,7 +246,7 @@ test("REQ-031 a person jumps clear of the car at 50 km/h, shouts and the car tak
       (event) => event.kind === "flee" && event.id === person.id,
     );
     console.log(`person ${person.id}: fled ${fled}, ${JSON.stringify(seen)}, health ${health}`);
-    if (fled && seen.beside > 2 && health === 100) result = seen;
+    if (fled && seen.beside > 2 && health === 100 && seen.bubbles > 0) result = seen;
   }
   expect(result).toBeDefined();
   // Out of the car's path (2 m from its line), never touched, with a bubble and a line.

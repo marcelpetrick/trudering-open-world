@@ -16,7 +16,7 @@ import type { HudState, PromptId } from "./view/contract";
 
 export interface Racer {
   readonly set: RaceSet;
-  readonly player: Pick<Person, "play" | "place" | "actions">;
+  readonly player: Pick<Person, "play" | "place" | "actions" | "held">;
   /** The cars of the street that they can take now. */
   readonly taking: { readonly offers: boolean };
   /** Their own vehicle is whole, and so near that they can get in. */
@@ -137,7 +137,7 @@ export function createRun(course: Course, racers: readonly Racer[], host: RunHos
   }
 
   function promptsOf(racer: Racer, at: number): readonly PromptId[] {
-    if (!free(at)) return [];
+    if (!free(at) || racer.player.held()) return [];
     const { play } = racer.player;
     const foot = footOf(racer);
     if (!foot) return Math.abs(play.car.speed) < STANDS ? ["leave"] : [];
