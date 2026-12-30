@@ -37,7 +37,7 @@ function setup() {
   const pastimes = openPastimes(
     person,
     {
-      ...{ setMode: calls.setMode, watch: calls.watch, effects: flat.effects },
+      ...{ who: flat.who, setMode: calls.setMode, watch: calls.watch, effects: flat.effects },
       ...{
         audio: calls,
         solids: solidsOf({ houses: [], groundAt: heightAt }),

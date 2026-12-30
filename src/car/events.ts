@@ -169,7 +169,8 @@ export function createCarEvents(game: EventGame, options: EventOptions) {
       police.hit(kind, id);
     },
     land(event) {
-      game.audio.wheelThump(options.stunts?.land(play.car, play.vehicle.spec, event.speed) ?? 0);
+      const { spec } = play.vehicle;
+      game.audio.wheelThump(options.stunts?.land(play.car, spec, event.speed, game.who) ?? 0);
       options.jumpNotice.land(event);
     },
     explode() {
@@ -196,7 +197,7 @@ export function createCarEvents(game: EventGame, options: EventOptions) {
       respawns += 1;
       play.vehicle.repair();
       options.phases.fill(0);
-      effects.clear();
+      effects.clear(game.who);
       blast = false;
     },
   };

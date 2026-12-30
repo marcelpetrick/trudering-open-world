@@ -26,6 +26,9 @@ const at = (z: number, rearLocked: boolean, slipAngle = 0): CarState => ({
   tyres: { ...gripping, rearLocked, slipAngle },
 });
 
+/** The player who lands (REQ-104). */
+const ONE = { id: 0 };
+
 function setup({ soft }: { soft: number | undefined } = { soft: 0 }) {
   const puffs: Particle[] = [];
   const effects = {
@@ -50,7 +53,7 @@ function setup({ soft }: { soft: number | undefined } = { soft: 0 }) {
     follow: (id: number, car: Parameters<typeof city.follow>[1]) => {
       city.follow(id, car);
     },
-    land: (car: CarState, spec: VehicleSpec, speed: number) => city.land(car, spec, speed),
+    land: (car: CarState, spec: VehicleSpec, speed: number) => city.land(car, spec, speed, ONE),
     get marks() {
       return city.marks;
     },
@@ -146,10 +149,10 @@ test("a landing raises dust under the wheels and shakes the view by its speed", 
   const thump = stunts.land(at(0, false), redHatchback, 6);
   expect(effects.dust).toHaveBeenCalledTimes(4);
   expect(effects.dust).toHaveBeenCalledWith({ x: 0.78, y: 2, z: 1.3 }, 6);
-  expect(effects.bump).toHaveBeenCalledWith(0.3);
+  expect(effects.bump).toHaveBeenCalledWith(0.3, ONE);
   expect(thump).toBe(1);
   expect(stunts.land(at(0, false), redHatchback, 30)).toBe(1.5);
-  expect(effects.bump).toHaveBeenLastCalledWith(0.6);
+  expect(effects.bump).toHaveBeenLastCalledWith(0.6, ONE);
 });
 
 test("a small hop is only a small thump", () => {

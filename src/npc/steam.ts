@@ -3,7 +3,7 @@
  * REQ-068: steam from the engine of a car that was hit hard on its front. One points cloud for all
  * cars (one draw call while it steams), by the particle rules of src/fx/particles.ts.
  */
-import { Vector2, type Object3D } from "three";
+import { Vector4, type Object3D } from "three";
 import { createParticlePool, emitParticle, stepParticles } from "../fx/particles";
 import { createParticlePoints, pixelsPerMetre } from "../fx/points";
 import { fromBodyFrame, type Body } from "../cars/flight";
@@ -27,10 +27,11 @@ export function createSteam(parent: Object3D) {
   const scale = { value: 1 };
   const { points, upload } = createParticlePoints("NPC steam", pool, scale, 0.1);
   points.visible = false;
-  const pixels = new Vector2();
+  const box = new Vector4();
   points.onBeforeRender = (renderer, _scene, camera) => {
     const { fov } = camera as unknown as { readonly fov: number };
-    scale.value = pixelsPerMetre(renderer.getDrawingBufferSize(pixels).y, fov);
+    // REQ-104: the field of view is that of the view, so the height is that of its part of the canvas.
+    scale.value = pixelsPerMetre(renderer.getCurrentViewport(box).w, fov);
   };
   parent.add(points);
   /** The part of a puff that is still to come. */

@@ -206,8 +206,9 @@ export function createPicture(parts: PictureParts) {
       effectSeconds = 0;
     },
     /** The fly camera without a plane keeps its place; the others are set anew each frame. */
-    shake({ view: mode }: PlayerMoment, { player, shake }: View) {
-      shake(mode === "fly" && !player.play.flight ? undefined : effects.shake(player));
+    shake({ view: mode }: PlayerMoment, { player, camera, shake }: View) {
+      const stands = mode === "fly" && !player.play.flight;
+      shake(stands ? undefined : effects.shake(player, camera.position));
     },
     poseFigure({ view }: PlayerMoment, player: Player) {
       const { play } = player;

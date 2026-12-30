@@ -2,6 +2,17 @@
 import { expect, it } from "vitest";
 import { createSpeedFlash } from "../../../src/street/overlay";
 
+it("has a name of its own in the second view (REQ-104)", () => {
+  const mounted: { id: string; style: Record<string, string> }[] = [];
+  for (const view of [0, 1])
+    createSpeedFlash(
+      () => ({ id: "", style: {} }),
+      (element) => mounted.push(element),
+      view,
+    );
+  expect(mounted.map(({ id }) => id)).toEqual(["speed-trap-flash", "speed-trap-flash-1"]);
+});
+
 it("is one red full-screen layer that follows the opacity of the flash (REQ-022)", () => {
   const mounted: { id: string; style: Record<string, string> }[] = [];
   const overlay = createSpeedFlash(

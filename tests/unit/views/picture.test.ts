@@ -66,7 +66,7 @@ describe("the effects", () => {
     const ground = { heightAt: () => 0, softAt: () => 0, eyes: () => [{ x: 0, y: 0, z: 0 }] };
     const { stunts } = openMarks({ ...ground, scene: new Scene(), fx, scenes: false });
     guard.breakNext("effects");
-    expect(stunts?.land({} as never, {} as never, {} as never)).toBe(0);
+    expect(stunts?.land({} as never, {} as never, {} as never, { id: 0 })).toBe(0);
   });
 });
 
@@ -217,7 +217,7 @@ describe("the shake of the camera", () => {
     const { picture, view, camera, effects, player } = setup();
     picture.shake({ ...NOW, view: "car" }, view);
     // REQ-104: the crash of this player, and not that of the other one.
-    expect(effects.shake).toHaveBeenCalledExactlyOnceWith(player);
+    expect(effects.shake).toHaveBeenCalledExactlyOnceWith(player, camera.position);
     expect(camera.position.toArray()).toEqual([1, 2, 3]);
     view.steady();
     expect(camera.position.toArray()).toEqual([0, 0, 0]);

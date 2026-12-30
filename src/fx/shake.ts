@@ -5,6 +5,12 @@ export const SHAKE_SECONDS = 1.2;
 /** Largest offset per axis (m) at strength 1. */
 const AMPLITUDE = 0.4;
 
+/** REQ-104: from this distance (m) on, nobody else feels the blast of a player. */
+export const BLAST_REACH = 40;
+
+/** The strength of a blast so far (m) from somebody whom it does not hit: 1 beside it, then less. */
+export const blastShare = (away: number): number => Math.max(0, 1 - away / BLAST_REACH);
+
 /** Offset to add to the camera position, age seconds after the blast. */
 export function cameraShake(age: number, strength: number): { x: number; y: number; z: number } {
   if (age < 0 || age >= SHAKE_SECONDS) return { x: 0, y: 0, z: 0 };

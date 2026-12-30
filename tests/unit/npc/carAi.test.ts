@@ -287,6 +287,35 @@ describe("traffic car states (REQ-028)", () => {
     expect(early.thing?.half()).toBeCloseTo(1, 5);
   });
 
+  it("looks for the car ahead and the next line only when somebody asks (REQ-104)", () => {
+    const ahead = (from: number, next: number[], to: number) =>
+      lane(
+        [
+          [1.5, -from],
+          [1.5, -from - 100],
+        ],
+        ...([50, next, { to }] as const),
+      );
+    const graph = graphOf([ahead(0, [1], 0), ahead(100, [], 1)]);
+    const [own, other] = [car(graph, 1, 0, 40), car(graph, 2, 0, 60, 7)];
+    let looks = 0;
+    const cars = [own, other];
+    const counted = new Proxy(cars, {
+      get(target, name) {
+        if (name === Symbol.iterator) looks += 1;
+        return Reflect.get(target, name) as unknown;
+      },
+    });
+    const seen = viewAhead(graph, counted, own, lightsOff);
+    expect([seen.thing, looks]).toEqual([undefined, 0]);
+    expect(seen.leader).toEqual({ car: other, gap: 20 - 2 * half });
+    expect(looks).toBe(1);
+    expect(seen.line).toEqual({ gap: 60 - half, light: "off" });
+    // Nobody ahead, and a street that ends without a line.
+    const last = viewAhead(graph, cars, car(graph, 3, 1, 40), lightsOff);
+    expect([last.leader, last.line]).toEqual([undefined, undefined]);
+  });
+
   it("waits when there is too little space beside a stalled car", () => {
     const graph = twoWay(400, 1.5);
     const { blocker, waiting } = queuedBehindWreck(graph);

@@ -53,7 +53,7 @@ export function openEdge(game: Game, part: Pick<Part, "run">, first: number) {
       game.people()?.alarm(at.x, at.z);
       // An empty car that rolls over the line flies without a word.
       if (!mine) return;
-      effects.bump(1);
+      effects.bump(1, player);
       // The next one each time, so never the same twice in a row.
       const number = line++;
       player.notes.show("border", () => {
@@ -65,7 +65,7 @@ export function openEdge(game: Game, part: Pick<Part, "run">, first: number) {
       const weight = Math.min(1, long / HEAVY);
       effects.dust(at, Math.round(8 + 22 * weight));
       game.audio.crash("ground", weight * levelAt(at));
-      if (mine) effects.bump(0.7 * weight);
+      if (mine) effects.bump(0.7 * weight, player);
     },
   });
   const view = createTossView({

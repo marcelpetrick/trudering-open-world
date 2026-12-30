@@ -971,7 +971,7 @@ async function start() {
     const eye = camera.position;
     const clocks = { seconds: streetSeconds, now: streetNow, clock: performance.now() };
     stepStreets({ signs: streets, streetLife }, { players: players.all, eye, ...clocks });
-    flash(streetNow, police.of(person).flash, views.all[0]?.rectangle);
+    flash(streetNow, views.all, police);
   }
 
   function ready() {

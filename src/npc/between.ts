@@ -41,10 +41,17 @@ export function createBetween() {
       step += 1;
     },
     keep(id: number, { x, z, heading, phase = 0 }: Readonly<Moving>) {
+      const one = kept.get(id);
+      if (!one) {
+        kept.set(id, { x, z, heading, phase, step });
+        return;
+      }
       // Used again in each step, so that a crowd makes no garbage (REQ-073).
-      const one = kept.get(id) ?? { x, z, heading, phase, step };
-      Object.assign(one, { x, z, heading, phase, step });
-      kept.set(id, one);
+      one.x = x;
+      one.z = z;
+      one.heading = heading;
+      one.phase = phase;
+      one.step = step;
     },
     /**
      * Moves `now` back to where it is drawn: `share` 0 is the step before, 1 the last one. Who was not

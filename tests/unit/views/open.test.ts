@@ -10,6 +10,8 @@ import { MOVER_LAYER } from "../../../src/shadows";
 import { openNight } from "../../../src/night/open";
 import { DAY } from "../../../src/look/light";
 import { openFlash, openTimeOfDay, openView, type NightHost } from "../../../src/views/open";
+import { WHOLE, stacked, type Rectangle } from "../../../src/views/view";
+import { fakePlayer } from "../game/players";
 
 const fx = vi.hoisted(() => ({ setViewport: vi.fn(), group: {} }));
 vi.mock("../../../src/fx/index", () => ({ createCarEffects: () => fx }));
@@ -163,25 +165,65 @@ describe("REQ-075 the night", () => {
 });
 
 describe("REQ-022 the red flash of a speed camera", () => {
-  function page() {
-    const element = { id: "", style: { opacity: "" } };
-    const append = vi.fn();
-    return { element, append, page: { createElement: () => element, body: { append } } };
+  interface Sheet {
+    id: string;
+    style: { opacity: string; inset: string };
   }
+  function page() {
+    const append = vi.fn<(element: Sheet) => void>();
+    const createElement = () => ({ id: "", style: { opacity: "", inset: "" } });
+    return { append, page: { createElement, body: { append } } as unknown as Document };
+  }
+  const [red, blue] = [fakePlayer(0), fakePlayer(1)];
+  /** The flash of the police for red and for blue, 0 to 1. */
+  const law = { [red.id]: 0, [blue.id]: 0 };
+  const police = { of: ({ id }: { id: number }) => ({ flash: law[id] as number }) };
+  const [upper, lower] = stacked(2) as [Rectangle, Rectangle];
 
   it("is as strong as the stronger of the camera in the street and the police", () => {
-    const { element, append, page: document } = page();
-    const flash = openFlash(document as unknown as Document, { flashOpacity: (now) => now / 10 });
-    expect(append.mock.calls).toEqual([[element]]);
-    flash(5, 0.2);
-    expect(element.style.opacity).toBe("0.5");
-    flash(1, 0.2);
-    expect(element.style.opacity).toBe("0.2");
+    const { append, page: document } = page();
+    const flash = openFlash(document, { flashOpacity: (now) => now / 10 });
+    expect(append).toHaveBeenCalledOnce();
+    const [sheet] = append.mock.calls[0] as [Sheet];
+    const views = [{ player: red, rectangle: WHOLE }];
+    law[red.id] = 0.2;
+    flash(5, views, police);
+    expect(sheet).toMatchObject({ id: "speed-trap-flash", style: { opacity: "0.5" } });
+    flash(1, views, police);
+    expect(sheet.style).toMatchObject({ opacity: "0.2", inset: "0% 0% 0% 0%" });
+    expect(append).toHaveBeenCalledOnce();
+  });
+
+  it("REQ-104 is in the half of the player who was caught, and ends with their view", () => {
+    const { append, page: document } = page();
+    const flash = openFlash(document, { flashOpacity: () => 0 });
+    const both = [
+      { player: red, rectangle: upper },
+      { player: blue, rectangle: lower },
+    ];
+    Object.assign(law, { [red.id]: 0, [blue.id]: 0.6 });
+    flash(0, both, police);
+    const sheets = append.mock.calls.map(([sheet]) => sheet);
+    expect(sheets.map(({ id }) => id)).toEqual(["speed-trap-flash", "speed-trap-flash-1"]);
+    const styles = () => sheets.map(({ style: { opacity, inset } }) => [opacity, inset]);
+    expect(styles()).toEqual([
+      ["0", "0% 0% 50% 0%"],
+      ["0.6", "50% 0% 0% 0%"],
+    ]);
+    Object.assign(law, { [red.id]: 0.3, [blue.id]: 0 });
+    flash(0, both, police);
+    expect(styles().map(([opacity]) => opacity)).toEqual(["0.3", "0"]);
+    // Blue leaves in the middle of a flash.
+    law[blue.id] = 0.6;
+    flash(0, both, police);
+    flash(0, [{ player: red, rectangle: WHOLE }], police);
+    expect(styles().map(([opacity]) => opacity)).toEqual(["0.3", "0"]);
+    expect(append).toHaveBeenCalledTimes(2);
   });
 
   it("is not in the page without the street life", () => {
     const { append, page: document } = page();
-    openFlash(document as unknown as Document, undefined)(5, 1);
+    openFlash(document, undefined)(5, [{ player: red, rectangle: WHOLE }], police);
     expect(append).not.toHaveBeenCalled();
   });
 });

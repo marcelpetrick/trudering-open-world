@@ -1209,7 +1209,9 @@ The diagrams are Mermaid flowcharts with the C4 level in the text above and the 
 - **Shadows.** The lights are there once, so the number of shader programs stays the same. Each view has its own shadow maps: call `use(index)` of [shadows.ts](../src/shadows.ts) before `follow` and before the picture.
 - **Detail.** Tiles, trees, houses and streets are there once. They take the places of the `others` and go by the nearest eye ([eyes.ts](../src/look/eyes.ts)).
 - **Light at night.** The lamps near each eye shine in its view. The vehicle of the other player gets the light of a car in the traffic ([lamps.ts](../src/night/lamps.ts)).
-- **Shake.** `effects.bump(strength, whom)` and `effects.explode(origin, groundAt, whom)` shake only the view of the player `whom`. Without `whom` they shake every view.
+- **Shake.** `effects.bump(strength, whom)` shakes only the view of the player `whom`. `effects.explode(origin, groundAt, whom)` shakes that view in full, and each other one less the farther its camera is away: from 40 m on not at all. Without `whom` both shake every view. Only the number of a player counts, so `{ id }` is enough ([shake.ts](../src/fx/shake.ts)).
+- **Red flash.** Each view has a flash of its own over its part of the canvas: that of its player ([open.ts](../src/views/open.ts)).
+- **Points that count pixels.** Ask for the height of the view with `renderer.getCurrentViewport`, not for that of the canvas ([steam.ts](../src/npc/steam.ts)). Else they are twice as large in a half.
 - **What is off.** With two views there is no grass and no dark contact shade under things. The shadows of the sun stay.
 - **To look at it.** The browser tests show a second view with `capture.second(look)` and close it with `capture.second()` ([two_views.spec.ts](../tests/e2e/scenes/two_views.spec.ts)).
 

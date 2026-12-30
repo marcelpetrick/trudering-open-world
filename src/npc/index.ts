@@ -78,7 +78,7 @@ import { SHOUTS } from "./shout";
 import { coverOf, splashPose, type Splash } from "./splash";
 import { createSkidMarks } from "./skidMarks";
 import { createSteam } from "./steam";
-import { USUAL_HALF, type TrafficCar } from "./traffic";
+import { USUAL_HALF, carPose, type TrafficCar } from "./traffic";
 import { createWrecks, type NpcCrash } from "../cars/wrecks";
 
 export type { RoadGraph } from "./graph";
@@ -464,6 +464,8 @@ export function createNpcLayer(streets: RoadGraph, options: NpcLayerOptions) {
     wrecks.sync(own.filter(({ variant }) => !isMenuType(variant)));
     menuWrecks.sync(own.filter(({ variant }) => isMenuType(variant)));
   }
+  /** REQ-088: whoever stands beside their car is not in it, too. */
+  const isOutside = (car: number) => simulation.aftermath.drivers.some(({ id }) => id === car);
   /** The cars with a mesh of their own; a car that is hit again is a wreck again. */
   const ownMeshes = () => [...simulation.aftermath.battered.values(), ...simulation.wrecks];
   /** The player whose car throws or hits a car just now (its events are their hit). */
@@ -518,16 +520,15 @@ export function createNpcLayer(streets: RoadGraph, options: NpcLayerOptions) {
     ...{ cars: createBetween(), people: createBetween() },
     ...{ drivers: createBetween(), guests: createBetween(), bodies: createBodiesBetween() },
   };
-  const spot: Pose = { x: 0, z: 0, heading: 0 };
+  const spot = { x: 0, z: 0, heading: 0, phase: 0 };
   function keepPoses() {
     for (const kind of [before.cars, before.people, before.drivers, before.guests]) kind.begin();
     const { cars, pedestrians, aftermath, guests } = simulation;
-    simulation.carBoxes().forEach((box, i) => {
-      before.cars.keep((cars[i] as TrafficCar).id, box);
-    });
+    for (const car of cars) before.cars.keep(car.id, carPose(graph, car));
     for (const person of pedestrians) {
-      const { x, z, heading } = writePose(graph.walk, person, spot);
-      before.people.keep(person.id, { x, z, heading, phase: person.phase });
+      writePose(graph.walk, person, spot);
+      spot.phase = person.phase;
+      before.people.keep(person.id, spot);
     }
     for (const driver of aftermath.drivers) before.drivers.keep(driver.id, driver);
     for (const guest of guests) before.guests.keep(guest.id, guest);
@@ -579,41 +580,21 @@ export function createNpcLayer(streets: RoadGraph, options: NpcLayerOptions) {
     marked = marks;
   }
 
-  function draw(eye: Point, layout: BubbleLayout, share: number, clear: number) {
-    const carItems = simulation
-      .carBoxes()
-      .map((box, i) => {
-        const car = simulation.cars[i] as TrafficCar;
-        before.cars.blend(car.id, box, share);
-        return { ...box, y: options.heightAt(box.x, box.z), car };
-      })
-      .filter(({ car }) => !simulation.aftermath.battered.has(car.id));
-    // REQ-088: whoever stands beside their car is not in it, too.
-    const outside = new Set(simulation.aftermath.drivers.map(({ id }) => id));
-    const away = ({ x, y, z }: Point) => Math.hypot(x - eye.x, y - eye.y, z - eye.z);
-    const poseOf = (id: number) => {
-      const driven = motion.of(id) ?? STILL;
-      return outside.has(id) ? { ...driven, driver: 0 } : driven;
-    };
-    const isOfMenu = ({ car }: (typeof carItems)[number]) => isMenuType(car.variant);
-    const others = carItems.filter((item) => !isOfMenu(item));
-    cars.begin();
-    drawnCars = packInstances(others, eye, frustum, CAR_DRAW_DISTANCE, CAR_RADIUS, (item) => {
-      cars.put(item.car, item, poseOf(item.car.id), away(item));
-    });
-    cars.end();
-    menuCars.begin();
-    const pack = <T extends Point>(items: readonly T[], write: (item: T) => void) =>
-      packInstances(items, eye, frustum, CAR_DRAW_DISTANCE, MENU_RADIUS, write);
-    drawnCars += pack(carItems.filter(isOfMenu), (item) => {
-      menuCars.put(item.car, item, poseOf(item.car.id), away(item));
-    });
-    const hit = Array.from(menuWrecks.all(), (item) => ({ ...pointOf(item.body), item }));
-    pack(hit, ({ item, ...point }) => {
-      menuCars.put(item, item.place, item.pose, away(point), item.harm);
-    });
-    menuCars.end();
-    const personMatrices = people.instanceMatrix.array as Float32Array;
+  /** Puts somebody between two steps on the ground, with their mark. */
+  function stand(
+    item: PersonItem,
+    kind: ReturnType<typeof createBetween>,
+    id: number,
+    share: number,
+    splash: Splash | undefined,
+  ) {
+    kind.blend(id, item, share);
+    item.y = options.heightAt(item.x, item.z);
+    wear(item, splash);
+  }
+
+  /** The people in the street, in the records that are used again. */
+  function placePeople(share: number) {
     const { pedestrians, aftermath } = simulation;
     // The drivers who yell and the guests of the bus come before the crowd: when more people are in
     // view than there are places, the end of the list has none.
@@ -622,45 +603,96 @@ export function createNpcLayer(streets: RoadGraph, options: NpcLayerOptions) {
       const [up, swing, rate] = WAVE;
       const item = itemAt(i);
       Object.assign(item, { x, z, heading, phase });
-      before.drivers.blend(id, item, share);
-      item.y = options.heightAt(item.x, item.z);
       item.key = -1 - id;
       item.swing = pace > 0 ? SWING : 0;
       item.arm = waving > 0 ? up + swing * Math.sin(rate * waving) : driver.raise;
       item.fold = driver.fold;
       item.look = driverLook(id);
       item.row = shouting > 0 ? SHOUTS.length + line : -1;
-      wear(item, simulation.splashOf("driver", id));
+      stand(item, before.drivers, id, share, simulation.splashOf("driver", id));
       return item;
     });
     for (const { id, x, z, heading, phase, pace, arm, look } of simulation.guests) {
       const item = itemAt(personItems.length);
-      Object.assign(item, { x, z, heading, phase, arm, look });
-      before.guests.blend(id, item, share);
-      item.y = options.heightAt(item.x, item.z);
-      item.swing = pace > 0 ? SWING : 0;
-      item.fold = 0;
-      item.row = -1;
-      wear(item, simulation.splashOf("guest", id));
+      const swing = pace > 0 ? SWING : 0;
+      Object.assign(item, { x, z, heading, phase, arm, look, swing, fold: 0, row: -1 });
+      stand(item, before.guests, id, share, simulation.splashOf("guest", id));
       personItems.push(item);
     }
     for (const person of pedestrians) {
       const item = itemAt(personItems.length);
       writePose(graph.walk, person, item);
       item.phase = person.phase;
-      before.people.blend(person.id, item, share);
       item.key = person.id;
-      item.y = options.heightAt(item.x, item.z);
       item.swing = legSwing(person);
       item.arm = armRaise(person);
       item.fold = 0;
       item.look = person.look;
       item.row = person.shouting > 0 ? person.line : -1;
-      wear(item, person.splash);
+      stand(item, before.people, person.id, share, person.splash);
       personItems.push(item);
     }
+    return personItems;
+  }
+
+  /** The cars and the people where they are drawn, the same for all cameras. */
+  function placeAll(share: number) {
+    const carItems = simulation
+      .carBoxes()
+      .map((box, i) => {
+        const car = simulation.cars[i] as TrafficCar;
+        before.cars.blend(car.id, box, share);
+        return { ...box, y: options.heightAt(box.x, box.z), car };
+      })
+      .filter(({ car }) => !simulation.aftermath.battered.has(car.id));
+    const poseOf = (id: number) => {
+      const driven = motion.of(id) ?? STILL;
+      return isOutside(id) ? { ...driven, driver: 0 } : driven;
+    };
+    const kind = (ofMenu: boolean) =>
+      carItems.filter(({ car }) => isMenuType(car.variant) === ofMenu);
+    return {
+      share,
+      /** The cameras that have drawn it. */
+      drawnBy: new Set<Camera>(),
+      ...{ poseOf, others: kind(false), ofMenu: kind(true), persons: placePeople(share) },
+    };
+  }
+  let placed: ReturnType<typeof placeAll> | undefined;
+
+  /**
+   * REQ-104: the heights and the ways between two steps are asked for once for each picture, however many
+   * cameras it has. A camera that comes again, more time or a step begin the next picture.
+   */
+  function placedFor(camera: Camera, share: number) {
+    if (stepped || placed?.share !== share || placed.drawnBy.has(camera)) placed = placeAll(share);
+    placed.drawnBy.add(camera);
+    return placed;
+  }
+
+  function draw(camera: Camera, layout: BubbleLayout, share: number, clear: number) {
+    const eye = camera.position;
+    const { poseOf, others, ofMenu, persons } = placedFor(camera, share);
+    const away = ({ x, y, z }: Point) => Math.hypot(x - eye.x, y - eye.y, z - eye.z);
+    cars.begin();
+    drawnCars = packInstances(others, eye, frustum, CAR_DRAW_DISTANCE, CAR_RADIUS, (item) => {
+      cars.put(item.car, item, poseOf(item.car.id), away(item));
+    });
+    cars.end();
+    menuCars.begin();
+    const pack = <T extends Point>(items: readonly T[], write: (item: T) => void) =>
+      packInstances(items, eye, frustum, CAR_DRAW_DISTANCE, MENU_RADIUS, write);
+    drawnCars += pack(ofMenu, (item) => {
+      menuCars.put(item.car, item, poseOf(item.car.id), away(item));
+    });
+    const hit = Array.from(menuWrecks.all(), (item) => ({ ...pointOf(item.body), item }));
+    pack(hit, ({ item, ...point }) => {
+      menuCars.put(item, item.place, item.pose, away(point), item.harm);
+    });
+    menuCars.end();
+    const personMatrices = people.instanceMatrix.array as Float32Array;
     // REQ-061: whoever stands right before the camera of a scene would fill the picture.
-    const seen = personItems.filter(({ x, z }) => Math.hypot(x - eye.x, z - eye.z) >= clear);
+    const seen = persons.filter(({ x, z }) => Math.hypot(x - eye.x, z - eye.z) >= clear);
     const marks = seen.some(({ splash }) => splash !== undefined);
     const writePerson = (item: PersonItem, slot: number) => {
       writeTransform(personMatrices, slot, item.x, item.y, item.z, item.heading);
@@ -792,10 +824,9 @@ export function createNpcLayer(streets: RoadGraph, options: NpcLayerOptions) {
       aftermath.heal(OWN_SHAPES - simulation.wrecks.length - (view.dentedPolice ?? 0), eyes);
       const own = ownMeshes();
       syncWrecks(own);
-      const outside = new Set(aftermath.drivers.map(({ id }) => id));
-      // One who drives on can flash the headlights too (REQ-078).
-      const flashing = new Set(simulation.cars.flatMap(({ id, flash }) => (flash ? [id] : [])));
-      const driverOf = (id: number) => (outside.has(id) ? 0 : flashing.has(id) ? 2 : 1);
+      // One who drives on can flash the headlights too (REQ-078). Mostly nobody asks: no car was hit.
+      const driverOf = (id: number) =>
+        isOutside(id) ? 0 : simulation.cars.some((car) => car.id === id && car.flash) ? 2 : 1;
       wrecks.update(seconds, aftermath.waits, driverOf);
       menuWrecks.update(seconds, aftermath.waits, driverOf);
       looseParts.step(seconds);
@@ -804,7 +835,12 @@ export function createNpcLayer(streets: RoadGraph, options: NpcLayerOptions) {
         seconds,
         own.map(({ id, body }) => ({ body, steam: (aftermath.damageOf(id) as CarDamage).steam })),
       );
-      motion.step(seconds, simulation.cars, simulation.carBoxes());
+      const { cars: now } = simulation;
+      motion.step(
+        seconds,
+        now,
+        now.map((car) => carPose(graph, car)),
+      );
     },
     /**
      * REQ-104: puts everybody whom this camera sees where they are between the last two steps. Call it
@@ -823,8 +859,8 @@ export function createNpcLayer(streets: RoadGraph, options: NpcLayerOptions) {
       menuWrecks.stand(bodyOf);
       // One new mesh for a hit in each picture is enough, however many cameras it has.
       if (stepped) wrecks.refresh();
+      draw(camera, layout, share, clear);
       stepped = false;
-      draw(eye, layout, share, clear);
       options.profile?.end("npcDraw");
     },
     /**

@@ -439,9 +439,11 @@ function stretches(graph: RoadGraph, car: TrafficCar): Stretch[] {
  * the way of the car; undefined when it is on none of these lanes.
  */
 function rearOnWay(graph: RoadGraph, other: TrafficCar, path: readonly Stretch[]) {
+  // Nearly every car is short and has none: this runs for each pair of cars in each step.
+  if (!other.trail) return undefined;
   let back = halfLength(other) - other.s;
   let rear: number | undefined;
-  for (const at of (other.trail ?? []).toReversed()) {
+  for (const at of other.trail.toReversed()) {
     const { length } = laneAt(graph, at);
     const stretch = path.find(({ index }) => index === at);
     if (stretch) rear = stretch.start + Math.max(0, length - back);
@@ -1510,19 +1512,22 @@ function steer(car: TrafficCar, dt: number) {
 /** REQ-078: what a driver sees on the way ahead; distances (m) count from the front bumper. */
 export interface ViewAhead {
   /** The thing asked for, when it is in the way: how far right of the lane centre it is, and the lane there. */
-  readonly thing?: {
-    readonly gap: number;
-    readonly offset: number;
-    readonly heading: number;
-    /**
-     * Metres from the lane centre there to the middle of the road, or to the edge of the lane.
-     * The first question on a lane looks at all lanes, so ask only when it matters.
-     */
-    readonly half: () => number;
-  };
-  readonly leader?: { readonly car: TrafficCar; readonly gap: number };
-  /** The next stop line and its light. */
-  readonly line?: { readonly gap: number; readonly light: LightState };
+  readonly thing?:
+    | {
+        readonly gap: number;
+        readonly offset: number;
+        readonly heading: number;
+        /**
+         * Metres from the lane centre there to the middle of the road, or to the edge of the lane.
+         * The first question on a lane looks at all lanes, so ask only when it matters.
+         */
+        readonly half: () => number;
+      }
+    | undefined;
+  /** The car ahead; it is searched for when somebody asks, as mostly nobody does. */
+  readonly leader?: { readonly car: TrafficCar; readonly gap: number } | undefined;
+  /** The next stop line and its light, in the same way. */
+  readonly line?: { readonly gap: number; readonly light: LightState } | undefined;
 }
 
 /** Where the thing is on the way of the car, and the bumper gap to it; undefined when it is not in the way. */
@@ -1545,27 +1550,25 @@ export function viewAhead(
   thing?: Obstacle,
 ): ViewAhead {
   const path = stretches(graph, car);
-  const half = halfLength(car);
-  const { car: next, gap } = leader(graph, cars, car, path);
-  const stop = path.find(({ lane }) => !lane.junction && lane.next.length > 0);
-  const seen: ViewAhead = {
-    ...(next && { leader: { car: next, gap } }),
-    ...(stop && {
-      line: {
-        gap: stop.start + stop.lane.length - half,
-        light: lightFor(graph, car, stop.index, lights),
-      },
-    }),
-  };
   const met = thing && meets(path, car, thing);
-  if (!met) return seen;
-  const { index, lane, hit, gap: toThing } = met;
   return {
-    ...seen,
-    thing: {
-      ...{ gap: toThing, offset: hit.offset, heading: lanePose(lane, hit.s).heading },
+    get leader(): ViewAhead["leader"] {
+      const { car: next, gap } = leader(graph, cars, car, path);
+      return next && { car: next, gap };
+    },
+    get line(): ViewAhead["line"] {
+      const stop = path.find(({ lane }) => !lane.junction && lane.next.length > 0);
+      return (
+        stop && {
+          gap: stop.start + stop.lane.length - halfLength(car),
+          light: lightFor(graph, car, stop.index, lights),
+        }
+      );
+    },
+    thing: met && {
+      ...{ gap: met.gap, offset: met.hit.offset, heading: lanePose(met.lane, met.hit.s).heading },
       half: () => {
-        const width = oppositeWidth(graph, index, hit.s, seenWidths) ?? Infinity;
+        const width = oppositeWidth(graph, met.index, met.hit.s, seenWidths) ?? Infinity;
         return Math.min(LANE_HALF_WIDTH, width / 2);
       },
     },

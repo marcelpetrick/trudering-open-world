@@ -1,14 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Owner 2026-12-15: smoke below 60 %, fire below 15 %, and at 0 % an explosion with a flash, a
 // fireball, a smoke column, debris and camera shake, in at most 3 extra draw calls.
-import { InstancedMesh, Mesh, Points, ShaderMaterial } from "three";
+import { InstancedMesh, Mesh, Points, ShaderMaterial, Vector3 } from "three";
 import type { BufferAttribute, Object3D } from "three";
 import { describe, expect, test } from "vitest";
 import { DEBRIS_COUNT } from "../../../src/fx/explosion";
 import { PARTICLE_CAPACITY, createCarEffects } from "../../../src/fx/index";
 import { createRandom } from "../../../src/fx/random";
 import { tyreSmoke } from "../../../src/fx/tyreSmoke";
-import { CRASH_SHAKE_SECONDS, SHAKE_SECONDS, cameraShake, crashShake } from "../../../src/fx/shake";
+import {
+  BLAST_REACH,
+  CRASH_SHAKE_SECONDS,
+  SHAKE_SECONDS,
+  cameraShake,
+  crashShake,
+} from "../../../src/fx/shake";
 
 const engine = { x: 10, y: 1, z: -4 };
 
@@ -169,7 +175,7 @@ test("REQ-039 a bump adds a short crash shake to the blast shake, and clear stop
 
 test("REQ-104 a shake for one player moves only their picture, one without a name all of them", () => {
   const effects = createCarEffects(7);
-  const [red, blue] = [{}, {}];
+  const [red, blue] = [{ id: 0 }, { id: 1 }];
   const still = { x: 0, y: 0, z: 0 };
   effects.bump(0.5, red);
   effects.update(0.1, undefined);
@@ -185,6 +191,41 @@ test("REQ-104 a shake for one player moves only their picture, one without a nam
   effects.update(0.05, undefined);
   for (const whom of [red, blue, undefined])
     expect(effects.shake(whom)).toEqual(crashShake(0.05, 1));
+});
+
+test("REQ-104 a player is known by their number, also when another object names them", () => {
+  const effects = createCarEffects(7);
+  effects.bump(0.5, { id: 0 });
+  effects.update(0.1, undefined);
+  expect(effects.shake({ id: 0 })).toEqual(crashShake(0.1, 0.5));
+});
+
+test("REQ-104 a blast shakes whom it hits in full, and the others by their distance", () => {
+  const effects = createCarEffects(7);
+  const [red, blue] = [{ id: 0 }, { id: 1 }];
+  const still = { x: 0, y: 0, z: 0 };
+  const beside = (metres: number) => new Vector3(engine.x + metres, engine.y, engine.z);
+  effects.explode(engine, undefined, red);
+  // The crash of red is theirs alone, however near blue is.
+  effects.bump(1, red);
+  effects.update(0.05, undefined);
+  const [blast, crash] = [cameraShake(0.05, 1), crashShake(0.05, 1)];
+  const both = { x: blast.x + crash.x, y: blast.y + crash.y, z: blast.z + crash.z };
+  expect(effects.shake(red, beside(500))).toEqual(both);
+  expect(effects.shake(blue, beside(0))).toEqual(blast);
+  expect(effects.shake(blue, beside(BLAST_REACH / 4))).toEqual(cameraShake(0.05, 0.75));
+  expect(effects.shake(blue, beside(BLAST_REACH))).toEqual(still);
+});
+
+test("REQ-104 a new vehicle ends the shake of its player only", () => {
+  const effects = createCarEffects(7);
+  const [red, blue] = [{ id: 0 }, { id: 1 }];
+  effects.bump(1, red);
+  effects.bump(0.5, blue);
+  effects.update(0.1, undefined);
+  effects.clear(red);
+  expect(effects.shake(red)).toEqual({ x: 0, y: 0, z: 0 });
+  expect(effects.shake(blue)).toEqual(crashShake(0.1, 0.5));
 });
 
 test("REQ-066 a single puff joins the same particle draw", () => {

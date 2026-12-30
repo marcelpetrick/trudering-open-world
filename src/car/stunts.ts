@@ -6,7 +6,7 @@
  */
 import type { Object3D } from "three";
 import type { Slide } from "../audio/drift";
-import type { CarEffects } from "../fx";
+import type { CarEffects, Shaken } from "../fx";
 import { emissionCount } from "../fx/explosion";
 import { createRandom } from "../fx/random";
 import { createTyreMarks, MARKS_SHOW, type Mark } from "../fx/tyreMarks";
@@ -163,12 +163,15 @@ export function createStunts(options: {
             ),
           );
     },
-    /** A landing at this speed (m/s, straight down). Returns the strength of its thump. */
-    land(car: CarState, spec: VehicleSpec, speed: number): number {
+    /**
+     * A landing of the player `whom` at this speed (m/s, straight down). Returns the strength of its
+     * thump.
+     */
+    land(car: CarState, spec: VehicleSpec, speed: number, whom: Shaken): number {
       if (speed >= SOFT_LANDING) {
         for (const { x, z } of wheelSpots(car, spec))
           effects.dust({ x, y: groundAt(x, z), z }, Math.min(12, Math.round(speed)));
-        effects.bump(Math.min(0.6, speed / 20));
+        effects.bump(Math.min(0.6, speed / 20), whom);
       }
       return Math.min(1.5, speed / 6);
     },

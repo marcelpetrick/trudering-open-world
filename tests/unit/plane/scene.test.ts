@@ -171,7 +171,8 @@ describe("the flight", () => {
     expect(plane.y).toBeGreaterThan(GROUND + 30);
     expect(Math.hypot(plane.x - AT.x, plane.z - AT.z)).toBeGreaterThan(1);
     expect(pose.y).toBeCloseTo((plane.y + plane.last.y) / 2, 9);
-    expect(effects.bump).toHaveBeenCalledTimes(30);
+    // REQ-104: only the picture of the pilot shakes.
+    expect(effects.bump.mock.calls).toEqual(Array(30).fill([expect.any(Number), { id: 0 }]));
     expect(model.update).toHaveBeenCalledExactlyOnceWith(pose, plane.power, 2 * STEP);
     expect(watch).toHaveBeenCalledExactlyOnceWith(view);
   });

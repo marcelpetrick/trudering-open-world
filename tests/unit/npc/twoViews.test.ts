@@ -123,6 +123,36 @@ describe("REQ-104 two views in one picture", () => {
     expect(JSON.stringify(layer.simulation.states())).toBe(before);
   });
 
+  it("ask once for each picture where everybody stands", () => {
+    let looks = 0;
+    const heightAt = () => {
+      looks += 1;
+      return 0.5;
+    };
+    const layer = createNpcLayer(town(), { heightAt, seed: 4 });
+    const [red, blue] = [above(), above(10)];
+    const view = viewOf([RED, BLUE]);
+    layer.step(STEP, view, [red, blue]);
+    const show = (camera: PerspectiveCamera, share: number) => {
+      const from = looks;
+      layer.show({ camera, seconds: STEP, share });
+      return looks - from;
+    };
+    const { cars, pedestrians } = layer.simulation;
+    const everybody = cars.length + pedestrians.length;
+    expect(everybody).toBeGreaterThan(50);
+    expect([show(red, 0.5), show(blue, 0.5)]).toEqual([everybody, 0]);
+    const people = placesOf(instanced(layer, "NPC people"));
+    expect(people.length).toBeGreaterThan(20);
+    expect(new Set(people.map(({ y }) => y))).toEqual(new Set([0.5]));
+    // The next picture: the first camera comes again, or more time has passed, or a step has come.
+    expect([show(red, 0.5), show(blue, 0.5)]).toEqual([everybody, 0]);
+    expect([show(blue, 0.7), show(red, 0.7)]).toEqual([everybody, 0]);
+    layer.step(STEP, view, []);
+    const { length } = [...layer.simulation.cars, ...layer.simulation.pedestrians];
+    expect(show(above(20), 0.7)).toBe(length);
+  });
+
   it("draw a car on its way from the step before to the last one", () => {
     const { layer, car, pose } = oneCar();
     car.speed = 10;

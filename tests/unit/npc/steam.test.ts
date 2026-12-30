@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-068: the engine of a car that was hit hard on its front steams, in one points cloud.
-import { Group, PerspectiveCamera, Vector2, type WebGLRenderer } from "three";
+import { Group, PerspectiveCamera, type Vector2, type Vector4, type WebGLRenderer } from "three";
 import { describe, expect, it } from "vitest";
 import { CAR_SHAPES } from "../../../src/cars/carShapes";
 import { createBody } from "../../../src/cars/flight";
 import { MOST_PUFFS, createSteam } from "../../../src/npc/steam";
+import { fovIn } from "../../../src/views/list";
+import { WHOLE, stacked, type Rectangle } from "../../../src/views/view";
 
 const shape = CAR_SHAPES[1] as (typeof CAR_SHAPES)[number];
 const body = createBody({ x: 10, z: 20, heading: 0, speed: 0 }, shape, 0);
@@ -45,12 +47,15 @@ describe("REQ-068 steam", () => {
     expect(run(1, 4, 10).count).toBe(MOST_PUFFS);
   });
 
-  it("draws the puffs in metres, for any height of the picture", () => {
+  /** Pixels per metre in this part of a canvas of 800 × 600 with a lens of 90 degrees. */
+  function scaleIn(part: Rectangle) {
     const { points } = run(1, 0.1);
     const renderer = {
       getDrawingBufferSize: (size: Vector2) => size.set(800, 600),
+      getCurrentViewport: (box: Vector4) =>
+        box.set(0, 600 * (1 - part.top - part.height), 800, 600 * part.height),
     } as unknown as WebGLRenderer;
-    const camera = new PerspectiveCamera(90);
+    const camera = new PerspectiveCamera(fovIn(90, part));
     points.onBeforeRender(
       renderer,
       new Group() as never,
@@ -59,6 +64,14 @@ describe("REQ-068 steam", () => {
       points.material,
       new Group(),
     );
-    expect(points.material.uniforms.scale?.value).toBeCloseTo(300, 6);
+    return points.material.uniforms.scale?.value as number;
+  }
+
+  it("draws the puffs in metres, for any height of the picture", () => {
+    expect(scaleIn(WHOLE)).toBeCloseTo(300, 6);
+  });
+
+  it("REQ-104 draws them as large in half a canvas, which shows a cut of the same picture", () => {
+    for (const half of stacked(2)) expect(scaleIn(half)).toBeCloseTo(300, 6);
   });
 });

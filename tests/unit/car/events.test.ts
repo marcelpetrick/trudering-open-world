@@ -286,7 +286,7 @@ describe("a jump (REQ-067)", () => {
     const land = { type: "land", length: 12, seconds: 1, speed: 4 } as unknown as CarEvent;
     const { send, audio, stunts, jumpNotice, play } = setup();
     send(land);
-    expect(stunts.land).toHaveBeenCalledExactlyOnceWith(play.car, redHatchback, 4);
+    expect(stunts.land).toHaveBeenCalledExactlyOnceWith(play.car, redHatchback, 4, ONE);
     expect(audio.wheelThump).toHaveBeenCalledExactlyOnceWith(0.6);
     expect(jumpNotice.land).toHaveBeenCalledExactlyOnceWith(land);
     const quiet = setup({ options: { stunts: undefined } });
@@ -427,7 +427,7 @@ describe("the new vehicle after the wreck (REQ-020)", () => {
     send(respawn);
     expect(vehicle.repair).toHaveBeenCalledOnce();
     expect(phases).toEqual([0, 0, 0, 0]);
-    expect(effects.clear).toHaveBeenCalledOnce();
+    expect(effects.clear).toHaveBeenCalledExactlyOnceWith(ONE);
     expect(events.respawns).toBe(1);
   });
 });

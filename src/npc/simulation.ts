@@ -135,6 +135,7 @@ import {
 } from "./spawn";
 import { createLaneRoom, keepsMark, newSplash, reacts, type Splash } from "./splash";
 import {
+  boxAt,
   carPose,
   createCar,
   halfLength,
@@ -722,14 +723,13 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     // An empty ring (at the start or after a jump) fills at once, otherwise it tops up slowly.
     // A ring that is filled at once may put cars in view; a top-up may not.
     const fills =
-      own.length === 0 &&
-      cars.every((car) => awayFrom([player], carPose(graph, car)) > along.despawn);
+      own.length === 0 && cars.every((car) => awayFrom([player], poseOfCar(car)) > along.despawn);
     const { onMain, weightOf } = around;
     const target = Math.min(most, holds);
     const room = target - own.length;
     if (room <= 0) return;
     let sideRoom = onMain ? Math.ceil(target * SIDE_CARS) - own.filter(isAside).length : Infinity;
-    const others = cars.map((car) => ({ pose: carPose(graph, car), stands: car.speed < STANDS }));
+    const others = cars.map((car) => ({ pose: poseOfCar(car), stands: car.speed < STANDS }));
     const things = [
       ...pileup.wrecks.map(({ body }) => body),
       ...(view.police ?? []),
@@ -1026,7 +1026,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     );
     const from = city.parties > 1 ? LEAVE_APART : LEAVE_FROM;
     const free = own.cars.flatMap((car): Leaver[] => {
-      const pose = carPose(graph, car);
+      const pose = poseOfCar(car);
       const away = awayOf(car.id, pose, seesCar(view, pose.x, pose.z, halfLength(car)), from);
       return away !== undefined && isPlainTraffic(car) ? [{ ids: [car.id], away }] : [];
     });
@@ -1056,7 +1056,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     const city: City = { view, players, parties: parties.length };
     const rings = players.map((player) => ({ player, despawn: trafficAround(player).despawn }));
     cars = cars.filter((car) => {
-      const pose = carPose(graph, car);
+      const pose = poseOfCar(car);
       const isNear = ({ player, despawn }: (typeof rings)[number]) =>
         awayFrom([player], pose) <= despawn(pose, car.lane);
       return rings.some(isNear) || seesCar(view, pose.x, pose.z, halfLength(car));
@@ -1110,6 +1110,11 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     return { who: player.who, car: box, walker, body, onFoot };
   }
 
+  /** A thing with a box as an obstacle for cars. */
+  const inTheRoad = (box: Box, speed: number, wreck: boolean): Obstacle => ({
+    ...{ x: box.x, z: box.z, radius: box.halfLength, speed, wreck, box },
+  });
+
   /** Everybody as an obstacle for cars, in objects that are used again in every step. */
   const bodies: (Pose & { readonly radius: number; pace: number; crosses: boolean })[] = [];
   const dogBodies: { x: number; z: number; readonly radius: number }[] = [];
@@ -1135,28 +1140,12 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     return walkers;
   }
 
-  /** REQ-090: the guests of the bus, for the cars. */
-  const guestsInTheWay = () =>
-    guests.map(({ x, z, heading, pace }) => ({ x, z, heading, pace, radius: PERSON_RADIUS }));
+  const laneBox = (car: TrafficCar, pose: Pose): CarBox & { speed: number; asks: boolean } => ({
+    ...boxAt(car, pose),
+    ...{ height: ALL_SHAPES[car.variant]?.height ?? 0, speed: car.speed, asks: !!car.asks },
+  });
 
-  function laneBox(
-    car: TrafficCar,
-    { x, z, heading }: Pose,
-  ): CarBox & { speed: number; asks: boolean } {
-    const shape = ALL_SHAPES[car.variant];
-    return {
-      x,
-      z,
-      heading,
-      halfLength: (shape?.length ?? 0) / 2,
-      halfWidth: (shape?.width ?? 0) / 2,
-      height: shape?.height ?? 0,
-      speed: car.speed,
-      asks: car.asks === true,
-    };
-  }
-
-  const carBoxes = () => cars.map((car) => laneBox(car, carPose(graph, car)));
+  const carBoxes = () => cars.map((car) => laneBox(car, poseOfCar(car)));
 
   /**
    * REQ-091: far away a car that only drives along its lane decides in every third step, for all three.
@@ -1333,14 +1322,11 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     });
     const walkers = players.flatMap(({ walker }) => walker ?? []);
     const picnics = players.flatMap(({ picnic }) => picnic ?? []);
-    const solid = lying.filter(onRoad).map((box): Obstacle => ({
-      x: box.x,
-      z: box.z,
-      radius: box.halfLength,
-      speed: box.sliding ? Math.hypot(box.sliding.vx, box.sliding.vz) : 0,
-      wreck: true,
-      box,
-    }));
+    const solid = lying
+      .filter(onRoad)
+      .map((box) =>
+        inTheRoad(box, box.sliding ? Math.hypot(box.sliding.vx, box.sliding.vz) : 0, true),
+      );
     for (const { sliding } of lying) if (sliding) slideIntoTraffic(sliding);
     // People keep out of a fast thing at once and of a slow one in small steps, so it needs its speed.
     const around = lying
@@ -1370,20 +1356,33 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
         flightClock -= FLIGHT_STEP;
         stepWrecks();
       }
-      const inTheWay = [...peopleInTheWay(), ...guestsInTheWay()];
+      const inTheWay = [
+        ...peopleInTheWay(),
+        // REQ-090: the guests of the bus.
+        ...guests.map(({ x, z, heading, pace }) => ({
+          x,
+          z,
+          heading,
+          pace,
+          radius: PERSON_RADIUS,
+        })),
+      ];
       stepMarks(dt);
       // Only drivers and hit cars look at what is around: mostly there are none.
       const isCalm =
         pileup.wrecks.length === 0 && standing.size === 0 && aftermath.taken.length === 0;
-      const boxesAround = () => [
-        ...carBoxes(),
-        ...own,
-        ...police,
-        ...walkers.map((walker) => ({ ...walker, ...WALKER_BOX })),
-        ...lying.map((box) => ({ ...box, speed: 0, vx: box.sliding?.vx, vz: box.sliding?.vz })),
-      ];
       stepAftermath(dt, {
-        boxes: isCalm ? [] : boxesAround(),
+        boxes: isCalm
+          ? []
+          : [
+              ...carBoxes(),
+              ...own,
+              ...police,
+              ...walkers.map((walker) => ({ ...walker, ...WALKER_BOX })),
+              ...lying.map((box) => ({
+                ...{ ...box, speed: 0, vx: box.sliding?.vx, vz: box.sliding?.vz },
+              })),
+            ],
         people: inTheWay,
         players,
       });
@@ -1393,25 +1392,14 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
         ...inTheWay,
         ...drivers.map((driver): Obstacle => ({ ...driver, speed: 0, wreck: true })),
       ];
-      for (const box of wrecks.filter(({ flat }) => !flat)) {
-        obstacles.push({
-          x: box.x,
-          z: box.z,
-          radius: box.halfLength,
-          speed: Math.hypot(box.vx, box.vz),
-          wreck: true,
-          box: { heading: box.heading, halfLength: box.halfLength, halfWidth: box.halfWidth },
-        });
-      }
+      for (const box of wrecks)
+        if (!box.flat) obstacles.push(inTheRoad(box, Math.hypot(box.vx, box.vz), true));
       obstacles.push(...solid);
       for (const { onFoot, body } of inTraffic) {
         if (onFoot) obstacles.push(onFoot);
         if (body) obstacles.push(body);
       }
-      for (const { x, z, heading, speed, halfLength, halfWidth } of police) {
-        const box = { heading, halfLength, halfWidth };
-        obstacles.push({ x, z, radius: halfLength, speed, box });
-      }
+      for (const box of police) obstacles.push(inTheRoad(box, box.speed, false));
       profile?.begin("traffic");
       cars = stepTraffic(graph, cars, dt, {
         obstacles,
@@ -1421,20 +1409,20 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
         beat: (car, pose) => beatOf(car, pose, players),
         ...(options.wall && { wall: options.wall }),
       });
-      const poses = cars.map((car) => carPose(graph, car));
+      const poses = cars.map(poseOfCar);
       horns.step(dt, cars, poses);
       profile?.end("traffic");
       cars.forEach((car, i) => {
         aftermath.follow(car.id, poses[i] as Pose, car.speed);
       });
       const now = new Set<number>();
-      for (const car of cars) {
-        if (!car.pass) continue;
+      cars.forEach((car, i) => {
+        if (!car.pass) return;
         now.add(car.id);
-        if (passing.has(car.id)) continue;
-        const { x, z } = carPose(graph, car);
+        if (passing.has(car.id)) return;
+        const { x, z } = poses[i] as Pose;
         record("pass", car.id, x, z);
-      }
+      });
       passing = now;
       profile?.begin("people");
       stepPedestrians(graph.walk, people, dt, {
@@ -1484,7 +1472,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
   function states(): NpcStates {
     return {
       cars: cars.map((car) => {
-        const { x, z, heading } = carPose(graph, car);
+        const { x, z, heading } = poseOfCar(car);
         const room = (graph.lanes[car.lane] as Lane).length - car.s;
         const { id, variant, state, speed, flash = 0 } = car;
         return { id, type: variant, state, x, z, heading, speed, room, flash };
@@ -1585,7 +1573,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
      * and has room for it. Returns the number of the car; undefined without such a place.
      */
     send(variant: number, near: Pick<Pose, "x" | "z">): number | undefined {
-      const boxes = cars.map((car) => carPose(graph, car));
+      const boxes = cars.map(poseOfCar);
       const away = (one: Pick<Pose, "x" | "z">, slot: CarSlot) =>
         Math.hypot(one.x - slot.x, one.z - slot.z);
       const [slot] = carSlots.main
@@ -1608,7 +1596,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
     /** REQ-078: where a traffic car is and how it moves (m/s); undefined once it is off its lane. */
     carAt(id: number) {
       const car = cars.find((one) => one.id === id);
-      return car && movingOf(car, carPose(graph, car));
+      return car && movingOf(car, poseOfCar(car));
     },
     /** REQ-068: the damage, the drivers and the damaged cars that drive again. */
     aftermath,
@@ -1704,7 +1692,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
      * `crash` it is only pressed away.
      */
     throwCar(car: TrafficCar, speed: number, hit: Hit, crash: boolean, who: Who) {
-      const pose = carPose(graph, car);
+      const pose = poseOfCar(car);
       const hitAt = struck(car.id, laneBox(car, pose), hit, crash, who);
       const thrown = pileup.throwCar({ ...car, speed }, pose, hit, crash);
       if (thrown) cars = cars.filter((other) => other !== car);
@@ -1717,7 +1705,7 @@ export function createNpcSimulation(graph: RoadGraph, options: NpcOptions = {}) 
      */
     bump(car: TrafficCar, hit: Pick<Hit, "point" | "vx" | "vz">, closing: number, who: Who) {
       const crash = closing >= INCIDENT_SPEED;
-      const box = laneBox(car, carPose(graph, car));
+      const box = laneBox(car, poseOfCar(car));
       stopOnLane(car, struck(car.id, box, hit, crash, who), crash);
     },
     /**

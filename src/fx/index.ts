@@ -13,6 +13,7 @@ import {
   MeshStandardMaterial,
   Quaternion,
   Vector3,
+  type Vector3Like,
 } from "three";
 import { stepDebris, type Debris, type GroundHeight } from "./debris";
 import {
@@ -28,7 +29,7 @@ import {
 import { createParticlePool, emitParticle, stepParticles, type Particle } from "./particles";
 import { createParticlePoints, pixelsPerMetre } from "./points";
 import { createRandom } from "./random";
-import { cameraShake, crashShake } from "./shake";
+import { blastShare, cameraShake, crashShake } from "./shake";
 
 /** Most particles alive at once; the oldest goes first when the pool is full. */
 export const PARTICLE_CAPACITY = 600;
@@ -43,6 +44,20 @@ export interface SmokeSource {
   readonly wreck: boolean;
 }
 
+/** A player, by their number: an object with the same number is the same player (REQ-104). */
+export interface Shaken {
+  readonly id: number;
+}
+
+/** Seconds since the last blast and since the last crash, and where and how strong they were. */
+interface Shake {
+  blast: number;
+  readonly at: Vector3Like;
+  crash: number;
+  readonly power: number;
+}
+const STILL: Shake = { blast: Infinity, at: { x: 0, y: 0, z: 0 }, crash: Infinity, power: 0 };
+
 export interface CarEffects {
   readonly group: Group;
   readonly particleCount: number;
@@ -50,28 +65,32 @@ export interface CarEffects {
   readonly glowCount: number;
   /**
    * The debris lands on the ground; without one it lands at the height of the blast. REQ-104: it
-   * shakes the picture of the player `whom`, or that of everybody without a name.
+   * shakes the picture of the player `whom` in full and that of the others by their distance, or that
+   * of everybody without a name.
    */
   explode(
     origin: { x: number; y: number; z: number },
     groundAt?: GroundHeight,
-    whom?: object,
+    whom?: Shaken,
   ): void;
   /** Ages the particles and the debris; emits smoke and fire from the source, if any. */
   update(dt: number, source: SmokeSource | undefined): void;
-  /** The camera offset of the explosion shake and the crash shake now, in the view of this player. */
-  shake(whom?: object): { x: number; y: number; z: number };
   /**
-   * REQ-039: starts a short crash shake of a strength 0..1 (crashStrength); 0 does nothing. As
-   * `explode` it is for the player `whom` or for everybody.
+   * The camera offset of the explosion shake and the crash shake now, in the view of this player. Seen
+   * from `eye` the blasts of the others count too.
    */
-  bump(strength: number, whom?: object): void;
+  shake(whom?: Shaken, eye?: Pick<Vector3, "distanceTo">): { x: number; y: number; z: number };
+  /**
+   * REQ-039: starts a short crash shake of a strength 0..1 (crashStrength); 0 does nothing. It is for
+   * the player `whom` alone, or for everybody without a name.
+   */
+  bump(strength: number, whom?: Shaken): void;
   /** REQ-041: a puff of `count` dust particles where a fallen post hits the ground. */
   dust(origin: { x: number; y: number; z: number }, count: number): void;
   /** REQ-066: one more particle, such as a puff of tyre smoke; the next update draws it. */
   puff(particle: Particle): void;
-  /** Removes every particle and the debris (the new car is clean). */
-  clear(): void;
+  /** Removes every particle, the debris (the new car is clean) and the shake of `whom` or of all. */
+  clear(whom?: Shaken): void;
   /** Pixel height of the drawing buffer and the vertical field of view in degrees. */
   readonly setViewport: (height: number, fov: number) => void;
   /** Point size scale: pixels per metre at 1 m from the camera (see setViewport). */
@@ -106,11 +125,9 @@ export function createCarEffects(seed = 1): CarEffects {
   /** The ground under the pieces, from the explosion that made them. */
   let ground: GroundHeight | undefined;
   /** What shakes the picture of a player; without a name that of everybody. */
-  const shakes = new Map<object | undefined, { blast: number; crash: number; power: number }>();
-  const shakeOf = (whom: object | undefined) => {
-    const known = shakes.get(whom) ?? { blast: Infinity, crash: Infinity, power: 0 };
-    shakes.set(whom, known);
-    return known;
+  const shakes = new Map<number | undefined, Shake>();
+  const start = (whom: Shaken | undefined, more: Partial<Shake>) => {
+    shakes.set(whom?.id, { ...(shakes.get(whom?.id) ?? STILL), ...more });
   };
   let smokeCarry = 0;
   let fireCarry = 0;
@@ -167,7 +184,7 @@ export function createCarEffects(seed = 1): CarEffects {
       ground = groundAt;
       for (const particle of explosionBurst(origin, random)) emitParticle(pool, particle);
       pieces = debrisBurst(origin, random);
-      shakeOf(whom).blast = 0;
+      start(whom, { blast: 0, at: { ...origin } });
       upload();
     },
     update(dt, source) {
@@ -185,11 +202,12 @@ export function createCarEffects(seed = 1): CarEffects {
       upload();
     },
     puff: (particle) => emitParticle(pool, particle),
-    shake(whom) {
+    shake(whom, eye) {
       const sum = { x: 0, y: 0, z: 0 };
-      for (const name of new Set([undefined, whom])) {
-        const { blast, crash, power } = shakeOf(name);
-        for (const { x, y, z } of [cameraShake(blast, 1), crashShake(crash, power)]) {
+      for (const [name, { blast, at, crash, power }] of shakes) {
+        const own = name === undefined || name === whom?.id;
+        const share = own ? 1 : blastShare(eye?.distanceTo(at) ?? Infinity);
+        for (const { x, y, z } of [cameraShake(blast, share), crashShake(crash, own ? power : 0)]) {
           sum.x += x;
           sum.y += y;
           sum.z += z;
@@ -198,12 +216,13 @@ export function createCarEffects(seed = 1): CarEffects {
       return sum;
     },
     bump(strength, whom) {
-      if (strength > 0) Object.assign(shakeOf(whom), { crash: 0, power: strength });
+      if (strength > 0) start(whom, { crash: 0, power: strength });
     },
-    clear() {
+    clear(whom) {
       pool.live = [];
       pieces = [];
-      shakes.clear();
+      if (whom) shakes.delete(whom.id);
+      else shakes.clear();
       smokeCarry = 0;
       fireCarry = 0;
       upload();

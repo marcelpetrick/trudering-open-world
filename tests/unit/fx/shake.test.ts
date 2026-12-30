@@ -4,6 +4,7 @@ import {
   CRASH_SHAKE_SECONDS,
   SHAKE_KMH,
   SHAKE_SECONDS,
+  blastShare,
   cameraShake,
   crashShake,
   crashStrength,
@@ -26,6 +27,10 @@ test("the camera shakes hardest at once, fades out, and is still after SHAKE_SEC
   expect(cameraShake(-1, 1)).toEqual({ x: 0, y: 0, z: 0 });
   // Strength scales the offset.
   expect(cameraShake(0.1, 0.5).x).toBeCloseTo(cameraShake(0.1, 1).x / 2, 12);
+});
+
+test("REQ-104 a blast shakes whoever is near it, and nobody from 40 m on", () => {
+  expect([0, 10, 40, 41].map(blastShare)).toEqual([1, 0.75, 0, 0]);
 });
 
 test("REQ-039 a strong hit shakes the camera briefly and a little", () => {

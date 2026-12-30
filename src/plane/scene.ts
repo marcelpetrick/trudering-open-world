@@ -5,7 +5,7 @@
  * what the player wants.
  */
 import { createFigurePose, type FigurePose } from "../character/pose";
-import type { CarEffects } from "../fx";
+import type { CarEffects, Shaken } from "../fx";
 import { figureFits, type BodiesNow } from "../game/bodies";
 import type { PlayerMoment } from "../game/frame";
 import { planeStart, pressFly, type Mode, type ModeState } from "../game/mode";
@@ -43,6 +43,8 @@ interface Spot {
 
 /** What the airplane needs of the game. */
 export interface PlaneGame {
+  /** REQ-104: whose airplane it is. */
+  readonly who: Shaken;
   readonly play: Play;
   readonly world: {
     readonly heightAt: (x: number, z: number) => number;
@@ -239,7 +241,7 @@ export function createPlaneScene(game: PlaneGame, options: PlaneOptions) {
       const { plane, pose, view } = play.flight;
       for (let step = 0; step < steps; step++) {
         stepPlane(plane, { forward, turn: strafe, rise, fast: run }, planeWorld);
-        game.effects.bump(bumpStrength(plane.bump));
+        game.effects.bump(bumpStrength(plane.bump), game.who);
       }
       blendPlane(plane, rest / STEP, pose);
       model.update(pose, plane.power, seconds);

@@ -17,12 +17,13 @@ import { installLook } from "../look/install";
 import { unlessLost } from "../look/rehearsal";
 import type { NightHost as NightParts } from "../night/open";
 import { createTimeOfDay, type TimeOfDayHost } from "../night/timeOfDay";
+import type { Player } from "../players/player";
 import { MOVER_LAYER, createSun } from "../shadows";
 import { createSpeedFlash, type StreetLife } from "../street";
 import { MAX_PIXEL_RATIO, choosePixelRatio, viewportSize } from "../viewport";
 import { createViews } from "./list";
 import { openEffects, type PictureGuard } from "./picture";
-import type { Rectangle } from "./view";
+import type { View } from "./view";
 
 /** Far clip plane before the look sets its own (src/look/atmosphere.ts). */
 const FAR = 1400;
@@ -135,18 +136,37 @@ export function openTimeOfDay({ renderer, guard, load, lampSources, ...host }: N
 
 /**
  * REQ-022: the red flash of a speed camera in the street, or of the police. Call the result for each
- * picture with the clock (ms), the flash of the police and the part of the canvas of the player. Without the street life there is none.
+ * picture with the clock (ms), the views and the police: each player sees their own flash in their own
+ * part of the canvas (REQ-104). The cameras in the street are those of the test scenes, which have one
+ * player: their flash is in the first view. Without the street life there is none.
  */
 export function openFlash(
   page: Document,
   streetLife: Pick<StreetLife, "flashOpacity"> | undefined,
-): (now: number, police: number, part?: Rectangle) => void {
-  if (!streetLife) return () => undefined;
-  const flash = createSpeedFlash(
-    () => page.createElement("div"),
-    (element) => page.body.append(element),
-  );
-  return (now, police, part) => {
-    flash.update(Math.max(streetLife.flashOpacity(now), police), part);
+) {
+  const flashes: ReturnType<typeof createSpeedFlash>[] = [];
+  const growTo = (count: number) => {
+    while (flashes.length < count)
+      flashes.push(
+        createSpeedFlash(
+          () => page.createElement("div"),
+          (element) => page.body.append(element),
+          flashes.length,
+        ),
+      );
+  };
+  if (streetLife) growTo(1);
+  return (
+    now: number,
+    views: readonly Pick<View, "player" | "rectangle">[],
+    police: { readonly of: (who: Player) => { readonly flash: number } },
+  ) => {
+    if (!streetLife) return;
+    growTo(views.length);
+    flashes.forEach((flash, at) => {
+      const view = views[at];
+      const own = view ? police.of(view.player).flash : 0;
+      flash.update(Math.max(at ? 0 : streetLife.flashOpacity(now), own), view?.rectangle);
+    });
   };
 }

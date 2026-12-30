@@ -130,6 +130,18 @@ describe("a vehicle", () => {
     expect(camera.position.length()).toBe(0);
   });
 
+  it("REQ-104 shakes the picture of the player in it at the start and at the landing", async () => {
+    const { putCar, picture, run, calls, one } = await driving();
+    putCar(0, LINE_Z + 1, 0, 15);
+    picture();
+    expect(calls.bump.mock.calls).toEqual([[1, one]]);
+    run(FLIGHT_STEPS);
+    expect(calls.bump.mock.calls).toEqual([
+      [1, one],
+      [0.7, one],
+    ]);
+  });
+
   it("stays where somebody else has put it in the middle of the flight", async () => {
     const { putCar, picture, run, play, vehicle } = await driving();
     putCar(0, LINE_Z + 1);

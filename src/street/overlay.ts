@@ -15,16 +15,17 @@ const WHOLE: Part = { left: 0, top: 0, width: 1, height: 1 };
 
 /**
  * The red flash of a speed camera over the whole screen, or over the view of the player whom it has
- * caught (REQ-022, REQ-104). The note with the measured speed
- * is in the lane of all notes (src/ui/notes.ts).
- * Pass `() => document.createElement("div")` and what puts it into the page.
+ * caught (REQ-022, REQ-104). The note with the measured speed is in the lane of all notes
+ * (src/ui/notes.ts). Pass `() => document.createElement("div")`, what puts it into the page, and the
+ * number of the view when it is not the first one.
  */
 export function createSpeedFlash<E extends OverlayElement>(
   create: () => E,
   mount: (element: E) => void,
+  view = 0,
 ) {
   const flash = create();
-  flash.id = "speed-trap-flash";
+  flash.id = `speed-trap-flash${view ? `-${view}` : ""}`;
   Object.assign(flash.style, {
     position: "fixed",
     inset: "0",
