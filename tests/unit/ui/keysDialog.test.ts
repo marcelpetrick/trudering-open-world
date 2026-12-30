@@ -311,6 +311,13 @@ describe("the dialog of the keys (REQ-106)", () => {
     click(button(dialog, "Standard keys here"));
     expect(saved()).toMatchObject({ sets: { alone: { honk: ["KeyK"] }, red: {} } });
     expect([status(), focused()]).toEqual(["The standard keys are back.", "Standard keys here"]);
+    // Whoever has such a key gives it back, and the dialog says so.
+    set("Blue");
+    choose("Boost", "KeyQ");
+    click(button(dialog, "Swap the keys"));
+    set("Red");
+    click(button(dialog, "Standard keys here"));
+    expect(status()).toBe("The standard keys are back. Boost (Blue): /.");
     click(button(dialog, "All standard keys"));
     expect([saved(), focused()]).toEqual([{ version: 1, sets: {} }, "All standard keys"]);
   });

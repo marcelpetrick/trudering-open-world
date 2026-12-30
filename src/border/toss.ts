@@ -49,9 +49,13 @@ export interface TossOptions {
   /** `mine`: it is the player who flies, and not their empty vehicle. */
   readonly thrown: (at: Start, size: Size, mine: boolean) => void;
   readonly landed: (at: Start, size: Size, mine: boolean) => void;
+  /** Where the throws of the other players come down now. */
+  readonly landings: () => readonly Landing[];
 }
 
 type Kind = "vehicle" | "figure";
+/** A place that somebody in the air comes down on, as a thing that stands there. */
+type Landing = Parameters<typeof clearIn>[2][number];
 interface Flying {
   readonly size: Size;
   readonly places: readonly Pose[];
@@ -64,7 +68,7 @@ interface Flying {
 export function createToss(
   game: TossGame,
   player: Pick<Player, "play" | "place" | "held" | "placeWalker">,
-  { world, called, guard, thrown, landed }: TossOptions,
+  { world, called, guard, thrown, landed, landings }: TossOptions,
 ) {
   const { groundAt } = game;
   const { play } = player;
@@ -76,8 +80,20 @@ export function createToss(
 
   const isMine = (kind: Kind) => kind === "figure" || player.place().state === "car";
 
-  /** Everything that stands or drives, without the player and what they fly in. */
+  const landingOf = (flying: Flying | undefined): Landing[] => {
+    if (!flying) return [];
+    const { now, size } = flying;
+    const { x, z, heading } = now.to;
+    return [{ x, z, heading, halfLength: size.long, halfWidth: size.wide, speed: 0 }];
+  };
+
+  /**
+   * Everything that stands or drives, without the player and what they fly in, and the places where
+   * others come down: nobody lands in somebody else.
+   */
   const others = (kind: Kind) => [
+    ...landings(),
+    ...landingOf(kind === "figure" ? vehicle : figure),
     // The list of the game has the players as the first one meets them.
     ...game.bodiesNow({ without: ["vehicle", "walker", "others"] }),
     ...othersOf(game.players, player),
@@ -220,6 +236,10 @@ export function createToss(
     },
     get flying() {
       return vehicle !== undefined || figure !== undefined;
+    },
+    /** Where the vehicle and the figure in the air come down. */
+    get landings() {
+      return [...landingOf(vehicle), ...landingOf(figure)];
     },
     /** All throws so far. */
     get count() {

@@ -70,6 +70,26 @@ it("both fly at once, each over their own way", async () => {
   ]);
 });
 
+it("two who fly at nearly the same time do not land in each other", async () => {
+  // Beside each other over the line, and on foot too: both have the same best place.
+  const { blue, run, play, edge } = await two();
+  drive(play, 0, LINE_Z + 1);
+  run(10);
+  drive(blue.play, 0, LINE_Z + 1);
+  run(FLIGHT_STEPS + 1);
+  expect(edge()).toMatchObject({ throws: 2, flying: false });
+  const [red, other] = [play.car, blue.play.car];
+  expect(Math.hypot(red.x - other.x, red.z - other.z)).toBeGreaterThan(2.3);
+
+  const { person } = blue;
+  person.play.mode = { ground: "walk", flying: false };
+  person.placeWalker({ x: 60, z: LINE_Z + 1 }, 0);
+  drive(play, 60, LINE_Z + 1);
+  run(FLIGHT_STEPS + 1);
+  const { x, z } = person.play.walker;
+  expect(Math.hypot(play.car.x - x, play.car.z - z)).toBeGreaterThan(1.2);
+});
+
 it("nobody lands on the vehicle of the other one, or on their own", async () => {
   const landing = LINE_Z + 1 - 100;
   for (const red of [true, false]) {

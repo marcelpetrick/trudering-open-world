@@ -102,12 +102,12 @@ function giveBack(own: OwnKeys, back: readonly Place[]) {
   return { own: next, lost };
 }
 
-/** The standard keys for one set. */
-export const standardSet = (own: OwnKeys, set: SetId): OwnKeys =>
+/** The standard keys for one set, and the actions of the rival whose keys go back with it (`lost`). */
+export const standardSet = (own: OwnKeys, set: SetId) =>
   giveBack(
     { ...own, [set]: {} },
     PLACES.filter((place) => place.set === set),
-  ).own;
+  );
 
 /** True when the player chose this action's keys, or when it lost one. */
 export const isOwn = (keys: Keys, place: Place) => !same(keys.at(place), place.standard);

@@ -168,18 +168,24 @@ describe("back to the standard keys (REQ-106)", () => {
 
   it("for one set, and the rival gives back what belongs to it", () => {
     const { own } = swapped(press("red", "boost", "Slash", { alone: { honk: ["KeyK"] } }));
-    const red = standardSet({ ...own, blue: { ...own.blue, use: ["Digit1"] } }, "red");
+    const { own: red, lost } = standardSet(
+      { ...own, blue: { ...own.blue, use: ["Digit1"] } },
+      "red",
+    );
+    expect(lost).toEqual([place("blue", "boost")]);
     expect(createKeys(red).keysOf("red", "boost")).toEqual(["KeyQ"]);
     expect(createKeys(red).keysOf("blue", "boost")).toEqual(["Slash"]);
     expect(red).toEqual({ alone: { honk: ["KeyK"] }, red: {}, blue: { use: ["Digit1"] } });
-    expect(standardSet(red, "alone")).toEqual({ alone: {}, red: {}, blue: { use: ["Digit1"] } });
+    expect(standardSet(red, "alone")).toEqual({
+      ...{ own: { alone: {}, red: {}, blue: { use: ["Digit1"] } }, lost: [] },
+    });
     for (const one of placesOf("red")) expect(createKeys(red).at(one)).toEqual(one.standard);
   });
 
   it("for one set, also when a key goes from one action of the rival to the next", () => {
     const first = swapped(press("blue", "handbrake", "Slash")).own;
     const { own } = swapped(press("blue", "boost", "KeyW", first));
-    const keys = createKeys(standardSet(own, "red"));
+    const keys = createKeys(standardSet(own, "red").own);
     for (const one of PLACES) expect(keys.at(one)).toEqual(one.standard);
   });
 });

@@ -97,12 +97,20 @@ const phaseOf = ({ caseOf }: City, whom: Person) => caseOf(whom).patrol?.phase;
 const posesOf = ({ caseOf }: City, whom: Person) => caseOf(whom).patrol?.poses ?? [];
 
 /** Runs until something is true, both at their speeds; the number of steps. */
-function until(all: City, done: () => boolean, kmh: { red: number; blue: number }, most = 3000) {
+function until(
+  all: City,
+  done: () => boolean,
+  kmh: { red: number; blue: number },
+  most = 3000,
+  draws = true,
+) {
   for (let step = 1; step <= most; step++) {
     // Whoever is held stands.
     if (!all.caseOf(all.RED).holds) all.RED.drive(kmh.red);
     if (!all.caseOf(all.BLUE).holds) all.BLUE.drive(kmh.blue);
     all.police.step();
+    // A place that got empty is free for another case after the next picture.
+    if (draws) all.police.draw({ ticks: step });
     if (done()) return step;
   }
   throw new Error("it never came");
@@ -151,40 +159,47 @@ describe("REQ-104 a case at the police for each of two players", () => {
     expect(most).toEqual({ red: 5, blue: 5, city: 10 });
   });
 
-  it("leaves a place empty for a step before the other case gets it, as the model keeps the dents", () => {
-    const all = city({ red: -600, blue: -100 });
-    const { RED, BLUE, caseOf } = all;
-    all.alert(RED);
-    let step = 0;
-    let calm = 0;
-    const has = (whom: Person, slot: number) => caseOf(whom).patrol?.own[slot] !== undefined;
-    const slots = Array.from({ length: POLICE.most }, (_, slot) => slot);
-    until(
-      all,
-      () => {
-        step += 1;
-        const count = posesOf(all, RED).length;
-        // Red rams until all ten are there. Then blue is wanted too, and red has to give some away.
-        if (calm === 0 && count === POLICE.most) {
-          all.alert(BLUE);
-          calm = step;
-        } else if (calm === 0 && step % 150 === 149) {
-          const boxes = caseOf(RED).patrol?.boxes ?? [];
-          const [mine] = posesOf(all, RED);
-          caseOf(RED).land(
-            boxes.findIndex(({ x, z }) => x === mine?.x && z === mine.z),
-            5,
-          );
-        }
-        const before = slots.filter((slot) => has(RED, slot));
-        all.police.step();
-        expect(before.filter((slot) => has(BLUE, slot))).toEqual([]);
-        return calm > 0 && posesOf(all, BLUE).length > 1;
-      },
-      { red: 30, blue: 30 },
-      8000,
-    );
-    expect(posesOf(all, RED).length).toBeLessThan(POLICE.most);
+  it("shows a place empty before the other case gets it, as the model keeps the dents until then", () => {
+    for (const every of [1, 2, 3]) {
+      const all = city({ red: -600, blue: -100 });
+      const { RED, BLUE, caseOf } = all;
+      all.alert(RED);
+      let step = 0;
+      let calm = false;
+      const has = (whom: Person, slot: number) => caseOf(whom).patrol?.own[slot] !== undefined;
+      const slots = Array.from({ length: POLICE.most }, (_, slot) => slot);
+      /** The places whose last picture, or a step since, had a car of red. */
+      const dents = new Set<number>();
+      const handed: number[] = [];
+      until(
+        all,
+        () => {
+          step += 1;
+          // Red rams until all ten are there. Then blue is wanted too, and red has to give some away.
+          if (!calm && posesOf(all, RED).length === POLICE.most) {
+            all.alert(BLUE);
+            calm = true;
+          } else if (!calm && step % 150 === 149) {
+            const boxes = caseOf(RED).patrol?.boxes ?? [];
+            const [mine] = posesOf(all, RED);
+            const id = boxes.findIndex(({ x, z }) => x === mine?.x && z === mine.z);
+            caseOf(RED).land(id, 5);
+          }
+          handed.push(...slots.filter((slot) => dents.has(slot) && has(BLUE, slot)));
+          for (const slot of slots) if (has(RED, slot)) dents.add(slot);
+          if (step % every === 0) {
+            all.police.draw({ ticks: step });
+            for (const slot of slots) if (!has(RED, slot)) dents.delete(slot);
+          }
+          return calm && posesOf(all, BLUE).length > 2;
+        },
+        { red: 30, blue: 30 },
+        8000,
+        false,
+      );
+      expect(handed).toEqual([]);
+      expect(posesOf(all, RED).length).toBeLessThan(POLICE.most);
+    }
   });
 
   it("goes the same way when the list is turned round, to the last bit", () => {

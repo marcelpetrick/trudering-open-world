@@ -143,8 +143,9 @@ export function createKeysDialog(page: Window, onClose: () => void) {
     save(own, () => doneText([place, ...by]));
     focusRow(place);
   }
-  function reset(at: number, own: OwnKeys) {
-    save(own, () => texts().standard);
+  /** `lost`: these actions of the rival have other keys now too. */
+  function reset(at: number, own: OwnKeys, lost: readonly Place[] = []) {
+    save(own, () => [texts().standard, ...(lost.length > 0 ? [doneText(lost)] : [])].join(" "));
     // The dialog has filled itself anew by now, with other buttons.
     (resets.children[at] as HTMLElement).focus();
   }
@@ -222,7 +223,10 @@ export function createKeysDialog(page: Window, onClose: () => void) {
     );
     const all = make("p");
     all.append(
-      button(text.resetSet, () => reset(0, standardSet(ownKeys().own, set))),
+      button(text.resetSet, () => {
+        const { own, lost } = standardSet(ownKeys().own, set);
+        reset(0, own, lost);
+      }),
       button(text.resetAll, () => reset(1, {})),
     );
     resets = all;

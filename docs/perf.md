@@ -1391,7 +1391,16 @@ A profile on 2026-12-30 looked for the parts that cost most. Two halves draw mos
 | Day 2 | 69 | 375 → 237 | 14.36 → 12.67 | 33.0 → 30.9 |
 | Night | 45 | 389 → 245 | 13.50 → 12.19 | 26.6 → 24.9 |
 
-In 49 pairs of pictures (day, night, new, dented, wrecked, repaired) at most 20 of 518,400 pixels differ.
+**A choice of what is drawn for each view.** The street, the signs and the near shadows had one memory for "the camera". With two views each view threw away the choice of the other one, so all of it was worked out and uploaded anew, twice for each picture. The rule for all parts is now at the top of [view.ts](../src/views/view.ts). Ranges of the medians of three pairs of runs, load 24 to 77:
+
+| Scene | Street (ms) | Near shadows (ms) | Upload in a picture (kB) |
+|---|---|---|---|
+| Day | 2.57–3.43 → 0.87–0.89 | 0.48–0.50 → 0.10 | 1,111 → 36 |
+| Night | 2.48–2.70 → 0.76–0.95 | 0.48–0.50 → 0.08–0.11 | 1,144 → 64 |
+
+By day the whole picture took 11 to 15 % less time in each pair. At night the load hides the result. With one view nothing changes: the pictures are the same to the pixel. The scenes `race` and `raceNight` of [scenes.ts](../tests/perf/scenes.ts) repeat this.
+
+In 49 pairs of pictures of the red car (day, night, new, dented, wrecked, repaired) at most 20 of 518,400 pixels differ.
 
 ### v0.41.0 against v0.40.0
 

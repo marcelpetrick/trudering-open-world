@@ -51,6 +51,8 @@ export function openEdge(game: Game, part: Pick<Part, "run">, first: number) {
     const { play } = player;
     const toss = createToss(game, player, {
       ...{ world, called: () => player.called(), guard: part },
+      landings: () =>
+        [...flights].flatMap(([other, { toss }]) => (other === player ? [] : toss.landings)),
       thrown(at, { long }, mine) {
         for (const particle of blast(at, long, random)) effects.puff(particle);
         game.audio.burst("bang", levelAt(at));

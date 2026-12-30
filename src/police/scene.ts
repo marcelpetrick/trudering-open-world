@@ -74,6 +74,11 @@ export function createPoliceScene(game: PoliceGame, { model, ...parts }: PoliceP
   /** The room for the officers of the checks is that of this step. */
   let fresh = false;
   const shares = createShares();
+  /**
+   * The places with a car since the last picture. The model forgets the dents of a car only when a
+   * picture shows its place empty. So no other car gets the place before, however many steps that takes.
+   */
+  const drawn = new Set<number>();
   const part = game.guard.part("police", {
     off() {
       // The cars of whoever has left are gone too.
@@ -192,6 +197,10 @@ export function createPoliceScene(game: PoliceGame, { model, ...parts }: PoliceP
    */
   function lookBeside(now: readonly Running[]) {
     const isActive = ([, patrol]: Running) => patrol.phase !== "idle" || patrol.poses.length > 0;
+    for (const [, { own }] of now)
+      own.forEach((pose, slot) => {
+        if (pose) drawn.add(slot);
+      });
     const given = shares.step(
       now.filter(isActive).map(([{ who }, patrol]) => {
         return { id: who.id, points: patrol.points, wanted: patrol.flashing };
@@ -201,8 +210,7 @@ export function createPoliceScene(game: PoliceGame, { model, ...parts }: PoliceP
       const [one] = entry;
       const beside = now.filter((other) => other !== entry);
       const active = beside.filter(isActive).length;
-      const places = placesBeside(one);
-      const cars = places.filter((pose) => pose !== undefined);
+      const cars = placesBeside(one).filter((pose) => pose !== undefined);
       if (active === 0 && cars.length === 0) return undefined;
       // Who has no chase and no car needs no share yet.
       const { share, more } = given.get(one.who.id) ?? { share: POLICE.most, more: 0 };
@@ -211,8 +219,7 @@ export function createPoliceScene(game: PoliceGame, { model, ...parts }: PoliceP
       ).length;
       return {
         cars,
-        // Also a place that another case leaves in this step: the model still has the dents of its car.
-        taken: (slot) => places[slot] !== undefined || placesBeside(one)[slot] !== undefined,
+        taken: (slot) => drawn.has(slot) || placesBeside(one)[slot] !== undefined,
         share,
         least: more > 0 ? more + theirs : 0,
         first: (one.who.id * Math.floor(POLICE.most / 2)) % POLICE.most,
@@ -329,6 +336,7 @@ export function createPoliceScene(game: PoliceGame, { model, ...parts }: PoliceP
         flashes,
         ticks * STEP,
       );
+      drawn.clear();
       // Nobody listens where a player was who has left.
       const ears = cases.filter(({ closed }) => !closed).map((one) => one.ear());
       const sirens = now.flatMap(([, patrol]) => patrol.sirens(...ears));
