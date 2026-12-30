@@ -97,7 +97,7 @@ Two people race through the city at one keyboard, each with a picture of their o
 2. Read your keys on the start screen. Hold all of them together once. Each key that arrives lights up. If one stays dark, the keyboard cannot send that many keys at once: [choose another one](#own-keys).
 3. Hold **F** (red) or **Enter** (blue) for one second, or click **Start**. The count is 5, 4, 3, 2, 1, START.
 
-**Back to the city**, or **Esc**, leaves the start screen. To race at night, choose **Night** in the options first, or put `?race2&time=night` at the end of the address.
+**Back to the city**, or **Esc**, leaves the start screen. Each race begins by day or at night, by chance. To choose, put `?race2&time=night` or `?race2&time=day` at the end of the address.
 
 ![The start screen of the race: the keys of Red and Blue, the best times, the test of the keyboard, and the buttons Back to the city and Start](img/race-two-start.png)
 

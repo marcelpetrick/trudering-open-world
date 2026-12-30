@@ -44,6 +44,7 @@ These texts stay as they were written. The requirements and the plan say what be
 
 They describe the game on their day and are not brought up to date.
 
+- [Facts about the split-screen race, 2026-12-30](li_splitscreen_notes.md)
 - [Points for an article, 2026-12-15](li_bulletpoints.md)
 - [Post of 2026-12-15](LI_post20261215.md)
 - [Post of 2026-12-28](20261228_post.md)

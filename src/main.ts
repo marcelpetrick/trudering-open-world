@@ -79,7 +79,7 @@ import { installMissions, type MissionGame } from "./missions/install";
 import { loadShops } from "./missions/load";
 import { createMode } from "./modes/rules";
 import type { LampSources } from "./night/lamps";
-import { startTime } from "./night/timeOfDay";
+import { timeOfPage } from "./modes/twoPlayers";
 import type { Computer } from "./npc/governor";
 import { VIEW } from "./police/arrestView";
 import { createPoliceScene } from "./police/scene";
@@ -294,7 +294,7 @@ async function start() {
   // REQ-067: the ramps are placed once the streets, the trees and the paths are known.
   const ramps: Ramp[] = [];
   let lampSources: LampSources | undefined = undefined;
-  const time = startTime(location.search, displayOptions.current.time);
+  const time = timeOfPage(window, displayOptions.current.time);
   const timeOfDay = openTimeOfDay({
     ...{ renderer, guard, load: fetchSound, compile, cover: look.cover },
     lampSources: () => lampSources,

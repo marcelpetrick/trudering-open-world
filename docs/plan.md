@@ -438,6 +438,25 @@ The wish of the owner of 2026-12-29, released with v0.41.0 on 2026-12-30. Bicycl
 
 **Risks:** all traffic cars share one mesh with the same triangles, and neither an open buggy nor a bus of 10 m fits into it, so they need a mesh of their own. The bus is twice as long as the longest car: bends, junctions, queues and the places where cars appear all reckon with the length.
 
+#### After v0.41.0
+
+The wishes of the owner of 2026-12-30, after the release of the race for two. They go into v0.42.0.
+
+| Step | What | Done when | State |
+|---|---|---|---|
+| 76 | The garage tank fires in the race (REQ-104, REQ-097): red **T**, blue the comma key | both fire in a browser test, and the start screen and the options show the keys | in work |
+| 77 | The police hunt the worse of two racers harder (REQ-104, A-416): both are hunted when both have done enough, and the ten cars are shared by what each one did | unit tests with two players; equal records give five cars each | in work |
+| 78 | Each race begins by day or at night, by chance (REQ-104, A-417) | unit test of the choice; the address can still choose | done (0.41.2) |
+| 79 | Review of all that v0.41.0 added, at most twenty findings, and all of them mended | [the review](reviews/2026-12-30.md) has a commit for each finding | in work |
+| 80 | Profile the game and the race, and mend the worst bottlenecks, also in the architecture when that is the cause (REQ-073) | numbers before and after in [perf.md](perf.md); no scene is slower | in work |
+| 81 | Two clips of the race for two for LinkedIn, and a GIF of it in the README | both clips with their credits are in [docs/media](media/README.md) | in work |
+| 82 | Facts about the race as bullet points for a post | [li_splitscreen_notes.md](li_splitscreen_notes.md) | in work |
+| 83 | README, all documents, pictures and GIFs match the game | the document checks pass, and each picture was looked at | in work |
+
+**Order:** 76 to 79 first. The clip with the tank waits for 76, and the exact measurements of step 80 wait until the machine is quiet.
+
+**Risks:** a repair for speed can change the looks or the recorded runs, so each one is measured and compared alone. A new standard key can meet a key that a player has chosen: the choice of the player wins, as before.
+
 #### After v0.24.0
 
 1. Load time over a 50 Mbit/s line (REQ-001): 17.2 s measured on a busy laptop with a graphics card, the goal is 15 s ([perf.md](perf.md#cold-load-with-the-markgrafenschule-area-req-049)); load the far area after the start. Then fewer draw calls (D-025): the start view needed 175 on 2026-12-21 and 153 on 2026-12-25; merging the undamaged car into one mesh is the next option in [perf.md](perf.md#where-the-time-goes-2026-12-21), after the owner's choice.
@@ -665,6 +684,14 @@ The wish of the owner of 2026-12-29, released with v0.41.0 on 2026-12-30. Bicycl
 | 2026-12-29 | "We have to be able to map the keys, via option menu. Local storage in browser. Persistent." | step 71, REQ-106 |
 | 2026-12-29 | "Tomorrow morning I want to do the racing game, on one computer." | step 72: a build of the branch was ready to play in the morning of 2026-12-30 |
 | 2026-12-29 | "Get all done": what was left after v0.39.0, the maintenance, the documents and the release. | [steps 62 to 67](#after-v0390) |
+| 2026-12-30 | "The garage tank shall be able to fire." | step 76, REQ-104, REQ-097 |
+| 2026-12-30 | "No choice of cars first." "The rival may take an empty car." | stays as it is |
+| 2026-12-30 | "The police catch you and beat you, no question. They hunt the player who did more damage. If both players are criminals, they hunt both." | step 77, A-416 |
+| 2026-12-30 | "Start the split screen randomly in day and night." | step 78, A-417 |
+| 2026-12-30 | "Review the last release changes and fix all of the up to twenty findings." | step 79 |
+| 2026-12-30 | "Run a performance profiling, fix the worst bottlenecks, even adjust the architecture." | step 80, REQ-073 |
+| 2026-12-30 | "Render two videos of the split-screen race for LinkedIn", and facts for the post as bullet points | steps 81 and 82 |
+| 2026-12-30 | "Make sure the README, all documents and the GIFs and videos are updated." "Update the plan and AGENTS.md." | step 83, rules 12 and 15 in [AGENTS.md](../AGENTS.md#working-style-owner-2026-12-24) |
 | 2026-12-26 | "Hold to repair in three seconds" (CR-01) | REQ-030, REQ-036; tasks T1 in the [plan of the change requests](#change-requests-of-2026-12-26) |
 | 2026-12-26 | "Random roadside speed checks" (CR-02) | REQ-094, REQ-022; tasks PO2, PO4 in the [plan of the change requests](#change-requests-of-2026-12-26) |
 | 2026-12-26 | "Escalating police reinforcements" (CR-03) | REQ-061, REQ-051, REQ-082; tasks AU2, PO1, P3, PO5 in the [plan of the change requests](#change-requests-of-2026-12-26) |

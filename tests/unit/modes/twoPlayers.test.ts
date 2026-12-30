@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Game } from "../../../src/game/features";
 import { goTo } from "../../../src/modes/goTo";
-import { twoPlayers, wantsRace } from "../../../src/modes/twoPlayers";
+import { timeOfPage, twoPlayers, wantsRace, WISH } from "../../../src/modes/twoPlayers";
 
 const race = vi.hoisted(() => ({ open: vi.fn<(...given: unknown[]) => Promise<void>>() }));
 vi.mock("../../../src/modes/cityRace/open", () => ({ openCityRace: race.open }));
@@ -57,6 +57,29 @@ it("uses the address where the storage is blocked", () => {
   goTo(asPage(page), false);
   expect(wantsRace(asPage(page))).toBe(false);
   expect(wantsRace(asPage(fakePage("https://example.org/?race2", true)))).toBe(true);
+});
+
+it("begins by day or at night by chance, and a player alone has the time of the last visit", () => {
+  const time = (page: Page, chance: number, webdriver = false) =>
+    timeOfPage(Object.assign(asPage(page), { navigator: { webdriver } }), "day", () => chance);
+  const race2 = fakePage("https://example.org/?race2");
+  expect([0, 0.49, 0.5, 0.99].map((chance) => time(race2, chance).start)).toEqual([
+    ...["night", "night", "day", "day"],
+  ]);
+  // From the menu and "Race Again": the word in the storage stays for the race itself.
+  const again = fakePage();
+  again.values.set(WISH, "1");
+  expect(time(again, 0).start).toBe("night");
+  expect(wantsRace(asPage(again))).toBe(true);
+  expect(time(fakePage(), 0).start).toBe("day");
+  expect(time(fakePage("https://example.org/", true), 0).start).toBe("day");
+  // The address wins, and a browser test without it has the day.
+  expect(time(fakePage("https://example.org/?race2&time=day"), 0).start).toBe("day");
+  expect(time(race2, 0, true).start).toBe("day");
+  // The real chance gives one of the two.
+  expect(["day", "night"]).toContain(
+    timeOfPage(Object.assign(asPage(race2), { navigator: { webdriver: false } }), "day").start,
+  );
 });
 
 function start(address: string, scenes = false) {
