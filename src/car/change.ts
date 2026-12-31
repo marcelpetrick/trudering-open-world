@@ -300,6 +300,8 @@ export function createVehicleChange(
     }
     return found.then((pose) => {
       if (wish !== mine) return undefined;
+      // A call that began since then looks for a place for the old vehicle.
+      car.cancelCall();
       // Meanwhile the player may have driven off, or the place has room now.
       const left = Math.hypot(play.car.x - x, play.car.z - z) > LEFT;
       if (left || look(mine.next).problem !== "crowded") return change(mine);
@@ -311,6 +313,7 @@ export function createVehicleChange(
   async function changeLate(mine: Wish): Promise<VehicleProblem | undefined> {
     const there = await garage.load(mine.next);
     if (wish !== mine) return undefined;
+    car.cancelCall();
     // The player may have driven off meanwhile.
     return there ? change(mine) : "notLoaded";
   }

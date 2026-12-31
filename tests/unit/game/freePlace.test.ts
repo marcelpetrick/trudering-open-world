@@ -269,7 +269,10 @@ describe("where no vehicle stands", () => {
   it("in a pond", () => {
     const [x, z, radius] = PONDS[0] as (typeof PONDS)[number];
     expect(stands(at(x, z))).toBe(false);
-    expect(stands(at(x + radius + CAR.long + 0.01, z))).toBe(true);
+    // Its corners reach farther than its ends.
+    const reach = radius + Math.hypot(CAR.long, CAR.wide);
+    expect(stands(at(x + reach + 0.72, z))).toBe(true);
+    expect(stands(at(x + reach + 0.69, z))).toBe(false);
   });
 
   it("on the tracks, but on a street over them", () => {

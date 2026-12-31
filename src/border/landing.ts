@@ -89,7 +89,7 @@ const CORNERS = [
 function fits(world: LandingWorld, pose: Pose, size: Size): boolean {
   const { x, z, heading } = pose;
   if (world.border.depth(x, z) < LINE + INSIDE || world.inHouse(x, z)) return false;
-  if (!world.isDry(x, z, size.long)) return false;
+  if (!world.isDry(x, z, Math.hypot(size.long, size.wide))) return false;
   if (!clearOfWalls(world.grid, pose, MARGIN, size)) return false;
   const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
   const heights = CORNERS.map(([ahead, left]) => {

@@ -614,6 +614,18 @@ describe("REQ-058 another vehicle in place of the old one", () => {
       expect(isClearOf([van], game.play.car, SIZE)).toBe(true);
     });
 
+    it("ends a call that began meanwhile, as that looks for a place for the old one", async () => {
+      const game = await searching();
+      const answer = game.change("buggy");
+      expect(game.order).toEqual(["cancel"]);
+      game.go();
+      await answer;
+      expect(game.order.slice(0, 3)).toEqual(["cancel", "cancel", "reset"]);
+      const { change, order } = await changeOf(); // The bus loads first.
+      await change("bus");
+      expect(order.slice(0, 3)).toEqual(["cancel", "cancel", "reset"]);
+    });
+
     it("only the last wish counts, also for the vehicle of now", async () => {
       for (const later of ["tank", "buggy", "hatchback"] as const) {
         const game = await searching();

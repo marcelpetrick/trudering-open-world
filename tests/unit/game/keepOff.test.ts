@@ -3,10 +3,10 @@
 import { expect, it } from "vitest";
 import { isDry, isOffTracks, PONDS, RAILWAY } from "../../../src/game/keepOff";
 
-it("a round thing that only touches a pond is dry", () => {
+it("a round thing beside a pond is dry when it also misses the corners of the squares of water", () => {
   const [x, z, radius] = PONDS[0] as (typeof PONDS)[number];
-  expect(isDry(x - radius - 1, z, 1)).toBe(true);
-  expect(isDry(x - radius - 0.99, z, 1)).toBe(false);
+  expect(isDry(x - radius - 1.72, z, 1)).toBe(true);
+  expect(isDry(x - radius - Math.SQRT1_2 - 0.99, z, 1)).toBe(false);
 });
 
 it("nobody is on the tracks beside their strip and past its end", () => {

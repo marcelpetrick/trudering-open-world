@@ -116,9 +116,12 @@ export const RAILWAY: readonly (typeof PONDS)[] = [
   ],
 ];
 
+/** The circles of the ponds hold the middles of all squares with water; so far away are their corners (m). */
+const TO_CORNER = 0.71;
+
 /** True when a round thing at a place touches no pond. */
 export const isDry = (x: number, z: number, radius: number) =>
-  PONDS.every(([px, pz, reach]) => Math.hypot(px - x, pz - z) >= reach + radius);
+  PONDS.every(([px, pz, reach]) => Math.hypot(px - x, pz - z) >= reach + TO_CORNER + radius);
 
 /** True when a round thing at a place stands on no track. A street may cross them all the same. */
 export const isOffTracks = (x: number, z: number, radius: number) =>

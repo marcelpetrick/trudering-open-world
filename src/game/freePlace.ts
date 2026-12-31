@@ -122,7 +122,8 @@ export function standsFree(world: FreePlaceWorld, pose: Pose, size: Size): boole
   const { long, wide } = size;
   if (!isInside(world.circles, x, z, INSIDE + long)) return false;
   if (!clearOfWalls(world.grid(), pose, TO_WALLS, size)) return false;
-  if (!isDry(x, z, long) || !(isOffTracks(x, z, long) || world.onStreet(x, z))) return false;
+  if (!isDry(x, z, Math.hypot(long, wide)) || !(isOffTracks(x, z, long) || world.onStreet(x, z)))
+    return false;
   const corners = CORNERS.map(([ahead, aside]) => beside(pose, ahead * long, aside * wide));
   if ([pose, ...corners].some((at) => world.inHouse(at.x, at.z) || world.isTaken(at.x, at.z)))
     return false;

@@ -146,7 +146,8 @@ it("two buses drive among 45 cars for six minutes: they touch nobody, and nobody
   expect(all.longStood).toBeLessThan(90);
 }, 120_000);
 
-// As there are few of them, two rounds: together the vans drive more than 3 km.
+// As there are few of them, two rounds: together the vans drive more than 3 km. In these two rounds
+// enough vans come by; some others have fewer.
 it.each([1, 4])(
   "the larger vans drive among them just as well, round %i",
   (seed) => {
