@@ -3,7 +3,7 @@
 // reload, and a water and a paint balloon from the airplane.
 import { expect as baseExpect, test, type Page } from "./helpers/test";
 import { VEHICLE_STORAGE_KEY } from "../../src/game/vehicleChoice";
-import { ticks, ticksPassed } from "./helpers/simTime";
+import { allLoaded, drawnNow, ticks, ticksPassed } from "./helpers/simTime";
 
 /** A loaded machine needs some seconds for a frame. */
 const expect = baseExpect.configure({ timeout: 60_000 });
@@ -69,6 +69,7 @@ test("REQ-096 REQ-097 the tank paints a house and loads again, the airplane drop
   await ticksPassed(page, await ticks(page), 60);
   await expect(bar).toHaveAttribute("aria-valuetext", "Ready");
   await expect(bar).toBeVisible();
+  await allLoaded(page);
   const armed = await throws(page);
   expect(armed).toMatchObject({ allowed: ["fire"], reload: 1, balls: 0 });
 
@@ -102,6 +103,9 @@ test("REQ-096 REQ-097 the tank paints a house and loads again, the airplane drop
   await page.keyboard.press("KeyV");
   await expect.poll(async () => (await throws(page)).allowed).toEqual(["drop", "load"]);
   await ticksPassed(page, await ticks(page), 150);
+  // Who sat in a tank until now has seen no body with the plain shadow of the airplane: its first
+  // shadow brings one small shader. A picture that is slow to come must not count it below.
+  for (let picture = 0; picture < 4; picture++) await drawnNow(page);
   const aloft = await throws(page);
   await press(page, "drop", 2);
   expect(await burst(page, bursts + 1)).toMatchObject({ last: { load: "water", on: "ground" } });

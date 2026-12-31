@@ -33,6 +33,7 @@ test("REQ-099 a full round through every gate shows its time, and the best time 
   await atTheStart(page);
   const box = page.locator("#race");
   await expect(box).toHaveText(/^Short round · 1.1 km · 8 gatesPress E to start the race$/);
+  await allLoaded(page);
   const { programs } = await race(page);
 
   await page.keyboard.press("KeyE");
