@@ -470,8 +470,13 @@ The wishes of the owner of 2026-12-31. They go into v0.43.0.
 | 88 | Fewer vans and trucks, more regular cars (REQ-026, REQ-018) | a count over many seeds shows large vehicles about half as frequent | in progress |
 | 89 | A tiny city car drives, stands parked and can be taken (REQ-026, REQ-103) | unit tests of its size, mass and share; pictures by day and at night | in progress |
 | 90 | The arches of the race for two are wider (REQ-104) | a test on the real map: each arch has more clear way, and nothing stands in it | in progress |
+| 91 | A chosen or called vehicle always finds a place nearby, without a warning (REQ-058, REQ-071) | at 500 seeded places on the real map each vehicle finds a place that fits | in progress |
+| 92 | The frame rate shows by default (REQ-029, REQ-079) | a new player sees the small box; a choice made before stays | in progress |
+| 93 | Bushes and fences fall at a small bump (REQ-059) | each hedge and fence gives way at 3 km/h and costs little speed | in progress |
+| 94 | Ten times as many bicycles to borrow (REQ-101) | about 300 to 500 on the map, one within about 60 m on streets with houses, and no slower picture | in progress |
+| 95 | The text about the project on GitHub and the README match the game | each claim was checked against the game | in progress |
 
-**Order:** 85, 86 with 87, 88 with 89, and 90 run side by side, because their files differ. 86 and 87 are one task: cars in a jam may use up the places of the moving ones. Then all are merged into one branch, reviewed and measured.
+**Order:** 85, 86 with 87, 88 with 89, and 90 to 94 run side by side, because their files differ. 86 and 87 are one task: cars in a jam may use up the places of the moving ones. Then all are merged into one branch, reviewed and measured.
 
 **Risks:** a new mix changes reference pictures and recorded runs. More moving cars cost time in each step. A car that turns round can start a new jam. A wider arch can meet a house, a fence or a tree.
 
@@ -744,6 +749,11 @@ The wishes of the owner of 2026-12-31. They go into v0.43.0.
 | 2026-12-31 | "A bit less trucks and vans. More regular cars." | step 88 |
 | 2026-12-31 | "We need a tiny car", a very small city car | step 89 |
 | 2026-12-31 | "The gates over the streets for the race have to be wider. More space." | step 90 |
+| 2026-12-31 | "By default the fps measurement is always on by configuration." | step 92 |
+| 2026-12-31 | "Make a fix for the 'car or tank can't be placed here, not enough space'. Place it nearby where there is space. The warning is annoying." | step 91 |
+| 2026-12-31 | "Bushes and fences are less obstacles. Small bump with car and they fall, that's it. No fast speed needed." | step 93 |
+| 2026-12-31 | "The bicycles for stealing are seldom. Add tons of bikes." | step 94 |
+| 2026-12-31 | Update the text about the project on GitHub, along with the README | step 95 |
 
 ## Risks
 
