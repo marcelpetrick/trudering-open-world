@@ -12,8 +12,16 @@ const { gates, id, laps } = CITY_COURSE;
 describe("the course", () => {
   it("has a start and five checkpoints, for three laps", () => {
     expect([id, laps, gates.length]).toEqual(["city", 3, 6]);
-    expect(gates[0]).toMatchObject({ x: 43, z: -466.3, width: 6 });
+    expect(gates[0]).toMatchObject({ x: 43, z: -466.3, road: 6 });
     expect((gates[0] as CourseGate).heading).toBeCloseTo(-0.5952, 4);
+  });
+
+  it("has room in each arch for a car that slides sideways beside another one, with 1 m round both", () => {
+    const { length, width } = redHatchback;
+    for (const gate of gates) {
+      expect(gate.width).toBe(9.5);
+      expect(gate.width).toBeGreaterThan(length + width + 3);
+    }
   });
 
   it("has its gates so far apart that one step never crosses two", () => {
@@ -35,7 +43,7 @@ describe("the grid", () => {
   });
 
   it("goes back with the length of the car", () => {
-    const course = { ...CITY_COURSE, gates: [{ x: 10, z: 20, heading: 0, width: 6 }] };
+    const course = { ...CITY_COURSE, gates: [{ x: 10, z: 20, heading: 0, width: 9, road: 6 }] };
     expect(gridOf(course, 4)).toEqual([
       { x: 11.55, z: 16.5, heading: 0 },
       { x: 8.45, z: 16.5, heading: 0 },

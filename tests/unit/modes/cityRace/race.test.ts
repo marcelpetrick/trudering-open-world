@@ -19,7 +19,7 @@ const at = (x: number, z: number): Place => ({ x, z });
 /** Three gates on the x axis, all passed along z; the first one is the start line. */
 const course: Course = {
   ...{ id: "test", laps: 3 },
-  gates: [0, 100, 200].map((x) => ({ x, z: 0, heading: 0, width: 6 })),
+  gates: [0, 100, 200].map((x) => ({ x, z: 0, heading: 0, width: 6, road: 5 })),
 };
 const GRID = [at(1, -3), at(-1, -3)];
 const COUNTDOWN = 5 * STEPS_PER_SECOND + 1;
@@ -421,9 +421,9 @@ describe.each([7, 104, 20261230])("two racers on wild ways, seed %i", (seed) => 
     const small: Course = {
       ...{ id: "small", laps: 3 },
       gates: [
-        { x: 0, z: 0, heading: 0, width: 5 },
-        { x: 12, z: 4, heading: 1.1, width: 6 },
-        { x: 3, z: 14, heading: -2, width: 5 },
+        { x: 0, z: 0, heading: 0, width: 5, road: 4 },
+        { x: 12, z: 4, heading: 1.1, width: 6, road: 4 },
+        { x: 3, z: 14, heading: -2, width: 5, road: 4 },
       ],
     };
     const rng = createRng(seed);

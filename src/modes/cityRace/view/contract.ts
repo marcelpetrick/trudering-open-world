@@ -11,12 +11,15 @@ export type Side = (typeof SIDES)[number];
 /** One value for each racer. */
 export type Both<T> = Readonly<Record<Side, T>>;
 
-/** A gate of the course: its middle, the way through it (0 is +z), and the metres from kerb to kerb. */
+/** A gate of the course: its middle, and the way through it (0 is +z). */
 export interface ArchPlace {
   readonly x: number;
   readonly z: number;
   readonly heading: number;
+  /** The clear way between the posts (m). */
   readonly width: number;
+  /** The carriageway from kerb to kerb (m), for a line on it; without it the line has the clear way. */
+  readonly road?: number;
 }
 
 export interface Point {

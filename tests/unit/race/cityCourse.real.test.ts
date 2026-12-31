@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// REQ-104, REQ-105: the course of the city race on the shipped map: arches from kerb to kerb, two ways
-// between one pair of gates, room for two cars side by side, and free ground for the tank's garage.
+// REQ-104, REQ-105: the course of the city race on the shipped map: arches that are wider than their
+// street, with nothing in the way, two ways between one pair of gates, room for two cars side by side,
+// and free ground for the tank's garage.
 import { beforeAll, describe, expect, it } from "vitest";
 import { redHatchback, tank } from "../../../src/car/spec";
 import { nearWalk, placeRamps, type Ramp } from "../../../src/street/ramps";
@@ -13,6 +14,7 @@ import {
 import { crossing } from "../../../src/modes/cityRace/crossing";
 import { GARAGE } from "../../../src/modes/cityRace/garagePlace";
 import { TRACKS } from "../../../src/race/tracks";
+import { treeVariants } from "../../../src/trees/variants";
 import { greyPixels, loadRealWorld } from "../realWorld";
 import { closedLine, driveRound, type Spot } from "./driver";
 
@@ -132,8 +134,13 @@ const start = GATES[0] as CourseGate;
 const GRID = gridOf(CITY_COURSE, redHatchback.length);
 
 describe("the arches", () => {
-  it.each(GATES.map((gate, index) => [index, gate] as const))(
-    "spans the street from kerb to kerb at arch %i",
+  const arches = GATES.map((gate, index) => [index, gate] as const);
+  /** The wide side of a post, and the room that stays free round it (m). */
+  const POST = 0.5;
+  const ROOM = 1;
+
+  it.each(arches)(
+    "has its posts well outside the carriageway, on free ground, at arch %i",
     (_index, gate) => {
       const surface = (across: number) => {
         const { x, z } = place(gate, 0, across);
@@ -141,19 +148,41 @@ describe("the arches", () => {
       };
       const steps = Array.from({ length: 601 }, (_, index) => (index - 300) / 20);
       const road = steps.filter((across) => surface(across) === "carriageway");
-      // One carriageway only, and it ends inside the posts.
-      expect(road.length).toBe(
-        Math.round(((road.at(-1) as number) - (road[0] as number)) * 20) + 1,
-      );
-      expect(Math.max(-(road[0] as number), road.at(-1) as number)).toBeLessThanOrEqual(
-        gate.width / 2 + 0.15,
-      );
+      const [left, right] = [road[0], road.at(-1)] as [number, number];
+      // One carriageway only, as wide as the table says, with the arch over the middle of it.
+      expect(road.length).toBe(Math.round((right - left) * 20) + 1);
+      expect(Math.abs(right - left - gate.road)).toBeLessThanOrEqual(0.15);
+      expect(Math.abs(left + right) / 2).toBeLessThanOrEqual(0.15);
+      expect(gate.width / 2 - Math.max(-left, right)).toBeGreaterThan(1.5);
+      expect(gate.width).toBeGreaterThanOrEqual(1.5 * gate.road);
       for (const side of [-1, 1]) {
-        const post = place(gate, 0, side * (gate.width / 2 + 0.45));
-        expect(world.isFree(post.x, post.z, gate.heading, 0.4, 0.4)).toBe(true);
-        expect(world.surfaceAt(post.x, post.z)).not.toBe("carriageway");
+        const post = place(gate, 0, (side * (gate.width + POST)) / 2);
+        const room = POST + 2 * ROOM;
+        expect(world.isFree(post.x, post.z, gate.heading, room, room)).toBe(true);
       }
-      expect(world.isFree(gate.x, gate.z, gate.heading, 4, tank.width)).toBe(true);
+    },
+  );
+
+  it.each(arches)(
+    "has nothing between its posts, nor 6 m before and behind them, at arch %i",
+    (_index, gate) => {
+      expect(world.isFree(gate.x, gate.z, gate.heading, 12, gate.width)).toBe(true);
+    },
+  );
+
+  it.each(arches)(
+    "has no crown of a tree in its posts and its banner, at arch %i",
+    (_index, gate) => {
+      const [sin, cos] = [Math.sin(gate.heading), Math.cos(gate.heading)];
+      const near = world.trees.filter(({ x, z, height, variant = 0 }) => {
+        const tree = treeVariants[variant] as (typeof treeVariants)[number];
+        // A tree is drawn up to 12 % wider than its kind (src/trees/instances.ts).
+        const crown = 1.12 * height * (tree.form === "cone" ? tree.radius : tree.crown.radius);
+        const [dx, dz] = [x - gate.x, z - gate.z];
+        const beside = Math.max(Math.abs(dx * cos - dz * sin) - gate.width / 2 - POST, 0);
+        return Math.hypot(dx * sin + dz * cos, beside) < crown;
+      });
+      expect(near).toEqual([]);
     },
   );
 

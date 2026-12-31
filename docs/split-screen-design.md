@@ -389,14 +389,16 @@ These facts are known behaviour of browsers and systems. They were **not verifie
 
 Found and proved on the shipped map with [realWorld.ts](../tests/unit/realWorld.ts). x goes east and z goes south, in metres. The heading is 0 for +z and grows towards +x.
 
-| Gate | Street | x | z | Heading | Kerb to kerb |
-|---|---|---|---|---|---|
-| Start and finish | Bahnstraße | 43.0 | -466.3 | -34.1° | 6.0 m |
-| 1 | Kästlenstraße | -68.3 | -290.8 | -31.7° | 5.2 m |
-| 2 | Reiherweg | -131.1 | -137.4 | 52.4° | 5.6 m |
-| 3 | Turnerstraße | 54.0 | -201.7 | 138.6° | 5.7 m |
-| 4 | Fährtwegl | -123.7 | -504.9 | 146.6° | 4.8 m |
-| 5 | Stieglitzweg | -19.9 | -534.4 | 56.5° | 5.3 m |
+| Gate | Street | x | z | Heading | Kerb to kerb | Between the posts |
+|---|---|---|---|---|---|---|
+| Start and finish | Bahnstraße | 43.0 | -466.3 | -34.1° | 6.0 m | 9.5 m |
+| 1 | Kästlenstraße | -68.3 | -290.8 | -31.7° | 5.2 m | 9.5 m |
+| 2 | Reiherweg | -124.8 | -132.5 | 52.4° | 5.6 m | 9.5 m |
+| 3 | Turnerstraße | 50.7 | -197.9 | 138.6° | 5.7 m | 9.5 m |
+| 4 | Fährtwegl | -122.2 | -506.9 | 146.6° | 4.8 m | 9.5 m |
+| 5 | Stieglitzweg | -19.9 | -534.4 | 56.5° | 5.3 m | 9.5 m |
+
+**Wider arches** (owner, 2026-12-31: "the gates over the streets for the race have to be wider. more space."). Until v0.42.0 the posts stood at the kerbs. Now 9.5 m are clear between them. Three arches moved along their street to free ground: gate 2 by 8 m, away from a wall 5.8 m beside the middle; gate 3 by 5 m, away from a lamp; gate 4 by 2.5 m, away from the crown of a pine.
 
 **Two ways from gate 3 to gate 4.** They part behind gate 3 and meet again before gate 4:
 
@@ -411,13 +413,13 @@ The times are of the careful driver of [driver.ts](../tests/unit/race/driver.ts)
 
 **The garage of the tank** stands on a free lawn beside Kästlenstraße: middle (-61.7, -350.1), door towards 59.7°. The house takes 11 m × 6.2 m and the forecourt 12 m. The tank is 7.7 m long and 3.7 m wide. The carriageway begins 22.5 m from the middle of the garage. The ground rises by at most 0.27 m. The course passes it twice on the short way.
 
-**What proves each fact.** The script is `scratch/split42/cityCourse.real.test.ts`. It passes with 10 of 10 tests, ESLint and Prettier. T14 moves it to `tests/unit/race/` unchanged and replaces its lists by those of the game.
+**What proves each fact.** The script is `scratch/split42/cityCourse.real.test.ts`. It passed with 10 of 10 tests, ESLint and Prettier. T14 moved it to [tests/unit/race/](../tests/unit/race/cityCourse.real.test.ts), where it reads the lists of the game.
 
 | Fact | Check in the script |
 |---|---|
-| A gate spans the full street | the surface is read every 5 cm for 15 m to both sides: one carriageway, and it ends inside the posts. This check threw out a place on Wasserburger Landstraße, where the other carriageway lies beyond a strip |
-| Posts are free and beside the road | `isFree` and `surfaceAt` at both posts |
-| Every vehicle passes | a box as wide as the tank is free at each gate |
+| A gate spans the full street and more | the surface is read every 5 cm for 15 m to both sides: one carriageway, and it ends at least 1.5 m inside the posts. This check threw out a place on Wasserburger Landstraße, where the other carriageway lies beyond a strip |
+| Posts are free | nothing solid within 1 m of a post, and no crown of a tree in a post or in the banner |
+| Every vehicle passes | a box as wide as the clear way is free from 6 m before each gate to 6 m behind it |
 | Two cars fit side by side | both boxes with 30 cm around them are free, and all corners are on the carriageway |
 | Both ways are real | the careful driver takes both from both places, without a hit |
 | A lap has 1.2 to 1.8 km | length of both lines |
@@ -427,9 +429,9 @@ The times are of the careful driver of [driver.ts](../tests/unit/race/driver.ts)
 
 The gates of today count from one side and up to 25 m beside the posts ([run.ts:16](../src/race/run.ts#L16)). The new check counts from both sides and only between the posts. An arch at the wrong time does nothing.
 
-**A tank across a gate** fills the whole street: it is 7.7 m long, and the streets are 4.8 to 6.0 m wide. The gate needs a real crossing between the posts, so nobody passes beside it. The rival can push it, wait, or enter it when it is empty (section 2.1). The racer who sits in it loses the same time. This is question 6.
+**A tank across a gate** fills the whole street: it is 7.7 m long, and the streets are 4.8 to 6.0 m wide. Between the posts 1.8 m stay free since the arches are wider (2026-12-31). So somebody on foot or on a bicycle gets by over the sidewalk, and a car only when it squeezes past. The gate needs a real crossing between the posts. The rival can also push the tank, wait, or enter it when it is empty (section 2.1). The racer who sits in it loses the same time. This is question 6.
 
-**The line** is a chequered band across the road under the first arch, laid on the ground like the marks of the road. It belongs to the arch, so it goes when the race goes.
+**The line** is a chequered band across the road under the first arch, from kerb to kerb, laid on the ground like the marks of the road. A drive over the sidewalk beside it counts too, when it is between the posts. It belongs to the arch, so it goes when the race goes.
 
 **The garage in the game (REQ-105).** One state for the city: shut, opening, rolling, standing outside. The first press of either player starts it; a second press changes nothing. The tank rolls only when the opening is clear. If something blocks the forecourt, it waits. A tank that stands outside is an ordinary left vehicle that anybody on foot may enter. The prompt shows within 5 m of the door (A-413). In free roam it works with E for one player. Garage and tank come back with a new city only.
 

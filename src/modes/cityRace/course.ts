@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * REQ-104: the course of the city race on real streets, from docs/split-screen-design.md, section 6. The
- * test `tests/unit/race/cityCourse.real.test.ts` proves the table on the shipped map: each arch spans its
- * street from kerb to kerb, every vehicle passes, and two ways lead from gate 3 to gate 4.
+ * test `tests/unit/race/cityCourse.real.test.ts` proves the table on the shipped map: each arch is wider
+ * than its street, nothing stands in it, and two ways lead from gate 3 to gate 4.
  */
 
 /** A place on the ground (m): x goes east, z goes south. */
@@ -16,9 +16,12 @@ export interface Pose extends Place {
   readonly heading: number;
 }
 
-/** An arch: the middle of the street, the way through it, and the width from kerb to kerb (m). */
+/** An arch: the middle of the street, and the way through it. */
 export interface CourseGate extends Pose {
+  /** The clear way between the posts (m). What drives through it counts. */
   readonly width: number;
+  /** The carriageway below, from kerb to kerb (m). */
+  readonly road: number;
 }
 
 export interface Course {
@@ -29,10 +32,17 @@ export interface Course {
   readonly gates: readonly CourseGate[];
 }
 
+/**
+ * The clear way of each arch (m), at least one and a half times its street: a car that slides sideways
+ * passes beside another one (owner, 2026-12-31). With the posts it is a whole number of the fields on the
+ * banner, so they are square (view/arches.ts).
+ */
+const CLEAR_WAY = 9.5;
+
 const radians = (degrees: number) => (degrees * Math.PI) / 180;
-const gate = (x: number, z: number, degrees: number, width: number): CourseGate => ({
-  ...{ x, z, width },
-  heading: radians(degrees),
+const gate = (x: number, z: number, degrees: number, road: number): CourseGate => ({
+  ...{ x, z, road },
+  ...{ heading: radians(degrees), width: CLEAR_WAY },
 });
 
 export const CITY_COURSE: Course = {
@@ -41,9 +51,9 @@ export const CITY_COURSE: Course = {
   gates: [
     gate(43, -466.3, -34.1, 6), // Bahnstraße
     gate(-68.3, -290.8, -31.7, 5.2), // Kästlenstraße
-    gate(-131.1, -137.4, 52.4, 5.6), // Reiherweg
-    gate(54, -201.7, 138.6, 5.7), // Turnerstraße
-    gate(-123.7, -504.9, 146.6, 4.8), // Fährtwegl
+    gate(-124.8, -132.5, 52.4, 5.6), // Reiherweg, behind the row of houses
+    gate(50.7, -197.9, 138.6, 5.7), // Turnerstraße, between two lamps
+    gate(-122.2, -506.9, 146.6, 4.8), // Fährtwegl, behind a pine
     gate(-19.9, -534.4, 56.5, 5.3), // Stieglitzweg
   ],
 };

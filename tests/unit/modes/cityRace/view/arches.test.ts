@@ -17,19 +17,20 @@ import {
   CLEAR_HEIGHT,
   LINE_LIFT,
 } from "../../../../../src/modes/cityRace/view/arches";
+import { CITY_COURSE } from "../../../../../src/modes/cityRace/course";
 import type { ArchPlace } from "../../../../../src/modes/cityRace/view/contract";
 
 const GATES: readonly ArchPlace[] = [
-  { x: 0, z: 0, heading: 0, width: 6 },
+  { x: 0, z: 0, heading: 0, width: 6, road: 4 },
   { x: 100, z: 0, heading: Math.PI / 2, width: 4.8 },
   { x: 100, z: 200, heading: Math.PI, width: 5.4 },
 ];
 /** A slope: the ground rises by 10 cm for each metre to the east. */
 const groundAt = (x: number) => x / 10;
 
-function built() {
+function built(gates = GATES) {
   const materials = archMaterials();
-  const arches = buildArches(GATES, groundAt, materials);
+  const arches = buildArches(gates, groundAt, materials);
   const [frame, line] = arches.group.children.filter(
     (child): child is Mesh => child instanceof Mesh,
   );
@@ -60,7 +61,23 @@ describe("the arches", () => {
     }
   });
 
-  it("stand from kerb to kerb on the ground, and every vehicle fits below", () => {
+  it("have square fields on the banner at each width of the course, and a whole number of them", () => {
+    for (const { width, road } of CITY_COURSE.gates) {
+      const { frame } = built([{ x: 0, z: 0, heading: 0, width, road }]);
+      const banner = points(frame.geometry).filter(({ y }) => y > CLEAR_HEIGHT + 0.01);
+      const lines = (axis: "x" | "y") =>
+        [...new Set(banner.map((point) => point[axis].toFixed(3)))]
+          .map(Number)
+          .toSorted((one, other) => one - other);
+      const across = lines("x");
+      expect([across[0], across.at(-1)]).toEqual([-(width / 2 + 0.5), width / 2 + 0.5]);
+      for (const [index, x] of across.slice(1).entries())
+        expect(x - (across[index] as number)).toBeCloseTo(0.5, 2);
+      expect(lines("y")).toEqual([5.7, 6.2, 6.7]);
+    }
+  });
+
+  it("stand beside the way on the ground, and every vehicle fits below", () => {
     for (const { height } of VEHICLES) expect(height).toBeLessThan(CLEAR_HEIGHT - 0.5);
     const { frame } = built();
     // The first gate crosses the way +z, so its posts stand at x = -3 and 3.
@@ -152,14 +169,20 @@ describe("the arches", () => {
 });
 
 describe("the chequered line", () => {
-  it("lies on the road from kerb to kerb and follows the ground", () => {
+  it("lies on the road from kerb to kerb, not on the sidewalks below the arch, and follows the ground", () => {
     const { line } = built();
     const all = points(line.geometry);
-    expect(Math.min(...all.map(({ x }) => x))).toBeCloseTo(-3, 5);
-    expect(Math.max(...all.map(({ x }) => x))).toBeCloseTo(3, 5);
+    expect(Math.min(...all.map(({ x }) => x))).toBeCloseTo(-2, 5);
+    expect(Math.max(...all.map(({ x }) => x))).toBeCloseTo(2, 5);
     for (const { x, y } of all) expect(y).toBeCloseTo(groundAt(x) + LINE_LIFT, 5);
     // No cell is wider than half a metre, so a bent road does not come through.
-    expect(new Set(all.map(({ x }) => x.toFixed(3))).size).toBeGreaterThanOrEqual(13);
+    expect(new Set(all.map(({ x }) => x.toFixed(3))).size).toBeGreaterThanOrEqual(9);
+  });
+
+  it("reaches from post to post when nobody says where the kerbs are", () => {
+    const { line } = built([{ x: 0, z: 0, heading: 0, width: 6 }]);
+    const across = points(line.geometry).map(({ x }) => x);
+    expect([Math.min(...across), Math.max(...across)]).toEqual([-3, 3]);
   });
 
   it("is black and white in turns, and faces up", () => {
@@ -170,8 +193,8 @@ describe("the chequered line", () => {
       const colours = line.geometry.getAttribute("color");
       return hit?.face && Number(colours.getX(hit.face.a).toFixed(2));
     };
-    const row = [0, 1, 2, 3].map((cell) => colourAt(-2.75 + cell * 0.5, 0.25));
-    const next = [0, 1, 2, 3].map((cell) => colourAt(-2.75 + cell * 0.5, -0.25));
+    const row = [0, 1, 2, 3].map((cell) => colourAt(-1.75 + cell * 0.5, 0.25));
+    const next = [0, 1, 2, 3].map((cell) => colourAt(-1.75 + cell * 0.5, -0.25));
     expect(row).toEqual([next[1], next[0], next[1], next[0]]);
     expect(row[0]).not.toBe(row[1]);
     const camera = new PerspectiveCamera();

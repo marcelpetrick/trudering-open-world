@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
- * REQ-104: the arches of the city race from kerb to kerb, and the chequered line on the road below the
- * first one. Posts and banners are black and white all over, as at a race track. The whole course is
- * two draw calls. An arch looks the same for both racers: the arrow of each one shows the way
- * (arrow.ts). Nothing collides with an arch.
+ * REQ-104: the arches of the city race, wider than their streets, and the chequered line from kerb to
+ * kerb below the first one. Posts and banners are black and white all over, as at a race track. The
+ * whole course is two draw calls. An arch looks the same for both racers: the arrow of each one shows
+ * the way (arrow.ts). Nothing collides with an arch.
  */
 import {
   BoxGeometry,
@@ -121,17 +121,17 @@ function painted({ size, at, colour }: Box): BufferGeometry {
 }
 /** The cells of the line, each with corners of its own on the ground. */
 function lineGeometry(
-  { x, z, heading, width }: ArchPlace,
+  { x, z, heading, width, road = width }: ArchPlace,
   groundAt: (x: number, z: number) => number,
 ): BufferGeometry {
   const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
-  const columns = Math.round(width / CELL);
-  const wide = width / columns;
+  const columns = Math.round(road / CELL);
+  const wide = road / columns;
   const cells = Array.from({ length: columns * LINE_ROWS }, (_, cell) => {
     const [row, column] = [Math.floor(cell / columns), cell % columns];
     const colour = new Color((row + column) % 2 === 0 ? WHITE : BLACK).toArray();
     const corners = [0, 1, 2, 3].map((corner) => {
-      const across = (column + (corner % 2)) * wide - width / 2;
+      const across = (column + (corner % 2)) * wide - road / 2;
       const along = (row + Math.floor(corner / 2) - LINE_ROWS / 2) * CELL;
       const [px, pz] = [x + across * cos + along * sin, z - across * sin + along * cos];
       return [px, groundAt(px, pz) + LINE_LIFT, pz];

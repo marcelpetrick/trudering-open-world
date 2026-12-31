@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// REQ-104: the way of a step over the line of an arch: from both sides, from kerb to kerb.
+// REQ-104: the way of a step over the line of an arch: from both sides, from post to post.
 import { describe, expect, it } from "vitest";
-import type { CourseGate, Place } from "../../../../src/modes/cityRace/course";
+import { CITY_COURSE, type CourseGate, type Place } from "../../../../src/modes/cityRace/course";
 import { crossing } from "../../../../src/modes/cityRace/crossing";
 import { createRng } from "../../../../src/rng";
 
 const at = (x: number, z: number): Place => ({ x, z });
 
 describe("the way over the line of a gate", () => {
-  const gate = { x: 10, z: 20, heading: 0, width: 6 };
+  const gate = { x: 10, z: 20, heading: 0, width: 6, road: 4 };
   it.each([
     ["forwards", at(10, 19), at(10, 21), 0.5],
     ["backwards", at(10, 21), at(10, 17), 0.25],
-    ["at one kerb", at(13, 19), at(13, 21), 0.5],
-    ["at the other kerb", at(7, 19), at(7, 21), 0.5],
+    ["at one post", at(13, 19), at(13, 21), 0.5],
+    ["at the other post", at(7, 19), at(7, 21), 0.5],
     ["at an angle, inside on the line only", at(14, 19), at(6, 21), 0.5],
     ["up to the line itself", at(10, 19), at(10, 20), 1],
     ["from the line itself back", at(10, 20), at(10, 19), 0],
@@ -21,8 +21,8 @@ describe("the way over the line of a gate", () => {
     expect(crossing(gate, from, to)).toBe(share);
   });
   it.each([
-    ["beside one kerb", at(13.01, 19), at(13.01, 21)],
-    ["beside the other kerb", at(6.99, 21), at(6.99, 19)],
+    ["beside one post", at(13.01, 19), at(13.01, 21)],
+    ["beside the other post", at(6.99, 21), at(6.99, 19)],
     ["at an angle, inside at the end only", at(20, 19), at(10, 21)],
     ["before it", at(10, 18), at(10, 19)],
     ["from the line itself on", at(10, 20), at(10, 21)],
@@ -34,12 +34,33 @@ describe("the way over the line of a gate", () => {
   });
 
   it("turns with the gate", () => {
-    const east = { x: 0, z: 0, heading: Math.PI / 2, width: 10 };
+    const east = { x: 0, z: 0, heading: Math.PI / 2, width: 10, road: 6 };
     expect(crossing(east, at(-1, 4), at(3, 4))).toBeCloseTo(0.25);
     expect(crossing(east, at(3, -4), at(-1, -4))).toBeCloseTo(0.75);
     expect(crossing(east, at(-1, 5.1), at(3, 5.1))).toBeUndefined();
   });
 });
+
+describe.each(CITY_COURSE.gates.map((gate, index) => [index, gate] as const))(
+  "arch %i of the course",
+  (_index, gate) => {
+    const [sin, cos] = [Math.sin(gate.heading), Math.cos(gate.heading)];
+    /** A straight way of 2 m over the line, so far beside the middle (m), from both sides. */
+    const counts = (across: number) =>
+      [-1, 1].map((side) => {
+        const from = (along: number) =>
+          at(gate.x + along * sin + across * cos, gate.z + along * cos - across * sin);
+        return crossing(gate, from(side), from(-side)) !== undefined;
+      });
+
+    it("counts everything between the posts, also on the sidewalks, and nothing beside them", () => {
+      for (const across of [0, gate.road / 2 + 0.5, 4.7])
+        for (const side of [-1, 1]) expect(counts(side * across)).toEqual([true, true]);
+      for (const across of [4.8, 5.3, 12])
+        for (const side of [-1, 1]) expect(counts(side * across)).toEqual([false, false]);
+    });
+  },
+);
 
 /** Gates in every direction, and ways whose crossing is known before: a point of the line, and a direction. */
 function samples(seed: number, count: number) {
@@ -47,7 +68,7 @@ function samples(seed: number, count: number) {
   return Array.from({ length: count }, () => {
     const gate: CourseGate = {
       ...{ x: rng.range(-900, 900), z: rng.range(-900, 900) },
-      ...{ heading: rng.range(-Math.PI, Math.PI), width: rng.range(4, 7) },
+      ...{ heading: rng.range(-Math.PI, Math.PI), width: rng.range(7, 11), road: 6 },
     };
     const place = (along: number, across: number) =>
       at(
@@ -61,7 +82,7 @@ function samples(seed: number, count: number) {
 }
 
 describe.each([1, 20261229, 4_000_000_000])("any gate and any way, seed %i", (seed) => {
-  it("counts each way through a point between the kerbs once, from both sides, with its share", () => {
+  it("counts each way through a point between the posts once, from both sides, with its share", () => {
     for (const { gate, place, side, before, behind, slant, rng } of samples(seed, 500)) {
       const across = (rng.range(-0.999, 0.999) * gate.width) / 2;
       const from = place(-side * before, across - slant * before);
@@ -77,7 +98,7 @@ describe.each([1, 20261229, 4_000_000_000])("any gate and any way, seed %i", (se
     }
   });
 
-  it("counts no way through a point beside the kerbs, and none that stays on one side", () => {
+  it("counts no way through a point beside the posts, and none that stays on one side", () => {
     for (const { gate, place, side, before, behind, slant, rng } of samples(seed, 500)) {
       const across = (rng.next() < 0.5 ? -1 : 1) * (gate.width / 2 + rng.range(0.001, 30));
       const from = place(-side * before, across - slant * before);

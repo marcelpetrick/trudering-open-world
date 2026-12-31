@@ -96,10 +96,10 @@ test("REQ-104 blue starts, the countdown holds both, and both drive at once and 
   await phase(page, "running");
   await expect.poll(async () => (await race(page)).seconds).toBeGreaterThan(still.seconds + 0.5);
 
-  // The checkpoint counts from the other side too, and only for who crosses it.
+  // The checkpoint counts from the other side and on the sidewalk too, and only for who crosses it.
   await page.keyboard.up("KeyW");
   await page.keyboard.up("ArrowDown");
-  await beforeGate(page, RED, 1, { metres: 4, speed: 12, turned: true });
+  await beforeGate(page, RED, 1, { metres: 4, speed: 12, turned: true, left: 3.7 });
   await expect.poll(async () => (await race(page)).racers.map(({ next }) => next)).toEqual([2, 0]);
 });
 

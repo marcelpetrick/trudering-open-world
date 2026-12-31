@@ -12,8 +12,8 @@ import { flatPerson } from "../../players/people";
 const COURSE: Course = {
   ...{ id: "test", laps: 1 },
   gates: [
-    { x: 0, z: 0, heading: 0, width: 8 },
-    { x: 0, z: 50, heading: 0, width: 8 },
+    { x: 0, z: 0, heading: 0, width: 8, road: 6 },
+    { x: 0, z: 50, heading: 0, width: 8, road: 6 },
   ],
 };
 const COUNTDOWN = 5 * 60 + 1;

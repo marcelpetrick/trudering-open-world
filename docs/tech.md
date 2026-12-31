@@ -4330,7 +4330,7 @@ F works as for all cars ([B63](#b63-taking-a-car-of-the-street-req-098)). The dr
 | [bestTimes.ts](../src/modes/cityRace/bestTimes.ts), [name.ts](../src/modes/cityRace/name.ts), [time.ts](../src/modes/cityRace/time.ts) | The ten best times in the browser, names of up to 12 graphemes, and how a time is written. |
 | [roadside.ts](../src/modes/cityRace/roadside.ts) | A free place beside the road for the vehicle of who is done. |
 | [view/cast.ts](../src/modes/cityRace/view/cast.ts), [view/scene.ts](../src/modes/cityRace/view/scene.ts) | Both cars, the second player, their police and the contact of two vehicles; the arches and the arrows. |
-| [view/arches.ts](../src/modes/cityRace/view/arches.ts), [view/arrow.ts](../src/modes/cityRace/view/arrow.ts) | The arches from kerb to kerb, black and white all over (owner, 2026-12-30), and the solid green arrow of each racer. |
+| [view/arches.ts](../src/modes/cityRace/view/arches.ts), [view/arrow.ts](../src/modes/cityRace/view/arrow.ts) | The arches, wider than their streets (owner, 2026-12-31) and black and white all over (owner, 2026-12-30), and the solid green arrow of each racer. |
 | [view/startScreen.ts](../src/modes/cityRace/view/startScreen.ts), [view/resultScreen.ts](../src/modes/cityRace/view/resultScreen.ts), [view/halves.ts](../src/modes/cityRace/view/halves.ts) | The pages: keys and test of the keyboard, results with names, and the display of each half. They get plain values ([contract.ts](../src/modes/cityRace/view/contract.ts)) and know nothing of the game. |
 
 **How it works.**
@@ -4339,6 +4339,7 @@ F works as for all cars ([B63](#b63-taking-a-car-of-the-street-req-098)). The dr
 - **Held cars.** Until START, in a pause and after the finish, `holds` of the [desk](../src/race/desk.ts) keeps the vehicle still. A key that is down at START counts from then on.
 - **A free start.** Until START, cars of the traffic go away when they are up to 40 m before the line, 14 m behind it or 7 m beside its middle.
 - **A gate counts** for the way of one step. A way of more than 10 m in a step is a jump to another place and crosses nothing. The first gate begins the race and earns no lap. The time of a finish is a share of the step, so the picture rate decides nothing.
+- **The room in an arch.** The clear way between the posts is 9.5 m at each arch, on streets of 4.8 m to 6.0 m (owner, 2026-12-31). A car that slides sideways passes beside another one. The posts stand at least 1.5 m outside the carriageway, and a drive over the sidewalk counts. Nothing solid stands between the posts, nor 6 m before and behind them. The chequered line lies on the carriageway only (`road` in [course.ts](../src/modes/cityRace/course.ts)). The banner is as long as the clear way and both posts of 0.5 m together. Keep that an odd number of half metres, now 21: then its fields are square.
 - **The pause.** Esc, or a window that loses the focus, sets `game.mode.paused`. Then no step runs, and the pictures go on.
 - **Who is done** brakes for 90 steps, then their vehicle stands beside the road, and the police want nothing of them any more.
 - **The boost** belongs to the vehicle (`boostInVehicle`): a new one is full, and a left one charges on.
