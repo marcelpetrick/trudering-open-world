@@ -321,6 +321,21 @@ describe("past the edge of the lane", () => {
     expect(cars.map(({ s }) => s > 110)).toEqual([false, false, false, false, true]);
   });
 
+  it("lets a new car wait from its first step when another one looks (REQ-073)", () => {
+    const graph = graphOf([0, 1].map((i) => lane(north(1.5 + 60 * i, 0, 300), 50, [], { to: i })));
+    const known = createBlockages(graph);
+    const obstacles = [wreck(90), { ...wreck(90), x: 61.5 }];
+    obstacles.forEach((thing) => known.know(thing));
+    const cars = [0, 1].map((i) => car(graph, i, i, 90 - 2.1 - half - 5));
+    const given = input({ obstacles, blockages: known, wall: () => undefined });
+    run(graph, cars, DT, given);
+    expect(cars.map(({ passedOver }) => passedOver)).toEqual([0, 1]);
+    run(graph, cars, DT, given);
+    expect(cars.map(({ passedOver }) => passedOver)).toEqual([0, 0]);
+    run(graph, cars, 20, given);
+    expect(cars.map(({ s }) => s > 110)).toEqual([true, true]);
+  });
+
   it("does not ask about all ways again in each step while it rolls (REQ-073)", () => {
     const graph = graphOf([lane(north(1.5, 0, 300), 50, [], { to: 0 })]);
     const known = createBlockages(graph);

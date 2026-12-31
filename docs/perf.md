@@ -1439,6 +1439,28 @@ On 2026-12-31 the bicycles to borrow went from 41 to 1,491 ([how](tech.md#b64-bi
 
 **The recorded runs** ([how](testing.md#the-recorded-run)) differ in the places of the bicycles only, except `bicycle`, which starts at another bicycle, and `chase-1`. There a police car that backs up takes a way up to 0.6 m beside the old one from step 1,740 on, and a few people near it do so too. The cause are the solid bicycles near the player: they were those within 160 m then, and with 30 m the old run comes back to the last digit.
 
+### v0.43.0 against v0.42.0
+
+On 2026-12-31 both builds ran on the same laptop with its graphics card, one after the other, once in each scene, at 1280 × 720 (load 1 to 2, nothing else ran). v0.42.0 is the build of 0.41.23, and v0.43.0 that of 0.42.31. In ms per picture, and the draw calls of a picture:
+
+| Scene | Graphics card | Processor, mean | Processor, 99 of 100 below | Draw calls |
+|---|---|---|---|---|
+| start | 10.8 → 10.6 | 5.19 → 5.06 | 9.3 → 9.3 | 119 → 120 |
+| drive50 | 10.2 → 10.2 | 5.30 → 5.34 | 9.2 → 9.5 | 101 → 105 |
+| drive120 | 9.8 → 9.9 | 4.98 → 5.19 | 8.9 → 9.8 | 106 → 111 |
+| junction | 10.4 → 10.6 | 5.24 → 5.18 | 9.6 → 9.0 | 94 → 95 |
+| police | 10.2 → 10.3 | 5.19 → 5.44 | 8.2 → 9.1 | 106 → 111 |
+| tenCars | 10.3 → 10.5 | 5.91 → 6.05 | 10.1 → 9.7 | 108 → 111 |
+| planeLow | 9.7 → 10.2 | 4.68 → 4.70 | 8.5 → 8.5 | 82 → 83 |
+| forest | 10.8 → 10.9 | 4.04 → 4.15 | 6.4 → 6.7 | 52 → 52 |
+| crash | 10.2 → 10.0 | 5.31 → 5.18 | 10.9 → 9.8 | 116 → 117 |
+| race, by day | 11.1 → 11.2 | 6.36 → 6.23 | 9.4 → 9.1 | 236 → 236 |
+| race, at night | 11.5 → 11.2 | 7.08 → 7.13 | 9.9 → 10.2 | 244 → 245 |
+
+Both builds hold 60 pictures per second in all scenes. The differences go both ways and are as large as those between two runs of the same build: in four runs each, the mean of the processor in `drive120` was 4.46 to 5.14 ms before and 5.15 to 5.30 ms after, and in `junction` 4.18 to 5.38 ms before and 5.02 to 5.20 ms after. A ride at 120 km/h may cost 0.2 ms more, as more cars drive there. The bicycles add one to five draw calls.
+
+**One stop while the game loads.** When the last two shaders are built, one picture takes about 130 ms. Both builds have it. In v0.43.0 it comes about 0.9 s later, because the places of the bicycles are searched before it, and so it falls into the measured time of `start`.
+
 ### v0.42.0 against v0.41.0
 
 On 2026-12-30 both builds ran on the same laptop with its graphics card, one after the other, once in each scene, at 1280 × 720 (load 1 to 2, nothing else ran). v0.41.0 is the build of 0.40.41, and v0.42.0 that of 0.41.23. In ms per picture, and the draw calls of a picture:
