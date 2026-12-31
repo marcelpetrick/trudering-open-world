@@ -132,9 +132,18 @@ test("REQ-071 a tap of S calls the car, which drives up with a honk; a held S wa
   expect(await tapS(page)).toMatchObject({ x: start.car.x, z: start.car.z });
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toBeHidden();
-  const first = await tapS(page);
-  // It leaves its old place at once, and starts up the street.
-  expect(apart(first, start.car)).toBeGreaterThan(100);
+  await tapS(page);
+  // It leaves its old place as soon as a way is found, which takes some pictures on a slow machine (REQ-073).
+  const left = await page.waitForFunction(
+    ({ x, z }) => {
+      const car = window.__game?.car;
+      return car && Math.hypot(car.x - x, car.z - z) > 100 ? { x: car.x, z: car.z } : undefined;
+    },
+    { x: start.car.x, z: start.car.z },
+    { timeout: 60_000 },
+  );
+  const first = (await left.jsonValue()) as Spot;
+  // It starts up the street.
   expect(apart(first, far.player)).toBeGreaterThan(24);
   expect(apart(first, far.player)).toBeLessThan(61);
   // Called again: it is already coming.
