@@ -116,11 +116,9 @@ test("REQ-051 without the arrest scene a catch holds the car for 5 s with a bann
   await page.keyboard.press("KeyO");
   await page.getByRole("checkbox", { name: "Car damage", exact: true }).click();
   await page.keyboard.press("KeyO");
-  await startChase(page);
   await allLoaded(page);
-  const programs = await page.evaluate(() => window.__game?.shaderPrograms);
-  expect(programs).toBeGreaterThan(5);
-  // Every frame of the chase, seen from the page.
+  // Every frame of the chase, seen from the page. It begins before the chase: on a slow machine the
+  // catch can come before the next line of this test.
   await page.evaluate(() => {
     const frames: object[] = [];
     Object.assign(window, { chaseFrames: frames });
@@ -135,6 +133,10 @@ test("REQ-051 without the arrest scene a catch holds the car for 5 s with a bann
     };
     requestAnimationFrame(look);
   });
+  await startChase(page);
+  await allLoaded(page);
+  const programs = await page.evaluate(() => window.__game?.shaderPrograms);
+  expect(programs).toBeGreaterThan(5);
   await phase(page, "caught", 60);
   const { car } = await police(page);
   const at = await page.evaluate(() => window.__game?.car);
@@ -543,7 +545,8 @@ test("REQ-052 with police chases off no chase starts, and turning them off ends 
   await ticksPassed(page, await ticks(page), 1);
   expect(await police(page)).toEqual(NO_CHASE);
   await expect(banner(page)).toHaveText("");
-  expect((await page.evaluate(() => window.__minimap))?.police).toEqual([]);
+  // The map changes only with a drawn frame.
+  await expect.poll(() => page.evaluate(() => window.__minimap?.police)).toEqual([]);
   expect(errors).toEqual([]);
 });
 
