@@ -591,11 +591,15 @@ describe("REQ-058 another vehicle in place of the old one", () => {
 
   describe("after a search over some pictures (REQ-073)", () => {
     /** A search that goes on until `go` lets the pictures come. */
-    async function searching() {
+    async function searching(breaks = false) {
       let go: () => void = () => undefined;
       const wait = new Promise<void>((done) => (go = done));
       const bodies = { traffic: vi.fn(() => [van]) };
-      const field = { now: ticking(2), picture: () => wait };
+      // The search itself throws in the picture after the first one.
+      const picture = vi.fn(() => wait);
+      if (breaks)
+        picture.mockReturnValueOnce(wait.then(() => Promise.reject(new Error("no lanes"))));
+      const field = { now: ticking(2), picture };
       const game = await changeOf({}, {}, { bodies }, FREE_ROAM, undefined, field);
       return { ...game, ...bodies, go: () => go() };
     }
@@ -652,6 +656,48 @@ describe("REQ-058 another vehicle in place of the old one", () => {
       drives.go();
       expect(await none).toBe("moving");
       expect(drives.play.vehicle.spec).toBe(redHatchback);
+    });
+
+    describe("that throws (REQ-080)", () => {
+      const caught = [{ part: "free place", message: "no lanes", count: 1 }];
+      const breaks = ({ traffic }: Awaited<ReturnType<typeof searching>>) =>
+        traffic.mockImplementationOnce(() => {
+          throw new Error("no lanes");
+        });
+
+      it("in a later picture: the menu hears it, the old one stays, and the next choice searches", async () => {
+        const game = await searching(true);
+        const answer = game.change("buggy");
+        expect(answer).toBeInstanceOf(Promise);
+        expect(game.guard.caught).toEqual([]);
+        game.go();
+        expect(await answer).toBe("notLoaded");
+        expect(game.guard.caught).toEqual(caught);
+        expect(game.play.vehicle.spec).toBe(redHatchback);
+        expect(game.order).not.toContain("reset");
+        expect(await game.change("buggy")).toBeUndefined();
+        expect(game.play.vehicle.spec).toBe(buggy);
+      });
+
+      it("in the first picture: the same, at once", async () => {
+        const game = await searching();
+        game.traffic.mockReturnValueOnce([van]);
+        breaks(game);
+        expect(game.change("buggy")).toBe("notLoaded");
+        expect(game.guard.caught).toEqual(caught);
+        expect(game.play.vehicle.spec).toBe(redHatchback);
+      });
+
+      it("says nothing about a wish that is an old one by then", async () => {
+        const game = await searching(true);
+        const first = game.change("buggy");
+        game.traffic.mockReturnValue([]);
+        expect(game.change("tank")).toBeUndefined();
+        game.go();
+        expect(await first).toBeUndefined();
+        expect(game.guard.caught).toEqual(caught);
+        expect(game.play.vehicle.spec).toBe(tank);
+      });
     });
 
     it("it stays in place when there is room by then", async () => {

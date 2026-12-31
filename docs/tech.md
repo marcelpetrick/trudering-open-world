@@ -598,7 +598,7 @@ Every obstacle of the car that is no house and no ground gives way when it is hi
 | Bin | a hit from 10 km/h | 177 (74 at bus stops) | circle | instance |
 | Bus shelter | a hit from 35 km/h | 42 | box | instance |
 | Bicycle stand | a hit from 25 km/h | 74 | box | instance |
-| [Bicycle to borrow](#b64-bicycles-to-borrow-req-101) | a hit from 8 km/h | 1,491, after the start; those within 285 m of a player are solid | box | instance |
+| [Bicycle to borrow](#b64-bicycles-to-borrow-req-101) | a hit from 8 km/h | 1,491, after the start; those within 285 m of a player or their own vehicle are solid | box | instance |
 | Post box | a hit from 25 km/h | 19 | box | instance |
 | Speed camera | a hit from 35 km/h | 2 | circle | instance |
 | Goal | a hit from 25 km/h | 24 | box | instance |
@@ -957,7 +957,7 @@ flowchart TB
     place["<b>Free place</b><br/>[Components: game/lateParking.ts, places.ts, parking.ts, freePlace.ts, keepOff.ts]<br/>The nearest room for a vehicle; no pond, no railway"]
     home["<b>Way home</b><br/>[Component: police/sendHome.ts]<br/>Back to the start, the vehicle to the pound"]
     take["<b>Taking cars</b><br/>[Component: game/takeCar.ts]<br/>F, the driver who gets out, the left cars"]
-    borrow["<b>Bicycles to borrow</b><br/>[Components: game/borrowBike.ts, street/bikes.ts, street/bikeWays.ts, street/cells.ts, street/bikeMesh.ts, modes/bikeGrounds.ts]<br/>Places, getting on and off"]
+    borrow["<b>Bicycles to borrow</b><br/>[Components: game/borrowBike.ts, game/standingBikes.ts, street/bikes.ts, street/bikeWays.ts, street/cells.ts, street/bikeMesh.ts, modes/bikeGrounds.ts]<br/>Places, getting on and off"]
     race["<b>Races</b><br/>[Component: race/]<br/>Tracks, gates, clock, best times"]
     border["<b>Edge of the map</b><br/>[Component: border/]<br/>Red line, place to land, flight back"]
     quiz["<b>Question after a catch</b><br/>[Component: police/quizScene.ts]<br/>Window, pound, way to the start"]
@@ -4101,7 +4101,8 @@ Check: `npx vitest run tests/unit/riders`.
 | [bikeGrounds.ts](../src/modes/bikeGrounds.ts) | The ground that the races, the ramps and the tank garage need. Pure. |
 | [bikeMesh.ts](../src/street/bikeMesh.ts) | Draws those that stand. |
 | [borrowRules.ts](../src/game/borrowRules.ts) | When the player gets on, and which bicycles go back. Pure. |
-| [borrowBike.ts](../src/game/borrowBike.ts) | Brings all of it into the game. It loads after the first picture through [borrowNear.ts](../src/game/borrowNear.ts). |
+| [standingBikes.ts](../src/game/standingBikes.ts) | The list of those that nobody rides, and which of them are solid. |
+| [borrowBike.ts](../src/game/borrowBike.ts) | Brings all of it into the game: the riders, getting on and off, and the way home. It loads after the first picture through [borrowNear.ts](../src/game/borrowNear.ts). |
 
 **The places.** First come the groups. The rule goes through the station, the schools, the churches, the play equipment, the sports grounds, the shops, the bus stops and the benches. `NAMED` says for each kind how many stand in a group and how near to the place. The rule takes the row beside a walk that is nearest to the place and free. When the row does not fit, it tries half as many.
 
@@ -4128,7 +4129,7 @@ A bicycle *waits* when the player is within 1.5 m of it and not free to ride. On
 
 **The own vehicle.** `borrow` in [takeCar.ts](../src/game/takeCar.ts) parks it as a left car, but in a place of its own: it is in no list that shortens. `giveBack` makes it the vehicle of the player again. `setMode` in [main.ts](../src/main.ts) calls it before each change to walking or flying, so no way off the bicycle can forget it. When the part ends after an error, it first puts a rider on foot beside the bicycle. After a wrong answer to the police ([REQ-100](requirements.md#requirements)) the player is therefore on foot before the vehicle is impounded.
 
-**In the street.** `standBike` in [breakables.ts](../src/street/breakables.ts) puts a bicycle into the grid of the solid things. A hit takes it out, and the bicycle falls by the rules of the [street furniture](#only-houses-hold-req-059). Only bicycles within 285 m of a player are in the grid, and those that somebody left or knocked over. A [speed check](playing.md#police) opens up to 250 m away, and looks into the grid for room. The list is made again when a player has moved 20 m.
+**In the street.** `standBike` in [breakables.ts](../src/street/breakables.ts) puts a bicycle into the grid of the solid things. A hit takes it out, and the bicycle falls by the rules of the [street furniture](#only-houses-hold-req-059). Only bicycles within 285 m of a player or of the own vehicle of a player are in the grid, and those that somebody left or knocked over. The own vehicle counts because the vehicle menu can change it from far away: the new one must not stand in a bicycle. A [speed check](playing.md#police) opens up to 250 m away, its patrol car stands 14 m farther on, and it looks into the grid for room. The list is made again when a player or an own vehicle has moved 20 m. Each bicycle is in the grid once, also where two of these circles overlap ([test](../tests/unit/game/standingBikes.test.ts)).
 
 **Cost.** At most four bicycles have the full shape of 8,382 triangles: the nearest ones within 14 m, those in the picture first. All others up to 140 m have a simple one of 340 triangles, and beyond that nothing is drawn. Each shape is one instanced mesh with its paint: at most two draw calls, and one more in the shadow map of what moves, for the full ones only. While the player rides, the bicycle is one more vehicle model. The places are found after the first picture, in turns of 4 ms. This late part counts as loaded only after a picture with the shadow of the full shape ([borrowNear.ts](../src/game/borrowNear.ts)), so no shader stops the game at the first bicycle. Numbers: [perf.md](perf.md#more-than-a-thousand-bicycles-req-101).
 

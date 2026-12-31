@@ -19,6 +19,7 @@ import {
   type VehicleProblem,
 } from "../game/vehicleChoice";
 import { RADIUS } from "../game/walker";
+import type { Parts } from "../guard/parts";
 import type { Steps } from "../guard/steps";
 import { colourOf, createCarPaint, FIRST_COLOUR, type CarColour } from "../missions/paint";
 import type { PoliceCase } from "../police/scene";
@@ -184,6 +185,7 @@ export const ofMenu = ({ vehicle, parked }: Pick<Play, "vehicle" | "parked">) =>
 
 /** What a change needs of the game. */
 export interface ChangeGame {
+  readonly guard: Pick<Parts, "part">;
   readonly rules: Pick<Rules, "repair">;
   readonly play: Play;
   readonly bodiesNow: BodiesNow;
@@ -223,6 +225,9 @@ export function createVehicleChange(
   { garage, police, breakables, breaking, canStand, parking, ...car }: ChangeOptions,
 ) {
   const { play, bodiesNow, placeWalker } = game;
+  // The search alone: an error in it leaves the old vehicle where it is (REQ-080).
+  const nothing = () => undefined;
+  const search = game.guard.part("free place", { off: nothing, restart: nothing });
   let wish: Wish | undefined;
   /** The damage that the next vehicle takes over, as nothing hurts the bicycle (see `change`). */
   let owed: DamageState | undefined;
@@ -295,12 +300,16 @@ export function createVehicleChange(
       put(mine.next, pose);
       places.tell(from, play.car);
     };
-    const found = places.find({ from, size, bodies }, () => wish === mine);
+    const found = search.run<ReturnType<typeof places.find> | "notLoaded">(
+      () => places.find({ from, size, bodies }, () => wish === mine),
+      "notLoaded",
+    );
+    if (found === "notLoaded") return found;
     if (!(found instanceof Promise)) {
       arrive(found);
       return undefined;
     }
-    return found.then((pose) => {
+    const come = (pose: CarPose | undefined): VehicleAnswer => {
       if (wish !== mine) return undefined;
       // A call that began since then looks for a place for the old vehicle.
       car.cancelCall();
@@ -309,6 +318,11 @@ export function createVehicleChange(
       if (left || look(mine.next).problem !== "crowded") return change(mine);
       arrive(pose);
       return undefined;
+    };
+    // Only errors of the search: one of the vehicle itself must be seen.
+    return found.then(come, (error: unknown) => {
+      search.fail(error);
+      return wish === mine ? "notLoaded" : undefined;
     });
   }
 

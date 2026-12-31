@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-101: the rule for the places of the bicycles, on one straight walk along z = 0.
 import { describe, expect, it } from "vitest";
+import { bicycle } from "../../../src/car/bicycleSpec";
 import { allAtOnce } from "../../../src/guard/steps";
 import type { Place } from "../../../src/missions/places";
-import { placeBikes, type BikePlace, type BikeSites } from "../../../src/street/bikes";
+import { BIKE, placeBikes, type BikePlace, type BikeSites } from "../../../src/street/bikes";
 
 const place = (x: number, kind: Place["kind"] = "bakery"): BikeSites["places"][number] => ({
   ...{ kind, x, z: 12, visit: { x, z: 12 } },
@@ -40,6 +41,11 @@ const HOUSES: Partial<BikeSites> = {
 };
 
 describe("REQ-101 where bicycles stand", () => {
+  it("each one takes as much room as the bicycle that the player rides", () => {
+    const { length, width, height } = bicycle;
+    expect(BIKE).toEqual({ length, width, height });
+  });
+
   it("in a row beside the walk, across it and facing it, each a little askew", () => {
     const bikes = row();
     expect(bikes).toHaveLength(3);

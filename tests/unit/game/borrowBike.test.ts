@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-101: the bicycles in the game, with the real rules of taking a vehicle and of what breaks. The
 // town is one straight walk with three shops beside it: 15 bicycles, five at each shop.
-import { Group, Object3D, PerspectiveCamera } from "three";
+import { Group, Mesh, Object3D, PerspectiveCamera } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createCarCollisionGrid, collideCar } from "../../../src/car/collision";
+import { createCarCollisionGrid, collideCar, isBlocked } from "../../../src/car/collision";
 import { redHatchback } from "../../../src/car/spec";
 import type { VehicleModel } from "../../../src/car/vehicleModel";
 import { createCharacter } from "../../../src/character";
@@ -176,6 +176,10 @@ async function open({ roads = true, calm = false } = {}) {
     ...{ run, shown, bike, at, board, leaveAt, host, compile },
   };
 }
+/** The own vehicle of a player stands here. */
+const ownAt = ({ play }: Player, x: number, z: number) => {
+  play.session = { ...play.session, car: { ...play.car, x, z } };
+};
 type Shown = Partial<Pick<NonNullable<Window["__game"]>, "bikes">>;
 type All = Awaited<ReturnType<typeof open>>;
 
@@ -327,12 +331,55 @@ describe("REQ-101 a bicycle to borrow", () => {
   it("REQ-104 is solid round each of two players who are far from each other", async () => {
     const { play, run, breakables, game } = await open();
     play.walker = { ...play.walker, x: -390, z: 60 };
-    const blue = { place: () => ({ x: 390, z: 60, state: "foot" }) } as unknown as Player;
-    (game.players as Player[]).push(blue);
+    const place = () => ({ x: 390, z: 60, state: "foot" });
+    (game.players as Player[]).push(fakePlayer(1, { play: flatGame().play, place }));
+    // The own vehicle of blue is out of the way.
+    ownAt(game.players[1] as Player, 0, 5000);
     run("step");
     const sides = breakables.standingCars().map(({ x }) => Math.sign(x));
     expect(sides.filter((side) => side < 0)).toHaveLength(5);
     expect(sides.filter((side) => side > 0)).toHaveLength(5);
+  });
+
+  describe("is solid round the own vehicle too, which may be changed there (REQ-058)", () => {
+    const xs = ({ breakables }: All) => breakables.standingCars().map(({ x }) => Math.sign(x + 60));
+
+    it("on foot 400 m away from it: no other vehicle stands in a bicycle", async () => {
+      const all = await open();
+      const { play, run, bike, breakables, game } = all;
+      play.walker = { ...play.walker, x: -390, z: 460 };
+      ownAt(game.players[0] as Player, -390, 60);
+      const { x, z, heading } = bike(1);
+      const there = () =>
+        isBlocked(breakables.grid, { x, z, heading, speed: 0, steerAngle: 0 }, redHatchback);
+      expect(there()).toBe(false);
+      run("step");
+      expect(xs(all)).toEqual([-1, -1, -1, -1, -1]);
+      expect(there()).toBe(true);
+    });
+
+    it("on a bicycle far away from the vehicle that waits", async () => {
+      const all = await open();
+      const { play, run, board, game } = all;
+      ownAt(game.players[0] as Player, -390, 60);
+      board(12);
+      play.session = { ...play.session, car: { ...play.car, x: 0, z: 900 } };
+      run("step");
+      expect(play.parked?.car).toMatchObject({ x: -390, z: 60 });
+      // The vehicle itself, and the five near it.
+      expect(all.breakables.standingCars()[0]).toMatchObject({ x: -390, z: 60 });
+      expect(xs(all)).toEqual([-1, -1, -1, -1, -1, -1]);
+    });
+
+    it("REQ-104 also round that of the second player", async () => {
+      const all = await open();
+      const { game, run } = all;
+      const place = () => ({ x: 0, z: 5000, state: "foot" });
+      (game.players as Player[]).push(fakePlayer(1, { play: flatGame().play, place }));
+      ownAt(game.players[1] as Player, -390, 60);
+      run("step");
+      expect(xs(all)).toEqual([-1, -1, -1, -1, -1]);
+    });
   });
 
   it("does not take a player who was put beside it", async () => {
@@ -452,6 +499,19 @@ describe("REQ-104 two riders", () => {
     await Promise.resolve();
   };
 
+  /** Counts the shapes of a model that are still on the graphics card. */
+  function freedOf(root: Object3D) {
+    const shapes = new Set<object>();
+    root.traverse((one) => {
+      if (!(one instanceof Mesh)) return;
+      const { geometry } = one as Mesh;
+      shapes.add(geometry);
+      geometry.addEventListener("dispose", () => shapes.delete(geometry));
+    });
+    expect(shapes.size).toBeGreaterThan(0);
+    return () => shapes.size;
+  }
+
   it("each sits on a model of their own, and both ride at once", async () => {
     const all = await open();
     const blue = join(all);
@@ -519,6 +579,38 @@ describe("REQ-104 two riders", () => {
     all.parts.breakNext("bicycles to borrow");
     all.run("step");
     expect([all.play.mode, blue.getOff.mock.calls.length]).toEqual([START_MODE, 0]);
+  });
+
+  it("an error takes the model of each rider away, whether they ride or not (REQ-080)", async () => {
+    const all = await open();
+    const [red] = all.compile.mock.calls[0] as unknown as [Object3D];
+    join(all);
+    all.compile.mockClear();
+    await built(all, all.compile);
+    const [blue] = all.compile.mock.calls[0] as unknown as [Object3D];
+    all.board(1);
+    expect(all.play.vehicle.root).toBe(red);
+    const freed = [red, blue].map(freedOf);
+    all.parts.breakNext("bicycles to borrow");
+    all.run("step");
+    expect(freed.map((left) => left())).toEqual([0, 0]);
+    expect(red.parent).toBeNull();
+  });
+
+  it("a model that comes after an error goes at once (REQ-080)", async () => {
+    const all = await open();
+    join(all);
+    all.compile.mockClear();
+    let compiled: () => void = () => undefined;
+    all.compile.mockReturnValueOnce(new Promise((done) => (compiled = done)));
+    await built(all, all.compile);
+    const [blue] = all.compile.mock.calls[0] as unknown as [Object3D];
+    const left = freedOf(blue);
+    all.parts.breakNext("bicycles to borrow");
+    all.run("step");
+    expect(left()).toBeGreaterThan(0);
+    compiled();
+    await vi.waitFor(() => expect(left()).toBe(0));
   });
 
   it("who has a wreck may ride where no new car comes", async () => {
