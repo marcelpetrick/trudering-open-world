@@ -464,17 +464,18 @@ The wishes of the owner of 2026-12-31. They go into v0.43.0.
 
 | Step | What | Done when | State |
 |---|---|---|---|
-| 85 | The arrows of the race for two are solid 3D bodies (REQ-104) | pictures of both halves by day and at night show the volume and the way; unit tests | in progress |
+| 85 | The arrows of the race for two are solid 3D bodies (REQ-104) | pictures of both halves by day and at night show the volume and the way; unit tests | done (v0.43.0) |
 | 86 | Cars drive around a blocked road, and jams are short (REQ-028, REQ-068) | with a way round, no car stands longer than 45 s for a blockage, and a queue has at most 5 cars per lane after 2 minutes | in progress |
 | 87 | A similar density of moving cars wherever the player drives (REQ-026, REQ-091) | the moving cars within 300 m stay within a factor of 2 of the mean of the road class for 90 % of the time | in progress |
-| 88 | Fewer vans and trucks, more regular cars (REQ-026, REQ-018) | a count over many seeds shows large vehicles about half as frequent | in progress |
-| 89 | A tiny city car drives, stands parked and can be taken (REQ-026, REQ-103) | unit tests of its size, mass and share; pictures by day and at night | in progress |
-| 90 | The arches of the race for two are wider (REQ-104) | a test on the real map: each arch has more clear way, and nothing stands in it | in progress |
-| 91 | A chosen or called vehicle always finds a place nearby, without a warning (REQ-058, REQ-071) | at 500 seeded places on the real map each vehicle finds a place that fits | in progress |
-| 92 | The frame rate shows by default (REQ-029, REQ-079) | a new player sees the small box; a choice made before stays | in progress |
-| 93 | Bushes and fences fall at a small bump (REQ-059) | each hedge and fence gives way at 3 km/h and costs little speed | in progress |
-| 94 | Ten times as many bicycles to borrow (REQ-101) | one within about 60 m on streets with houses, which needs about 1,500 ([A-279](requirements.md#assumptions-to-confirm)), and no slower picture | in progress |
-| 95 | The text about the project on GitHub and the README match the game | each claim was checked against the game | in progress |
+| 88 | Fewer vans and trucks, more regular cars (REQ-026, REQ-018) | a count over many seeds shows large vehicles about half as frequent | done (v0.43.0) |
+| 89 | A tiny city car drives, stands parked and can be taken (REQ-026, REQ-103) | unit tests of its size, mass and share; pictures by day and at night | done (v0.43.0) |
+| 90 | The arches of the race for two are wider (REQ-104) | a test on the real map: each arch has more clear way, and nothing stands in it | done (v0.43.0) |
+| 91 | A chosen or called vehicle always finds a place nearby, without a warning (REQ-058, REQ-071) | at 500 seeded places on the real map each vehicle finds a place that fits | done (v0.43.0) |
+| 92 | The frame rate shows by default (REQ-029, REQ-079) | a new player sees the small box; a choice made before stays | done (v0.43.0) |
+| 93 | Bushes and fences fall at a small bump (REQ-059) | each hedge and fence gives way at 3 km/h and costs little speed | done (v0.43.0) |
+| 94 | Ten times as many bicycles to borrow (REQ-101) | one within about 60 m on streets with houses, which needs about 1,500 ([A-279](requirements.md#assumptions-to-confirm)), and no slower picture | done (v0.43.0) |
+| 95 | The text about the project on GitHub and the README match the game | each claim was checked against the game | done (v0.43.0) |
+| 96 | Small points from [the reviews](reviews/2026-12-31.md): one rule for "may a vehicle stand here", so that nobody who crosses the red line lands on the railway; the shadow shader of the airplane is built while loading; `traffic.ts` is cut into the way round things and the rules at junctions (REQ-102, REQ-073) | a test for each; no other change for the player | open |
 
 **Order:** 85, 86 with 87, 88 with 89, and 90 to 94 run side by side, because their files differ. 86 and 87 are one task: cars in a jam may use up the places of the moving ones. Then all are merged into one branch, reviewed and measured.
 
