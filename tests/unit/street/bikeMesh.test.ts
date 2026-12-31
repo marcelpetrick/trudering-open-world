@@ -7,7 +7,7 @@ import type {
   WebGLProgramParametersWithUniforms,
   WebGLRenderer,
 } from "three";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createBikeMesh, sphereAt, standingMatrix } from "../../../src/street/bikeMesh";
 
 const flat = () => 0;
@@ -39,6 +39,16 @@ describe("REQ-101 the picture of the bicycles", () => {
       [0, true],
       [0, false],
     ]);
+  });
+
+  it("says when the shadow has been drawn once, as that builds its shader", async () => {
+    const drawn = vi.fn();
+    void mesh.shaded.then(drawn);
+    await Promise.resolve();
+    expect(drawn).not.toHaveBeenCalled();
+    (meshes[0]?.onAfterShadow as unknown as () => void)();
+    await mesh.shaded;
+    expect(drawn).toHaveBeenCalledOnce();
   });
 
   it("gives the full shape to those in view, before nearer ones behind the camera", () => {

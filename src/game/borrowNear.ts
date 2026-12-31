@@ -10,6 +10,8 @@ export function bikesToBorrow(game: Game) {
   if (game.scenes) return;
   game.late.add("bicycles to borrow", async () => {
     const { openBikes } = await import("./borrowBike");
-    await openBikes(game, game.borrowing);
+    const bikes = await openBikes(game, game.borrowing);
+    // It counts as loading until then, so no shader stops the game at the first bicycle.
+    await bikes?.shaded;
   });
 }

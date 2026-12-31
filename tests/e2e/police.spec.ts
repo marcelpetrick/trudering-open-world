@@ -374,6 +374,7 @@ test("REQ-095 an officer pulls the player out of a tank that stands, and one arr
   }, VEHICLE_STORAGE_KEY);
   const errors = await load(page, "&npc=1");
   await drive(page);
+  await allLoaded(page);
   await startChase(page);
   await page.evaluate(() => {
     const seen: TankSeen = { phases: [], states: [], texts: [], programs: [] };

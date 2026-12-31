@@ -236,9 +236,16 @@ export function createBikeMesh(
   // Before the first look none is there.
   const sights = new WeakMap<object, ReturnType<typeof createSights>>();
   const packings = [whole.packing, small.packing];
+  const shaded = new Promise<void>((done) => {
+    whole.mesh.onAfterShadow = () => {
+      done();
+    };
+  });
 
   return {
     group,
+    /** Resolves when the shadow of the full shape has been in a picture: its shader is built then. */
+    shaded,
     /** Once in each picture of a view; `view` is the same object each time, such as its camera. */
     look(view: object, eye: Vector3, canSee: (x: number, z: number) => boolean) {
       let sight = sights.get(view);

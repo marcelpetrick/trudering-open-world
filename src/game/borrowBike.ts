@@ -176,10 +176,14 @@ function* findBikes(
   return bikes;
 }
 
-export async function openBikes(game: Game, host: BorrowHost): Promise<void> {
+/** The result resolves when the bicycles are there; its `shaded` when their last shader is built, too. */
+export async function openBikes(
+  game: Game,
+  host: BorrowHost,
+): Promise<{ readonly shaded: Promise<void> } | undefined> {
   const { guard, frame } = game;
   const { roads } = game.world;
-  if (!roads || !game.lanes) return;
+  if (!roads || !game.lanes) return undefined;
   const groundAt = (x: number, z: number) => game.groundAt(x, z);
   const bikes = await inShortTurns(findBikes(game, roads, game.lanes, host));
   const build = () =>
@@ -412,4 +416,6 @@ export async function openBikes(game: Game, host: BorrowHost): Promise<void> {
       };
     },
   });
+  // An object, as a promise in a promise would be waited for here.
+  return { shaded: mesh.shaded };
 }
