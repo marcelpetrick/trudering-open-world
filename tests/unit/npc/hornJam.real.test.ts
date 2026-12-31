@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-078 on the shipped map: the player blocks a street for good. In a jam of at least ten cars only
-// the first driver honks, then gives up, and the same seed gives the same honks. The limits for many
-// drivers with a reason of their own are in horns.test.ts.
+// who stands right before the player honks, then gives up, and the same seed gives the same honks. The
+// limits for many drivers with a reason of their own are in horns.test.ts.
 import { beforeAll, describe, expect, it } from "vitest";
 import { redHatchback } from "../../../src/car/spec";
 import { MANNERS } from "../../../src/npc/hornRules";

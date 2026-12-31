@@ -2134,14 +2134,11 @@ function thingAhead(limit: Limit, placed: readonly Placed[]) {
 /**
  * REQ-028: before a thing the car goes round it. The first one stands a moment before it does, as the
  * thing may drive on; those who know of it look at once. Where nobody gets through, the street is closed.
- * Returns true when it has looked.
  */
-function getPast(scene: Scene, car: TrafficCar, limit: Limit, thing: Obstacle): boolean {
+function getPast(scene: Scene, car: TrafficCar, limit: Limit, thing: Obstacle) {
   const { blockages } = scene.input;
-  const waited = car.blocked > BLOCKED_PASS_SECONDS;
-  if (waited) blockages?.know(thing);
+  if (car.blocked > BLOCKED_PASS_SECONDS) blockages?.know(thing);
   const known = blockages?.isKnown(thing) === true;
-  if (!waited && !(known && limit.gap <= PLAN_REACH)) return false;
   const wide = known || car.blocked > WIDE_AFTER;
   const at = meets(scene.path, car, thing);
   const outcome = goRound(scene, car, thing, at?.gap ?? (car.against ? 0 : limit.gap), wide);
@@ -2149,8 +2146,15 @@ function getPast(scene: Scene, car: TrafficCar, limit: Limit, thing: Obstacle): 
   // What a bus cannot pass, a car may. But nobody gets past a bus that has stood there for long.
   const holdsAll = !car.trail || car.blocked > NO_GAP;
   if (isShut && holdsAll && at) blockages?.close(thing, at.index, at.hit.s);
-  return true;
 }
+
+/** True when it is time to look for a way round the thing: it has stood there, or knows of it. */
+const looksPast = (
+  car: TrafficCar,
+  { gap }: Limit,
+  thing: Obstacle,
+  known: Blockages | undefined,
+) => car.blocked > BLOCKED_PASS_SECONDS || (gap <= PLAN_REACH && known?.isKnown(thing) === true);
 
 /** How far (m) the car still gets on its lane; Infinity while nothing closes it. */
 const roadLeft = (car: TrafficCar, { blockages }: TrafficInput) =>
@@ -2274,7 +2278,7 @@ function stepTurn(scene: Scene, car: TrafficCar, turn: Turn, dt: number) {
   car.route = [];
   car.waited = 0;
   // It may have begun beside its lane.
-  Object.assign(car, { shift: 0, drift: 0, lean: 0 });
+  Object.assign(car, { shift: 0, drift: 0, lean: 0, held: 0, against: undefined });
   endClaim(car);
   extendRoute(graph, car, input.pick, undefined, input.blockages);
 }
@@ -2297,13 +2301,17 @@ function reroute(graph: RoadGraph, car: TrafficCar, { pick, longWays, blockages 
   extendRoute(graph, car, pick, long, blockages);
 }
 
-/** The car that has waited for the most steps until it may look for a way (see `Looking`). */
-function passedOverMost(cars: readonly TrafficCar[]) {
+/**
+ * The car that has waited for the most steps until it may look for a way (see `Looking`). Only one that
+ * decides in this step: one far away that is not on its beat would hold up all others.
+ */
+function passedOverMost(cars: readonly TrafficCar[], beats: readonly number[]) {
   let most: TrafficCar | undefined;
-  for (const car of cars)
+  for (const [i, car] of cars.entries())
     // Who turns round or stands with a driver outside does not look now.
     if (
       car.passedOver &&
+      beats[i] !== 0 &&
       !car.turn &&
       car.stalled === 0 &&
       car.passedOver > (most?.passedOver ?? 0)
@@ -2337,21 +2345,19 @@ function react(scene: Scene, car: TrafficCar, pose: Pose, limit: Limit, dt: numb
   // It slows down first, or it would lose its speed in one step.
   const isSlow = car.speed <= TURN_APPROACH + STANDING;
   const isBefore = () => !car.pass && isSlow && roadLeft(car, scene.input) < TURN_REACH;
-  const wants = car.looks === 0 && (!car.pass || stuck) && (thing !== undefined || isBefore());
+  const seen = thing && looksPast(car, limit, thing, scene.input.blockages) ? thing : undefined;
+  const wants = car.looks === 0 && (!car.pass || stuck) && (seen !== undefined || isBefore());
   const isItsTurn = !looking.isTaken && (looking.next ?? car) === car;
   car.passedOver = wants && !isItsTurn ? (car.passedOver ?? 0) + 1 : 0;
   if (wants && isItsTurn) {
     const before = car.pass;
-    const looked = thing && getPast(scene, car, limit, thing);
-    const turns = isBefore();
-    if (turns) turnRound(scene, car, pose);
-    if (looked || turns) {
-      looking.isTaken = true;
-      // One that rolls is somewhere else in the next step, and would ask everything again.
-      const goesOn = looking.isCut && car.speed < STANDING;
-      car.looks = goesOn ? 0 : car.pass === before ? 1 / LOOKS : GET_GOING;
-      if (car.walls && !looking.isCut) car.walls.looks -= 1;
-    }
+    if (seen) getPast(scene, car, limit, seen);
+    if (isBefore()) turnRound(scene, car, pose);
+    looking.isTaken = true;
+    // One that rolls is somewhere else in the next step, and would ask everything again.
+    const goesOn = looking.isCut && car.speed < STANDING;
+    car.looks = goesOn ? 0 : car.pass === before ? 1 / LOOKS : GET_GOING;
+    if (car.walls && !looking.isCut) car.walls.looks -= 1;
   }
   if (car.turn) car.state = "turn";
   else if (car.pass) car.state = "pass";
@@ -2618,7 +2624,9 @@ export function stepTraffic(
     dt,
   );
   const onFoot = input.obstacles.filter(({ player, box }) => player === true && !box);
-  const looking = { isTaken: false, tests: WALL_TESTS, isCut: false, next: passedOverMost(cars) };
+  const beats = placed.map(({ car, pose }) => input.beat?.(car, pose) ?? 1);
+  const next = passedOverMost(cars, beats);
+  const looking = { isTaken: false, tests: WALL_TESTS, isCut: false, next };
   const kept: TrafficCar[] = [];
   for (const [index, car] of cars.entries()) {
     car.honking = Math.max(0, car.honking - dt);
@@ -2636,7 +2644,7 @@ export function stepTraffic(
       kept.push(car);
       continue;
     }
-    const beat = input.beat?.(car, pose) ?? 1;
+    const beat = beats[index] as number;
     if (beat === 0) {
       if (moveOn(graph, car, car.speed * dt, input)) kept.push(car);
       continue;

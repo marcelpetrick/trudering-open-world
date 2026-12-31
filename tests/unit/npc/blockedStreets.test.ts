@@ -308,6 +308,19 @@ describe("past the edge of the lane", () => {
     expect(cars.map(({ s }) => s > 110)).toEqual([...Array<boolean>(8).fill(false), true]);
   });
 
+  it("gives each car its turn far from the player too, where they decide in turns (REQ-073, REQ-091)", () => {
+    // Four streets are closed, the last one is free, and each car decides in every third step only.
+    const places = Array.from({ length: 5 }, (_, i) => 1.5 + 60 * i);
+    const graph = graphOf(places.map((x, i) => lane(north(x, 0, 300), 50, [], { to: i % 2 })));
+    const cars = places.map((_, i) => car(graph, i, i, 90 - 2.1 - half - 5));
+    const obstacles = places.map((x) => ({ ...wreck(90), x }));
+    const wall = (_: unknown, { x }: { x: number }) => (x < 220 ? {} : undefined);
+    let step = 0;
+    const beat = ({ id }: { id: number }) => ((step + id) % 3 === 0 ? 3 : 0);
+    for (; step < 25 / DT; step++) run(graph, cars, DT, input({ obstacles, wall, beat }));
+    expect(cars.map(({ s }) => s > 110)).toEqual([false, false, false, false, true]);
+  });
+
   it("does not ask about all ways again in each step while it rolls (REQ-073)", () => {
     const graph = graphOf([lane(north(1.5, 0, 300), 50, [], { to: 0 })]);
     const known = createBlockages(graph);
