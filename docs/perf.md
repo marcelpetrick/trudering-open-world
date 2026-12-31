@@ -2039,6 +2039,61 @@ With 24 seeds at (620, −76), the median of the longest stop is 80.5 s before a
 
 The step costs the same: 2.33 → 2.29 ms at (620, −76), 2.17 → 2.23 ms at the start point and 0.73 → 0.65 ms at (940, 18), the median of 4 runs that took turns, on a busy machine.
 
+### Blocked streets and cars everywhere (REQ-026, REQ-028)
+
+Measured on 2026-12-31 in the simulation on the shipped map, with the lights of the game. "Before" is the game without the [rules for blocked streets](tech.md#blocked-streets-req-028), with the same map, cars and bicycles.
+
+**Blocked streets.** 9 places (three main streets, three side streets, three junctions) with one wreck, a pile of three, the parked car of the player across the lane, a car that broke down, and a pile that the player sees from the other side. 86 runs of 4 minutes, seeds 1 and 2. A "long stop" is a car that stands for more than 45 s because of the thing.
+
+| | Before | After |
+| --- | --- | --- |
+| Runs with a long stop | 76 of 86 | 13 of 86 |
+| Cars with a long stop, all runs | 1,067 | 42 |
+| Longest stop of a run, median | 229 s | 10 s |
+| Longest stop of all | 240 s | 233 s |
+| Longest queue on one lane after 2 minutes, median | 11 cars | 1 car |
+| Runs with more than 5 cars in that queue | 65 | 18 |
+| Cars that got past the thing | 107 | 1,139 |
+| Cars on their way round that touch a wreck, a wall or a car by more than 5 cm | 0 | 0 |
+| Cars that vanished in view | 0 | 0 |
+
+By place, the median of the longest stop: main streets 232 → 6 s, side streets 213 → 3 s, junctions 226 → 37 s. No side street has a long stop any more.
+
+With 500 people, 10 runs: 9 → 2 runs with a long stop, median 232 → 23 s. In one of the 10 runs the rear of a car that crept past swung 6 cm over somebody who waited behind it, in one sample.
+
+**What still stands.**
+
+- 11 of the 13 runs are at junctions. In four of them, all at the junction near (499, −143), it is one single car, which stands for 150 to 233 s. The others drive past.
+- The parked car across the lane near (157, −304) still held 14 cars, with 17 in one lane (one of two seeds).
+- 9 of the 18 long queues are at the junction near (499, −143), where cars also queue at red.
+- Cars on their own lanes that overlap at a junction, an older fault, went from 846 to 1,976 samples, as more than ten times as many cars drive there. Without a thing on the street it is 513 before and after.
+
+**Random streets.** 900 runs on a straight test street with wrecks and fences at random places, all types of vehicles: no car in a fence or in a wreck. In one run two cars overlap, because they start that way. Where fences close the street, 62 of 300 runs still have a standing car at the end, mostly a long vehicle. Without fences it is 7 of 600.
+
+**Cars everywhere.** Drives of the player on main streets, side streets and far from the start, at 50 and 120 km/h, with and without a jam behind them, and the race for two. Moving cars within 300 m, every 5 s, seeds 1 and 2:
+
+| | Before | After |
+| --- | --- | --- |
+| High quality, main streets: mean, and share within a factor of 2 of it | 25.6, 99.0 % | 25.8, 99.5 % |
+| High quality, side streets | 23.7, 98.8 % | 25.7, 99.7 % |
+| Low quality, main streets | 13.0, 99.5 % | 12.4, 99.0 % |
+| Low quality, side streets | 14.4, 99.5 % | 13.9, 99.9 % |
+| Fewest moving cars within 300 m, side streets, high quality | 1 | 9 |
+| Longest time without a moving car within 150 m, high and low quality | 5 s, 2 s | 1 s, 7 s |
+| New cars that came more than 200 m away, high quality | 2,676 | 9,908 |
+| Nobody ahead in view within 150 m, far from the start at 120 km/h | 43 % | 26 % |
+
+**Cost.** Processor instructions of the whole simulation without its start, on the same seeds, because clock times differ too much on a busy machine:
+
+| Scene | Moving cars, before → after | Instructions |
+| --- | --- | --- |
+| Main street, nothing blocked, 3 seeds | 21.1 → 20.4 | × 1.11 |
+| Junction, nothing blocked, 3 seeds | 27.9 → 27.8 | × 1.09 |
+| Side street, nothing blocked | 19.7 → 19.6 | × 1.04 |
+| Side street with a wreck | 19.3 → 19.7 | × 1.17 |
+| Junction with a wreck | 28.1 → 27.8 | × 1.05 |
+| Main street with a wreck | 13.5 → 20.7 | × 1.19, for half as many more moving cars |
+
 ### The player on foot before a waiting car (REQ-026)
 
 Measured on 2026-12-29. A car that has stood for more than 3 s before the player on foot no longer keeps its place [in the queue of the street behind](tech.md#b23-npc-reactions-small-state-machines-req-028-2026-12-16).

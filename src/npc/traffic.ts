@@ -7,7 +7,8 @@
  * is in horns.ts (REQ-078).
  */
 import { ALL_SHAPES } from "../cars/carShapes";
-import { boxGap, type Box } from "../cars/collision";
+import type { Blockages } from "./blockage";
+import { boxGap, circleOutOfBox, type Box } from "../cars/collision";
 import { GEARS, type Gear } from "../cars/streetVehicles";
 import {
   lanePose,
@@ -20,9 +21,10 @@ import {
 import { IDM, idmAcceleration } from "./idm";
 import { longPose, placeFrom } from "./longWays";
 import { SMALL, createTrafficGrid } from "./trafficGrid";
+import { turnLength, turnPose, type Turn } from "./turnRound";
 
 /** What a traffic car does (REQ-028). */
-export type CarState = "drive" | "follow" | "wait" | "pass" | "honk";
+export type CarState = "drive" | "follow" | "wait" | "pass" | "honk" | "turn";
 
 /** A pass beside its lane: how far to the side it goes and where it turns back. */
 export interface Pass {
@@ -32,6 +34,10 @@ export interface Pass {
   until: number;
   /** It goes round a standing thing (REQ-059), so it goes on over the next lanes of the route. */
   readonly onward?: true;
+  /** It leads over the ground beside the road, or close to a thing: the car drives slowly. */
+  readonly slow?: true;
+  /** There is room only for a car that moves sideways nearly on the spot. */
+  readonly creeps?: true;
 }
 
 export interface TrafficCar {
@@ -50,6 +56,8 @@ export interface TrafficCar {
    * one at the end.
    */
   trail?: number[];
+  /** The lane that it has come from. */
+  came?: number | undefined;
   /** Paint colour as sRGB hex. */
   readonly paint: number;
   /** Seconds spent waiting at a stop line. */
@@ -74,6 +82,22 @@ export interface TrafficCar {
   pass?: Pass | undefined;
   /** Seconds standing behind a standing obstacle (a wreck or the player's parked car). */
   blocked: number;
+  /** REQ-028: it turns round, because nobody gets through ahead. */
+  turn?: Turn | undefined;
+  /** REQ-028: the way that it needs on the lane of those who come: whoever still can lets it go first. */
+  asksWay?: Pass | undefined;
+  /** REQ-028: seconds that it has stood before a blockage or behind it: whoever has the most goes first. */
+  yields?: number;
+  /** REQ-028: seconds until it looks again for a way round a thing or a place to turn round. */
+  looks?: number;
+  /** REQ-073: what the walls let through where it stands now. */
+  walls?: Walls;
+  /** REQ-028: seconds that it has stood because of a blocked street, also in the queue there. */
+  jammed?: number;
+  /** REQ-028: seconds that somebody has kept it from going on beside its lane. */
+  held?: number;
+  /** REQ-028: who or what has kept it from that for long. */
+  against?: Obstacle | undefined;
   /** REQ-026: seconds that the car has stood with the player on foot right before it. */
   barred?: number;
   /** Seconds left in the honk state (REQ-078). */
@@ -84,6 +108,14 @@ export interface TrafficCar {
   yielded?: number;
   /** REQ-091: it has stood long enough: who has not started to cross lets it go first. */
   asks?: boolean;
+}
+
+/** The answers of the walls at one place, by way, and for how many looks they still count. */
+interface Walls {
+  readonly place: string;
+  /** So many of the outlines of `waysOver` are clear of them. */
+  readonly ways: Map<string, number>;
+  looks: number;
 }
 
 /** Something to brake for: a person or the player, as a circle. */
@@ -103,6 +135,10 @@ export interface Obstacle {
   };
   /** The car this obstacle stands for, which does not brake for itself. */
   readonly owner?: number;
+  /** REQ-028: no body, but the end of the way that this car needs; one that only asks for it does not have it yet. */
+  readonly keeps?: "has" | "asks";
+  /** Only with `keeps`: the heading of that car there. Who drives the same way follows it. */
+  readonly bound?: number;
   /** Stops the car's forward travel at contact, even if it appeared too close to brake. */
   readonly stopAtContact?: boolean;
   /** REQ-039: a thrown car off its lane; once it stands, cars pass it as any wreck. */
@@ -134,12 +170,17 @@ export interface TrafficInput {
   /** REQ-103: the lanes that each long type takes (longWays.ts); all of them without it. */
   readonly longWays?: ReadonlyMap<number, ReadonlySet<number>> | undefined;
   /** Returns something when a house, a tree or a parked car is in the way of a move (REQ-059). */
-  wall?: (from: Pose, to: Pose) => object | undefined;
+  wall?: (from: Pose, to: Pose & Partial<Box>) => object | undefined;
   /**
    * REQ-091: for how many steps the car decides now. 0: it only rolls on in this step, because it has
    * decided for this one before. Without it every car decides in every step.
    */
   beat?: (car: TrafficCar, pose: Pose) => number;
+  /**
+   * REQ-028: what the drivers know of blocked streets. With it they also stop so far before a thing that
+   * they can steer round it. Without it each one finds out alone.
+   */
+  readonly blockages?: Blockages | undefined;
 }
 
 /** How far ahead a car looks for cars, stop lines and obstacles, in m. */
@@ -213,12 +254,71 @@ const STANDING = 0.5;
 const BLOCK_REACH = 8;
 /** REQ-078: who stands this far (m) or less before a red light waits for it. */
 export const LIGHT_REACH = 12;
+/** REQ-028: a car keeps this much more room (m) before a thing on its lane, so that it can steer round it. */
+const STEER_ROOM = 3;
+const STEER_LEAST = 0.1;
+/** From this bumper gap (m) on a car looks for the way round a thing that others have found before. */
+const PLAN_REACH = 14;
+/** So long (s) it stands before the thing until it also takes the ground beside the road ... */
+const WIDE_AFTER = 5;
+/** ... at most this far (m) beside its lane ... */
+const WIDE_ROOM = 6;
+/** ... at this speed (m/s), and with this room (m) between its side and what stands there. */
+const WIDE_SPEED = 3.5;
+const SLOW_ROOM = 0.15;
+const MORE_ROOM = [0, 0.4, 0.8, 1.2, 1.6, 2];
+/** ... and so far (m) it stays beside its lane behind a thing, where something stands at the kerb there. */
+const MORE_WAY = [0, 6];
+/** It looks for people on its way up to this distance (m); farther on, it stops when it comes there. */
+const PEOPLE_NEAR = 25;
+/** It looks for a way so many times per second: that costs time. */
+const LOOKS = 4;
+/** REQ-073: for so many looks a standing car remembers what the walls let through: 5 s. */
+const WALL_LOOKS = 20;
+/** REQ-073: about so many new ways it asks the walls at one look, and about the others at the next. */
+const NEW_WAYS = 12;
+/** After so long (s) it asks those who come towards it to let it go first ... */
+const ASK_WAY = 4;
+/** ... who do so when they can stop like this (m/s²). */
+const YIELD_BRAKING = 2.5;
+/** Who has found no gap for so long (s) says that the street is closed. */
+const NO_GAP = 20;
+/** This far (m) before the end of an open street a car slows down to this speed (m/s) and turns round. */
+const TURN_REACH = 45;
+const TURN_APPROACH = 3;
+/** It turns with this speed (m/s) and one of these radii (m), with this room (m) round it. */
+const TURN_SPEED = 2;
+const TURN_RADII = [4.5, 3.6, 2.8];
+/** It first drives back so far (m) where it stands too close to something. */
+const TURN_BACKS = [0, 4];
+const TURN_ROOM = 0.15;
+/** The way is tested each so many metres: where the car changes direction, less than the room is left out. */
+const TURN_STEP = 0.25;
+/** While it turns it looks so far (m) ahead. */
+const TURN_LOOK = 0.8;
+/** It keeps its arc free with a place each so many metres. */
+const ARC_STEP = 2;
+/** The lane that comes back is this far (m) away at least, and so long (m) after the turn. */
+const TURN_WIDTH = 0.5;
+const TURN_ONWARDS = 5;
+/** Who comes must be able to stop so far (m) before the turning car. */
+const TURN_CLEAR = 10;
+/** A passing car keeps this far (m) from who is beside it. */
+const TOUCH_ROOM = 0.15;
+/** At a kink of its lane an outline may cut into another one so far (m), or the car would stand there. */
+const SCRAPE = 0.05;
+/** So much (m) nearer counts as nearer: less is only rounding. */
+const NEARER = 1e-6;
+/** Cars with so much (m) between them do not touch in one step. */
+const FAR_APART = 4;
+/** After so long (s) a car that cannot go on beside its lane goes back to it. */
+const GIVE_UP = 5;
 /** Sideways speed (m/s) when moving over to the opposite lane and back. */
 const SHIFT_SPEED = 1.5;
 /** Gap (m) kept to the passed obstacle before turning back. */
 const PASS_GAP = 3;
-/** Room (m) the turn back needs before the end of the lane. */
-const RETURN_ROOM = 10;
+/** ... and on a slow way, which is tested for its whole length. */
+const SLOW_GAP = 0.5;
 /** A car goes round a thing with this much more room (m) than it needs. */
 const DODGE_MARGIN = 0.05;
 /** So far (m) it leaves its lane and the opposite one: there is no road farther out. */
@@ -231,8 +331,14 @@ const DODGE_RETURN = 4;
 const DRIVES_AWAY = Math.cos(Math.PI / 12);
 /** A car that waits at a stop line stands at most this far (m) before it. */
 const STOP_GAP = 3;
-/** It tests the way beside a thing for walls in steps of this length (m). */
-const DODGE_STEP = 2;
+/** A way beside a thing is tested in steps of this time (s) or length (m), with this room (m). */
+const SWEEP_SECONDS = 0.2;
+const SWEEP_WAY = 0.5;
+const SWEEP_ROOM = 0.05;
+/** So near (m) a car comes to the thing before it is beside it. */
+const SWEEP_LEAD = 1;
+/** The speed (m/s) of a car that somebody holds up on its way. */
+const SWEEP_CREEP = 0.5;
 /** The opposite lane centre is this far (m) to the left, at most. */
 const OPPOSITE_REACH = 8;
 /** Cars whose centres are this far (m) apart sideways do not follow each other. */
@@ -251,6 +357,8 @@ const SWING = 1;
 export const USUAL_HALF = 2.45;
 /** Its rear is out of a junction this far (m) behind it. */
 const REAR_ROOM = 0.5;
+/** One who drives at least this fast (m/s) past the same thing is followed. */
+const FOLLOWED = 2;
 /** A leading car within this bumper gap (m) is followed. */
 const FOLLOW_REACH = 40;
 
@@ -300,26 +408,43 @@ function stubsOf(graph: RoadGraph): ReadonlySet<number> {
 }
 
 /**
+ * The lanes after this one that a car takes: a stub or a street that is closed only where there is no
+ * other way. A long vehicle leaves the lanes `longWays` only where none of them goes on, as after a crash
+ * (REQ-103).
+ */
+function waysOn(
+  graph: RoadGraph,
+  car: TrafficCar,
+  { next }: Lane,
+  longWays?: ReadonlySet<number>,
+  blockages?: Blockages,
+): readonly number[] {
+  const stubs = stubsOf(graph);
+  const long = car.trail && longWays ? next.filter((turn) => longWays.has(turn)) : [];
+  const open = long.length > 0 ? long : next.filter((turn) => !stubs.has(turn));
+  const known = open.length > 0 ? open : next;
+  const through = blockages?.any ? known.filter((turn) => !blockages.isShut(turn)) : known;
+  return through.length > 0 ? through : known;
+}
+
+/**
  * Adds lanes to the route until it reaches past the lookahead or a dead end. A busy street is chosen
- * more often (REQ-026), and a stub only where there is no other way. A long vehicle leaves the lanes
- * `longWays` only where none of them goes on, as after a crash (REQ-103).
+ * more often (REQ-026).
  */
 export function extendRoute(
   graph: RoadGraph,
   car: TrafficCar,
   pick: (count: number) => number,
   longWays?: ReadonlySet<number>,
+  blockages?: Blockages,
 ) {
   let last = laneAt(graph, car.route.at(-1) ?? car.lane);
   let ahead = laneAt(graph, car.lane).length - car.s;
   for (const index of car.route) ahead += laneAt(graph, index).length;
-  const stubs = stubsOf(graph);
   const shares = trafficShares(graph);
   const shareOf = (index: number) => shares[index] as number;
   while (ahead < LOOKAHEAD + 20 && last.next.length > 0) {
-    const long = car.trail && longWays ? last.next.filter((turn) => longWays.has(turn)) : [];
-    const open = long.length > 0 ? long : last.next.filter((turn) => !stubs.has(turn));
-    const ways = open.length > 0 ? open : last.next;
+    const ways = waysOn(graph, car, last, longWays, blockages);
     let left = pick(ways.reduce((sum, way) => sum + shareOf(way), 0));
     const index = ways.find((way) => (left -= shareOf(way)) < 0) ?? 0;
     car.route.push(index);
@@ -362,22 +487,62 @@ function poseOfLong(graph: RoadGraph, car: TrafficCar, trail: readonly number[])
 
 /** The car's place: on its lane, moved `shift` metres to the left while it passes. */
 export function carPose(graph: RoadGraph, car: TrafficCar): Pose {
-  const { trail } = car;
+  const { trail, turn: round } = car;
+  if (round) return turnPose(round, round.done);
+  if (!trail && car.shift !== 0) {
+    const place = placeAhead(stretches(graph, car), 0, car.shift);
+    return { ...place, heading: place.heading + turnOf(car, car.drift, car.speed) };
+  }
   const pose = trail ? poseOfLong(graph, car, trail) : lanePose(laneAt(graph, car.lane), car.s);
   if (car.shift === 0 && car.drift === 0) return pose;
-  const most = trail ? LONG_TURN : MAX_TURN;
   // The left-hand normal of the heading (sin h, cos h) is (cos h, -sin h).
-  const turn = Math.min(most, Math.max(-most, Math.atan2(car.drift, Math.max(car.speed, 1))));
   return {
     x: pose.x + Math.cos(pose.heading) * car.shift,
     z: pose.z - Math.sin(pose.heading) * car.shift,
-    heading: pose.heading + turn,
+    heading: pose.heading + turnOf(car, car.drift, car.speed),
   };
+}
+
+/** How far (rad) a car turns to the side while it moves sideways like this (m/s). */
+function turnOf({ trail }: TrafficCar, drift: number, speed: number) {
+  const most = trail ? LONG_TURN : MAX_TURN;
+  return Math.min(most, Math.max(-most, Math.atan2(drift, Math.max(speed, 1))));
 }
 
 /** The rectangle that the car takes at a pose. */
 export function boxAt(car: TrafficCar, { x, z, heading }: Pose): Box {
   return { x, z, heading, halfLength: halfLength(car), halfWidth: halfWidth(car) };
+}
+
+/** True when less than `room` m are between two boxes. Most are far apart, which is cheap to see. */
+function isWithin(one: Box, other: Box, room: number) {
+  const far = one.halfLength + one.halfWidth + other.halfLength + other.halfWidth + room;
+  if ((one.x - other.x) ** 2 + (one.z - other.z) ** 2 > far * far) return false;
+  return boxGap(one, other) < room;
+}
+
+/** From this speed (m/s) on, people stay out of the way on which a creeping car stops (m/s²). */
+const CREEP_SPEED = 1;
+const CREEP_BRAKING = 2.5;
+/** One that has asked for its turn gets so much of the way ahead (m), also while it stands. */
+const ASK_ROOM = 1.5;
+
+/**
+ * REQ-028: what people keep out of. A car that creeps over the ground beside the road comes where people
+ * walk and wait, so they also leave it the way on which it can stop.
+ */
+export function boxForPeople(car: TrafficCar, pose: Pose): Box {
+  const box = boxAt(car, pose);
+  if (!car.pass?.slow) return box;
+  const asks = (car.yielded ?? 0) > ASK_SECONDS;
+  const stops = car.speed > CREEP_SPEED ? car.speed ** 2 / (2 * CREEP_BRAKING) : 0;
+  const more = Math.max(stops, asks ? ASK_ROOM : 0) / 2;
+  return {
+    ...box,
+    x: pose.x + more * Math.sin(pose.heading),
+    z: pose.z + more * Math.cos(pose.heading),
+    halfLength: box.halfLength + more,
+  };
 }
 
 /** The rectangle around a lane in the ground plane. */
@@ -419,11 +584,16 @@ interface Stretch {
   readonly bounds: Bounds;
   /** Distance from the car centre to the start of the lane (negative for its own lane). */
   readonly start: number;
+  /** For its own lane: the one before it. */
+  readonly came?: Lane | undefined;
 }
 
 function stretches(graph: RoadGraph, car: TrafficCar): Stretch[] {
   const own = laneAt(graph, car.lane);
-  const path: Stretch[] = [{ index: car.lane, lane: own, bounds: boundsOf(own), start: -car.s }];
+  const came = car.came === undefined ? undefined : laneAt(graph, car.came);
+  const path: Stretch[] = [
+    { index: car.lane, lane: own, bounds: boundsOf(own), start: -car.s, came },
+  ];
   let start = own.length - car.s;
   for (const index of car.route) {
     if (start > LOOKAHEAD) break;
@@ -452,6 +622,19 @@ function rearOnWay(graph: RoadGraph, other: TrafficCar, path: readonly Stretch[]
   return rear;
 }
 
+/** How far (m) apart sideways they are; one that comes back to its lane is already behind those there. */
+function sideGap(car: TrafficCar, other: TrafficCar) {
+  const apart = Math.abs(other.shift - car.shift);
+  const { until = Infinity } = car.pass ?? {};
+  // It also needs room behind who is there already.
+  const comesBack = car.s >= until || (other.lane === car.lane && other.s > until);
+  return comesBack ? Math.min(apart, Math.abs(other.shift)) : apart;
+}
+
+/** So far (m) apart sideways the two do not follow each other: less where one creeps past the other. */
+const clearBeside = (car: TrafficCar, other: TrafficCar) =>
+  car.pass?.slow && other.stalled > 0 ? bandOf(car, car.pass) + halfWidth(other) : SIDE_CLEAR;
+
 /** The bumper gap, speed and car of the nearest car ahead on the route. */
 function leader(
   graph: RoadGraph,
@@ -463,7 +646,10 @@ function leader(
   let speed = 0;
   let found: TrafficCar | undefined;
   for (const other of cars) {
-    if (other === car || Math.abs(other.shift - car.shift) >= SIDE_CLEAR) continue;
+    if (other === car || other.turn) continue;
+    // Nearly every pair is on its lanes: this runs for each pair in each step.
+    const isAside = car.shift !== 0 || other.shift !== 0;
+    if (isAside && sideGap(car, other) >= clearBeside(car, other)) continue;
     for (const { index, start } of path) {
       if (other.lane !== index) continue;
       if (index === car.lane && other.s <= car.s) break;
@@ -764,7 +950,7 @@ function wayClear(graph: RoadGraph, cars: readonly TrafficCar[], car: TrafficCar
     const to = k > 0 && !lane.junction ? Math.min(lane.length, halfLength(car)) : lane.length;
     for (let s = from; s <= to; s += SQUEEZE_STEP) {
       const here = boxAt(car, lanePose(lane, s));
-      if (boxes.some((box) => boxGap(here, box) < SQUEEZE_GAP)) return false;
+      if (boxes.some((box) => isWithin(here, box, SQUEEZE_GAP))) return false;
     }
     from = 0;
   }
@@ -793,8 +979,8 @@ const isBarred = (car: TrafficCar, other: TrafficCar) =>
   (car.barred ?? 0) > BLOCKED_PASS_SECONDS && car.s >= other.s;
 
 /**
- * REQ-059: true when the other car stands behind a thing that it cannot go round, or queues behind
- * such a car, and this car gets past it on its way over the junction. Waiting for it could last
+ * REQ-059: true when the other car has broken down, stands behind a thing that it cannot go round, or
+ * queues behind such a car, and this car gets past it on its way over the junction. Waiting for it could last
  * for ever.
  */
 function getsPast(
@@ -804,9 +990,9 @@ function getsPast(
   other: TrafficCar,
 ) {
   if (other.speed >= STANDING) return false;
-  const held = cars.some(
-    (one) => isStuck(one) && (one.lane === other.lane || one.lane === other.route[0]),
-  );
+  const held =
+    other.stalled > 0 ||
+    cars.some((one) => isStuck(one) && (one.lane === other.lane || one.lane === other.route[0]));
   if (!held) return false;
   const body = bodyOf(other, carPose(graph, other));
   return !stretches(graph, car).some(({ lane, bounds, start }) => {
@@ -884,7 +1070,10 @@ function stopLine(
     const end = start + lane.length;
     if (end > STOP_CHECK || lane.next.length === 0) return free;
     if (car.reserved !== lane.node) {
-      const hold = mustStop(graph, cars, car, index, end, lights);
+      // One that has broken down holds nobody whose way leads round it.
+      const isPast = car.pass && car.s + end < car.pass.until;
+      const others = isPast ? cars.filter(({ stalled }) => stalled === 0) : cars;
+      const hold = mustStop(graph, others, car, index, end, lights);
       // The first car of a waiting circle whose way is clear goes, whatever others have claimed.
       const goes = first && hold?.by && inCircle(cars, car) && wayClear(graph, cars, car, index);
       if (hold && !goes) return { ...hold, end };
@@ -902,6 +1091,20 @@ function stopLine(
     first = false;
   }
   return free;
+}
+
+/** Half the width (m) of the way that a car needs: less when it creeps past a thing. */
+const bandOf = (car: TrafficCar, pass?: Pick<Pass, "slow">) =>
+  pass?.slow ? halfWidth(car) + SLOW_ROOM : LANE_HALF_WIDTH;
+
+/** So far (m) beyond the end of a lane something still counts as beside it: outside a bend. */
+const BEYOND_END = 1;
+
+/** True for something before the start of this lane or behind its end: it is beside another one. */
+function isBeyond(lane: Lane, s: number, obstacle: Obstacle) {
+  const { x, z, heading } = lanePose(lane, s);
+  const along = (obstacle.x - x) * Math.sin(heading) + (obstacle.z - z) * Math.cos(heading);
+  return Math.abs(along) > obstacle.radius + BEYOND_END;
 }
 
 /** Half the width (m) an obstacle takes across a lane with the given heading. */
@@ -923,8 +1126,9 @@ function inTheWay(
   hit: { s: number; offset: number },
   obstacle: Obstacle,
   shift: number,
+  band = LANE_HALF_WIDTH,
 ) {
-  const side = Math.abs(hit.offset + shift) - LANE_HALF_WIDTH;
+  const side = Math.abs(hit.offset + shift) - band;
   // Most obstacles are circles: only a box needs the lane heading.
   if (side > obstacle.radius && !obstacle.box) return false;
   if (side <= 0) return true;
@@ -954,24 +1158,37 @@ function timeFor(speed: number, distance: number) {
   return (Math.sqrt(speed * speed + 2 * a * distance) - speed) / a;
 }
 
-/** True when the body of the car, as it turns on its way, comes over somebody beside it. */
-function sweepsOver(
+/** The places of one car on its way in this step, SWEEP_STEP apart: the same for all people near it. */
+let swept: { path?: readonly Stretch[]; shift: number; places: Pose[] } = { shift: 0, places: [] };
+
+/** So near (m) a car beside its lane comes to people: between two places its body swings a little farther. */
+const BESIDE_ROOM = 0.05;
+
+/** How far (m) the car may go on its way until its body, as it turns, comes over somebody near it. */
+function sweptAt(
   car: TrafficCar,
   path: readonly Stretch[],
   { x, z, radius }: Obstacle,
   distance: number,
-) {
+): number | undefined {
   const [long, wide] = [halfLength(car), halfWidth(car)];
   const reach = long + radius;
-  for (let at = Math.max(0, distance - reach); at <= distance + reach; at += SWEEP_STEP) {
-    const place = placeAhead(path, at, car.shift);
+  if (swept.path !== path || swept.shift !== car.shift)
+    swept = { path, shift: car.shift, places: [] };
+  // Beside its lane a car comes to a place in a bend earlier or later than the lane does.
+  const [spare, room] = car.shift === 0 ? [0, 0] : [LOOKAHEAD, BESIDE_ROOM];
+  const first = Math.max(0, Math.floor((distance - reach - spare) / SWEEP_STEP));
+  const last = distance + reach + 2 * Math.abs(car.shift);
+  for (let step = first; step * SWEEP_STEP <= last; step++) {
+    const at = step * SWEEP_STEP;
+    const place = (swept.places[step] ??= placeAhead(path, at, car.shift));
     const [sin, cos] = [Math.sin(place.heading), Math.cos(place.heading)];
     const [dx, dz] = [x - place.x, z - place.z];
     const along = Math.max(0, Math.abs(dx * sin + dz * cos) - long);
     const aside = Math.max(0, Math.abs(dx * cos - dz * sin) - wide);
-    if (Math.hypot(along, aside) < radius) return true;
+    if (Math.hypot(along, aside) < radius + room) return at;
   }
-  return false;
+  return undefined;
 }
 
 /** How fast (m/s) a car drives `gap` m before somebody whom it passes slowly. */
@@ -1006,7 +1223,7 @@ function meetPerson(
   const passed = ahead < 0 && aside >= touch;
   if (passed || (aside >= body && nearing <= SIDE_DRIFT)) {
     if (!inBand) return "free";
-    return sweepsOver(car, path, person, start + hit.s) ? "stops" : "slows";
+    return sweptAt(car, path, person, start + hit.s) === undefined ? "slows" : "stops";
   }
   // Who stands here is in the way: no car is wider than the band.
   if (!crosses || pace === 0) return "stops";
@@ -1020,6 +1237,25 @@ function meetPerson(
   return comes > isPast + GAP_AFTER || leaves < timeFor(car.speed, gap) - GAP_BEFORE
     ? "free"
     : "stops";
+}
+
+/** True for the end of the way of a car that drives with this heading, too. */
+const sameWay = ({ bound }: Obstacle, heading: number) =>
+  bound !== undefined && Math.cos(bound - heading) > SAME_WAY;
+
+/**
+ * REQ-059: true when a car that keeps to its lane touches a thing beside a bend with its outline. Then it
+ * is in the way, although it lies beside no lane.
+ */
+function cutsInto(car: TrafficCar, path: readonly Stretch[], thing: Obstacle, distance: number) {
+  const { x, z, radius, box } = thing;
+  const reach = halfLength(car) + radius;
+  if (car.pass || distance > reach + PLAN_REACH || !canGoRound(thing)) return false;
+  for (let at = Math.max(0, distance - reach); at <= distance + reach; at += SWEEP_WAY) {
+    const here = boxAt(car, placeAhead(path, at, car.shift));
+    if (box ? boxGap(here, { x, z, ...box }) < 0 : circleOutOfBox(x, z, radius, here)) return true;
+  }
+  return false;
 }
 
 /** Notes the obstacle when it is in the way on this stretch. Returns true when it needs no other one. */
@@ -1037,15 +1273,22 @@ function meet(
   const spare = obstacle.crosses ? CROSSING_REACH - LANE_HALF_WIDTH : 0;
   if (clearOf(bounds, obstacle, Math.abs(car.shift) + spare)) return false;
   const hit = nearestOnLane(lane, obstacle.x, obstacle.z);
-  if (!person && !inTheWay(lane, hit, obstacle, car.shift)) return false;
   const distance = start + hit.s;
+  const isAhead =
+    person ||
+    (inTheWay(lane, hit, obstacle, car.shift, bandOf(car, car.pass)) &&
+      !isBeyond(lane, hit.s, obstacle));
+  if (!isAhead && !cutsInto(car, path, obstacle, distance)) return false;
   // Somebody who walks beside its rear: they walk on soon, so the car can wait for them.
   const behind = distance <= 0;
-  if (behind && !(person && obstacle.pace !== 0 && sweepsOver(car, path, obstacle, distance)))
-    return false;
+  const slow = person && car.pass?.slow === true;
+  const looks = slow || (behind && person && obstacle.pace !== 0);
+  const swept = looks ? sweptAt(car, path, obstacle, distance) : undefined;
+  if (behind && swept === undefined) return false;
   const carFront = distance - halfLength(car);
-  let free = carFront - obstacle.radius;
-  if (person && !behind) {
+  // REQ-028: beside its lane, in a bend, the lanes do not tell how near a car is to people.
+  let free = slow && swept !== undefined ? swept : carFront - obstacle.radius;
+  if (person && !behind && swept === undefined) {
     const effect = meetPerson(car, path, stretch, obstacle, hit);
     if (effect === "slows") found.beside = Math.min(found.beside, free);
     if (effect !== "stops") return false;
@@ -1064,6 +1307,10 @@ function meet(
     if (free < -1e-8) return true;
     found.contactGap = Math.min(found.contactGap, Math.max(0, free));
   }
+  if (sameWay(obstacle, lanePose(lane, hit.s).heading)) return false;
+  // Whoever cannot stop any more, or goes round something, does not give way.
+  const stops = car.speed ** 2 / (2 * YIELD_BRAKING);
+  if (obstacle.keeps === "asks" && (car.pass || free < stops)) return false;
   if (free < found.gap || (free === found.gap && index < found.index)) {
     found.gap = free;
     found.obstacle = obstacle;
@@ -1116,68 +1363,54 @@ function obstacleGap(
   return found;
 }
 
-/** The distance to the opposite lane centre of each lane (undefined: none), per graph. */
-type Widths = WeakMap<RoadGraph, Map<number, number | undefined>>;
-const opposites: Widths = new WeakMap();
-/** The same as the horns ask for it (REQ-078). They must not change where a car may pass. */
-const seenWidths: Widths = new WeakMap();
+interface Opposite {
+  readonly lane: number;
+  readonly s: number;
+  readonly width: number;
+}
 
-/**
- * The distance to the centre of the opposite lane, to the left of the car, or undefined on
- * a one-way road. Found once per lane at the place where a car first asks.
- */
-export function oppositeWidth(graph: RoadGraph, laneIndex: number, s: number, widths = opposites) {
-  let known = widths.get(graph);
-  if (!known) {
-    known = new Map();
-    widths.set(graph, known);
-  }
-  if (known.has(laneIndex)) return known.get(laneIndex);
-  const pose = lanePose(laneAt(graph, laneIndex), s);
-  let width: number | undefined;
+/** The lanes are looked at in pieces of this length (m). */
+const PIECE = 10;
+/** Per graph, what is beside each piece. */
+const opposites = new WeakMap<RoadGraph, Map<number, Opposite | undefined>>();
+/** It may end this far (m) before the car or begin so far behind it, as at a junction. */
+const OPPOSITE_ENDS = 6;
+
+/** The nearest lane beside a place that runs the other way; undefined on a one-way road. */
+function oppositeOf(graph: RoadGraph, laneIndex: number, s: number): Opposite | undefined {
+  let known = opposites.get(graph);
+  if (!known) opposites.set(graph, (known = new Map<number, Opposite | undefined>()));
+  // The answer goes by the piece, not by who asks first.
+  const piece = Math.max(0, Math.round(s / PIECE));
+  const key = piece * graph.lanes.length + laneIndex;
+  if (known.has(key)) return known.get(key);
+  const pose = lanePose(laneAt(graph, laneIndex), piece * PIECE);
+  let found: Opposite | undefined;
   graph.lanes.forEach((other, index) => {
     if (index === laneIndex || other.junction) return;
+    const { minX, maxX, minZ, maxZ } = boundsOf(other);
+    const [aside, along] = [
+      Math.max(minX - pose.x, pose.x - maxX),
+      Math.max(minZ - pose.z, pose.z - maxZ),
+    ];
+    if (aside > OPPOSITE_REACH || along > OPPOSITE_REACH) return;
     const hit = nearestOnLane(other, pose.x, pose.z);
     // Seen from the opposite lane, this car is on its left (a negative offset).
-    const distance = -hit.offset;
-    if (distance <= 0 || distance > OPPOSITE_REACH || distance >= (width ?? Infinity)) return;
-    if (Math.cos(lanePose(other, hit.s).heading - pose.heading) > -0.9) return;
-    width = distance;
+    const width = -hit.offset;
+    if (width <= 0 || width > OPPOSITE_REACH || width >= (found?.width ?? Infinity)) return;
+    const at = lanePose(other, hit.s);
+    if (Math.cos(at.heading - pose.heading) > -0.9) return;
+    // A lane in line with this one that has ended long before is not beside it.
+    if (Math.hypot(at.x - pose.x, at.z - pose.z) > Math.hypot(width, OPPOSITE_ENDS)) return;
+    found = { lane: index, s: hit.s, width };
   });
-  known.set(laneIndex, width);
-  return width;
+  known.set(key, found);
+  return found;
 }
 
-/** True when no car or obstacle is on the opposite lane within PASS_FREE_AHEAD m. */
-function oppositeFree(
-  car: TrafficCar,
-  pose: Pose,
-  width: number,
-  cars: readonly { readonly car: TrafficCar; readonly pose: Pose }[],
-  obstacles: readonly Obstacle[],
-) {
-  const fx = Math.sin(pose.heading);
-  const fz = Math.cos(pose.heading);
-  /** True for something of half length `length` beside or ahead of the car on that lane. */
-  const busy = (x: number, z: number, length: number, side: number) => {
-    const along = (x - pose.x) * fx + (z - pose.z) * fz;
-    // The left of the heading is (fz, -fx).
-    const left = (x - pose.x) * fz - (z - pose.z) * fx;
-    const behind = along + length < -halfLength(car);
-    const far = along - length - halfLength(car) > PASS_FREE_AHEAD;
-    return !behind && !far && Math.abs(left - width) <= side;
-  };
-  for (const other of cars) {
-    if (other.car === car) continue;
-    if (busy(other.pose.x, other.pose.z, halfLength(other.car), LANE_HALF_WIDTH + 1)) return false;
-  }
-  for (const obstacle of obstacles) {
-    if (obstacle.owner === car.id) continue;
-    const side = LANE_HALF_WIDTH + sideReach(obstacle, pose.heading);
-    if (busy(obstacle.x, obstacle.z, obstacle.radius, side)) return false;
-  }
-  return true;
-}
+/** The distance (m) to the centre of the opposite lane, to the left of the car; undefined without one. */
+export const oppositeWidth = (graph: RoadGraph, laneIndex: number, s: number) =>
+  oppositeOf(graph, laneIndex, s)?.width;
 
 /** Where something is on the way of a car: the distance (m) from its middle, and the side. */
 interface OnWay {
@@ -1192,16 +1425,40 @@ function onWay(path: readonly Stretch[], obstacle: Obstacle, shift: number): OnW
   return path.flatMap(({ lane, bounds, start }) => {
     if (clearOf(bounds, obstacle, shift)) return [];
     const { s, offset } = nearestOnLane(lane, obstacle.x, obstacle.z);
+    if (isBeyond(lane, s, obstacle)) return [];
     return [{ distance: start + s, offset, heading: lanePose(lane, s).heading }];
   });
 }
 
-/** The place `distance` metres ahead of the car on its route, `shift` metres to the left. */
+/** The place on the lanes `distance` metres ahead of the car, or behind it as far as the lane before. */
+function onLanes(path: readonly Stretch[], distance: number): Pose {
+  const own = path[0] as Stretch;
+  const { came } = own;
+  if (came && distance < own.start) return lanePose(came, came.length + distance - own.start);
+  const { lane, start } = path.findLast(({ start }) => start <= distance) ?? own;
+  return lanePose(lane, distance - start);
+}
+
+/** So far (m) before and behind a place count for the direction of the way there. */
+const BEND = 2;
+
+/**
+ * The place `distance` metres ahead of the car on its route, `shift` metres to the left. REQ-028: a lane is
+ * a chain of straight pieces. A car beside it would jump at each corner, by metres where it is far out. So
+ * the side counts from the line between two places before and behind.
+ */
 function placeAhead(path: readonly Stretch[], distance: number, shift: number): Pose {
-  // The first stretch starts behind the car, so there always is one.
-  const { lane, start } = path.findLast(({ start }) => start <= distance) as Stretch;
-  const { x, z, heading } = lanePose(lane, distance - start);
-  return { x: x + Math.cos(heading) * shift, z: z - Math.sin(heading) * shift, heading };
+  const { x, z, heading } = onLanes(path, distance);
+  if (shift === 0) return { x, z, heading };
+  const [behind, before] = [onLanes(path, distance - BEND), onLanes(path, distance + BEND)];
+  const side = Math.atan2(before.x - behind.x, before.z - behind.z);
+  const turn = Math.atan2(Math.sin(side - heading), Math.cos(side - heading));
+  return {
+    x: x + Math.cos(side) * shift,
+    z: z - Math.sin(side) * shift,
+    // Near its lane it heads as the others do there.
+    heading: heading + turn * Math.min(1, Math.abs(shift)),
+  };
 }
 
 const stands = ({ speed = 0 }: Obstacle) => Math.abs(speed) < STANDING;
@@ -1209,11 +1466,17 @@ const stands = ({ speed = 0 }: Obstacle) => Math.abs(speed) < STANDING;
 const canGoRound = (obstacle: Obstacle) =>
   stands(obstacle) && (obstacle.wreck === true || (obstacle.player === true && !!obstacle.box));
 
-/** On which side a car goes round, how far at most, and half its length. */
+/** On which side a car goes round, how far (m) at most, and half its length. */
 interface Dodge {
   readonly side: 1 | -1;
   readonly most: number;
   readonly half: number;
+  /** Half the width of the way that it needs. */
+  readonly band: number;
+  /** The gap (m) to the thing behind it when it turns back. */
+  readonly gap: number;
+  /** From the middle of the car to the far end of the thing (m). */
+  readonly least: number;
 }
 
 /**
@@ -1224,27 +1487,36 @@ function wayRound(
   path: readonly Stretch[],
   blocking: Obstacle,
   things: readonly Obstacle[],
-  { side, most, half }: Dodge,
-): { width: number; until: number } | undefined {
+  { side, most, half, band, gap, least }: Dodge,
+): Pick<Pass, "width" | "until"> | undefined {
   const reach = most + DODGE_MARGIN;
   // Each thing is in the way of a shift between -right and left.
   const met = things.flatMap((thing) =>
     onWay(path, thing, reach).map(({ distance, offset, heading }) => {
-      const room = LANE_HALF_WIDTH + sideReach(thing, heading) + DODGE_MARGIN;
-      const [far, near] =
-        side > 0 ? [room - offset, -room - offset] : [room + offset, offset - room];
-      return { thing, far, near, from: distance - thing.radius, to: distance + thing.radius };
+      const across = sideReach(thing, heading) + DODGE_MARGIN;
+      const middle = -side * offset;
+      const isIn = (half: number, shift: number) =>
+        middle + half + across > 0 && middle - half - across < shift;
+      return {
+        ...{ thing, from: distance - thing.radius, to: distance + thing.radius },
+        far: middle + band + across,
+        needsRoom: (shift: number) => isIn(band, shift),
+        /** Also what the car only passes close to: there it stays on this way. */
+        isBeside: (shift: number) => isIn(LANE_HALF_WIDTH, shift),
+      };
     }),
   );
-  let [width, until] = [0, 0];
+  let [width, until] = [0, least + gap + half];
   for (let grown = true; grown;) {
     grown = false;
-    for (const { thing, far, near, from, to } of met) {
+    for (const { thing, far, needsRoom, isBeside, from, to } of met) {
       if (to < -half || (thing !== blocking && from > until + half)) continue;
-      if (width >= far || width <= near) continue;
-      width = far;
-      until = Math.max(until, to + PASS_GAP + half);
-      grown = true;
+      // Clear of it on the whole way over to that side and back.
+      if (!isBeside(width)) continue;
+      const wider = needsRoom(width) ? Math.max(width, far) : width;
+      const longer = Math.max(until, to + gap + half);
+      grown ||= wider > width || longer > until;
+      [width, until] = [wider, longer];
     }
     if (width > most) return undefined;
   }
@@ -1261,11 +1533,11 @@ function closing({ speed = 0, box, wreck }: Obstacle, heading: number) {
 }
 
 /** The time (s) that a standing car needs for the first `distance` metres of its way. */
-function wayTime(path: readonly Stretch[], distance: number) {
+function wayTime(path: readonly Stretch[], distance: number, most = Infinity) {
   const acceleration = IDM.maxAcceleration;
   const limits = path.filter(({ start }) => start < distance).map(({ lane }) => lane.speed);
   // It speeds up until it has the lowest limit on this way, as in a street at walking pace.
-  const speed = Math.min(Math.sqrt(2 * acceleration * distance), ...limits);
+  const speed = Math.min(most, Math.sqrt(2 * acceleration * distance), ...limits);
   return distance / speed + speed / (2 * acceleration);
 }
 
@@ -1284,70 +1556,201 @@ function comesNear(pose: Pose, { x, z, radius, speed = 0, box, wreck }: Obstacle
   return wreck === true || nearer > -DRIVES_AWAY * distance || aside > OPPOSITE_REACH;
 }
 
-/** True when nobody is on the way beside the thing, and nothing comes towards it. */
-function wayFree(
+/** Who keeps a car from its way round a thing: one who comes towards it and can wait, or somebody else. */
+type Busy = "comes" | "stays";
+
+/** Who is on the way beside the thing or comes towards it; undefined while it is free. */
+function whoIsThere(
   car: TrafficCar,
   pose: Pose,
   path: readonly Stretch[],
-  { width, until }: { readonly width: number; readonly until: number },
+  way: Pass,
   placed: readonly Placed[],
   obstacles: readonly Obstacle[],
-) {
+): Busy | undefined {
+  const { width, until, slow } = way;
+  const band = bandOf(car, way);
   const half = halfLength(car);
   const end = until + half;
   const back = end + DODGE_RETURN * Math.abs(width);
+  let comes = false;
   for (const other of placed) {
     if (other.car === car) continue;
     const body = bodyOf(other.car, other.pose);
     const length = body.radius;
     const moving = other.car.speed >= STANDING;
+    // They have stood there for longer than this car: now it is their turn.
+    const isNext =
+      (width > 0 || slow) && other.car.blocked === 0 && (other.car.yields ?? 0) > (car.yields ?? 0);
     for (const at of onWay(path, body, width)) {
-      const beside = Math.abs(at.offset + width);
+      // A way that leads beyond them crosses theirs.
+      const crosses =
+        slow &&
+        at.offset * width < 0 &&
+        Math.abs(at.offset) > LANE_HALF_WIDTH &&
+        Math.abs(at.offset) < Math.abs(width);
+      const beside = crosses ? 0 : Math.abs(at.offset + width);
       const room = roomBeside(car, body, at.heading);
-      if (beside > (moving ? LANE_HALF_WIDTH + 1 : room)) continue;
+      if (beside > (moving ? band + 1 : room)) continue;
       const oncoming = Math.cos(other.pose.heading - at.heading) < 0;
       const apart = Math.abs(at.offset);
-      // The car that queues behind it follows it.
+      // The car that queues behind it follows it, and it follows one that drives on ahead.
       if (!oncoming && at.distance < 0 && apart < LANE_HALF_WIDTH) continue;
+      if (!oncoming && at.distance > 0 && other.car.speed >= FOLLOWED) continue;
       // On its own lane the car would meet it at this distance too, or on a narrow road closer
       // than a car is wide.
       if (oncoming && (beside >= apart || (!moving && apart < room))) continue;
-      const far = oncoming && moving ? Math.max(back, half + PASS_FREE_AHEAD) : back;
-      if (at.distance + length >= -half && at.distance - length <= far) return false;
+      // Whether the car touches one that stands beyond the end of a slow way shows its outline.
+      const behind = slow && !moving ? end : back;
+      const near = isNext ? back + 3 * RESERVE_AHEAD : behind;
+      const far = oncoming && moving ? Math.max(near, half + PASS_FREE_AHEAD) : near;
+      if (at.distance + length < -half || at.distance - length > far) continue;
+      // Who asks for the way while it is the turn of others would only hold them.
+      if (!oncoming || other.car.turn || other.car.stalled > 0 || isNext) return "stays";
+      comes = true;
     }
   }
   // Traffic stops for a passing car (RESERVE_AHEAD), but the player and the police may not. So they
   // must be farther away than they come in the time that the car needs to go round and back.
-  const time = wayTime(path, until) + (2 * Math.abs(width)) / SHIFT_SPEED;
-  return !obstacles.some((obstacle) => {
-    if (obstacle.owner === car.id) return false;
+  const most = slow && WIDE_SPEED;
+  const time = wayTime(path, until, most) + (2 * Math.abs(width)) / SHIFT_SPEED;
+  const stays = obstacles.some((obstacle) => {
+    if (obstacle.owner === car.id || obstacle.keeps === "asks") return false;
+    // Those cars count above.
+    if (obstacle.owner !== undefined && !obstacle.keeps) return false;
+    if (sameWay(obstacle, pose.heading)) return false;
     const pace = Math.abs(obstacle.speed ?? 0);
     if (width > 0 && pace >= STANDING && comesNear(pose, obstacle, back + pace * time)) return true;
     return onWay(path, obstacle, width).some(({ distance, offset, heading }) => {
-      const beside = Math.abs(offset + width) - LANE_HALF_WIDTH <= sideReach(obstacle, heading);
+      const room = band + sideReach(obstacle, heading);
+      // One that goes round a thing or turns round keeps all from its place to that end, also where this
+      // car comes back to its lane.
+      if (obstacle.keeps) {
+        const [from, to] = [Math.min(0, width) - room, Math.max(0, width) + room];
+        const isMine = -offset >= from && -offset <= to;
+        const at = placed.find((one) => one.car.id === obstacle.owner)?.pose ?? obstacle;
+        const [dx, dz] = [at.x - pose.x, at.z - pose.z];
+        const isAhead = dx * Math.sin(pose.heading) + dz * Math.cos(pose.heading) >= -half;
+        return isMine && isAhead && distance <= until + spareOf(car, way, false) + obstacle.radius;
+      }
+      const beside = Math.abs(offset + width) <= room;
       const speed = closing(obstacle, heading);
       const far = speed < STANDING ? end : Math.max(half + PASS_FREE_AHEAD, back + speed * time);
       return beside && distance + obstacle.radius >= -half && distance - obstacle.radius <= far;
     });
   });
+  return stays ? "stays" : comes ? "comes" : undefined;
 }
 
-/** True when the car runs into no wall, tree or parked car on its way beside the thing. */
-function wallsFree(
+/**
+ * REQ-028: the places of the car on such a way, at `most` m/s: over to the side before the thing, along
+ * it, and back. It moves sideways as fast as `steer` moves it, and turns as `carPose` turns it, so its
+ * outline here is the one that it has later. It is `lead` metres before the thing.
+ */
+function wayPoses(
+  car: TrafficCar,
   path: readonly Stretch[],
-  { width, until }: { readonly width: number; readonly until: number },
-  wall: TrafficInput["wall"],
-) {
-  if (!wall) return true;
-  for (let distance = 0; distance < until; distance += DODGE_STEP) {
-    const from = placeAhead(path, distance, width);
-    const to = placeAhead(path, Math.min(distance + DODGE_STEP, until), width);
-    // The short way round, also over north and on a turning place.
-    const turn = to.heading - from.heading;
-    const heading = from.heading + Math.atan2(Math.sin(turn), Math.cos(turn));
-    if (wall(from, { ...to, heading })) return false;
+  { width, until }: Pick<Pass, "width" | "until">,
+  lead: number,
+  most: number,
+): Pose[] {
+  const poses: Pose[] = [];
+  const front = Math.max(0, lead - SWEEP_LEAD);
+  let [at, shift, speed] = [0, car.shift, Math.min(car.speed, most)];
+  while (at < until || shift !== 0) {
+    speed = Math.min(most, speed + IDM.maxAcceleration * SWEEP_SECONDS);
+    const seconds = Math.min(SWEEP_SECONDS, SWEEP_WAY / speed);
+    const left = (at < until ? width : 0) - shift;
+    const move = Math.min(Math.abs(left), SHIFT_SPEED * seconds) * Math.sign(left);
+    // It does not pass the front of the thing before it is beside it.
+    const isOver = at >= front || Math.abs(left) <= Math.abs(move);
+    at = isOver ? at + speed * seconds : Math.min(front, at + speed * seconds);
+    shift = Math.abs(left) <= Math.abs(move) ? shift + left : shift + move;
+    const pose = placeAhead(path, at, shift);
+    const turn = move === 0 ? 0 : turnOf(car, SHIFT_SPEED * Math.sign(move), speed);
+    poses.push({ ...pose, heading: pose.heading + turn });
+    // Beside the thing and back on its lane it drives straight again.
+    if (turn !== 0 && Math.abs(left) <= Math.abs(move)) poses.push(pose);
   }
-  return true;
+  return poses;
+}
+
+/**
+ * The outlines on a way when the car creeps, so that it moves sideways nearly on the spot, and when nothing
+ * holds it up. What it really does is in between: somebody may stop it anywhere.
+ */
+const waysOver = (car: TrafficCar, path: readonly Stretch[], way: Pass, lead: number) =>
+  [SWEEP_CREEP, way.slow ? WIDE_SPEED : Infinity].map((most) =>
+    wayPoses(car, path, way, lead, Math.min(most, laneAheadSpeed(path))),
+  );
+
+const laneAheadSpeed = (path: readonly Stretch[]) =>
+  Math.min(...path.map(({ lane }) => lane.speed));
+
+/** How many of these outlines run into no wall, tree or parked car, up to the first one that does. */
+function wallsFree(
+  car: TrafficCar,
+  pose: Pose,
+  ways: readonly (readonly Pose[])[],
+  wall: TrafficInput["wall"],
+): number {
+  if (!wall) return ways.length;
+  const shut = ways.findIndex((poses) => {
+    let from = pose;
+    return poses.some((to) => {
+      const isHit = hitsWall(car, from, to, wall);
+      from = to;
+      return isHit;
+    });
+  });
+  return shut < 0 ? ways.length : shut;
+}
+
+/** True when a wall, a tree or a parked car stands in the way of the whole outline of the car. */
+function hitsWall(
+  car: TrafficCar,
+  from: Pose,
+  to: Pose,
+  wall: NonNullable<TrafficInput["wall"]>,
+  room = 0,
+): boolean {
+  // The short way round, also over north and on a turning place.
+  const turn = to.heading - from.heading;
+  const heading = from.heading + Math.atan2(Math.sin(turn), Math.cos(turn));
+  const { halfLength: long, halfWidth: wide, ...at } = boxAt(car, to);
+  const box = { ...at, heading, halfLength: long + room, halfWidth: wide + room };
+  return wall(from, box) !== undefined;
+}
+
+/**
+ * REQ-028: true when the car touches no wreck and nobody who stands on such a way. The band beside the
+ * lane does not tell that: the way leads across the other lane, and it may begin beside the thing. On one
+ * of its outlines is enough for things, as `steer` keeps it clear of them. Cars that wait must be clear of
+ * all: with one of them it would stand nose to nose for good.
+ */
+function sweepFree(
+  car: TrafficCar,
+  start: Pose,
+  ways: readonly (readonly Pose[])[],
+  boxes: readonly Beside[],
+  all: boolean,
+): boolean {
+  const from = boxAt(car, start);
+  // A car that queues behind it does not matter. To whom it is closer already it must not come closer.
+  const { x, z, heading } = start;
+  const ahead = (box: Box) => (box.x - x) * Math.sin(heading) + (box.z - z) * Math.cos(heading);
+  const near = boxes
+    .filter(({ box }) => !all || ahead(box) > -from.halfLength)
+    .map(({ box, room }) => ({
+      box,
+      room: isWithin(from, box, room) ? boxGap(from, box) - NEARER : room,
+    }));
+  const isFree = (poses: readonly Pose[]) =>
+    poses.every((pose) => {
+      const here = boxAt(car, pose);
+      return !near.some(({ box, room }) => isWithin(here, box, room));
+    });
+  return all ? ways.every(isFree) : ways.some(isFree);
 }
 
 /** The desired speed: the lane's limit, lowered early enough for slower lanes ahead. */
@@ -1359,6 +1762,14 @@ function desiredSpeed(path: readonly Stretch[]) {
   return desired;
 }
 
+/** How fast (m/s) a car drives at most on its way round something: slowest while it moves sideways. */
+function paceOf({ pass, s, shift }: TrafficCar) {
+  const most = pass?.slow ? WIDE_SPEED : Infinity;
+  if (!pass?.creeps) return most;
+  const left = shift === pass.width ? Math.max(0, pass.until - s) : 0;
+  return Math.min(most, Math.sqrt(SWEEP_CREEP ** 2 + 2 * ANTICIPATION * left));
+}
+
 interface Placed {
   readonly car: TrafficCar;
   readonly pose: Pose;
@@ -1366,22 +1777,66 @@ interface Placed {
 
 /**
  * Obstacles for the other cars: each passing car, and the end of the stretch of the
- * opposite lane it needs, so that oncoming cars stop before it.
+ * opposite lane it needs, so that oncoming cars stop before it. One that asks for its way has no more
+ * than that end.
  */
 function passObstacles(graph: RoadGraph, placed: readonly Placed[]): Obstacle[] {
   const obstacles: Obstacle[] = [];
-  for (const { car, pose } of placed) {
-    if (!car.pass && car.shift === 0) continue;
-    obstacles.push(bodyOf(car, pose));
-    // On the right side nobody comes towards it.
-    if (!car.pass || car.pass.width < 0 || car.s >= car.pass.until) continue;
-    const { width, until, onward } = car.pass;
-    const path = stretches(graph, car);
-    const ahead = until + halfLength(car) + RESERVE_AHEAD - car.s;
-    const { x, z } = placeAhead(onward ? path : path.slice(0, 1), ahead, width);
-    obstacles.push({ x, z, radius: 1, owner: car.id });
+  for (const one of placed) {
+    const { car, pose } = one;
+    const { asksWay, turn } = car;
+    // One that has broken down on a junction is also in the way of those on other links.
+    // The same counts for one that was hit beside its lane. It goes nowhere, so it needs no way.
+    if (hasBrokenDown(one)) {
+      if (car.shift !== 0 || turn || laneAt(graph, car.lane).junction) obstacles.push(asThing(one));
+      continue;
+    }
+    const pass = car.pass ?? asksWay;
+    if (!pass && !turn && car.shift === 0) continue;
+    if (!asksWay) obstacles.push(bodyOf(car, pose));
+    // REQ-028: nobody drives into the rest of its arc, or into the place where it arrives.
+    if (turn) obstacles.push(...arcOf(car, turn));
+    if (pass) obstacles.push(...endsOf(graph, car, pass, asksWay ? "asks" : "has"));
   }
   return obstacles;
+}
+
+/** The rest of the arc of a car that turns round, and the place where it arrives. */
+function arcOf({ id }: TrafficCar, turn: Turn): Obstacle[] {
+  const places: Obstacle[] = [];
+  const end = turnLength(turn);
+  for (let done = turn.done; done < end + ARC_STEP; done += ARC_STEP) {
+    const { x, z } = turnPose(turn, Math.min(done, end));
+    places.push({ x, z, radius: 2, owner: id, keeps: "has" });
+  }
+  return places;
+}
+
+/** How far (m) behind the end of its way a car keeps the other lane free, and half its own length. */
+const spareOf = (car: TrafficCar, { width, slow }: Pass, asks: boolean) =>
+  halfLength(car) + Math.max(RESERVE_AHEAD, asks || slow ? DODGE_RETURN * Math.abs(width) : 0);
+
+/** The end of the stretch of the opposite lane that a car needs for its way. */
+function endsOf(
+  graph: RoadGraph,
+  car: TrafficCar,
+  pass: Pass,
+  keeps: NonNullable<Obstacle["keeps"]>,
+): Obstacle[] {
+  const { width, until, onward, slow } = pass;
+  // On the right side of the lane nobody comes towards it, but on the ground beside it somebody may.
+  if (width < 0 && !slow) return [];
+  const path = stretches(graph, car);
+  // The end stays where it is until the car is back on its lane.
+  const ahead = Math.max(0, until + spareOf(car, pass, keeps === "asks") - car.s);
+  // A way that leads beyond the other lane needs that one, too.
+  const opposite = oppositeWidth(graph, car.lane, car.s) ?? Infinity;
+  // On a slow way others come round the thing from the other side: they leave it the place where it returns.
+  const shifts = [width, ...(opposite < width ? [opposite] : []), ...(slow ? [0] : [])];
+  return shifts.map((shift) => {
+    const { x, z, heading } = placeAhead(onward ? path : path.slice(0, 1), ahead, shift);
+    return { x, z, radius: 1, owner: car.id, keeps, bound: heading };
+  });
 }
 
 /** What limits a car's speed this step. */
@@ -1391,97 +1846,407 @@ interface Limit {
   readonly obstacle?: Obstacle | undefined;
   /** With an obstacle: the bumper gap to the red light ahead; Infinity without one. */
   readonly red?: number;
+  /** At a stop line: the car that keeps this one there. */
+  readonly by?: TrafficCar | undefined;
 }
 
-/** Starts a pass of a stalled car when the opposite lane allows it. */
-function passCar(
-  graph: RoadGraph,
-  car: TrafficCar,
-  blocker: TrafficCar,
-  placed: readonly Placed[],
-  obstacles: readonly Obstacle[],
-) {
-  const width = oppositeWidth(graph, car.lane, car.s);
-  if (width === undefined || width < SIDE_CLEAR || blocker.lane !== car.lane) return;
-  const until = blocker.s + halfLength(blocker) + PASS_GAP + halfLength(car);
-  if (until + RETURN_ROOM > laneAt(graph, car.lane).length) return;
-  if (!oppositeFree(car, carPose(graph, car), width, placed, obstacles)) return;
-  car.pass = { width, until };
+/** All that a car knows of its surroundings in this step. */
+interface Scene {
+  readonly graph: RoadGraph;
+  readonly path: readonly Stretch[];
+  readonly placed: readonly Placed[];
+  readonly obstacles: Obstacle[];
+  readonly input: TrafficInput;
+}
+
+/** The car goes round the thing, somebody keeps it from doing so, or there is no way round. */
+type Outcome = "goes" | "waits" | "shut";
+
+const hasBrokenDown = ({ car }: Placed) => car.stalled > 0;
+/** A car that has broken down stands on the lane of another one when it heads less than 60 degrees aside. */
+const SAME_WAY = 0.5;
+/** A car whose driver is out or that has just been hit: one goes round it as round a wreck. */
+const asThing = ({ car, pose }: Placed): Obstacle => ({ ...bodyOf(car, pose), wreck: true });
+
+/** The rectangle of a thing or a person; one without a box, such as the driver beside a wreck, is a square. */
+function solidBox({ x, z, radius, box }: Obstacle): Box {
+  return { x, z, ...(box ?? { heading: 0, halfLength: radius, halfWidth: radius }) };
 }
 
 /**
- * REQ-059: starts to go round a standing thing on the smaller side that is free, also near the end
- * of a lane and on a junction. Where the car would come back to its lane only behind a stop line,
- * it must be its turn there, and it claims the junction.
+ * The ways round a thing, the best one first: over the road, and then, where the ground is known, close
+ * to the thing or over the ground beside the road (REQ-028).
  */
-function goRound(
-  graph: RoadGraph,
+function waysRound(
+  { graph, path, placed, obstacles, input }: Scene,
   car: TrafficCar,
+  pose: Pose,
   blocking: Obstacle,
-  path: readonly Stretch[],
-  placed: readonly Placed[],
-  obstacles: readonly Obstacle[],
-  input: TrafficInput,
-) {
+  lead: number,
+  wide: boolean,
+): Pass[] {
+  const broken = placed.filter((one) => hasBrokenDown(one) && one.car.id !== blocking.owner);
+  const lying = obstacles.filter((one) => one !== blocking && canGoRound(one));
+  const thingsOf = (some: readonly Placed[]) => [blocking, ...lying, ...some.map(asThing)];
+  // One that stands on the other lane may leave room enough on the road.
+  const onLane = broken.filter((one) => Math.cos(one.pose.heading - pose.heading) > SAME_WAY);
   const half = halfLength(car);
-  const things = obstacles.filter(canGoRound);
-  const others = obstacles.filter((obstacle) => !canGoRound(obstacle));
-  const pose = carPose(graph, car);
+  const least = lead + half + 2 * blocking.radius;
   const opposite = oppositeWidth(graph, car.lane, car.s);
+  const waysOf = (
+    left: number,
+    right: number,
+    things: readonly Obstacle[],
+    how: Pick<Pass, "slow"> = {},
+  ) => {
+    const band = bandOf(car, how);
+    const gap = how.slow ? SLOW_GAP : PASS_GAP;
+    return [
+      wayRound(path, blocking, things, { side: 1, most: left, half, band, gap, least }),
+      wayRound(path, blocking, things, { side: -1, most: right, half, band, gap, least }),
+    ]
+      .flatMap((way) => (way ? [{ ...way, ...how, onward: true as const }] : []))
+      .sort((a, b) => Math.abs(a.width) - Math.abs(b.width));
+  };
   const left = opposite === undefined ? DODGE_ROOM : Math.max(DODGE_LEFT, opposite + DODGE_ROOM);
-  const ways = [
-    wayRound(path, blocking, things, { side: 1, most: left, half }),
-    wayRound(path, blocking, things, { side: -1, most: DODGE_ROOM, half }),
-  ]
-    .filter((way) => way !== undefined)
-    .sort((a, b) => Math.abs(a.width) - Math.abs(b.width));
-  const way = ways.find(
-    (one) => wayFree(car, pose, path, one, placed, others) && wallsFree(path, one, input.wall),
+  const ways: Pass[] = waysOf(left, DODGE_ROOM, thingsOf(onLane));
+  if (!wide || !input.wall) return ways;
+  const slow = waysOf(WIDE_ROOM, WIDE_ROOM, thingsOf(broken), { slow: true });
+  // On a bend a car needs a little more room than the lanes tell.
+  const wider = MORE_WAY.flatMap((on) =>
+    MORE_ROOM.flatMap((more) =>
+      slow.map(({ width, until, ...way }) => ({
+        ...way,
+        width: width + (width < 0 ? -more : more),
+        until: until + on,
+      })),
+    ),
   );
-  if (!way) return;
-  const cars = placed.map((one) => one.car);
-  let claim = car.reserved;
-  for (const { index, lane, start } of path) {
-    const line = start + lane.length;
-    const over = way.until > line - half - STOP_GAP;
-    if (lane.junction || lane.next.length === 0 || !over || lane.node === car.reserved) continue;
-    if (mustStop(graph, cars, car, index, line, input.trafficLightState)) return;
-    claim = lane.node;
-  }
-  car.reserved = claim;
-  car.pass = { width: way.width, until: car.s + way.until, onward: true };
+  return [...ways, ...wider.filter(({ width }) => Math.abs(width) <= WIDE_ROOM)];
 }
 
-/** The REQ-028 reactions after the driving step: pass, and the state shown. */
-function react(
-  graph: RoadGraph,
+/** What this car remembers of the walls: nothing at a new place, and nothing older than 5 s. */
+function wallsAt(car: TrafficCar): Walls {
+  const place = `${car.lane} ${car.s.toFixed(1)} ${car.shift.toFixed(1)}`;
+  if (car.walls?.place !== place || car.walls.looks === 0)
+    car.walls = { place, ways: new Map(), looks: WALL_LOOKS };
+  car.walls.looks -= 1;
+  return car.walls;
+}
+
+/** A box that a way must keep clear of, with so much room (m). */
+interface Beside {
+  readonly box: Box;
+  readonly room: number;
+}
+
+/**
+ * A car that stands beside the way. On a road so narrow that two cars do not have their width on their own
+ * lanes, it may come as near as it does there, but not nearer.
+ */
+function standsBeside(
   car: TrafficCar,
-  limit: Limit,
   path: readonly Stretch[],
-  placed: readonly Placed[],
-  obstacles: readonly Obstacle[],
-  dt: number,
-  input: TrafficInput,
-) {
-  const standing = car.speed < STANDING && limit.gap <= BLOCK_REACH;
-  const obstacle = standing ? limit.obstacle : undefined;
-  // A player at a red light waits as everybody does; nobody goes round them.
-  const parked =
-    obstacle?.player === true &&
-    obstacle.box !== undefined &&
-    Math.abs(obstacle.speed ?? 0) < STANDING &&
-    (limit.red as number) - limit.gap - 2 * obstacle.radius > LIGHT_REACH;
-  const thrown = obstacle?.wreck === true && Math.abs(obstacle.speed ?? 0) < STANDING;
-  const wreck = standing && ((limit.leader?.stalled ?? 0) > 0 || thrown);
-  car.blocked = parked || wreck ? car.blocked + dt : 0;
-  if (!car.pass && car.blocked > BLOCKED_PASS_SECONDS) {
-    if (limit.leader) passCar(graph, car, limit.leader, placed, obstacles);
-    else goRound(graph, car, obstacle as Obstacle, path, placed, obstacles, input);
+  { car: other, pose }: Placed,
+): Beside {
+  const box = boxAt(other, pose);
+  const body = bodyOf(other, pose);
+  const isOnLane = other.shift === 0 && !other.turn;
+  const least = (isOnLane ? onWay(path, body, 0) : [])
+    .filter(({ heading }) => Math.cos(pose.heading - heading) < 0)
+    .map(({ offset, heading }) => Math.abs(offset) - roomBeside(car, body, heading) - TOUCH_ROOM);
+  return { box, room: Math.min(SWEEP_ROOM, ...least) };
+}
+
+/**
+ * REQ-059: starts to go round a standing thing on the first way that is free, also near the end of a
+ * lane and on a junction. Where the car would come back to its lane only behind a stop line, it must be
+ * its turn there, and it claims the junction.
+ */
+function goRound(
+  scene: Scene,
+  car: TrafficCar,
+  blocking: Obstacle,
+  gap: number,
+  wide: boolean,
+): Outcome {
+  const { graph, path, placed, obstacles, input } = scene;
+  const others = obstacles.filter((one) => !canGoRound(one));
+  const pose = carPose(graph, car);
+  // Those who wait beside it drive on some time; what lies there does not.
+  const waiting: Beside[] = [];
+  const lying: Beside[] = [];
+  for (const one of placed)
+    if (one.car !== car && one.car.speed < STANDING)
+      (hasBrokenDown(one) ? lying : waiting).push(standsBeside(car, path, one));
+  for (const one of obstacles)
+    if (canGoRound(one)) lying.push({ box: solidBox(one), room: SWEEP_ROOM });
+    else if (isPerson(one) && Math.hypot(one.x - pose.x, one.z - pose.z) < PEOPLE_NEAR)
+      waiting.push({ box: solidBox(one), room: SWEEP_ROOM });
+  let outcome: Outcome = "shut";
+  const openOf = (ways: readonly (readonly Pose[])[]) => wallsFree(car, pose, ways, input.wall);
+  const walls = wallsAt(car);
+  let asked = 0;
+  car.asksWay = undefined;
+  for (const way of waysRound(scene, car, pose, blocking, gap, wide)) {
+    const key = `${way.width.toFixed(1)} ${way.until.toFixed(1)}`;
+    const both = waysOver(car, path, way, gap);
+    let open = walls.ways.get(key);
+    if (open === undefined) {
+      if (asked === NEW_WAYS) {
+        // It does not know yet whether the street is closed.
+        outcome = "waits";
+        break;
+      }
+      asked += 1;
+      open = openOf(both);
+      walls.ways.set(key, open);
+    }
+    const ways = both.slice(0, open);
+    if (!sweepFree(car, pose, ways, lying, false)) continue;
+    const creeps = open < both.length && { creeps: true as const };
+    const pass = { ...way, ...creeps, until: car.s + way.until };
+    const isFree = sweepFree(car, pose, ways, waiting, true);
+    const busy = whoIsThere(car, pose, path, way, placed, others) ?? (isFree ? undefined : "comes");
+    outcome = "waits";
+    if (busy === "comes" && (way.width > 0 || way.slow) && car.blocked > ASK_WAY)
+      car.asksWay ??= pass;
+    if (busy) continue;
+    // A gate may have closed since, so the car looks once more before it goes.
+    if (openOf(ways) < open || !claimsWay(scene, car, way.until)) continue;
+    car.pass = pass;
+    car.held = 0;
+    car.asksWay = undefined;
+    // The next car that looks in this step sees it already.
+    obstacles.push(...endsOf(graph, car, pass, "has"));
+    return "goes";
   }
-  if (car.pass) car.state = "pass";
+  return outcome;
+}
+
+/**
+ * Claims the junction that the car crosses before it comes back to its lane so far ahead, and with it
+ * those that short links lead to. A junction behind a street where it can stand has its own turn. False
+ * before its turn: then it claims nothing.
+ */
+function claimsWay({ graph, path, placed, input }: Scene, car: TrafficCar, until: number): boolean {
+  const { trafficLightState } = input;
+  const first = path.find(({ lane }) => !lane.junction && lane.next.length > 0);
+  if (!first) return true;
+  const { index, lane, start } = first;
+  const line = start + lane.length;
+  if (until <= line - halfLength(car) - STOP_GAP || holds(graph, car, lane.node)) return true;
+  // The way leads round who has broken down.
+  const cars = placed.filter((one) => !hasBrokenDown(one)).map((one) => one.car);
+  if (mustStop(graph, cars, car, index, line, trafficLightState)) return false;
+  car.byLight ||= lightFor(graph, car, index, trafficLightState) !== "off";
+  car.reserved = lane.node;
+  return true;
+}
+
+/** True for one that stands before a thing for long: it is too big for any way, so others go round it, too. */
+const findsNoWay = ({ blocked, pass, asksWay }: TrafficCar) =>
+  blocked > NO_GAP && !pass && !asksWay;
+
+/** The standing thing that limits the car: a wreck, a car that has broken down, the player's parked one. */
+function thingAhead(limit: Limit, placed: readonly Placed[]) {
+  const { leader, by, obstacle, gap, red } = limit;
+  // One on the junction behind the stop line counts, too.
+  const next = leader ?? by;
+  if (next) {
+    const found = placed.find((one) => one.car === next) as Placed;
+    return hasBrokenDown(found) || findsNoWay(next) ? asThing(found) : undefined;
+  }
+  if (!obstacle || !canGoRound(obstacle)) return undefined;
+  // A player at a red light waits as everybody does; nobody goes round them.
+  const waits = (red as number) - gap - 2 * obstacle.radius <= LIGHT_REACH;
+  return obstacle.wreck || !waits ? obstacle : undefined;
+}
+
+/**
+ * REQ-028: before a thing the car goes round it. The first one stands a moment before it does, as the
+ * thing may drive on; those who know of it look at once. Where nobody gets through, the street is closed.
+ * Returns true when it has looked.
+ */
+function getPast(scene: Scene, car: TrafficCar, limit: Limit, thing: Obstacle): boolean {
+  const { blockages } = scene.input;
+  const waited = car.blocked > BLOCKED_PASS_SECONDS;
+  if (waited) blockages?.know(thing);
+  const known = blockages?.isKnown(thing) === true;
+  if (!waited && !(known && limit.gap <= PLAN_REACH)) return false;
+  const wide = known || car.blocked > WIDE_AFTER;
+  const at = meets(scene.path, car, thing);
+  const outcome = goRound(scene, car, thing, at?.gap ?? (car.against ? 0 : limit.gap), wide);
+  const isShut = outcome === "shut" ? wide : outcome === "waits" && car.blocked > NO_GAP;
+  // What a bus cannot pass, a car may. But nobody gets past a bus that has stood there for long.
+  const holdsAll = !car.trail || car.blocked > NO_GAP;
+  if (isShut && holdsAll && at) blockages?.close(thing, at.index, at.hit.s);
+  return true;
+}
+
+/** How far (m) the car still gets on its lane; Infinity while nothing closes it. */
+const roadLeft = (car: TrafficCar, { blockages }: TrafficInput) =>
+  blockages?.any ? blockages.roadLeft(car.lane, car.s) : Infinity;
+
+/** True when the car touches nobody and nothing between two places (m) of its turn. */
+function turnFree(
+  car: TrafficCar,
+  turn: Turn,
+  from: number,
+  to: number,
+  { placed, obstacles }: Pick<Scene, "placed" | "obstacles">,
+) {
+  const reach = 2 * turn.radius + 2 * halfLength(car);
+  const isNear = ({ x, z }: Pick<Pose, "x" | "z">, more: number) =>
+    Math.hypot(x - turn.from.x, z - turn.from.z) < reach + more;
+  const boxes = placed.flatMap((one) =>
+    one.car !== car && isNear(one.pose, halfLength(one.car)) ? [boxAt(one.car, one.pose)] : [],
+  );
+  const round: Obstacle[] = [];
+  for (const one of obstacles) {
+    if (one.owner !== undefined || !isNear(one, one.radius)) continue;
+    if (one.box) boxes.push({ x: one.x, z: one.z, ...one.box });
+    else round.push(one);
+  }
+  for (let done = from; ; done = Math.min(to, done + TURN_STEP)) {
+    const here = boxAt(car, turnPose(turn, done));
+    if (boxes.some((box) => boxGap(here, box) < TURN_ROOM)) return false;
+    if (round.some(({ x, z, radius }) => circleOutOfBox(x, z, radius + TURN_ROOM, here)))
+      return false;
+    if (done >= to) return true;
+  }
+}
+
+/** True when somebody drives up to the turning car who could not stop before it. */
+function somebodyComes(car: TrafficCar, pose: Pose, turn: Turn, { placed, obstacles }: Scene) {
+  const near = 2 * turn.radius + 2 * halfLength(car);
+  const comes = placed.some(({ car: other, pose: at }) => {
+    if (other === car) return false;
+    const [dx, dz] = [pose.x - at.x, pose.z - at.z];
+    const distance = Math.hypot(dx, dz) - halfLength(other) - halfLength(car);
+    // Two that turn at the same time would meet, and so would one that goes round a thing there.
+    const left = other.pass ? Math.max(0, other.pass.until - other.s) : 0;
+    if (other.turn ?? other.pass) return distance < near + left;
+    if (other.speed < STANDING || dx * Math.sin(at.heading) + dz * Math.cos(at.heading) < 0)
+      return false;
+    return distance < other.speed ** 2 / (2 * YIELD_BRAKING) + TURN_CLEAR;
+  });
+  const time = turnLength(turn) / TURN_SPEED;
+  return (
+    comes ||
+    obstacles.some(({ speed = 0, ...one }) => {
+      const pace = Math.abs(speed);
+      return pace >= STANDING && comesNear(pose, { ...one, speed }, near + pace * time);
+    })
+  );
+}
+
+/** REQ-028: starts to turn round where the street ahead is closed and the other lane is free. */
+function turnRound(scene: Scene, car: TrafficCar, pose: Pose) {
+  const { graph, input } = scene;
+  const { wall } = input;
+  const beside = oppositeOf(graph, car.lane, car.s);
+  if (car.trail || !beside || beside.width < TURN_WIDTH) return;
+  const { lane } = beside;
+  const other = laneAt(graph, lane);
+  const turns = TURN_BACKS.flatMap((back): Turn[] => {
+    const { heading } = pose;
+    const from = {
+      ...{ x: pose.x - back * Math.sin(heading), z: pose.z - back * Math.cos(heading), heading },
+    };
+    const { s } = nearestOnLane(other, from.x, from.z);
+    const isOpen = input.blockages?.roadLeft(lane, s) === Infinity;
+    if (other.length - s < TURN_ONWARDS || !isOpen) return [];
+    const to = lanePose(other, s);
+    return TURN_RADII.map((radius) => ({ lane, s, back, from, to, radius, done: 0 }));
+  });
+  const isFree = (turn: Turn) => {
+    const end = turnLength(turn);
+    if (!turnFree(car, turn, 0, end, scene) || somebodyComes(car, pose, turn, scene)) return false;
+    for (let done = 0; done < end; done += TURN_STEP)
+      if (
+        wall &&
+        hitsWall(car, turnPose(turn, done), turnPose(turn, done + TURN_STEP), wall, TURN_ROOM)
+      )
+        return false;
+    return true;
+  };
+  car.turn = turns.find(isFree);
+  if (car.turn) scene.obstacles.push(...arcOf(car, car.turn));
+}
+
+/** One step of a car that turns round. It waits for whoever is in its way. */
+function stepTurn(scene: Scene, car: TrafficCar, turn: Turn, dt: number) {
+  const { graph, input } = scene;
+  const end = turnLength(turn);
+  const free = turnFree(car, turn, turn.done, Math.min(end, turn.done + TURN_LOOK), scene);
+  car.state = "turn";
+  car.speed = free ? TURN_SPEED : 0;
+  car.jammed = free ? 0 : (car.jammed ?? 0) + dt;
+  turn.done += car.speed * dt;
+  if (turn.done < end) return;
+  car.turn = undefined;
+  car.came = undefined;
+  car.lane = turn.lane;
+  car.s = turn.s;
+  car.route = [];
+  car.waited = 0;
+  endClaim(car);
+  extendRoute(graph, car, input.pick, undefined, input.blockages);
+}
+
+/** REQ-028: another way at the last junction before a closed street, unless the car is about to cross it. */
+function reroute(graph: RoadGraph, car: TrafficCar, { pick, longWays, blockages }: TrafficInput) {
+  if (!blockages?.any) return;
+  const lanes = [car.lane, ...car.route];
+  const at = lanes.findIndex(
+    (index, k) => k > 0 && blockages.isShut(index) && !blockages.isShut(lanes[k - 1] as number),
+  );
+  if (at < 0) return;
+  const last = laneAt(graph, lanes[at - 1] as number);
+  const long = longWays?.get(car.variant);
+  const waits = car.speed < STANDING;
+  if (last.junction || (holds(graph, car, last.node) && !waits)) return;
+  if (blockages.isShut(waysOn(graph, car, last, long, blockages)[0] as number)) return;
+  if (car.reserved === last.node) endClaim(car);
+  car.route.length = at - 1;
+  extendRoute(graph, car, pick, long, blockages);
+}
+
+/** The REQ-028 reactions after the driving step: pass, turn round, and the state shown. */
+function react(scene: Scene, car: TrafficCar, pose: Pose, limit: Limit, dt: number) {
+  const { leader: next, obstacle, gap, by } = limit;
+  const near = gap <= BLOCK_REACH || car.against !== undefined;
+  const standing = car.speed < STANDING && near;
+  const thing = car.against ?? thingAhead(limit, scene.placed);
+  // Who walks by in between does not start the time again.
+  const holds = standing && obstacle && isPerson(obstacle);
+  car.blocked = standing && thing ? car.blocked + dt : holds ? car.blocked : 0;
+  // It waits for one that goes round the thing, or for the way that this one needs.
+  const yields = standing && obstacle?.owner !== undefined;
+  const queues = (standing && (next?.jammed ?? 0) > 0) || (by?.jammed ?? 0) > 0;
+  const inJam = car.speed < STANDING && (car.blocked > 0 || yields || queues);
+  car.jammed = inJam ? (car.jammed ?? 0) + dt : 0;
+  // It keeps its turn until it is really on its way.
+  if (inJam) car.yields = (car.yields ?? 0) + dt;
+  else if (car.speed > FOLLOWED) car.yields = 0;
+  if (!thing) car.asksWay = undefined;
+  car.looks = Math.max(0, (car.looks ?? 0) - dt);
+  // One that stands beside a thing and gets no farther looks for another way.
+  const stuck = car.blocked > BLOCKED_PASS_SECONDS;
+  if (car.looks === 0 && (!car.pass || stuck)) {
+    const looked = thing && getPast(scene, car, limit, thing);
+    // It slows down first, or it would lose its speed in one step.
+    const isSlow = car.speed <= TURN_APPROACH + STANDING;
+    const turns = !car.pass && isSlow && roadLeft(car, scene.input) < TURN_REACH;
+    if (turns) turnRound(scene, car, pose);
+    if (looked || turns) car.looks = 1 / LOOKS;
+  }
+  if (car.turn) car.state = "turn";
+  else if (car.pass) car.state = "pass";
   else if (car.honking > 0) car.state = "honk";
   else if (standing) car.state = "wait";
-  else if (limit.leader && limit.gap <= FOLLOW_REACH) car.state = "follow";
+  else if (next && gap <= FOLLOW_REACH) car.state = "follow";
   else car.state = "drive";
 }
 
@@ -1497,16 +2262,88 @@ function askForTurn(car: TrafficCar, { gap, obstacle }: Limit, dt: number) {
   car.asks = yielded > ASK_SECONDS && obstacle?.crosses !== false;
 }
 
-/** Moves the car sideways towards the opposite lane while it passes, and back after. */
-function steer(car: TrafficCar, dt: number) {
+/** REQ-028: to whom or what the car would come closer than `room` with this change, and nearer than now. */
+function touched(
+  { graph, placed, obstacles }: Pick<Scene, "graph" | "placed" | "obstacles">,
+  car: TrafficCar,
+  pose: Pose,
+  change: Partial<TrafficCar>,
+  room: number,
+): Obstacle | undefined {
+  const now = boxAt(car, pose);
+  const then = boxAt(car, carPose(graph, { ...car, ...change }));
+  const isNearer = (box: Box) =>
+    isWithin(then, box, room) && boxGap(then, box) < boxGap(now, box) - NEARER;
+  // Some lanes are closer than two cars are wide. There it may come as near as it does on its own lane.
+  const isUsual = (other: TrafficCar, box: Box) => {
+    if (
+      Math.abs(car.shift) > TOUCH_ROOM ||
+      other.shift !== 0 ||
+      other.turn ||
+      [car.lane, ...car.route].includes(other.lane)
+    )
+      return false;
+    const onLane = boxAt(car, carPose(graph, { ...car, ...change, shift: 0, drift: 0 }));
+    return boxGap(then, box) > boxGap(onLane, box) - TOUCH_ROOM;
+  };
+  const beside = placed.find(({ car: other, pose: { x, z } }) => {
+    const far = halfLength(car) + halfLength(other) + FAR_APART;
+    if (other === car || (x - pose.x) ** 2 + (z - pose.z) ** 2 > far * far) return false;
+    // Where it is now: in this step it may have come nearer already.
+    const box = boxAt(other, carPose(graph, other));
+    return isNearer(box) && !isUsual(other, box);
+  });
+  return beside
+    ? asThing(beside)
+    : obstacles.find((one) => canGoRound(one) && one.owner !== car.id && isNearer(solidBox(one)));
+}
+
+const isBesideLane = ({ car }: Placed) => car.shift !== 0 || car.turn !== undefined;
+
+/**
+ * Moves the car sideways towards the opposite lane while it passes, and back after. Returns how far (m)
+ * it drives on: not into somebody who stands on its way beside the lane (REQ-028).
+ */
+function steer(
+  scene: Pick<Scene, "graph" | "placed" | "obstacles">,
+  car: TrafficCar,
+  pose: Pose,
+  travel: number,
+  dt: number,
+): number {
   const pass = car.pass;
   const target = pass && car.s < pass.until ? pass.width : 0;
   const step = SHIFT_SPEED * dt;
-  const next =
+  const wish =
     target > car.shift ? Math.min(target, car.shift + step) : Math.max(target, car.shift - step);
-  car.drift = dt > 0 ? (next - car.shift) / dt : 0;
-  car.shift = next;
-  if (pass && target === 0 && next === 0) car.pass = undefined;
+  const drift = dt > 0 ? (wish - car.shift) / dt : 0;
+  const s = car.s + travel;
+  if (!pass) {
+    car.drift = drift;
+    car.shift = wish;
+    // One that stands beside its lane, on its way round a thing, may reach over the way of this one.
+    if (travel === 0 || !scene.placed.some(isBesideLane)) return travel;
+    const meets = { ...scene, placed: scene.placed.filter(isBesideLane), obstacles: [] };
+    if (!touched(meets, car, pose, { s }, -SCRAPE)) return travel;
+    car.speed = 0;
+    return 0;
+  }
+  const aside = { shift: wish, drift };
+  const isStraight = drift === 0 && car.drift === 0;
+  const isAsideFree = isStraight || !touched(scene, car, pose, aside, TOUCH_ROOM);
+  // It goes on to the side, or straight on, or as it is while there is no room to turn straight.
+  const on = [...(isAsideFree ? [aside] : []), { drift: 0 }, {}].find(
+    (change) => !touched(scene, car, pose, { ...change, s }, -SCRAPE),
+  );
+  const goesOn = on !== undefined;
+  Object.assign(car, on ?? (isAsideFree ? aside : {}));
+  car.held = goesOn || travel === 0 ? 0 : (car.held ?? 0) + dt;
+  if (!goesOn) car.speed = 0;
+  // It would stand there for good: it looks for another way round whoever holds it.
+  car.against = car.held > GIVE_UP ? touched(scene, car, pose, { s }, -SCRAPE) : undefined;
+  // A way straight on ends where it leads to, not where it begins.
+  if (car.s >= pass.until && car.shift === 0 && car.drift === 0) car.pass = undefined;
+  return goesOn ? travel : 0;
 }
 
 /** REQ-078: what a driver sees on the way ahead; distances (m) count from the front bumper. */
@@ -1519,7 +2356,7 @@ export interface ViewAhead {
         readonly heading: number;
         /**
          * Metres from the lane centre there to the middle of the road, or to the edge of the lane.
-         * The first question on a lane looks at all lanes, so ask only when it matters.
+         * The first question at a place looks at all lanes, so ask only when it matters.
          */
         readonly half: () => number;
       }
@@ -1535,7 +2372,8 @@ function meets(path: readonly Stretch[], car: TrafficCar, thing: Obstacle) {
   for (const { index, lane, bounds, start } of path) {
     if (clearOf(bounds, thing, car.shift)) continue;
     const hit = nearestOnLane(lane, thing.x, thing.z);
-    if (start + hit.s <= 0 || !inTheWay(lane, hit, thing, car.shift)) continue;
+    if (start + hit.s <= 0 || isBeyond(lane, hit.s, thing)) continue;
+    if (!inTheWay(lane, hit, thing, car.shift)) continue;
     return { index, lane, hit, gap: start + hit.s - halfLength(car) - thing.radius };
   }
   return undefined;
@@ -1568,7 +2406,7 @@ export function viewAhead(
     thing: met && {
       ...{ gap: met.gap, offset: met.hit.offset, heading: lanePose(met.lane, met.hit.s).heading },
       half: () => {
-        const width = oppositeWidth(graph, met.index, met.hit.s, seenWidths) ?? Infinity;
+        const width = oppositeWidth(graph, met.index, met.hit.s) ?? Infinity;
         return Math.min(LANE_HALF_WIDTH, width / 2);
       },
     },
@@ -1604,7 +2442,7 @@ function moveOn(
   graph: RoadGraph,
   car: TrafficCar,
   travel: number,
-  { pick, longWays }: Pick<TrafficInput, "pick" | "longWays">,
+  { pick, longWays, blockages }: Pick<TrafficInput, "pick" | "longWays" | "blockages">,
 ): boolean {
   car.s += travel;
   let lane = laneAt(graph, car.lane);
@@ -1615,6 +2453,7 @@ function moveOn(
     // The pass of a car ends with the lane: the car turns back at once.
     if (car.pass) car.pass.until = car.pass.onward ? car.pass.until - lane.length : -Infinity;
     car.trail?.push(car.lane);
+    car.came = car.lane;
     car.lane = next;
     car.waited = 0;
     lane = laneAt(graph, next);
@@ -1623,7 +2462,7 @@ function moveOn(
     if (clear && !car.trail && lane.node !== car.reserved) endClaim(car);
   }
   if (car.trail) pullRear(graph, car, car.trail);
-  extendRoute(graph, car, pick, longWays?.get(car.variant));
+  extendRoute(graph, car, pick, longWays?.get(car.variant), blockages);
   return true;
 }
 
@@ -1636,8 +2475,15 @@ export function stepTraffic(
 ): TrafficCar[] {
   const placed = cars.map((car) => ({ car, pose: carPose(graph, car) }));
   const passing = passObstacles(graph, placed);
-  const obstacles = passing.length > 0 ? [...input.obstacles, ...passing] : input.obstacles;
+  const obstacles = [...input.obstacles, ...passing];
   grid.fill(obstacles);
+  input.blockages?.see(
+    () => [
+      ...obstacles.filter(canGoRound),
+      ...placed.filter(hasBrokenDown).map(({ pose }) => pose),
+    ],
+    dt,
+  );
   const onFoot = input.obstacles.filter(({ player, box }) => player === true && !box);
   const kept: TrafficCar[] = [];
   for (const [index, car] of cars.entries()) {
@@ -1651,6 +2497,11 @@ export function stepTraffic(
     }
     // The car has not moved yet in this step, so its pose is the one placed above.
     const { pose } = placed[index] as Placed;
+    if (car.turn) {
+      stepTurn({ graph, path: [], placed, obstacles, input }, car, car.turn, dt);
+      kept.push(car);
+      continue;
+    }
     const beat = input.beat?.(car, pose) ?? 1;
     if (beat === 0) {
       if (moveOn(graph, car, car.speed * dt, input)) kept.push(car);
@@ -1658,6 +2509,7 @@ export function stepTraffic(
     }
     /** The time (s) for which the car decides now. */
     const time = beat * dt;
+    reroute(graph, car, input);
     const path = stretches(graph, car);
     const ahead = leader(graph, cars, car, path);
     let limit: Limit = ahead.car ? { gap: ahead.gap, leader: ahead.car } : { gap: Infinity };
@@ -1667,18 +2519,28 @@ export function stepTraffic(
     let waitsFor = ahead.car?.id;
     const blocked = obstacleGap(car, pose, path, obstacles, Math.min(limit.gap, stop));
     if (stop < limit.gap && stop <= blocked.gap) {
-      limit = { gap: stop };
+      limit = { gap: stop, by: hold.by };
       closing = car.speed;
       waitsFor = hold.by?.id;
     } else if (blocked.gap < limit.gap) {
       limit = { gap: blocked.gap, obstacle: blocked.obstacle, red: hold.by ? Infinity : stop };
       closing = car.speed;
-      waitsFor = undefined;
+      // One on its way round a thing may wait for this one at its stop line.
+      waitsFor = blocked.obstacle?.owner;
     }
     // Who is beside the way behind the place where the car stops does not matter.
     const slow = blocked.beside < limit.gap ? speedBefore(blocked.beside) : Infinity;
-    const desired = Math.min(desiredSpeed(path), slow);
-    const acceleration = idmAcceleration(car.speed, desired, limit.gap, closing, IDM);
+    const creeps = paceOf(car);
+    const turns = roadLeft(car, input) < TURN_REACH && !car.pass ? TURN_APPROACH : Infinity;
+    const desired = Math.min(desiredSpeed(path), slow, creeps, turns);
+    // People sit on a blanket: a car stops right before it, as before (REQ-028).
+    const steers =
+      !car.pass &&
+      input.blockages &&
+      !limit.obstacle?.stopAtContact &&
+      thingAhead(limit, placed) !== undefined;
+    const gap = steers ? Math.max(STEER_LEAST, limit.gap - STEER_ROOM) : limit.gap;
+    const acceleration = idmAcceleration(car.speed, desired, gap, closing, IDM);
     car.speed = Math.max(0, car.speed + acceleration * time);
     const travel = Math.min(car.speed * dt, blocked.contactGap);
     if (travel === blocked.contactGap) car.speed = 0;
@@ -1691,9 +2553,9 @@ export function stepTraffic(
     const held = car.speed < STANDING && waitsFor !== undefined;
     car.waitsFor = held ? waitsFor : undefined;
     car.stood = held ? car.stood + time : 0;
-    react(graph, car, limit, path, placed, obstacles, time, input);
-    steer(car, dt);
-    if (moveOn(graph, car, travel, input)) kept.push(car);
+    react({ graph, path, placed, obstacles, input }, car, pose, limit, time);
+    const way = steer({ graph, placed, obstacles }, car, pose, travel, dt);
+    if (moveOn(graph, car, way, input)) kept.push(car);
   }
   return kept;
 }

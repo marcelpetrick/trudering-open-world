@@ -133,7 +133,8 @@ describe("NPC reactions in the simulation (REQ-028)", () => {
       }
 
       let closestBeforePass = Infinity;
-      for (let i = 0; i < 15 / DT; i++) {
+      // Where both lanes are closed, it turns round after a while (REQ-028): look before that.
+      for (let i = 0; i < 15 / DT && !(busy && waiting.blocked > 2.9); i++) {
         npc.step(DT, alone(given));
         if (npc.events.some(({ kind }) => kind === "pass")) break;
         closestBeforePass = Math.min(
@@ -146,7 +147,7 @@ describe("NPC reactions in the simulation (REQ-028)", () => {
       );
       expect(closestBeforePass).toBeGreaterThanOrEqual(1.9);
       expect(closestBeforePass).toBeLessThan(3);
-      expect(waiting.state).toBe(busy ? "wait" : "pass");
+      expect(waiting.state).toBe(busy ? "honk" : "pass");
       if (oncoming) npc.removeCar(oncoming.id);
       npc.step(12, alone(given));
       expect(waiting.s - halfLength(waiting)).toBeGreaterThan(131.2);

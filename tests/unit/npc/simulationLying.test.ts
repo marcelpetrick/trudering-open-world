@@ -31,10 +31,9 @@ describe("what lies on the street (REQ-059)", () => {
     const lying = [trunk(-1.8, -200), trunk(0, -200), trunk(1.8, -200)];
     npc.step(3 * BLOCKED_PASS_SECONDS + 10, alone({ x: 0, z: -130, lying }));
     expect(car.speed).toBeLessThan(0.1);
-    // It stops close before it, and not in it.
+    // It stops before it with room enough to steer round it (REQ-028).
     const gap = 200 - 0.4 - (car.s + halfLength(car));
-    expect(gap).toBeGreaterThan(1);
-    expect(gap).toBeLessThan(4);
+    expect(gap).toBeCloseTo(5.5, 1);
     expect(npc.events).toEqual([]);
     npc.step(8, alone({ x: 0, z: -130, lying: [trunk(6, -200)] }));
     expect(car.s).toBeGreaterThan(200);
