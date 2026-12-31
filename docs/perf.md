@@ -1421,6 +1421,24 @@ The work is now spread, so 99 of 100 pictures of the race spend up to 0.79 ms on
 - **The vehicles of the menu** are built in the page while the game is idle, about 12 s of work in small pieces. A worker could do it, but that is a large change for no visible gain: nobody waits for it.
 - **The height of the ground under each person** is asked anew in each step, 0.4 ms at most. A memory for it could change the ways of the people by the last digit, and with them all recorded runs.
 
+### More than a thousand bicycles (REQ-101)
+
+On 2026-12-31 the bicycles to borrow went from 41 to 1,491 ([how](tech.md#b64-bicycles-to-borrow-req-101)). Both builds ran one after the other, once in each scene, on a busy computer (load about 20). The times therefore say nothing; the counts do. Mean of a picture:
+
+| Scene | Draw calls | Triangles |
+|---|---|---|
+| start | 119 → 119 | 610,047 → 610,761 |
+| drive50 | 100 → 101 | 571,871 → 573,595 |
+| junction | 92 → 95 | 497,712 → 499,996 |
+
+**Draw calls of the bicycles,** counted at the graphics interface at six kinds of places, 6 m before a bicycle: one for the full shapes, one for the simple ones, and one for the full ones in the shadow map. That is three at most. Before, a row close by took five.
+
+**Finding the places** takes 0.8 to 1.2 s in Node.js, in 4,803 steps, after the first picture and in turns of 4 ms. In seven runs in a row (load about 5) the longest step took 4.4 to 10.4 ms, and one to three steps of each run took more than 4 ms. They were not the same steps: the shortest time of each step over the seven runs is 1.3 ms at most. So the work of a step is small, and the rest comes from the start of the code, the memory and the computer. After that, the two shapes are made in one step of 7 to 13 ms in a fresh process. In the browser, neither was measured.
+
+**No shader comes late.** The shadow of the full shape has a shader of its own. At first it was built when the player came to the first bicycle. Now the mesh is in the picture from the start with nothing in it. A count of all shaders in the browser, before and after a walk to a house, the station and a school, shows no new one of the bicycles.
+
+**The recorded runs** ([how](testing.md#the-recorded-run)) differ in the places of the bicycles only, except `bicycle`, which starts at another bicycle, and `chase-1`. There a police car that backs up takes a way up to 0.6 m beside the old one from step 1,740 on, and a few people near it do so too. The cause are the solid bicycles within 160 m of the player: with 30 m the old run comes back to the last digit.
+
 ### v0.42.0 against v0.41.0
 
 On 2026-12-30 both builds ran on the same laptop with its graphics card, one after the other, once in each scene, at 1280 × 720 (load 1 to 2, nothing else ran). v0.41.0 is the build of 0.40.41, and v0.42.0 that of 0.41.23. In ms per picture, and the draw calls of a picture:

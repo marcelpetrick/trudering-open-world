@@ -3,7 +3,8 @@
  * REQ-101: bicycles stand in the streets, and who walks up to one rides it, without a key. F gets off
  * as from any vehicle, and the bicycle stays there. The own vehicle waits where it is (takeCar.ts).
  * This file loads after the first picture. The places come from src/street/bikes.ts, the rules from
- * borrowRules.ts, and the picture from src/street/bikeMesh.ts.
+ * borrowRules.ts, and the picture from src/street/bikeMesh.ts. There are more than a thousand bicycles,
+ * so each question looks only at those near a place, and only those near a player are solid.
  */
 import { Vector3, type InstancedMesh } from "three";
 import type { BicycleModel } from "../car/bicycle";
@@ -14,7 +15,7 @@ import type { VehicleModel } from "../car/vehicleModel";
 import type { CarBox } from "../cars/collision";
 import type { Character } from "../character";
 import { messageOf } from "../guard/parts";
-import { inTurns, type Steps } from "../guard/steps";
+import { inTurns, nextTurn, TURN, type Steps } from "../guard/steps";
 import type { HouseDoor } from "../inside/doors";
 import { CAR_COLOURS } from "../missions/paint";
 import type { Place } from "../missions/places";
@@ -23,13 +24,14 @@ import { markMovers } from "../shadows";
 import type { Breakables } from "../street/breakables";
 import { createBikeMesh, sphereAt, standingMatrix, type DrawnBike } from "../street/bikeMesh";
 import { BIKE, placeBikes, type BikePlace } from "../street/bikes";
+import { createCells, type Spot } from "../street/cells";
 import { takeAway } from "../takeAway";
+import { bikeGrounds } from "./bikeGrounds";
 import { BORROW, boards, goBack } from "./borrowRules";
 import type { Game } from "./features";
 import type { Moment } from "./frame";
 import type { CarPose } from "./mode";
 import type { TakeCar } from "./takeCar";
-import { gapTo } from "./takeRules";
 
 /** Who can ride one. */
 export interface Rider {
@@ -49,7 +51,7 @@ export interface BorrowHost {
   /** The doors of the houses; nobody leaves a bicycle in front of one. */
   readonly doors: () => readonly HouseDoor[];
   readonly places: readonly Place[];
-  readonly start: { readonly x: number; readonly z: number };
+  readonly start: Spot;
 }
 
 /** The way onto the saddle takes so long (s), with a hop of this height (m). */
@@ -61,20 +63,34 @@ const LIES = 5;
 const TRY_AGAIN = 10;
 /** The own vehicle stands below this speed (m/s): nobody leaves one that rolls. */
 const STANDS = 0.3;
-/** The colour of each bicycle, in turn; all colours of the paint shop but the black. */
-const COLOURS = CAR_COLOURS.filter(({ id }) => id !== "black").map(({ hex }) => hex);
+/** The colour of each bicycle, in turn: those of the paint shop, and some more that bicycles have. */
+const COLOURS = [
+  ...CAR_COLOURS.map(({ hex }) => hex),
+  ...[0xd9568c, 0x8fc9b0, 0xe6d5a4, 0x5d3b27, 0x15325f, 0x9cbf3b, 0x7c1f2c],
+];
 /** Neighbours in a row get colours that are far apart in this list. */
 const COLOUR_STEP = 4;
+
+/** Only bicycles so near (m) to a player are solid. The players are asked again after so many metres. */
+const SOLID = { reach: 160, again: 20 } as const;
+/** So long (ms) the page works on the bicycles before it lets others go first. */
+const WORK = 4;
+/** So many bicycles are made in one step. */
+const SLICE = 25;
+/** A square of the list of all bicycles (m). */
+const CELL = 16;
 
 interface Bike extends DrawnBike {
   hex: number;
   readonly name: string;
   readonly home: BikePlace;
   at: CarPose;
+  /** Its body at `at`. */
+  box: CarBox;
   down: boolean;
   /** Since when it stands or lies there (s of the game). */
   since: number;
-  /** Takes it out of the way; undefined while somebody rides it. */
+  /** Takes it out of the way; undefined while it is not solid. */
   clear: (() => void) | undefined;
 }
 
@@ -115,32 +131,56 @@ export function borrowed(ride: BicycleModel, calm: () => boolean) {
   };
 }
 
-/** The places, looked up in turns, so that no picture waits for them. */
-function findPlaces(game: Game, host: BorrowHost): Steps<readonly BikePlace[]> | undefined {
-  const { world, lanes } = game;
-  if (!world.roads || !lanes) return undefined;
-  const { start, places } = host;
-  const { surfaceAt } = world.roads;
-  const { contains } = world.area;
-  return placeBikes({
-    ...{ start, places, street: game.street, doors: host.doors(), walk: lanes.walk },
-    ...{ contains, surfaceAt, plants: world.trees },
+/** Does the steps in short turns: the player walks about already. */
+const inShortTurns = <T>(steps: Steps<T>) =>
+  inTurns(steps, nextTurn, () => (performance.now() * TURN) / WORK);
+
+/** Finds the places and makes the bicycles, so that no picture waits for them. */
+function* findBikes(
+  { world: { area, trees }, street, ramps, grid, groundAt }: Game,
+  { surfaceAt }: Pick<NonNullable<Game["world"]["roads"]>, "surfaceAt">,
+  { walk }: Pick<NonNullable<Game["lanes"]>, "walk">,
+  { start, places, doors }: BorrowHost,
+): Steps<Bike[]> {
+  const { contains } = area;
+  const homes = yield* placeBikes({
+    ...{ start, places, street, grounds: bikeGrounds(ramps), doors: doors(), walk },
+    ...{ contains, surfaceAt, plants: trees },
     isFree: (x, z, heading, length, width) =>
       !isBlocked(
-        game.grid(),
+        grid(),
         { x, z, heading, speed: 0, steerAngle: 0 },
         { length, width, crushes: false },
       ),
   });
+  const bikes: Bike[] = [];
+  for (const [index, home] of homes.entries()) {
+    const matrix = standingMatrix(home, groundAt);
+    bikes.push({
+      ...{
+        home,
+        matrix,
+        ...sphereAt(matrix),
+        at: home,
+        box: boxAt(home),
+        name: `bicycle:${index}`,
+      },
+      hex: COLOURS[(index * COLOUR_STEP) % COLOURS.length] as number,
+      ...{ down: false, since: 0, clear: undefined },
+    });
+    if (index % SLICE === 0) yield;
+  }
+  return bikes;
 }
 
 export async function openBikes(game: Game, host: BorrowHost): Promise<void> {
   const { guard, frame } = game;
-  const steps = findPlaces(game, host);
-  if (!steps) return;
-  const homes = await inTurns(steps);
+  const { roads } = game.world;
+  if (!roads || !game.lanes) return;
+  const groundAt = (x: number, z: number) => game.groundAt(x, z);
+  const bikes = await inShortTurns(findBikes(game, roads, game.lanes, host));
   const build = () =>
-    inTurns(
+    inShortTurns(
       buildBicycleRide((sound) => {
         game.audio.ride(sound);
       }),
@@ -152,31 +192,26 @@ export async function openBikes(game: Game, host: BorrowHost): Promise<void> {
       close();
     },
   });
-  const groundAt = (x: number, z: number) => game.groundAt(x, z);
-  const bikes = homes.map((home, index): Bike => {
-    const matrix = standingMatrix(home, groundAt);
-    return {
-      ...{ home, matrix, ...sphereAt(matrix), at: home, name: `bicycle:${index}` },
-      hex: COLOURS[(index * COLOUR_STEP) % COLOURS.length] as number,
-      ...{ down: false, since: 0, clear: undefined },
-    };
-  });
+  /** All that nobody rides, by their places. */
+  const list = createCells<Bike>(CELL);
+  for (const bike of bikes) list.add(bike, bike.at);
   /** What a rider needs: a model that nobody else sits on. */
-  function createSaddle({ player: { play } }: Rider, built: BicycleModel) {
+  function createSaddle(built: BicycleModel) {
     const { model: whole, ...way } = borrowed(built, () => game.calm());
     // An error of its model ends the bicycles, not the game.
     const model = part.wrap(whole, {});
     markMovers(model.root);
     return {
       ...{ ...way, model, riding: undefined as Bike | undefined },
-      /** The walker of the step before. */
-      last: { x: play.walker.x, z: play.walker.z },
-      cards: bikes.map((bike) => ({ bike, ready: false })),
+      /** The walker of the step before; undefined at first and while they ride. */
+      last: undefined as Spot | undefined,
+      /** Those that take them only after they have been away. */
+      waits: new Set<Bike>(),
     };
   }
   type Saddle = ReturnType<typeof createSaddle>;
   const [one] = host.riders as [Rider];
-  const first = createSaddle(one, ride);
+  const first = createSaddle(ride);
   /** Undefined while the model of a rider is not ready. */
   const saddles = new Map<Rider, Saddle | undefined>([[one, first]]);
   const { model } = first;
@@ -189,7 +224,7 @@ export async function openBikes(game: Game, host: BorrowHost): Promise<void> {
     try {
       const built = await build();
       await game.compile(built.root);
-      saddles.set(rider, createSaddle(rider, built));
+      saddles.set(rider, createSaddle(built));
     } catch (error) {
       saddles.delete(rider);
       nextTry.set(rider, clock + TRY_AGAIN);
@@ -204,21 +239,18 @@ export async function openBikes(game: Game, host: BorrowHost): Promise<void> {
 
   // How it stands in the street: a pedal low, and the bar a little to the side.
   ride.pose({ crank: 2.4, lean: 0.07, bar: 0.25 });
-  const mesh = createBikeMesh(model.root, ride.cat, bikes);
+  const mesh = createBikeMesh(model.root, ride.cat, bikes, (spot, reach) => list.near(spot, reach));
   markMovers(mesh.group);
 
   function draw(bike: Bike) {
     bike.center.copy(sphereAt(bike.matrix).center);
     mesh.changed(bike);
   }
-  /** It stands here from now on, solid for everybody. */
-  function stand(bike: Bike, at: CarPose) {
-    const box = boxAt(at);
-    Object.assign(bike, { at, gone: false, down: false, since: clock });
-    standingMatrix(at, groundAt, bike.matrix);
+  /** A bicycle in the street is solid for everybody, and falls when something hits it. */
+  function makeSolid(bike: Bike) {
     const own = bike.matrix.clone();
     bike.clear = host.breakables.standBike(
-      box,
+      bike.box,
       bike.name,
       (pose) => {
         if (!bike.down) moved = [...moved.filter((one) => one !== bike), bike];
@@ -226,16 +258,51 @@ export async function openBikes(game: Game, host: BorrowHost): Promise<void> {
         bike.matrix.multiplyMatrices(pose, own);
         draw(bike);
       },
-      at !== bike.home,
+      bike.at !== bike.home,
     );
+    solid.add(bike);
+  }
+  function takeOut(bike: Bike) {
+    bike.clear?.();
+    bike.clear = undefined;
+    solid.delete(bike);
+  }
+  const solid = new Set<Bike>();
+  /** Where the players were when somebody last looked which bicycles are near them. */
+  let looked: readonly Spot[] = [];
+  /**
+   * The solid ones are those round the players, those that were left somewhere, and those that lie. So
+   * the police, the traffic and everybody else who asks what is in the way never get them all.
+   */
+  function surround() {
+    const places = game.players.map((player) => player.place());
+    const isNear = ({ x, z }: Spot, index: number) => {
+      const from = looked[index];
+      return from && Math.hypot(x - from.x, z - from.z) < SOLID.again;
+    };
+    if (places.every(isNear)) return;
+    looked = places.map(({ x, z }) => ({ x, z }));
+    const near = new Set(looked.flatMap((place) => list.near(place, SOLID.reach)));
+    for (const bike of solid)
+      if (!near.has(bike) && !bike.down && bike.at === bike.home) takeOut(bike);
+    for (const bike of near) if (!solid.has(bike)) makeSolid(bike);
+  }
+  /** It stands here from now on. */
+  function stand(bike: Bike, at: CarPose) {
+    list.remove(bike, bike.at);
+    Object.assign(bike, { at, box: boxAt(at), gone: false, down: false, since: clock });
+    list.add(bike, at);
+    standingMatrix(at, groundAt, bike.matrix);
+    makeSolid(bike);
     draw(bike);
   }
 
   function getOn(bike: Bike, { player, taking }: Rider, saddle: Saddle) {
     const { x, y, z } = player.play.walker;
     const { model } = saddle;
-    bike.clear?.();
-    Object.assign(bike, { gone: true, clear: undefined });
+    takeOut(bike);
+    list.remove(bike, bike.at);
+    bike.gone = true;
     moved = moved.filter((one) => one !== bike);
     draw(bike);
     saddle.riding = bike;
@@ -259,11 +326,11 @@ export async function openBikes(game: Game, host: BorrowHost): Promise<void> {
     const { play } = player;
     const { walker } = play;
     const { last } = saddle;
-    const jumped = Math.hypot(walker.x - last.x, walker.z - last.z) > BORROW.jump;
-    saddle.last = { x: walker.x, z: walker.z };
+    saddle.last = saddle.riding ? undefined : { x: walker.x, z: walker.z };
     if (saddle.riding) return;
+    const came = last && Math.hypot(walker.x - last.x, walker.z - last.z) <= BORROW.jump;
     const free =
-      !jumped &&
+      came === true &&
       player.place().state !== "inside" &&
       strolls() &&
       !taking.waits &&
@@ -274,18 +341,16 @@ export async function openBikes(game: Game, host: BorrowHost): Promise<void> {
       // Nobody rides off while the edge of the map throws them or their vehicle back (REQ-102).
       !play.toss?.figure &&
       !play.toss?.vehicle;
-    // Another rider may be away from a bicycle, so each has a list of those that are ready.
-    const standing = saddle.cards.filter(({ bike: { down, gone } }) => !down && !gone);
-    const gaps = standing.map(({ bike: { at } }) => gapTo(walker, boxAt(at)));
-    const next = boards(standing, gaps, free);
-    if (!next) return;
-    next.ready = false;
-    getOn(next.bike, rider, saddle);
+    // The place of a bicycle is its middle: the body begins up to half its length before that.
+    const near = list.near(walker, BORROW.away + BIKE.length).filter(({ down }) => !down);
+    const next = boards(walker, near, saddle.waits, free);
+    if (next) getOn(next, rider, saddle);
   }
 
   function step({ steps: count }: Moment) {
     if (count === 0) return;
     clock += count / 60;
+    surround();
     for (const rider of host.riders) {
       if (!saddles.has(rider) && clock >= (nextTry.get(rider) ?? 0)) void welcome(rider);
       const saddle = saddles.get(rider);
@@ -300,27 +365,27 @@ export async function openBikes(game: Game, host: BorrowHost): Promise<void> {
       const { x, z, heading } = bike.home;
       const place = { x, z, heading, speed: 0, steerAngle: 0 };
       if (isBlocked(game.grid(), place, { ...BIKE, crushes: false })) continue;
-      bike.clear?.();
+      takeOut(bike);
       moved = moved.filter((one) => one !== bike);
       stand(bike, bike.home);
     }
   }
 
   await game.compile(model.root);
-  for (const bike of bikes) stand(bike, bike.home);
+  surround();
   const leave = game.join(mesh.group);
   const stop = frame.give("step", "bikes", { guard: part, run: step });
   const look = frame.give("picture", "bikes", {
     guard: part,
     run: (_, { camera }) => {
-      mesh.look(camera.getWorldPosition(new Vector3()), (x, z) => game.canSee(x, z));
+      mesh.look(camera, camera.getWorldPosition(new Vector3()), (x, z) => game.canSee(x, z));
     },
   });
   close = () => {
     stop();
     look();
     leave();
-    for (const { clear } of bikes) clear?.();
+    for (const bike of solid) takeOut(bike);
     takeAway(mesh.group);
   };
   game.view.add({
@@ -340,7 +405,7 @@ export async function openBikes(game: Game, host: BorrowHost): Promise<void> {
         }),
         riding: first.riding && bikes.indexOf(first.riding),
         moved: moved.map((bike) => bikes.indexOf(bike)),
-        drawn: { near: drawn("bicycle paint"), far: drawn("bicycles far away") },
+        drawn: { near: drawn("bicycles near"), far: drawn("bicycles far away") },
       };
     },
   });

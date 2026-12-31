@@ -74,7 +74,7 @@ const RACE_START = 60;
 const FIRST_GATE = RACE_START + 240;
 const GATE_STEPS = 80;
 /** A bicycle at the station, which looks this way. */
-const BICYCLE: Gate = { x: -2399.4726, z: -1371.5469, heading: -1.5855 };
+const BICYCLE: Gate = { x: -2399.5825, z: -1365.339, heading: -1.5515 };
 
 /** A straight street near the start. */
 const STREET: Gate = { x: -96, z: -78.9, heading: -0.9088 };

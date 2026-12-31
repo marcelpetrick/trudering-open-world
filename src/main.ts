@@ -655,6 +655,8 @@ async function start() {
   // REQ-065: the houses behind the doors. Their code loads when the first door is near. Scene mode
   // has none, so its reference pictures stay the same.
   const houseWalls = world.look?.buildings ?? [];
+  // Read once, as it takes long: the scenes of the tests have neither open houses nor bicycles.
+  const houseDoors = manual ? [] : houseWalls.flatMap(readDoors);
   const housePart = guard.part("houses", {
     // The player stands in front of the door again.
     off() {
@@ -667,7 +669,7 @@ async function start() {
   const porch = manual
     ? undefined
     : createPorch({
-        doors: createDoorIndex(houseWalls.flatMap(readDoors)),
+        doors: createDoorIndex(houseDoors),
         load: async () => {
           const { openHouses } = await import("./inside/open");
           const tags = world.files.buildingAppearance;
@@ -1322,7 +1324,7 @@ async function start() {
     ...{ posts, breaks: breakables.breaks },
     tankGarage,
     borrowing: {
-      ...{ riders, breakables, places, start: home, doors: () => houseWalls.flatMap(readDoors) },
+      ...{ riders, breakables, places, start: home, doors: () => houseDoors },
     },
     get audio() {
       return audio;

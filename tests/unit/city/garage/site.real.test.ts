@@ -12,6 +12,7 @@ import {
   placeAt,
   TANK_OUT,
 } from "../../../../src/city/garage/site";
+import { bikeGrounds } from "../../../../src/game/bikeGrounds";
 import { allAtOnce } from "../../../../src/guard/steps";
 import { readDoors } from "../../../../src/inside/doors";
 import type { Place } from "../../../../src/missions/places";
@@ -72,7 +73,7 @@ describe("REQ-105 the ground of the garage on the map", async () => {
     const { places } = worldJson("shops.json") as { places: Place[] };
     const bikes = allAtOnce(
       placeBikes({
-        ...{ street, plants, start, surfaceAt, isFree, doors, places },
+        ...{ street, plants, start, surfaceAt, isFree, doors, places, grounds: bikeGrounds(ramps) },
         ...{ contains: area.contains, walk: graph.walk },
       }),
     );

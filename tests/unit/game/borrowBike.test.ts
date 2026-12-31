@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-101: the bicycles in the game, with the real rules of taking a vehicle and of what breaks. The
-// town is one straight walk with three schools beside it.
-import { Group, Object3D } from "three";
+// town is one straight walk with three shops beside it: 15 bicycles, five at each shop.
+import { Group, Object3D, PerspectiveCamera } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createCarCollisionGrid, collideCar } from "../../../src/car/collision";
 import { redHatchback } from "../../../src/car/spec";
@@ -20,7 +20,7 @@ import type { Player } from "../../../src/players/player";
 import { createBreakables } from "../../../src/street/breakables";
 import { createBreakScene } from "../../../src/street/breakScene";
 import { emptyStreetLife } from "../../../src/street/furniture";
-import { soloView } from "../../../src/views/view";
+import { soloView, type View } from "../../../src/views/view";
 import { DRIVING as RIDE, flatPerson } from "../players/people";
 import { fakePlayer, gameOfOne, lawOf } from "./players";
 import { asVehicle, fakeVehicle, flatGame, GROUND, heightAt } from "./flatGame";
@@ -29,7 +29,7 @@ vi.setConfig({ testTimeout: 60_000 });
 beforeEach(() => vi.stubGlobal("matchMedia", () => ({ matches: false })));
 afterEach(() => vi.unstubAllGlobals());
 
-const SCHOOLS = [-120, 0, 120].map((x) => ({ kind: "school", x, z: 9, visit: { x, z: 9 } }));
+const SHOPS = [-120, 0, 120].map((x) => ({ kind: "bakery", x, z: 9, visit: { x, z: 9 } }));
 
 async function open({ roads = true, calm = false } = {}) {
   const own = asVehicle(Object.assign(fakeVehicle(), { seat: vi.fn() }));
@@ -88,14 +88,19 @@ async function open({ roads = true, calm = false } = {}) {
   };
   const riders: Rider[] = [];
   const host: BorrowHost = {
-    ...{ riders, breakables, places: SCHOOLS as unknown as Place[], start: { x: 0, z: 300 } },
+    ...{ riders, breakables, places: SHOPS as unknown as Place[], start: { x: 0, z: 300 } },
     doors: () => [],
   };
   const ride = vi.fn();
   const compile = vi.fn(() => Promise.resolve());
   const game = gameOfOne({
     ...{ play, guard: base.parts, groundAt: heightAt, canSee: () => state.seen, calm: () => calm },
-    ...{ camera: new Object3D(), grid: () => breakables.grid, street: emptyStreetLife() },
+    ...{
+      camera: new Object3D(),
+      grid: () => breakables.grid,
+      street: emptyStreetLife(),
+      ramps: [],
+    },
     ...{ lanes: { walk }, audio: { ride }, compile },
     place: () => ({
       ...(play.mode.ground === "car" ? play.car : play.walker),
@@ -128,10 +133,10 @@ async function open({ roads = true, calm = false } = {}) {
     strolls: () => state.strolls && play.mode.ground === "walk",
   });
   await openBikes(game, host);
-  const run = (list: "step" | "picture", steps = 1) => {
+  const run = (list: "step" | "picture", steps = 1, view = soloView(game)) => {
     const work = slots.get(`${list} bikes`) as Work<"view"> | undefined;
     work?.guard?.run(() => {
-      work.run({ steps } as PlayerMoment, soloView(game));
+      work.run({ steps } as PlayerMoment, view);
     }, undefined);
   };
   const shown = () => {
@@ -151,12 +156,13 @@ async function open({ roads = true, calm = false } = {}) {
     play.walker = {
       ...play.walker,
       ...{ x: x + reach * Math.sin(heading), z: z + reach * Math.cos(heading) },
+      ...{ heading: heading + Math.PI, speed: 1.4 },
     };
     run("step");
   };
   /** The player walks up to a bicycle and gets on. */
   const board = (index: number) => {
-    for (const metres of [30, 5, 3.5, 1]) at(index, metres);
+    for (const metres of [30, 5, 3.5, 0.8]) at(index, metres);
   };
   /** The player rides to a place and gets off beside the bicycle. */
   const leaveAt = (x: number, z: number) => {
@@ -177,23 +183,24 @@ describe("REQ-101 a bicycle to borrow", () => {
   it("takes the player who walks up to it, and their own vehicle waits", async () => {
     const all = await open();
     const { play, own, at, bike, shown, breakables, taking, group, ride } = all;
-    expect(shown().places).toHaveLength(11);
+    expect(shown().places).toHaveLength(15);
     expect(
       new Set(
         shown()
-          .places.slice(0, 4)
+          .places.slice(0, 5)
           .map(({ hex }) => hex),
       ).size,
-    ).toBe(4);
-    expect(breakables.standingCars()).toHaveLength(11);
+    ).toBe(5);
+    // The player is far away from all of them, so none is solid.
+    expect(breakables.standingCars()).toEqual([]);
     // Nobody left them in the way, so the traffic does not look at them.
     expect(breakables.lying()).toEqual([]);
     at(1, 5);
     at(1, 2);
-    at(1, 1.3);
+    at(1, 0.95);
     expect(play.mode.ground).toBe("walk");
     const place = bike(1);
-    at(1, 1.1);
+    at(1, 0.85);
     expect(play.mode).toEqual(RIDE);
     expect(shown().riding).toBe(1);
     expect(play.vehicle.spec).toMatchObject({ id: "bicycle", maxSpeed: 22 / 3.6 });
@@ -207,7 +214,7 @@ describe("REQ-101 a bicycle to borrow", () => {
     // The own vehicle stands there, solid, and is no car that was left for good.
     expect([group.children.length, taking.state.left]).toEqual([2, []]);
     expect(taking.left.map(({ vehicle }) => vehicle)).toEqual([own]);
-    expect(breakables.standingCars()).toHaveLength(11);
+    expect(breakables.standingCars()).toHaveLength(10);
     expect(play.parked?.car).toMatchObject({ x: 0, z: 300 });
   });
 
@@ -261,21 +268,66 @@ describe("REQ-101 a bicycle to borrow", () => {
     const { session } = play;
     at(1, 5);
     happens(all);
-    at(1, 1);
+    at(1, 0.8);
     expect(play.mode.ground).toBe("walk");
     Object.assign(state, { strolls: true, indoors: false });
     play.session = session;
-    at(1, 1);
+    at(1, 0.8);
     expect(play.mode.ground).toBe("walk");
     at(1, 3);
-    at(1, 1);
+    at(1, 0.8);
     expect(play.mode.ground).toBe("car");
+  });
+
+  it("does not take a player who only walks past", async () => {
+    const { play, run, bike } = await open();
+    const { x, z, heading } = bike(0);
+    // Along the walk, 1.15 m from its wheel, and then with a shoulder nearly at it.
+    for (const beside of [1.15, 0.6])
+      for (let along = -6; along <= 6; along += 0.5) {
+        const ahead = 0.75 + beside;
+        play.walker = {
+          ...play.walker,
+          x: x + ahead * Math.sin(heading) + along * Math.cos(heading),
+          z: z + ahead * Math.cos(heading) - along * Math.sin(heading),
+          ...{ heading: heading + Math.PI / 2, speed: 1.4 },
+        };
+        run("step");
+        expect(play.mode.ground).toBe("walk");
+      }
+  });
+
+  it("does not take the player who gets off beside others", async () => {
+    const { play, at, board, bike, leaveAt } = await open();
+    board(4);
+    const { x, z } = bike(0);
+    leaveAt(x, z + 1.6);
+    at(0, 0.8);
+    expect(play.mode.ground).toBe("walk");
+    at(0, 3.1);
+    at(0, 0.8);
+    expect(play.mode.ground).toBe("car");
+  });
+
+  it("is solid only near a player, so nobody asks all of them", async () => {
+    const { play, run, bike, breakables, board, leaveAt } = await open();
+    const goTo = (x: number, z = 60) => {
+      play.walker = { ...play.walker, x, z };
+      run("step");
+      return breakables.standingCars().length;
+    };
+    expect([goTo(-400), goTo(-260), goTo(-255), goTo(-120), goTo(120)]).toEqual([0, 5, 5, 10, 10]);
+    // The one that somebody has left stays solid: the traffic goes round it wherever they are.
+    board(0);
+    leaveAt(-100, 30);
+    expect(goTo(900)).toBe(1);
+    expect(breakables.lying()).toMatchObject([{ x: bike(0).x, z: bike(0).z }]);
   });
 
   it("does not take a player who was put beside it", async () => {
     const { play, at } = await open();
     at(1, 30);
-    at(1, 1);
+    at(1, 0.8);
     expect(play.mode.ground).toBe("walk");
   });
 
@@ -286,7 +338,7 @@ describe("REQ-101 a bicycle to borrow", () => {
       const flies = { height: 9, x: 0, y: 9, z: 0, heading: 0, step: vi.fn(), pose: vi.fn() };
       for (const metres of [30, 5]) at(1, metres);
       play.toss = { vehicle: undefined, figure: undefined, [kind]: flies };
-      at(1, 1);
+      at(1, 0.8);
       expect(play.mode).toEqual(START_MODE);
       play.toss = { vehicle: undefined, figure: undefined };
       board(1);
@@ -318,7 +370,7 @@ describe("REQ-101 a bicycle to borrow", () => {
     // Off the new vehicle nothing comes back.
     taking.giveBack();
     expect(play.vehicle).toBe(next);
-    expect(breakables.standingCars()).toHaveLength(11);
+    expect(breakables.standingCars()).toHaveLength(10);
   });
 
   it("keeps the own vehicle in the scene when the menu brings the same model", async () => {
@@ -378,6 +430,7 @@ describe("REQ-104 two riders", () => {
     play.walker = {
       ...play.walker,
       ...{ x: x + reach * Math.sin(heading), z: z + reach * Math.cos(heading) },
+      ...{ heading: heading + Math.PI, speed: 1.4 },
     };
     all.run("step");
   };
@@ -394,13 +447,13 @@ describe("REQ-104 two riders", () => {
     all.compile.mockClear();
     await built(all, all.compile);
     all.board(1);
-    for (const metres of [30, 5, 3.5, 1]) walkTo(all, blue.play, 4, metres);
+    for (const metres of [30, 5, 3.5, 0.8]) walkTo(all, blue.play, 4, metres);
     expect(blue.taking.borrow).toHaveBeenCalledOnce();
     const [bicycle, at, back] = blue.taking.borrow.mock.calls[0] ?? [];
     expect(at).toMatchObject({ x: all.bike(4).x, z: all.bike(4).z });
     expect(bicycle).not.toBe(all.play.vehicle);
     expect([bicycle?.spec.id, all.play.vehicle.spec.id]).toEqual(["bicycle", "bicycle"]);
-    expect([all.shown().riding, all.breakables.standingCars().length]).toEqual([1, 10]);
+    expect([all.shown().riding, all.breakables.standingCars().length]).toEqual([1, 9]);
     // It stands where blue leaves it.
     back?.({ x: 30, z: 60, heading: 0 });
     expect(all.bike(4)).toMatchObject({ x: 30, z: 60, home: false });
@@ -410,11 +463,11 @@ describe("REQ-104 two riders", () => {
     const all = await open();
     const blue = join(all);
     all.compile.mockClear();
-    for (const metres of [30, 5, 3.5, 1]) walkTo(all, blue.play, 4, metres);
+    for (const metres of [30, 5, 3.5, 0.8]) walkTo(all, blue.play, 4, metres);
     expect(blue.taking.borrow).not.toHaveBeenCalled();
     await built(all, all.compile);
     all.board(1);
-    for (const metres of [30, 5, 3.5, 1]) walkTo(all, blue.play, 1, metres);
+    for (const metres of [30, 5, 3.5, 0.8]) walkTo(all, blue.play, 1, metres);
     // The next one in the row is free.
     const [, at] = blue.taking.borrow.mock.calls[0] ?? [];
     expect(all.shown().riding).toBe(1);
@@ -443,7 +496,7 @@ describe("REQ-104 two riders", () => {
     all.run("step", 60);
     await vi.waitFor(() => expect(compile).toHaveBeenCalledTimes(2));
     await Promise.resolve();
-    for (const metres of [30, 5, 3.5, 1]) walkTo(all, blue.play, 4, metres);
+    for (const metres of [30, 5, 3.5, 0.8]) walkTo(all, blue.play, 4, metres);
     expect(blue.taking.borrow).toHaveBeenCalledOnce();
     expect(missing).toHaveBeenCalledOnce();
   });
@@ -496,11 +549,13 @@ describe("REQ-101 a car hits a standing bicycle", () => {
   it("lies on its side, takes nobody, and stands at its place again later", async () => {
     const all = await open();
     const { breakables, bike, shown, at, play, run, state } = all;
+    // Those that are far from everybody are not solid.
+    at(0, 20);
     const hit = crash(all, 0);
     expect(hit).toBe(0);
     expect(bike(hit).down).toBe(true);
     expect(shown().moved).toEqual([hit]);
-    expect(breakables.standingCars()).toHaveLength(10);
+    expect(breakables.standingCars()).toHaveLength(9);
     expect(breakables.breaks).toMatchObject([{ kind: "bicycle" }]);
     state.strolls = false;
     at(hit, 1);
@@ -510,7 +565,7 @@ describe("REQ-101 a car hits a standing bicycle", () => {
     expect(bike(hit).down).toBe(true);
     run("step", 301);
     expect(bike(hit)).toMatchObject({ down: false, home: true });
-    expect(breakables.standingCars()).toHaveLength(11);
+    expect(breakables.standingCars()).toMatchObject([{ x: bike(hit).x, z: bike(hit).z }]);
     // A second hit replaces the first one in the list of what broke.
     expect(crash(all, 0)).toBe(hit);
     expect(breakables.breaks).toHaveLength(1);
@@ -536,22 +591,58 @@ describe("REQ-101 the picture", () => {
     expect(mounted(calm.play.vehicle)).toEqual(mounted(calm.play.vehicle));
   });
 
-  it("draws the near ones in full and the far ones simply, and none beyond", async () => {
-    const { game, run, shown, bike, state } = await open();
-    const look = (away: number) => {
+  /** Looks from so far (m) south of a bicycle, through the camera of one view. */
+  function looks({ run, shown, bike, game }: All) {
+    return (away: number, view = soloView(game)) => {
       const { x, z } = bike(4);
-      soloView(game).camera.position.set(x, GROUND + 1, z + away);
-      run("picture");
+      view.camera.position.set(x, GROUND + 1, z + away);
+      run("picture", 1, view);
       return shown().drawn;
     };
-    state.seen = true;
-    expect(look(10)).toEqual({ near: 3, far: 8 });
-    expect(look(60)).toEqual({ near: 0, far: 11 });
+  }
+
+  it("draws the near ones in full and the far ones simply, and none beyond", async () => {
+    const all = await open();
+    const look = looks(all);
+    all.state.seen = true;
+    expect(look(10)).toEqual({ near: 2, far: 8 });
+    expect(look(60)).toEqual({ near: 0, far: 10 });
     expect(look(600)).toEqual({ near: 0, far: 0 });
-    state.seen = false;
+    all.state.seen = false;
     expect(look(10)).toEqual({ near: 0, far: 0 });
     // Its shadow may be in the picture.
-    expect(look(3)).toEqual({ near: 3, far: 0 });
+    expect(look(3)).toEqual({ near: 2, far: 0 });
+  });
+
+  it("draws at most four in full, the nearest ones", async () => {
+    const all = await open();
+    all.state.seen = true;
+    // All five of this shop are within 14 m from here.
+    const drawn = looks(all)(-5);
+    expect(drawn).toEqual({ near: 4, far: 6 });
+  });
+
+  it("REQ-104 keeps what each of two views shows", async () => {
+    const all = await open();
+    const look = looks(all);
+    all.state.seen = true;
+    const other = { ...soloView(all.game), camera: new PerspectiveCamera() } as View;
+    for (let turn = 0; turn < 2; turn++) {
+      expect(look(10)).toEqual({ near: 2, far: 8 });
+      expect(look(600, other)).toEqual({ near: 0, far: 0 });
+    }
+  });
+
+  it("shows a bicycle in its new place, and none under a rider", async () => {
+    const all = await open();
+    const look = looks(all);
+    all.state.seen = true;
+    expect(look(10)).toEqual({ near: 2, far: 8 });
+    all.board(4);
+    expect(look(10)).toEqual({ near: 1, far: 8 });
+    all.leaveAt(all.bike(3).x, all.bike(3).z + 6);
+    // All ten are there again; from here four of them are near.
+    expect(look(0)).toEqual({ near: 4, far: 6 });
   });
 
   it("goes away after an error, the player is on foot with their own vehicle (REQ-080)", async () => {
@@ -559,7 +650,7 @@ describe("REQ-101 the picture", () => {
     expect(scene.children).toHaveLength(1);
     // The simple shape far away has no shadow.
     const [mesh] = scene.children;
-    expect(mesh?.children.map(({ castShadow }) => castShadow)).toEqual([true, true, false]);
+    expect(mesh?.children.map(({ castShadow }) => castShadow)).toEqual([true, false]);
     board(1);
     parts.breakNext("bicycles to borrow");
     run("step");

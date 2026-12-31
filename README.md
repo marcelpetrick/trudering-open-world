@@ -28,7 +28,7 @@
 - 🚗 **Drive five vehicles.** Press **G**: a car with six gears and 200 km/h (the blue one has white stripes), a buggy, a tank, a school bus, and a bicycle with a cat on its rack. Hold **Shift** for a boost of up to 5 s; it takes the bicycle from 22 to 35 km/h. Press **B** for the horn, or the bell.
 - 🚕 **Take another car.** Press **F** beside one that stands: the driver gets out, and it is yours. Red cars, buggies, school buses and large vans drive in the traffic, too. Each type drives differently; an empty police car is the fastest, with its siren on **B**.
 - 🛡️ **Open the tank garage** beside Kästlenstraße with **E**. A tank rolls out for you.
-- 🚲 **Borrow a bicycle.** 41 stand around the town. Walk up to one, and you ride.
+- 🚲 **Borrow a bicycle.** About 1,500 stand around the town, most of them a minute or less from where you are. Walk up to one, and you ride.
 - 🏁 **Race against the clock.** Drive a full round through the gates of [three tracks](docs/playing.md#races), with any vehicle.
 - 🚌 **Drive the school bus from stop to stop.** Stop beside the people who wait: they get on, ride along and walk home.
 - 💥 **Crash, and repair in 3 seconds.** Doors fly off, trees fall, hedges and fences break. Only houses hold. Hold **R** and all is whole again.

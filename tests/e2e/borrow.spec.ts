@@ -39,7 +39,7 @@ test("REQ-101 the player gets on a bicycle at the station by itself, rides it an
   await allLoaded(page);
 
   const before = await now(page);
-  expect(before.bikes.places.length).toBeGreaterThanOrEqual(25);
+  expect(before.bikes.places.length).toBeGreaterThanOrEqual(410);
   expect(before.bikes).toMatchObject({ riding: undefined, moved: [] });
   const index = before.bikes.places.findIndex(({ kind }) => kind === "station");
   const bike = before.bikes.places[index];
