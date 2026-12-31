@@ -89,6 +89,10 @@ describe("REQ-078 a jam on the shipped map", () => {
       // farther back, says nothing.
       const far = waiting.map((one) => Math.hypot(one.x - player.x, one.z - player.z));
       expect(Math.max(...far)).toBeLessThan(12);
+      const inMinute = waiting.map(
+        ({ time }) => waiting.filter((one) => one.time >= time && one.time < time + 60).length,
+      );
+      expect(Math.max(...inMinute)).toBeLessThanOrEqual(4);
       expect(drivers.flatMap((id) => waiting.filter((one) => one.id === id))).toEqual(waiting);
       expect(honks.length).toBeLessThanOrEqual(drivers.length * longest + free);
     },

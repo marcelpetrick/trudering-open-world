@@ -2047,26 +2047,26 @@ Measured on 2026-12-31 in the simulation on the shipped map, with the lights of 
 
 | | Before | After |
 | --- | --- | --- |
-| Runs with a long stop | 76 of 86 | 13 of 86 |
-| Cars with a long stop, all runs | 1,067 | 34 |
+| Runs with a long stop | 76 of 86 | 14 of 86 |
+| Cars with a long stop, all runs | 1,067 | 38 |
 | Longest stop of a run, median | 229 s | 10 s |
 | Longest stop of all | 240 s | 233 s |
 | Longest queue on one lane after 2 minutes, median | 11 cars | 2 cars |
-| Runs with more than 5 cars in that queue | 65 | 18 |
-| Cars that got past the thing | 107 | 1,147 |
-| Cars on their way round that touch a wreck, a wall or a car by more than 5 cm | 0 | 1 (6 cm, in one sample) |
+| Runs with more than 5 cars in that queue | 65 | 19 |
+| Cars that got past the thing | 107 | 1,145 |
+| Cars on their way round that touch a wreck, a wall or a car by more than 5 cm | 0 | 0 |
 | Cars that vanished in view | 0 | 0 |
 
-By place, the median of the longest stop: main streets 232 → 7 s, side streets 213 → 4 s, junctions 226 → 31 s. No side street has a long stop any more.
+By place, the median of the longest stop: main streets 232 → 8 s, side streets 213 → 4 s, junctions 226 → 35 s. No side street has a long stop any more.
 
 With 500 people, 10 runs, measured before the last changes of the rules: 9 → 2 runs with a long stop, median 232 → 23 s. In one of the 10 runs the rear of a car that crept past swung 6 cm over somebody who waited behind it, in one sample.
 
 **What still stands.**
 
-- 11 of the 13 runs are at junctions. In four of them, all at the junction near (499, −143), it is one or two cars, which stand for 77 to 233 s. The others drive past.
+- 12 of the 14 runs are at junctions. In four of them, all at the junction near (499, −143), it is one car, which stands for 93 to 233 s. The others drive past.
 - The parked car across the lane near (157, −304) still held 17 cars, for up to 154 s (one of two seeds).
-- 9 of the 18 long queues are at the junction near (499, −143), where cars also queue at red.
-- Cars on their own lanes that overlap at a junction, an older fault, went from 846 to 2,209 samples, as more than ten times as many cars drive there. Without a thing on the street it is 513 before and after.
+- 10 of the 19 long queues are at the junction near (499, −143), where cars also queue at red.
+- Cars on their own lanes that overlap at a junction, an older fault, went from 846 to 2,020 samples, as more than ten times as many cars drive there. Without a thing on the street it is 513 before and after.
 
 **Random streets.** 900 runs on a straight test street with wrecks and fences at random places, all types of vehicles: no car in a fence or in a wreck. In one run two cars overlap, because they start that way. Where fences close the street, 52 of 300 runs still have a standing car at the end, mostly a long vehicle. Without fences it is 5 of 600.
 
@@ -2082,7 +2082,7 @@ With 500 people, 10 runs, measured before the last changes of the rules: 9 → 2
 | 99.9 % of the steps are shorter than | 26.1 ms | 3.6 ms |
 | Median step | 0.06 ms | 0.07 ms |
 
-Two of the 4 long steps ask the walls nothing. A test counts the questions, not the time.
+Two of the 4 long steps ask the walls nothing. A test counts the questions, not the time. This table is from the first version of the limit. Since then a car that rolls keeps the answers for half a metre, and the car passed over longest looks first. While a car rolls up, that asks the walls about a fifth of the questions.
 
 **A jam without a wreck.** Near (157, −304) a car that turns left needs up to nine nodes of the junction at once. It waited without limit for the cars that came towards it, and their row never ended. The queue reached back to (230, −330). Now a car that has waited for 45 s goes next. 12 seeds, 10 minutes each, nobody looks: longest stop 442 → 155 s, mean of the longest stops 195 → 110 s. What is left is a main street with more cars than its lights let through: they wait for two or three greens.
 

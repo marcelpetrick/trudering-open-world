@@ -293,7 +293,8 @@ describe("the end of a turn (REQ-028)", () => {
       from: { x: 0, z: -200, heading: Math.PI },
       to: { x: -1.5, z: -200, heading: 0 },
     };
-    const item = car(graph, { s: 200, shift: 1.5, lean: 0.2, turn });
+    const against = wreck(1.5, 210);
+    const item = car(graph, { s: 200, shift: 1.5, lean: 0.2, turn, against, held: 6 });
     let [last, jump] = [carPose(graph, item), 0];
     for (let i = 0; i < 12 / DT; i++) {
       stepTraffic(graph, [item], DT, input());
@@ -302,5 +303,7 @@ describe("the end of a turn (REQ-028)", () => {
       last = pose;
     }
     expect([item.turn, item.lane, item.shift, jump < 0.3]).toEqual([undefined, 1, 0, true]);
+    // Nor does it remember the wall that held it before.
+    expect([item.against, item.held]).toEqual([undefined, 0]);
   });
 });
