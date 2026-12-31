@@ -89,17 +89,34 @@ async function stopOne(page: Page, type: number, near: Place, away: Place): Prom
   throw new Error(`no vehicle of type ${type} stopped`);
 }
 
-/** Presses F when it takes a car of the traffic, and tells how all was at this very moment. */
-const pressF = (page: Page) =>
-  page.evaluate(() => {
-    const { car, take, npc } = window.__game ?? {};
-    if (!car || !npc) throw new Error("window.__game is not set");
-    if (take?.offers !== "traffic") return undefined;
-    const before = structuredClone({ car: { ...car }, cars: npc.states.cars });
-    for (const type of ["keydown", "keyup"])
-      window.dispatchEvent(new KeyboardEvent(type, { code: "KeyF", key: "f", bubbles: true }));
-    return before;
-  });
+/**
+ * Presses F when it takes this very car, and tells how all was at this moment. F takes the nearest one, and
+ * on a slow machine this one may have driven on since the last look, and another one stands in its place.
+ */
+const pressF = (page: Page, stood: Traffic, at: readonly [x: number, z: number]) =>
+  page.evaluate(
+    ([{ id, x, z }, [atX, atZ]]) => {
+      const { car, take, npc } = window.__game ?? {};
+      if (!car || !npc) throw new Error("window.__game is not set");
+      const { cars } = npc.states;
+      const same = cars.find((one) => one.id === id);
+      if (take?.offers !== "traffic" || !same || Math.hypot(same.x - x, same.z - z) > 1)
+        return undefined;
+      /** How far the place is from the middle line of a car: its middle, and 2 m before and behind it. */
+      const away = (one: { x: number; z: number; heading: number }) => {
+        const [sin, cos] = [Math.sin(one.heading), Math.cos(one.heading)];
+        const [dx, dz] = [atX - one.x, atZ - one.z];
+        const along = Math.max(-2, Math.min(2, dx * sin + dz * cos));
+        return Math.hypot(dx - along * sin, dz - along * cos);
+      };
+      if (cars.some((one) => one.id !== id && away(one) < away(same) + 1)) return undefined;
+      const before = structuredClone({ car: { ...car }, cars });
+      for (const type of ["keydown", "keyup"])
+        window.dispatchEvent(new KeyboardEvent(type, { code: "KeyF", key: "f", bubbles: true }));
+      return before;
+    },
+    [stood, at] as const,
+  );
 
 /**
  * F beside one that stands. A car waits only about 3 s behind a vehicle that was left on its lane, and
@@ -112,12 +129,13 @@ async function takeOne(
   picture: () => Promise<unknown>,
 ) {
   const side = bus.width / 2 + 0.9;
-  for (let attempt = 0; attempt < 5; attempt++) {
+  for (let attempt = 0; attempt < 8; attempt++) {
     const stood = await stopOne(page, type, ...places);
-    await put(page, "walker", [...from(stood, 0, side), stood.heading - Math.PI / 2]);
+    const at = from(stood, 0, side);
+    await put(page, "walker", [...at, stood.heading - Math.PI / 2]);
     await ticksPassed(page, await ticks(page), 10);
     if (attempt === 0) await picture();
-    const before = await pressF(page);
+    const before = await pressF(page, stood, at);
     const target = before?.cars.find((car) => car.id === stood.id);
     if (!before || !target) continue;
     for (let look = 0; look < 15; look++) {
