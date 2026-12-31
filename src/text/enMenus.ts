@@ -272,7 +272,7 @@ export const enMenus = {
     },
     fpsBox: "Show technical details",
     details: ({ version }: { version: string }) =>
-      `Frames per second at the top right, with a graph of the last 10 s, and the title of the game. A narrow or low window shows the frame rate small. A low window and a touch screen leave out the title. This is version ${version}.`,
+      `Frames per second at the top right, with a graph of the last 10 s. “Large” also shows the title of the game. A narrow or low window shows the frame rate small. A low window and a touch screen leave out the title. This is version ${version}.`,
     choices: {
       auto: "Automatic",
       off: "Off",

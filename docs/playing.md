@@ -10,7 +10,7 @@ This page has the details that the [README](../README.md) leaves out. All keys a
 - **School bus.** Long and slow, up to 80 km/h, with 12 seats. Swing out wide in the bends. Stop completely beside the people at a bus stop: the doors open, and they get on. At another stop they get off and walk on. A note shows the way to the next stop.
 - **Bicycle.** Up to 22 km/h, with a basket in front and a grey cat on the rack. With the boost it reaches 35 km/h, then it rolls back to 22. Nothing on it breaks. It rides through hedges, but fences stop it.
 
-Press **G** while the vehicle stands to choose one of them, one of ten colours, and stripes, hearts or a racing number. If the new vehicle has no room there, it stands on the nearest free place, with you in it. A note tells you when that is more than 15 m away. The blue car has two white stripes at first. Twelve car repair shops paint, too: stop there and press **C**, or tap **Paint**.
+Press **G** while the vehicle stands to choose one of them, one of ten colours, and stripes, hearts or a racing number. If the new vehicle has no room there, it stands on the nearest free place. If you sit in it, you come along; on foot, you stay where you are. A note tells you when that is more than 15 m away. The blue car has two white stripes at first. Twelve car repair shops paint, too: stop there and press **C**, or tap **Paint**.
 
 - **Repair.** Hold **R**, or **Fix**, in the car or within 4 m of it. From 0 to 100 % takes 3 s.
 - **Call the car.** Tap **S** on foot, or tap **Call car**. It drives up to you and stops within 4 m. Without room there, it stands on the nearest free place; a note and the big map (**M**) show you where. Hold **S** to walk backwards.

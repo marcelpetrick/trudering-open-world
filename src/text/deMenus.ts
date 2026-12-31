@@ -272,7 +272,7 @@ export const deMenus: MenuTexts = {
     },
     fpsBox: "Technische Angaben zeigen",
     details: ({ version }) =>
-      `Oben rechts die Bilder pro Sekunde mit einer Kurve der letzten 10 s, dazu der Titel des Spiels. Ein schmales oder niedriges Fenster zeigt die Bildrate klein. Ein niedriges Fenster und ein Touchscreen lassen den Titel weg. Das ist Version ${version}.`,
+      `Oben rechts die Bilder pro Sekunde mit einer Kurve der letzten 10 s. „Groß“ zeigt auch den Titel des Spiels. Ein schmales oder niedriges Fenster zeigt die Bildrate klein. Ein niedriges Fenster und ein Touchscreen lassen den Titel weg. Das ist Version ${version}.`,
     choices: {
       auto: "Automatisch",
       off: "Aus",

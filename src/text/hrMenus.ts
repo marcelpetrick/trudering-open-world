@@ -252,7 +252,7 @@ export const hrMenus: MenuTexts = {
     },
     fpsBox: "Pokaži tehničke podatke",
     details: ({ version }) =>
-      `Slike u sekundi gore desno, s grafom zadnjih 10 s, i naslov igre. Uzak ili nizak prozor pokazuje broj slika sitnim slovima. Nizak prozor i zaslon na dodir izostavljaju naslov. Ovo je verzija ${version}.`,
+      `Slike u sekundi gore desno, s grafom zadnjih 10 s. „Veliko” pokazuje i naslov igre. Uzak ili nizak prozor pokazuje broj slika sitnim slovima. Nizak prozor i zaslon na dodir izostavljaju naslov. Ovo je verzija ${version}.`,
     choices: {
       auto: "Automatski",
       off: "Isključeno",

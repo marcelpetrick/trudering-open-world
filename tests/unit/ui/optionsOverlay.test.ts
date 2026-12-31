@@ -285,7 +285,7 @@ describe("the choices about the looks (REQ-072)", () => {
       ["large", "Large", false],
     ]);
     expect(all(set, "p").map((note) => note.textContent)).toEqual([
-      "Frames per second at the top right, with a graph of the last 10 s, and the title of the game. A narrow or low window shows the frame rate small. A low window and a touch screen leave out the title. This is version 1.2.3.",
+      "Frames per second at the top right, with a graph of the last 10 s. “Large” also shows the title of the game. A narrow or low window shows the frame rate small. A low window and a touch screen leave out the title. This is version 1.2.3.",
     ]);
   });
 

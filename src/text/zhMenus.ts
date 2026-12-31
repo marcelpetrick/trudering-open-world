@@ -222,7 +222,7 @@ export const zhMenus: MenuTexts = {
     },
     fpsBox: "显示技术信息",
     details: ({ version }) =>
-      `在右上角显示每秒帧数和最近 10 秒的曲线，并显示游戏的标题。窗口较窄或较矮时，帧数以小字显示。窗口较矮或使用触屏时，不显示标题。当前版本是 ${version}。`,
+      `在右上角显示每秒帧数和最近 10 秒的曲线。选择“大”时还会显示游戏的标题。窗口较窄或较矮时，帧数以小字显示。窗口较矮或使用触屏时，不显示标题。当前版本是 ${version}。`,
     choices: { auto: "自动", off: "关闭", small: "小", large: "大", day: "白天", night: "夜晚" },
     percent: ({ percent }) => `${num(percent)}%`,
     time: "时间",

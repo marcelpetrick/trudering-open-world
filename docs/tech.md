@@ -164,7 +164,7 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 | Module | What it does |
 |---|---|
 | `main.ts`, `loadWorld.ts`, `loadBeside.ts`, `world.ts`, `terrain.ts`, `shadows.ts`, `viewport.ts`, `version.ts`, `unpack.ts`, `worldPositions.ts`, `uploadSlots.ts`, `cullSquares.ts`, `deltas.ts`, `takeAway.ts`, `rng.ts` | start, loading and building the world, reading packed numbers, uploading only what changed, squares of the map for what is in view, freeing what goes, random numbers from a seed |
-| `game/` | the order of the parts in a step of 1/60 s and in a picture ([frame.ts](../src/game/frame.ts), [B11a](#b11a-architecture-c4)), keys, modes (on foot, driving, flying), walker, collision, everything solid that moves, camera, options, choice of the vehicle, calling the car ([B47](#b47-leaving-the-airplane-and-calling-the-car-req-071)). [actionTable.ts](../src/game/actionTable.ts) is the one table of all keys and touch buttons, and [actions.ts](../src/game/actions.ts) says what they do now. [play.ts](../src/game/play.ts) holds the state that all parts share, [debug.ts](../src/game/debug.ts) the test view `window.__game`, [late.ts](../src/game/late.ts) what loads after the first picture, [menuTraffic.ts](../src/game/menuTraffic.ts) one of these parts ([B68](#b68-vehicles-of-the-menu-in-the-traffic-req-103)), and [features.ts](../src/game/features.ts) the list of the features ([B11a](#b11a-architecture-c4)). [dangers.ts](../src/game/dangers.ts) lists what animals run away from. What parts share that do not import from each other lies here, too: [eyeWay.ts](../src/game/eyeWay.ts) tells how far the eye of a camera gets before a wall, for the airplane and the vehicles, and [mood.ts](../src/game/mood.ts) how much time the pictures leave, for the crowd and the animals ([test](../tests/unit/moduleBorders.test.ts)) |
+| `game/` | the order of the parts in a step of 1/60 s and in a picture ([frame.ts](../src/game/frame.ts), [B11a](#b11a-architecture-c4)), keys, modes (on foot, driving, flying), walker, collision, everything solid that moves, camera, options, choice of the vehicle, calling the car and the nearest free place for a vehicle ([B47](#b47-leaving-the-airplane-and-calling-the-car-req-071)). [actionTable.ts](../src/game/actionTable.ts) is the one table of all keys and touch buttons, and [actions.ts](../src/game/actions.ts) says what they do now. [play.ts](../src/game/play.ts) holds the state that all parts share, [debug.ts](../src/game/debug.ts) the test view `window.__game`, [late.ts](../src/game/late.ts) what loads after the first picture, [menuTraffic.ts](../src/game/menuTraffic.ts) one of these parts ([B68](#b68-vehicles-of-the-menu-in-the-traffic-req-103)), and [features.ts](../src/game/features.ts) the list of the features ([B11a](#b11a-architecture-c4)). [dangers.ts](../src/game/dangers.ts) lists what animals run away from. What parts share that do not import from each other lies here, too: [eyeWay.ts](../src/game/eyeWay.ts) tells how far the eye of a camera gets before a wall, for the airplane and the vehicles, and [mood.ts](../src/game/mood.ts) how much time the pictures leave, for the crowd and the animals ([test](../tests/unit/moduleBorders.test.ts)) |
 | `players/` | one person at the keyboard with all that is theirs, the list of them, and whose vehicle it is ([the interfaces](#the-interfaces-req-104)) |
 | `views/` | one rectangle of the canvas with its camera and its display ([the interfaces](#the-interfaces-req-104)). [open.ts](../src/views/open.ts) makes the scene, the camera, the look, the night and the red flash, and sets the size of the canvas. [picture.ts](../src/views/picture.ts) draws one picture: effects, pose of the figure, contact shade, world. [meadow.ts](../src/views/meadow.ts) loads and shows the grass |
 | `character/`, `character.ts`, `picnic/`, `pogo/` | the player figure, its walk, the picnic and the pogo stick |
@@ -189,7 +189,7 @@ docs/                    research.md, tech.md, requirements.md, workflow.md, rev
 | `guard/` | keeps an error inside one part of the game ([B51](#b51-the-game-does-not-crash-req-080)) |
 | `map/` | the shortest way over the streets, and the pictures, marks and names of the big map ([B44](#b44-big-map-and-route-req-063)) |
 | `roads/`, `signs/`, `street/`, `trees/`, `look/` | roads, street-name signs, street furniture and what breaks, trees, houses, ground, sky and light |
-| `modes/` | the rules of a mode, and the way to the race for two and back ([twoPlayers.ts](../src/modes/twoPlayers.ts), [goTo.ts](../src/modes/goTo.ts)). `modes/cityRace/` has the split-screen race without a picture: course, gates, countdown, laps, clock, results and best times ([B70](#b70-the-race-for-two-req-104), [REQ-104](requirements.md#requirements)). Its [view/](../src/modes/cityRace/view/contract.ts) is the picture: the arches and the arrows, the display of each half, the start screen and the result, from plain values and callbacks |
+| `modes/` | the rules of a mode, the way to the race for two and back ([twoPlayers.ts](../src/modes/twoPlayers.ts), [goTo.ts](../src/modes/goTo.ts)), and the ground that the bicycles leave free ([bikeGrounds.ts](../src/modes/bikeGrounds.ts)). `modes/cityRace/` has the split-screen race without a picture: course, gates, countdown, laps, clock, results and best times ([B70](#b70-the-race-for-two-req-104), [REQ-104](requirements.md#requirements)). Its [view/](../src/modes/cityRace/view/contract.ts) is the picture: the arches and the arrows, the display of each half, the start screen and the result, from plain values and callbacks |
 | `night/` | the switch between day and night, the sky of the night with the moon and the stars where they stand over Trudering, the light of the moon, and the light of the lamps ([REQ-075](#day-and-night-req-075)) |
 | `audio/` | sound ([B20](#b20-sound-procedural-web-audio-2026-12-15)); some of it loads after the start ([the later sounds](#the-later-sounds-req-086)) |
 | `text/` | all texts of the game by key, in four languages, and in `spoken/` the subtitle of each spoken line ([B61](#b61-languages-and-subtitles-req-084)) |
@@ -662,7 +662,7 @@ What moves is solid too, but it is not in this grid. A traffic car is [thrown](#
 - **How a small bump looks.** The pieces of a fence and the leaves of a hedge fly by the speed of the hit. From 30 km/h they fly as those of all other things. At walking pace they only drop ([flyingPieces.ts](../src/street/flyingPieces.ts)).
 - **What is mixed.** The map has one line for each barrier, with one kind. A low wall with a fence on it is mapped as a fence, so it falls as one. A mapped garden wall would hold up to 35 km/h, also with a fence on it. The leaves of an open gate are pieces of their fence. A fence beside a railway has no mark in the map data, so it falls as every other fence. Only the railings of the bridge over the railway have a mark (`rail`), and they keep their 15 km/h. The edge of the map is no fence ([REQ-102](requirements.md#requirements)).
 - **The bicycle.** It rides through a hedge and keeps 86 % of its speed. With less, its rider would stop with a bump ([pedal.ts](../src/car/pedal.ts)). A fence stops it: boards and posts are too heavy for 90 kg, and a fence that stops people on foot stops a child on a bicycle, too.
-- **Standing on things.** A tank that is put on a hedge, a tree or a bench by the menu breaks it by its weight at once, also while nobody drives it. A house still blocks the change. A tank that drives slower than the limit is held at first: keep the throttle fully down, and the thing gives way after about 1.5 s.
+- **Standing on things.** A tank that is put on a hedge, a tree or a bench by the menu breaks it by its weight at once, also while nobody drives it. Where a house is in the way, the new vehicle stands on the [nearest free place](#b47-leaving-the-airplane-and-calling-the-car-req-071). A tank that drives slower than the limit is held at first: keep the throttle fully down, and the thing gives way after about 1.5 s.
 - **In the step.** [breakThrough.ts](../src/car/breakThrough.ts) decides at the contact, inside the 60 Hz step. The car drives on in the same step, so a house right behind a hedge still counts. At most six things break in one step.
 - **A stretch.** The vehicle tears a piece out of a fence or hedge: its width and 0.8 m. At an angle the piece is longer, up to 3.5 m; for the tank it is always 4.5 m. On a square hit that is 2.6 m for the red car and 2.7 m for the buggy. The 0.8 m let the police car follow through each gap. A rest below 0.5 m on each side goes too, so at most 4.5 m open at once, and 5.5 m for the tank. Along one mapped line only the first stretch scratches the car. A second fence behind the first scratches it again. Along a railing only the first stretch costs health, until the car was clear of it for 1 s. After a car tears a hedge or a fence, the whole mapped line gives way at any speed for 3 s and costs no speed and no health. Else the end of the opening would stop a slow car that comes at an angle. A fence up to 1.5 m from a hedge is torn with it as one line, so only the first of the two costs speed.
 - **Falling.** The way of the car is its real motion: the heading less the slip angle. Furniture slides on and falls that way, up to 25° to the side on which it stands, by the rules of a post. Play equipment falls on its side, never on its end. A high-jump mat does not fall: it slides away flat.
@@ -882,6 +882,7 @@ flowchart TB
     menus["<b>Menus and maps</b><br/>[Component: ui/menus.ts]<br/>One dialog at a time"]
     play["<b>Shared state</b><br/>[Component: game/play.ts]<br/>Mode, vehicle, walker, flight"]
     people["<b>Players, views, rules</b><br/>[Components: players/, views/, modes/]<br/>Who plays, what they see, what is allowed"]
+    beside["<b>Beside the world</b><br/>[Components: loadBeside.ts, picnic/load.ts]<br/>The contact shade and the picnic, which load while the world loads"]
     late["<b>Late parts</b><br/>[Component: game/late.ts]<br/>What loads after the first picture, one after the other"]
     features["<b>Features</b><br/>[Component: game/features.ts]<br/>Street life, speed checks, the question after a catch, animals, balloons, subtitles, crowd at the ramps, size of the crowd, boost, horn, guests of the school bus, races, bicycles to borrow, the edge of the map, tank garage, race for two"]
     hooks["<b>Hooks of the tests</b><br/>[Components: perf/hooks.ts, perf/profileHooks.ts]<br/>Scenes and profile run"]
@@ -895,6 +896,7 @@ flowchart TB
   people -->|"each player has"| play
   frame -->|"runs parts for each of"| people
   features -->|"ask"| people
+  main -->|"waits before the first picture for"| beside
   main -->|"adds the menus, the torn bark, the grass and the vehicles to"| late
   main -->|"gives the whole game as one object to"| features
   features -->|"add what loads late to"| late
@@ -905,13 +907,14 @@ flowchart TB
   hooks -->|"runs single steps and pictures of"| frame
   classDef component fill:#85bbf0,stroke:#5d82a8,color:#000
   classDef external fill:#686868,stroke:#4d4d4d,color:#fff
-  class main,frame,guard,core,optional,menus,hooks,play,people,late,features component
+  class main,frame,guard,core,optional,menus,hooks,play,people,beside,late,features component
   class browser external
 ```
 
 - **The order stands in one place:** the lists `BEGIN`, `STEP_ORDER` and `PICTURE_ORDER` in [frame.ts](../src/game/frame.ts). A comment there gives the reason where the order matters. Each entry also says when its part runs: outside or in a house, in which view, for whom (the city, each player or each view), in each step or once for each picture, and whether the scenes of the tests have it. More: [the interfaces](#the-interfaces-req-104).
 - **To add a part:** put its name into a list, then give its work under this name to `createFrame` in [main.ts](../src/main.ts). The type check fails until both are there. Give it a guard if the game can go on without it ([B51](#b51-the-game-does-not-crash-req-080)).
 - **To add a feature:** write it in files of its own and add one line to `FEATURES` in [features.ts](../src/game/features.ts) ([D-045](decisions.md#decisions)). It gets the whole game as one object, `Game`, with the list of the players. `frame.give` fills an open slot of the frame, also late, and returns a function that empties it. `view.add` adds a value to `window.__game`. `late.add` loads a part after the first picture, and `join` adds a mesh when its shaders are built.
+- **Beside the start** loads what is not in the start code but is wanted early. [loadBeside.ts](../src/loadBeside.ts) brings the contact shade (on high quality only) and the picnic with the world. [lateParking.ts](../src/game/lateParking.ts) loads the search for a free place and the drive of the called car. When one of them does not load, the game starts without it.
 - **Late parts** load one after the other, each in an idle turn of its own. A part that fails does not stop the next one, and one that hangs holds it for 10 s at most ([test](../tests/unit/game/late.test.ts)). Long work goes `beside` them: the crowd and the size of the picture adapt while it runs.
 - **Parts of the game with a file of their own:** the town ([city/open.ts](../src/city/open.ts), [city/step.ts](../src/city/step.ts)), the camera ([views/open.ts](../src/views/open.ts)) and what a picture draws ([views/picture.ts](../src/views/picture.ts)), the people and their listeners ([npc/scene.ts](../src/npc/scene.ts)), the chase and the arrest ([police/scene.ts](../src/police/scene.ts)), paint and change of the vehicle ([car/change.ts](../src/car/change.ts)), what each event of the car does ([car/events.ts](../src/car/events.ts)), the posts that are knocked over ([game/postScene.ts](../src/game/postScene.ts)), the drive of the vehicle ([game/driving.ts](../src/game/driving.ts)), the called car ([game/carCall.ts](../src/game/carCall.ts)) and the flight ([plane/scene.ts](../src/plane/scene.ts)). A late part attaches to the people with `onPeople`, which calls it for each new layer.
 - **Inside the vehicles** the order is not in the lists. `move` in [driving.ts](../src/game/driving.ts) moves the vehicle of one player in each fixed step of 1/60 s. Then `step` in [vehicles.ts](../src/game/vehicles.ts) plays what they all share: the traffic and the police that they meet, the things that break, the tracks and the police cars ([the vehicles of the players](#the-interfaces-req-104)). On foot, `walk` in [onFoot.ts](../src/players/onFoot.ts) moves the player.
@@ -950,10 +953,11 @@ flowchart TB
     person["<b>Player</b><br/>[Components: players/open.ts, players/onFoot.ts]<br/>Walking, getting in and out"]
     garage["<b>Tank garage</b><br/>[Component: city/garage/open.ts]<br/>Door, and the tank that rolls out once"]
     swap["<b>Vehicle menu</b><br/>[Component: car/change.ts]<br/>Another vehicle in place of this one"]
-    called["<b>Called car</b><br/>[Component: game/carCall.ts]<br/>The car drives up by itself"]
+    called["<b>Called car</b><br/>[Components: game/carCall.ts, game/callRules.ts, game/call.ts]<br/>The car drives up by itself"]
+    place["<b>Free place</b><br/>[Components: game/lateParking.ts, places.ts, parking.ts, freePlace.ts, keepOff.ts]<br/>The nearest room for a vehicle; no pond, no railway"]
     home["<b>Way home</b><br/>[Component: police/sendHome.ts]<br/>Back to the start, the vehicle to the pound"]
     take["<b>Taking cars</b><br/>[Component: game/takeCar.ts]<br/>F, the driver who gets out, the left cars"]
-    borrow["<b>Bicycles to borrow</b><br/>[Components: game/borrowBike.ts, street/bikes.ts, street/bikeWays.ts, street/bikeMesh.ts]<br/>Places, getting on and off"]
+    borrow["<b>Bicycles to borrow</b><br/>[Components: game/borrowBike.ts, street/bikes.ts, street/bikeWays.ts, street/cells.ts, street/bikeMesh.ts, modes/bikeGrounds.ts]<br/>Places, getting on and off"]
     race["<b>Races</b><br/>[Component: race/]<br/>Tracks, gates, clock, best times"]
     border["<b>Edge of the map</b><br/>[Component: border/]<br/>Red line, place to land, flight back"]
     quiz["<b>Question after a catch</b><br/>[Component: police/quizScene.ts]<br/>Window, pound, way to the start"]
@@ -979,6 +983,13 @@ flowchart TB
   swap -->|"sets the vehicle in"| play
   swap -->|"puts the new vehicle in place through"| driving
   swap -->|"cancels, or calls after the pound"| called
+  swap -->|"without room, asks for another place"| place
+  called -->|"without a way to the player, asks for a place"| place
+  place -->|"asks what is solid in the grid of"| parked
+  place -->|"keeps the ground free before"| garage
+  borrow -->|"asks for the ponds and the railway"| place
+  borrow -->|"reads the places of the gates from"| race
+  border -->|"asks for the ponds"| place
   swap -->|"moves the walker aside through"| person
   called -->|"moves the car in"| play
   driving -->|"asks for the steps of"| called
@@ -1000,10 +1011,10 @@ flowchart TB
   main -->|"asks the race for E in"| play
   driving -->|"writes the car and its damage, asks for countdown and flight"| play
   classDef component fill:#85bbf0,stroke:#5d82a8,color:#000
-  class main,person,garage,swap,called,home,take,borrow,race,border,quiz,police,people,parked,driving,play component
+  class main,person,garage,swap,called,place,home,take,borrow,race,border,quiz,police,people,parked,driving,play component
 ```
 
-How each part works: [the called car](#b47-leaving-the-airplane-and-calling-the-car-req-071), [taking cars](#b63-taking-a-car-of-the-street-req-098), [bicycles](#b64-bicycles-to-borrow-req-101), [races](#b65-races-req-099), [the edge](#b66-the-edge-of-the-map-req-102), [the tank garage](#b69-the-tank-garage-req-105) and [the question](#the-question-after-a-catch-req-100). Races, bicycles, the edge, the garage and the question are [features](#b11a-architecture-c4): they load after the first picture, and without one of them the game goes on.
+How each part works: [the called car and the free place](#b47-leaving-the-airplane-and-calling-the-car-req-071), [taking cars](#b63-taking-a-car-of-the-street-req-098), [bicycles](#b64-bicycles-to-borrow-req-101), [races](#b65-races-req-099), [the edge](#b66-the-edge-of-the-map-req-102), [the tank garage](#b69-the-tank-garage-req-105) and [the question](#the-question-after-a-catch-req-100). Races, bicycles, the edge, the garage and the question are [features](#b11a-architecture-c4): they load after the first picture, and without one of them the game goes on.
 
 **Components of the race for two and of the keys.** Level 3; scope: the parts of the game client that make two players out of one, and those that turn a key into an action. Purpose: show what loads only with the race, and what the browser keeps.
 
@@ -3380,7 +3391,7 @@ To add something that is drawn in many copies: use `createPacking` or `createSlo
 
 **Parachute.** `steerChute` in [chute.ts](../src/plane/chute.ts) glides ahead at 2.5 m/s, sinks at 4 m/s and turns gently with the keys. It never rises. A place is open when the figure can stand there and nothing is between it and the height of the figure. Over a closed place the parachute drifts to the nearest open one, so it never goes through a house. The search takes about 2 ms per picture and goes on in the next one; the figure hangs still until then. [landingPose.ts](../src/plane/landingPose.ts) bends the knees at the ground and lets the canopy fall beside the figure ([D-047](decisions.md#decisions)): the landing takes 0.9 s, and the canopy is gone after 2.9 s. **F**, **J**, **P**, **V** or an arrest end the landing at once. The numbers are in [A-70](requirements.md#assumptions-to-confirm). The walker moves with the parachute, so the streets, the map and the camera see the player there. `playerPlace` calls this state `chute`: the police cannot catch it and no checkpoint counts.
 
-**Call.** The keys go through [shortTap.ts](../src/game/shortTap.ts); a press shorter than 0.2 s calls, a longer one walks. `callProblem` in [callRules.ts](../src/game/callRules.ts) says why the car does not come. `createCarCaller` looks for a lane beside the player, follows the lanes backwards from there for 25 to 75 m and takes a way whose start the camera does not see and along which the vehicle fits (`isBlocked`, houses, area). The car then moves along this way by itself, not through the physics of driving, so it breaks nothing and takes no damage. Without such a way, or after 12 s, it takes a free place. Scene mode has no call.
+**Call.** The keys go through [shortTap.ts](../src/game/shortTap.ts); a press shorter than 0.2 s calls, a longer one walks. `callProblem` in [callRules.ts](../src/game/callRules.ts) says why the car does not come. `createCarCaller` looks for a lane beside the player, follows the lanes backwards from there for 25 to 75 m and takes a way whose start the camera does not see and along which the vehicle fits (`clearOfWalls`, for the tank also `hasRoom`, houses, area). The car then moves along this way by itself, not through the physics of driving, so it breaks nothing and takes no damage. Without such a way, or after 12 s, it takes a free place. Scene mode has no call.
 
 **The free place.** A vehicle that has no room where it should stand goes to the nearest free place. This holds for the vehicle menu ([change.ts](../src/car/change.ts)) and for the called car. `freePlace` in [freePlace.ts](../src/game/freePlace.ts) looks in rings of 1.5 m up to 60 m, and on the lanes. Farther out only the lanes count, up to the end of the map.
 
@@ -4119,7 +4130,7 @@ A bicycle *waits* when the player is within 1.5 m of it and not free to ride. On
 
 **In the street.** `standBike` in [breakables.ts](../src/street/breakables.ts) puts a bicycle into the grid of the solid things. A hit takes it out, and the bicycle falls by the rules of the [street furniture](#only-houses-hold-req-059). Only bicycles within 285 m of a player are in the grid, and those that somebody left or knocked over. A [speed check](playing.md#police) opens up to 250 m away, and looks into the grid for room. The list is made again when a player has moved 20 m.
 
-**Cost.** At most four bicycles have the full shape of 8,382 triangles: the nearest ones within 14 m, those in the picture first. All others up to 140 m have a simple one of 340 triangles, and beyond that nothing is drawn. Each shape is one instanced mesh with its paint: at most two draw calls, and one more in the shadow map of what moves, for the full ones only. While the player rides, the bicycle is one more vehicle model. The places are found after the first picture, in turns of 4 ms. Numbers: [perf.md](perf.md#more-than-a-thousand-bicycles-req-101).
+**Cost.** At most four bicycles have the full shape of 8,382 triangles: the nearest ones within 14 m, those in the picture first. All others up to 140 m have a simple one of 340 triangles, and beyond that nothing is drawn. Each shape is one instanced mesh with its paint: at most two draw calls, and one more in the shadow map of what moves, for the full ones only. While the player rides, the bicycle is one more vehicle model. The places are found after the first picture, in turns of 4 ms. This late part counts as loaded only after a picture with the shadow of the full shape ([borrowNear.ts](../src/game/borrowNear.ts)), so no shader stops the game at the first bicycle. Numbers: [perf.md](perf.md#more-than-a-thousand-bicycles-req-101).
 
 **Check it.**
 

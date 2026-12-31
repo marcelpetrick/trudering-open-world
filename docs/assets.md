@@ -31,7 +31,7 @@ How to keep it complete:
 | Aerial photos (DOP40, 18 tiles, flown 2024-08-24) | [LDBV open data, DOP40](https://geodaten.bayern.de/opengeodata/OpenDataDetail.html?pn=dop40) | CC BY 4.0 | Bayerische Vermessungsverwaltung (LDBV), changed | colours of the ground and the roofs |
 | Single trees (Einzelbäume, state 2025-02-13) | [LDBV tree file](https://geodaten.bayern.de/odd/m/8/baeume3d/data/124028_baeume.gpkg) | CC BY 4.0 | Bayerische Vermessungsverwaltung (LDBV), changed | place, height and crown of 31,102 trees |
 | Land use (ALKIS Tatsächliche Nutzung) | [LDBV open data, land use](https://geodaten.bayern.de/opengeodata/OpenDataDetail.html?pn=tatsaechlichenutzung) | CC BY 4.0 | Bayerische Vermessungsverwaltung (LDBV), changed | outlines of the streets |
-| OpenStreetMap (state 2026-12-14) | [OpenStreetMap](https://www.openstreetmap.org/copyright), read through the [Overpass API](https://overpass-api.de/) | ODbL 1.0 | © OpenStreetMap contributors | streets, lanes, sidewalks, signs, street furniture, tree species, building tags |
+| OpenStreetMap (state 2026-12-14) | [OpenStreetMap](https://www.openstreetmap.org/copyright), read through the [Overpass API](https://overpass-api.de/) | ODbL 1.0 | © OpenStreetMap contributors | streets, lanes, sidewalks, signs, street furniture, tree species, building tags, and the ponds and railway tracks on which nothing is put down ([keepOff.ts](../src/game/keepOff.ts)) |
 
 The link to the survey office for all its data: [www.geodaten.bayern.de](https://www.geodaten.bayern.de). [pipeline/](../pipeline/) turns the raw data into the files below; [research.md](research.md) describes each data set.
 
