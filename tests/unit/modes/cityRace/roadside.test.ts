@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-104, A-410: who is done goes off the road with their vehicle.
 import { describe, expect, it, vi } from "vitest";
-import { roadsideOf } from "../../../../src/modes/cityRace/roadside";
+import { CITY_COURSE } from "../../../../src/modes/cityRace/course";
+import { inGateway, roadsideOf } from "../../../../src/modes/cityRace/roadside";
 
 const CAR = { length: 4, width: 1.8 };
 /** A street along z, 3 m to each side of x = 0. */
@@ -30,6 +31,23 @@ describe("the place beside the road", () => {
     const isFree = vi.fn(({ x, z }: { x: number; z: number }) => x < 0 && z >= 6);
     const place = roadsideOf({ x: 0, z: 0, heading: 0 }, CAR, { onStreet, isFree });
     expect(place).toEqual({ x: -4, z: 6, heading: 0 });
+  });
+
+  it("knows the way through each arch, from post to post and 3 m deep", () => {
+    for (const gate of CITY_COURSE.gates) {
+      const [sin, cos] = [Math.sin(gate.heading), Math.cos(gate.heading)];
+      const at = (along: number, across: number) => ({
+        x: gate.x + along * sin + across * cos,
+        z: gate.z + along * cos - across * sin,
+      });
+      for (const across of [-4.7, 0, 4.7]) {
+        for (const along of [-2.9, 0, 2.9])
+          expect(inGateway(CITY_COURSE.gates, at(along, across))).toBe(true);
+        expect(inGateway(CITY_COURSE.gates, at(3.1, across))).toBe(false);
+      }
+      expect(inGateway(CITY_COURSE.gates, at(0, 4.8))).toBe(false);
+      expect(inGateway(CITY_COURSE.gates, at(0, -4.8))).toBe(false);
+    }
   });
 
   it("is nowhere when nothing is free, and then the vehicle stays", () => {

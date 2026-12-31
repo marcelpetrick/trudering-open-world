@@ -157,3 +157,26 @@ it("stays where it is when no place is free, or none is on the map", async () =>
   expect(second.play.session).toBe(away);
   expect(second.driving.place).not.toHaveBeenCalled();
 });
+
+it("no vehicle is left between the posts of an arch, where the other racer drives through", async () => {
+  const [gate] = CITY_COURSE.gates as [(typeof CITY_COURSE.gates)[number]];
+  const { cast, first, game } = await setup();
+  Object.assign(game.world.area, { contains: () => true });
+  first.play.session = { ...first.play.session, car: { ...first.play.car, ...gate } };
+  // The street is narrower than the arch.
+  surfaceAt.mockImplementation((x: number, z?: number) => {
+    const [dx, dz] = [x - gate.x, (z as number) - gate.z];
+    const across = dx * Math.cos(gate.heading) - dz * Math.sin(gate.heading);
+    return Math.abs(across) < gate.road / 2 ? "carriageway" : "grass";
+  });
+  cast.leaveRoad(0);
+  const { x, z } = first.play.car;
+  const [dx, dz] = [x - gate.x, z - gate.z];
+  const across = dx * Math.cos(gate.heading) - dz * Math.sin(gate.heading);
+  const along = dx * Math.sin(gate.heading) + dz * Math.cos(gate.heading);
+  const { length, width } = redHatchback;
+  expect(Math.abs(across) >= (gate.width + width) / 2 || Math.abs(along) >= 3 + length / 2).toBe(
+    true,
+  );
+  surfaceAt.mockImplementation((x: number) => (Math.abs(x) < 4 ? "carriageway" : "grass"));
+});

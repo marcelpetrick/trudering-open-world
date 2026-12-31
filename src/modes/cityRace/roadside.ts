@@ -3,13 +3,26 @@
  * REQ-104: where the vehicle of a racer goes who is done: off the road, so that they cannot block the
  * other one from the finish (A-410). Pure; open.ts knows the city.
  */
-import type { Pose } from "./course";
+import type { CourseGate, Place, Pose } from "./course";
 
 export interface Roadside {
   /** The place belongs to the vehicles. */
   readonly onStreet: (x: number, z: number) => boolean;
   /** The vehicle fits there and touches nothing. */
   readonly isFree: (pose: Pose) => boolean;
+}
+
+/** So far (m) before and behind an arch the way between its posts stays free. */
+const GATEWAY = 3;
+
+/** True on the way through an arch, from post to post: also over the sidewalk (owner, 2026-12-31). */
+export function inGateway(gates: readonly CourseGate[], { x, z }: Place): boolean {
+  return gates.some((gate) => {
+    const [sin, cos] = [Math.sin(gate.heading), Math.cos(gate.heading)];
+    const [dx, dz] = [x - gate.x, z - gate.z];
+    const [along, across] = [dx * sin + dz * cos, dx * cos - dz * sin];
+    return Math.abs(along) <= GATEWAY && Math.abs(across) <= gate.width / 2;
+  });
 }
 
 /** So far (m) it looks along the street and to each side of it, and in such steps. */

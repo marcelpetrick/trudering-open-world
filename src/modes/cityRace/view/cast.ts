@@ -14,7 +14,7 @@ import { createSecondPlayer, seatFirst } from "../../../game/secondPlayer";
 import { joinPolice, type JoinedCase } from "../../../police/joinCase";
 import { createReadings } from "../../../ui/gauges";
 import { CITY_COURSE, gridOf } from "../course";
-import { roadsideOf } from "../roadside";
+import { inGateway, roadsideOf } from "../roadside";
 import { openScene } from "./scene";
 
 type Pose = ReturnType<typeof gridOf>[number];
@@ -58,7 +58,8 @@ export async function castRace(game: Game, boxes: readonly HTMLElement[]) {
     const { spec } = play.vehicle;
     const taken = othersOf(game.players, person);
     const pose = roadsideOf(play.car, spec, {
-      onStreet: (x, z) => onStreet({ x, z }),
+      // The other racer needs all of the arch.
+      onStreet: (x, z) => onStreet({ x, z }) || inGateway(CITY_COURSE.gates, { x, z }),
       isFree: (spot) =>
         inside(spot.x, spot.z) &&
         !isBlocked(game.grid(), { ...spot, speed: 0, steerAngle: 0 }, spec) &&

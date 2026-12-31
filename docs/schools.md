@@ -24,7 +24,7 @@ The survey looked at the photo by eye. Every place, size and count of the game o
 ## Rules for all three schools
 
 - **Gates.** A gate of the map opens the fence. Its width comes from the map; without one it is 3 m. The leaves stand open. A gate that the map calls locked stays closed. In the whole world 23 fences have 30 openings, and 3 hedges have 4.
-- **Fences.** The look comes from the map where it names the type, else from a rule. A fence without a height in the map is 1 m high. A whole fence stops a car below 15 km/h, and everybody on foot ([A-7](requirements.md#assumptions-to-confirm)).
+- **Fences.** The look comes from the map where it names the type, else from a rule. A fence without a height in the map is 1 m high. A whole fence stops everybody on foot, and falls at a small bump of a car (REQ-059, [A-7](requirements.md#assumptions-to-confirm)).
 - **Nets.** The photo shows seven nets. It does not show their height; 4 m is a guess ([A-89](requirements.md#assumptions-to-confirm)).
 - **Loading.** Each yard has its own small file. The game loads it within 750 m and draws it within 600 m.
 
@@ -145,7 +145,7 @@ No newer photo and no visit is planned ([A-89](requirements.md#assumptions-to-co
    ```
 
    All tests pass. The [last file](../tests/pipeline/test_world_acceptance.py) holds the places of the goals, hoops, nets, equipment and gates, and allows 5 cm for the equipment.
-2. Check that a car gets through the gates, and that the fence beside a gate stops it:
+2. Check that a car gets through the gates, and that the fence beside a gate falls at its bump:
 
    ```sh
    npx vitest run tests/unit/street tests/unit/sport tests/unit/guard/worldFiles.real.test.ts

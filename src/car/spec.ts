@@ -112,7 +112,7 @@ export interface VehicleSpec {
   readonly colour?: ColourId;
   /** Without it the player gets out beside the front seats, on the left first. */
   readonly exit?: Exit;
-  /** Its touch throws no car and breaks nothing. */
+  /** Its touch throws no car and breaks only hedges (REQ-059). */
   readonly soft?: true;
   /** Size of the collision box. */
   readonly length: number;
