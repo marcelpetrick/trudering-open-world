@@ -32,7 +32,7 @@ Press **G** while the vehicle stands to choose one of them, one of ten colours, 
 
 - **The edge of the map.** A red line with red and white posts marks it. Cross it and you fly about 100 m back into Trudering, with your vehicle, on foot or on the pogo stick. Nothing breaks. The airplane only stops there.
 
-![The traffic on Wasserburger Landstraße: a yellow school bus with its driver, and a red buggy on the other side of the street](img/readme-traffic.png)
+![The traffic on Wasserburger Landstraße: a yellow school bus with its driver, behind it two tiny white cars with two seats, and then red buggies](img/readme-traffic.png)
 
 ![A drift on Heimgartenstraße: the red hatchback slides off the street, with smoke at the rear wheels, black tyre marks on the asphalt and a brown track on the grass](img/readme-drift.png)
 

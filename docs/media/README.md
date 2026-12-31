@@ -16,7 +16,7 @@
 
 - **Format:** 1080 × 1350 (4:5), 19 seconds, 30 frames per second, H.264 with sound (AAC, 48 kHz, stereo, −16 LUFS), 18 MB.
 - **First picture for a post:** [trudering-race-for-two-v0.42.0-4x5-poster.png](trudering-race-for-two-v0.42.0-4x5-poster.png).
-- **Animation for the README:** [readme-race-two.gif](../img/readme-race-two.gif), 5 seconds from the same play: the overtaking and the tight bend, without captions.
+- **Animation for the README:** [readme-race-two.gif](../img/readme-race-two.gif), 5 seconds without captions: blue overtakes red, then both slide around a tight bend. It was made anew on 2026-12-31 with build 0.42.19, for the wider arches and the solid arrow, so it is not from the play of this clip. Its two shots have a hard cut between them; a script set the place and the speed of both cars at the start of each shot and pressed the keys.
 - **Credit of the map:** it is in every frame. Keep it when you crop the clip.
 - **Sounds:** all come from the game, and none of them needs a credit, see [assets.md](../assets.md). There is no music and no siren.
 

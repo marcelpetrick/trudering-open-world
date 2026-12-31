@@ -69,11 +69,11 @@ Two people race at one keyboard, on a computer with a window of 900 × 600 pixel
 
 These are the standard keys. You can [change them](docs/playing.md#own-keys). [The rules of the race](docs/playing.md#race-for-two) are in the player's guide.
 
-![The race for two by day as an animation: blue overtakes red with boost, goes through the chequered arch, and later both cars slide around a tight bend, one behind the other](docs/img/readme-race-two.gif)
+![The race for two by day as an animation: blue overtakes red with boost and goes through the wide chequered arch, and later both cars slide around a tight bend, one behind the other, towards the next arch](docs/img/readme-race-two.gif)
 
 | By day | At night |
 |---|---|
-| ![The race for two by day: above, the red car drives towards the arch with the number 2, chequered in black and white, with a green arrow before it; below, the blue car follows, and its driver sees the red car ahead. Each half shows laps, time, the next checkpoint, the speed, and a bar with a name each for boost and health](docs/img/readme-race-two-day.png) | ![The same place in a race at night: windows, street lamps and headlights shine, and the chequered arch and the green arrow are easy to see in both halves](docs/img/readme-race-two-night.png) |
+| ![The race for two by day: above, the red car drives towards the wide arch with the number 2, chequered in black and white, with a solid green arrow before it; below, the blue car follows, and its driver sees the red car ahead. Each half shows laps, time, the next checkpoint, the speed, and a bar with a name each for boost and health](docs/img/readme-race-two-day.png) | ![The same place in a race at night: windows, street lamps and headlights shine, and the chequered arch and the green arrow are easy to see in both halves](docs/img/readme-race-two-night.png) |
 
 ## Gallery
 
@@ -89,8 +89,8 @@ These are the standard keys. You can [change them](docs/playing.md#own-keys). [T
 | A police car at night | A race to the first gate | The start, with the small map |
 | ![The menu Vehicles: red car, buggy, tank, school bus and bicycle with their top speeds, and the colours, blue with white stripes](docs/img/readme-vehicles.png) | ![The options on O: a button for each language, English, Hrvatski, Chinese and Deutsch, the button for the race for two, the text size, day or night, and a box each for car damage, police chases, the arrest scene, the turning map and the speedometer](docs/img/options.png) | ![The big map on M: streets with their names, houses, marks with a shape for shops, the school, the tank garage, traffic lights and bus stops, orange flags at the starts of races, and the green route to a goal](docs/img/big-map.png) |
 | Five vehicles, ten colours | Four languages, and the way to the race for two | The big map with the route |
-| ![The traffic on Wasserburger Landstraße: a yellow school bus with its driver, and a red buggy on the other side of the street](docs/img/readme-traffic.png) | ![An olive tank has rolled out of a garage with an open door and black and yellow posts; the player and the two cats look at it](docs/img/tank-garage.png) | ![The window Own keys: a set of keys for one player, for Red and for Blue, and a list of actions with their keys](docs/img/own-keys.png) |
-| School buses and buggies in the traffic | The tank garage | Your own keys |
+| ![The traffic on Wasserburger Landstraße: a yellow school bus with its driver, behind it two tiny white cars with two seats, and then red buggies](docs/img/readme-traffic.png) | ![An olive tank has rolled out of a garage with an open door and black and yellow posts; the player and the two cats look at it](docs/img/tank-garage.png) | ![Bicycles in many colours stand in rows on the grass at the station; the player walks up to a row of eight, with the two cats behind](docs/img/readme-bicycles.png) |
+| School buses, tiny cars and buggies in the traffic | The tank garage | Walk up to a bicycle, and off you ride |
 
 More: [the race for two](docs/media/trudering-race-for-two-v0.42.0-4x5.mp4) and [the race at night](docs/media/trudering-race-at-night-v0.42.0-4x5.mp4), [the police chase](docs/media/trudering-police-chase-v0.30.36-4x5.mp4), [trouble in the suburb](docs/media/trudering-trouble-v0.33.0-4x5.mp4) and [funny rides](docs/media/trudering-funny-rides-v0.33.0-4x5.mp4) as videos, [all clips](docs/media/README.md) and [a picture of every release](docs/timeline.md).
 
