@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { CAR_DESIGNS, type CarDesign } from "../../../src/cars/carDesigns";
 import { carForm } from "../../../src/cars/carForms";
 import { PIECE } from "../../../src/cars/carMold";
-import { CAR_SHAPES, type CarShape } from "../../../src/cars/carShapes";
+import { CAR_SHAPES, TINY_CAR, type CarShape } from "../../../src/cars/carShapes";
 import {
   MOST_ROOF,
   MOST_SIDE,
@@ -115,7 +115,8 @@ describe("how deep a hit goes (REQ-082)", () => {
     expect(sides[0].depth).toBe(MOST_SIDE);
     const { front: axle, wheel } = designOf(variant);
     expect(shapeOf(variant).length / 2 - most).toBeGreaterThanOrEqual(axle + wheel - 1e-9);
-    expect(most).toBeGreaterThan(0.3);
+    // The tiny car has hardly any sheet in front of its wheels (REQ-026).
+    expect(Math.min(most, behind)).toBeGreaterThan(variant === TINY_CAR ? 0.17 : 0.3);
     expect(most).toBeLessThanOrEqual(0.5);
   });
 });

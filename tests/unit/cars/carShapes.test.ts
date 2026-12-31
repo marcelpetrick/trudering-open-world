@@ -9,6 +9,7 @@ import {
   PAINTS,
   POLICE_VARIANT,
   RED_CAR,
+  TINY_CAR,
   heightOf,
   isMenuType,
   paintOf,
@@ -19,11 +20,11 @@ const share = (paints: readonly number[]) =>
   PAINTS.filter((paint) => paints.includes(paint)).length / PAINTS.length;
 
 describe("REQ-077 body types", () => {
-  it("has ten types and the police car, and the first four keep their outline and mass", () => {
+  it("has eleven types and the police car, and the first four keep their outline and mass", () => {
     expect(CAR_SHAPES.map(({ name }) => name)).toEqual([
       ...["hatchback", "saloon", "estate", "van"],
       ...["small car", "SUV", "delivery van", "taxi", "police car"],
-      ...["high-roof van", "box van"],
+      ...["high-roof van", "box van", "tiny car"],
     ]);
     const old = CAR_SHAPES.slice(0, 4).map((s) => [s.length, s.width, s.height, s.mass]);
     expect(old).toEqual([
@@ -53,14 +54,44 @@ describe("REQ-077 body types", () => {
     expect([HIGH_VAN, BOX_VAN, RED_CAR].map(isMenuType)).toEqual([false, false, true]);
   });
 
-  it("gives the common types more often than the van, the delivery van and the taxi", () => {
+  it("has a tiny car, much shorter and lighter than all others, and higher than the small car (REQ-026)", () => {
+    expect(TINY_CAR).toBe(11);
+    const tiny = CAR_SHAPES[TINY_CAR] as (typeof CAR_SHAPES)[0];
+    expect([tiny.length, tiny.width, tiny.height, tiny.mass]).toEqual([2.7, 1.65, 1.55, 900]);
+    const small = CAR_SHAPES[4] as (typeof CAR_SHAPES)[0];
+    for (const other of CAR_SHAPES.filter((shape) => shape !== tiny)) {
+      expect(other.length).toBeGreaterThan(tiny.length + 0.8);
+      expect(other.mass).toBeGreaterThan(tiny.mass);
+    }
+    expect(tiny.height).toBeGreaterThan(small.height);
+    // It is of the usual mould, and no vehicle of the menu.
+    expect([TINY_CAR, TINY_CAR + 1].map(isMenuType)).toEqual([false, true]);
+  });
+
+  it("paints the tiny car in seven turns, and leaves the paints of the others (REQ-103)", () => {
+    const paints = Array.from({ length: 14 }, (_, i) => paintOf(TINY_CAR, i));
+    expect(paints.slice(0, 7)).toEqual([
+      ...[0xeff0ee, 0xb8142c, 0xb4b9be, 0x1746c8, 0xf2c014, 0xeff0ee, 0x2f7d46],
+    ]);
+    expect(paints.slice(7)).toEqual(paints.slice(0, 7));
+    expect(paintOf(RED_CAR, 1)).toBe(0xb8142c);
+    expect(paintOf(RED_CAR + 1, 1)).toBe(0xf2c014);
+    expect(paintOf(RED_CAR + 2, 4)).toBe(0xf0f0ea);
+  });
+
+  it("gives mostly hatchbacks, estates and saloons, one tiny car in eight and few vans (REQ-026)", () => {
     const count = (variant: number) => CAR_MIX.filter((v) => v === variant).length;
+    expect(CAR_MIX).toHaveLength(48);
     // The police comes only in a chase.
     expect(CAR_SHAPES[POLICE_VARIANT]?.name).toBe("police car");
     expect(CAR_SHAPES.map((_, variant) => count(variant))).toEqual([
-      ...[5, 3, 4, 2, 3, 5, 1, 1, 0, 0, 0],
+      ...[11, 7, 9, 2, 4, 6, 1, 2, 0, 0, 0, 6],
     ]);
     expect([0, 1, CAR_MIX.length, CAR_MIX.length + 1].map(variantOf)).toEqual([0, 1, 0, 1]);
+    // Two tiny cars never stand side by side: at least four others come between them.
+    const places = [...CAR_MIX, ...CAR_MIX].flatMap((v, i) => (v === TINY_CAR ? [i] : []));
+    const gaps = places.slice(1).map((place, i) => place - (places[i] as number));
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(5);
   });
 
   it("paints most cars grey, black or white, as on German streets, and the taxi cream", () => {

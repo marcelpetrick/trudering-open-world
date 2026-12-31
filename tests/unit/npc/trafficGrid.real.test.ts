@@ -50,7 +50,8 @@ async function drive(everybody: boolean) {
   const { createNpcSimulation } = await import("../../../src/npc/simulation");
   let now = 0;
   const npc = createNpcSimulation(world.graph, {
-    seed: 3,
+    // With this seed many cars wait: a street where the traffic has to decide something.
+    seed: 4,
     insideFootprint: world.collider.insideFootprint,
     trafficLightState: (node, heading) => {
       const group = groupOf(node, heading);

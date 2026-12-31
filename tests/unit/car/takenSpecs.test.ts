@@ -15,6 +15,7 @@ import {
   HIGH_VAN,
   POLICE_VARIANT,
   RED_CAR,
+  TINY_CAR,
 } from "../../../src/cars/carShapes";
 import { seatOf } from "../../../src/game/play";
 import { STANDARD_KEYS } from "../../../src/input/keyTable";
@@ -54,6 +55,7 @@ describe("REQ-098 how the cars of the street drive", () => {
     [7, 5.1, 195, 40.6, 1700],
     [HIGH_VAN, 14.6, 140, 51.4, 2600],
     [BOX_VAN, 16.8, 125, 55.1, 3200],
+    [TINY_CAR, 9.8, 162, 41.9, 900],
     ["police", 4.5, 250, 36.4, 1500],
   ])("type %s: 0-100 in %s s, %s km/h, 100-0 in %s m, %s kg", (type, seconds, top, way, mass) => {
     const { sprint, top: reached, brake, mass: weighs } = of(type);
@@ -67,7 +69,7 @@ describe("REQ-098 how the cars of the street drive", () => {
     expect(order("top").at(-1)).toBe(SALOON);
     expect(order("grip").at(-1)).toBe(HATCHBACK);
     expect(order("grass")[0]).toBe(SUV);
-    expect(order("mass")[0]).toBe(SMALL);
+    expect(order("mass").slice(0, 2)).toEqual([TINY_CAR, SMALL]);
     // The vans are the slowest and the heaviest, and a crash hurts them least.
     expect(order("sprint").slice(-4)).toEqual(VANS);
     expect(order("mass").slice(-4)).toEqual(VANS);
@@ -75,6 +77,19 @@ describe("REQ-098 how the cars of the street drive", () => {
     expect(order("brake").slice(-4)).toEqual(VANS);
     const hurts = STREET.toSorted((a, b) => takenSpec(b).damageShare - takenSpec(a).damageShare);
     expect(hurts.slice(-4)).toEqual(VANS);
+  });
+
+  it("the tiny car turns in the smallest circle, and weighs and pulls the least (REQ-026)", () => {
+    const circle = (type: TakenType) => {
+      const { wheelBase, maxSteerAngle } = takenSpec(type);
+      return wheelBase / Math.tan(maxSteerAngle);
+    };
+    const tightest = STREET.toSorted((a, b) => circle(a) - circle(b));
+    expect(tightest.slice(0, 2)).toEqual([TINY_CAR, SMALL]);
+    expect(circle(TINY_CAR)).toBeLessThan(0.8 * circle(SMALL));
+    const [tiny, small] = [TINY_CAR, SMALL].map(of) as [Figures, Figures];
+    expect(tiny.sprint).toBeGreaterThan(small.sprint);
+    expect(tiny.top).toBeLessThan(small.top);
   });
 
   it("the larger a van is, the more it leans in a bend (REQ-103)", () => {
@@ -118,6 +133,14 @@ describe("REQ-098 how the cars of the street drive", () => {
           }
     },
   );
+
+  it("the tiny car rolls straight on too, once the player lets go of the wheel (REQ-026)", () => {
+    for (const surface of ["carriageway", "other"] as const)
+      for (const kmh of SPEEDS) {
+        const { rest } = leftAlone(takenSpec(TINY_CAR), kmh, { surface });
+        expect(rest, `${surface}, ${kmh} km/h`).toBeLessThan(1);
+      }
+  });
 
   it.each(VANS)("type %s catches itself after the handbrake", (type) => {
     for (const throttle of [0, 1])

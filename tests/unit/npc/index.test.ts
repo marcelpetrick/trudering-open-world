@@ -385,9 +385,11 @@ describe("NPC layer", () => {
       // Its crash is the sound of the hit of this player (one crash per hit).
       who: ONE,
     });
-    expect(
-      Math.hypot(onWreck.mock.calls[0]?.[0].vx ?? 0, onWreck.mock.calls[0]?.[0].vz ?? 0),
-    ).toBeCloseTo((1.15 * 6 * 1250) / (1250 + mass), 6);
+    const thrown = Math.hypot(
+      onWreck.mock.calls[0]?.[0].vx ?? 0,
+      onWreck.mock.calls[0]?.[0].vz ?? 0,
+    );
+    expect(thrown).toBeCloseTo((1.15 * 6 * 1250) / (1250 + mass), 6);
     picture(layer, 0.01, { x: 0, z: 0 }, camera);
     // The thrown car left the instanced batch and is its own mesh.
     expect(layer.stats).toMatchObject({ wrecks: 1, drawnCars: drawn - 1 });
@@ -413,7 +415,8 @@ describe("NPC layer", () => {
     expect(wall).toHaveBeenCalled();
     const moved =
       (pose.x - rest.x) * Math.sin(pose.heading) + (pose.z - rest.z) * Math.cos(pose.heading);
-    expect(moved).toBeGreaterThan(0.9);
+    // The way grows with the square of the speed: a heavy van slides less far than a small car.
+    expect(moved).toBeGreaterThan(0.1 * thrown ** 2);
     expect([wreck.position.x, wreck.position.z]).toEqual([rest.x, rest.z]);
     // A new crash once it rests again: the dent grows, up to the cap. Hits from 40 km/h
     // knock off the lid at that end, which is there only once, and break the glass.
@@ -551,9 +554,14 @@ describe("NPC layer", () => {
     const camera = above();
     picture(layer, 1 / 60, { x: 0, z: 0 }, camera);
     const hits = layer.simulation.cars.slice(0, maxWrecks + 1);
+    /** The red car meets this car, however short it is. */
+    const ram = (car: (typeof hits)[number]) => {
+      const { length } = CAR_SHAPES[car.variant] as (typeof CAR_SHAPES)[number];
+      layer.collideCar(facing(carPose(town(), car), length / 2 + 1.25, 8), redHatchback, ONE);
+    };
     for (const car of hits) {
       car.speed = 0;
-      layer.collideCar(facing(carPose(town(), car), 3.5, 8), redHatchback, ONE);
+      ram(car);
     }
     // No room for the seventh thrown car while all others fly: it stops in its lane for 3 s.
     expect(layer.stats.wrecks).toBe(maxWrecks);
@@ -568,13 +576,13 @@ describe("NPC layer", () => {
     if (batch) batch.castShadow = true;
     // The others rest, but in view none of them disappears: it only stalls again.
     for (let i = 0; i < 30; i++) picture(layer, 0.1, { x: 0, z: 0 }, camera);
-    layer.collideCar(facing(carPose(town(), last), 3.5, 8), redHatchback, ONE);
+    ram(last);
     expect(layer.simulation.cars).toContain(last);
     // Nobody looks for a moment: a new crash throws it and drops one of them.
     for (let i = 0; i < 12; i++) picture(layer, 0.1, { x: 0, z: 0 }, camera);
     picture(layer, 0.1, { x: 0, z: 0 }, away());
     expect(layer.stats.wrecks).toBe(maxWrecks);
-    layer.collideCar(facing(carPose(town(), last), 3.5, 8), redHatchback, ONE);
+    ram(last);
     expect(layer.stats.wrecks).toBe(maxWrecks);
     expect(layer.simulation.cars).not.toContain(last);
     picture(layer, 0.01, { x: 0, z: 0 }, camera);

@@ -25,7 +25,7 @@ import { carForm } from "./carForms";
 import { FINISH, PIECE, type Finish } from "./carMold";
 import { hubOf } from "./carParts";
 import { FIRST_LETTERS, LETTERS, LETTER_BOX, SECOND_LETTERS, letterTexture } from "./carPlates";
-import { BOX_VAN, CAR_SHAPES, POLICE_VARIANT, type CarShape } from "./carShapes";
+import { BOX_VAN, CAR_SHAPES, POLICE_VARIANT, TINY_CAR, type CarShape } from "./carShapes";
 import { BUMPER_ROW } from "./carShell";
 import { createSkin } from "./carSkin";
 
@@ -153,6 +153,10 @@ const is = (finish: Finish) => `finish == ${finish}`;
 /** REQ-103: the box of a box van is behind this z and over this height (m). */
 const boxOf = ({ box, shoulder }: CarDesign) =>
   `carP.z < ${((box as NonNullable<typeof box>).front + 0.01).toFixed(3)} && carP.y > ${((shoulder[0] as readonly [number, number])[1] + 0.03).toFixed(3)}`;
+
+/** REQ-026: the tiny car is dark over this height (m): its pillars and its roof. */
+const twoTone = ({ shoulder }: CarDesign) =>
+  (Math.max(...shoulder.map(([, y]) => y)) + 0.012).toFixed(3);
 
 /** What the vertex shader hands to the fragment shader. */
 const VARYINGS = `
@@ -422,6 +426,7 @@ float carBrake = carNight ? carDriven * vCarLamps.x : vCarLamps.x;
 if (${is(FINISH.paint)}) {
   vec3 paint = vCarPaint;
   if (carType == ${BOX_VAN} && ${boxOf(CAR_DESIGNS[BOX_VAN] as CarDesign)}) paint = vec3(0.82);
+  if (carType == ${TINY_CAR} && carP.y > ${twoTone(CAR_DESIGNS[TINY_CAR] as CarDesign)}) paint = vec3(0.018);
   carTint.rgb = paint;
   ${"" /* White and other light paints are not metallic. */}
   carShine.x *= 1.0 - smoothstep(0.55, 0.7, min(paint.r, paint.g));

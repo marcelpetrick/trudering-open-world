@@ -5,7 +5,14 @@
  * feel different from another. The table of the results is in docs/tech.md.
  */
 import { CAR_DESIGNS, type CarDesign } from "../cars/carDesigns";
-import { CAR_SHAPES, HIGH_VAN, POLICE_VARIANT, RED_CAR, type CarShape } from "../cars/carShapes";
+import {
+  CAR_SHAPES,
+  HIGH_VAN,
+  POLICE_VARIANT,
+  RED_CAR,
+  TINY_CAR,
+  type CarShape,
+} from "../cars/carShapes";
 import { MENU_SPECS } from "../cars/streetVehicles";
 import { redHatchback, type VehicleSpec } from "./spec";
 import type { TakenType } from "./taken";
@@ -59,7 +66,7 @@ const LARGE: Partial<VehicleSpec> = {
   suspension: { ...TALL, pitchPerAccel: 0.011, rollPerAccel: 0.017, frequency: 1.1 },
 };
 
-/** The types of the parked cars, in the order of CAR_SHAPES: up to the police car. */
+/** The first types, in the order of CAR_SHAPES: up to the police car. */
 const FEELS: readonly Feel[] = [
   // Hatchback: it corners best.
   {
@@ -164,6 +171,20 @@ const LARGE_FEELS: readonly Feel[] = [
   },
 ];
 
+/** REQ-026: the tiny car is the lightest. It hops round corners, but its small engine gives up early. */
+const TINY_FEEL: Feel = {
+  ...{ top: 162, torque: 0.5 },
+  more: {
+    ...{ maxSteerAngle: 0.7, steerSpeed: 3.8, steerEase: 13, brakeDecel: 9.2 },
+    ...{ gripLimit: 9.6, steerAccel: 9.7, stability: 5, shiftPause: 0.2 },
+    // As it is so light, the engine of the red car would drag its front tyres off their way on grass.
+    engineBrakeTorquePerRpm: 0.5 * redHatchback.engineBrakeTorquePerRpm,
+    // Short springs under a high body: it nods and leans.
+    suspension: { ...TALL, frequency: 1.7 },
+    sound: { kind: "small", pitch: 1.22, bright: 1.35, rough: 0.15, lever: 1.2, level: 0.85 },
+  },
+};
+
 /** The best prize: faster than every other car of the game, and still easy to hold. */
 const POLICE_FEEL: Feel = {
   ...{ top: 250, torque: 2.1 },
@@ -210,9 +231,11 @@ function specOf(type: TakenType, { top, torque, more }: Feel): VehicleSpec {
 
 /** One for each body type by its place in CAR_SHAPES, without the police car. */
 const STREET_SPECS = new Map(
-  [...FEELS.entries(), ...LARGE_FEELS.map((feel, i) => [HIGH_VAN + i, feel] as const)].map(
-    ([variant, feel]) => [variant, specOf(variant, feel)],
-  ),
+  [
+    ...FEELS.entries(),
+    ...LARGE_FEELS.map((feel, i) => [HIGH_VAN + i, feel] as const),
+    [TINY_CAR, TINY_FEEL] as const,
+  ].map(([variant, feel]) => [variant, specOf(variant, feel)]),
 );
 const POLICE_SPEC = specOf("police", POLICE_FEEL);
 

@@ -163,6 +163,19 @@ export const CAR_SHAPES: readonly [CarShape, ...CarShape[]] = [
     roofRear: -3.2,
     roofFront: 1.15,
   },
+  {
+    // REQ-026: two seats, upright, and hardly anything before and behind the wheels.
+    name: "tiny car",
+    length: 2.7,
+    width: 1.65,
+    height: 1.55,
+    mass: 900,
+    belt: 0.93,
+    cabinRear: -1.16,
+    cabinFront: 0.72,
+    roofRear: -1.06,
+    roofFront: 0.12,
+  },
 ];
 
 /** The police car (REQ-051): it is no part of the traffic. */
@@ -173,6 +186,9 @@ export const POLICE_VARIANT = 8;
  * not in CAR_MIX, and they come later to the traffic, as the vehicles of the menu do.
  */
 export const [HIGH_VAN, BOX_VAN] = [9, 10] as const;
+
+/** REQ-026: the tiny city car drives and parks as the usual types do. */
+export const TINY_CAR = 11;
 
 /** REQ-103: the vehicles of the menu that drive in the traffic. They stand as no parked car. */
 export const [RED_CAR, BUGGY, BUS] = [
@@ -205,9 +221,14 @@ export const ALL_SHAPES: readonly [CarShape, ...CarShape[]] = [
   }),
 ];
 
-/** How often each type comes: one turn of the mix has each index of CAR_SHAPES so many times. */
+/**
+ * How often each type comes: one turn of the mix has each index of CAR_SHAPES so many times. More than
+ * half are hatchbacks, estates and saloons, one in eight is tiny, and three in 48 are vans (REQ-026).
+ * The place of a parked car in its list chooses its type here, so a new order changes all of them.
+ */
 export const CAR_MIX: readonly number[] = [
-  0, 1, 2, 3, 5, 4, 0, 5, 2, 0, 1, 4, 5, 0, 2, 6, 5, 4, 1, 0, 3, 2, 5, 7,
+  ...[0, 1, 2, 3, 11, 4, 0, 5, 2, 0, 1, 4, 11, 0, 2, 6, 5, 11, 1, 0, 1, 2, 5, 7],
+  ...[0, 1, 2, 0, 11, 4, 0, 5, 2, 0, 1, 4, 11, 0, 2, 2, 5, 11, 1, 0, 3, 2, 5, 7],
 ];
 
 const [WHITE, SILVER, GREY, IRON, SLATE] = [0xeff0ee, 0xb4b9be, 0x7b8188, 0x4b5056, 0x33373c];
@@ -230,6 +251,8 @@ const [BRIGHT_RED, YELLOW, ORANGE, MEADOW, SKY] = [
 const LATE_PAINTS: readonly (readonly number[])[] = [
   [WHITE, SILVER, WHITE, WHITE, BLUE, WHITE],
   [WHITE, NAVY, WHITE, GREY, RED, WHITE],
+  // The tiny car, below its dark roof. Seven, so that each place of the mix gets all of them in turn.
+  [WHITE, BRIGHT_RED, SILVER, SKY, YELLOW, WHITE, MEADOW],
   [BRIGHT_RED],
   [BRIGHT_RED, YELLOW, ORANGE, MEADOW, SKY],
   [YELLOW, YELLOW, YELLOW, YELLOW, 0xf0f0ea],

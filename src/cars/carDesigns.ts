@@ -468,8 +468,48 @@ const BOX: CarDesign = {
   plates: [0.62, 0.66],
 };
 
+/**
+ * REQ-026: a tiny city car with two seats. The wheels stand at its corners, the bonnet is a hand long,
+ * and one long door ends at a broad pillar with a small window behind it.
+ */
+const TINY: CarDesign = {
+  ...SMALL,
+  ...{ wheel: 0.285, front: 0.87, rear: -0.89, arch: 0.33, sill: 0.21 },
+  shoulder: [
+    [-1.35, 0.92],
+    [-1.1, 0.965],
+    [-0.3, 0.96],
+    [0.4, 0.95],
+    [0.72, 0.93],
+    [1, 0.88],
+    [1.2, 0.815],
+    [1.35, 0.75],
+  ],
+  crown: 0.035,
+  noseEnd: [0.44, 0.07, 0.28],
+  tailEnd: [0.54, 0.05, 0.24],
+  ...{ cowl: 0.72, cowlBow: 0.15, base: -1.16, baseBow: -0.04 },
+  ...{ roofFront: 0.12, roofRear: -1.06, roofWidth: 0.82 },
+  posts: [
+    [0.5, 0.02],
+    [-0.36, -0.38],
+    [-0.44, -0.45],
+    [-0.62, -0.62],
+    [-0.68, -0.67],
+    [-1, -0.94],
+  ],
+  closed: { side: true },
+  doors: [0.53, -0.4, -0.4],
+  headlamp: { from: 0.7, to: 1.84, low: [0.59, 0.64], high: [0.735, 0.82] },
+  taillamp: { from: 3, to: 3.85, low: [0.64, 0.64], high: [0.9, 0.89] },
+  grille: [0.5, 0.62, 0.66],
+  intake: [0.92, 0.28, 0.42],
+  plates: [0.505, 0.6],
+  cladding: 0.035,
+};
+
 /** One design for each entry of CAR_SHAPES. */
 export const CAR_DESIGNS: readonly CarDesign[] = [
   ...[HATCHBACK, SALOON, ESTATE, VAN],
-  ...[SMALL, SUV, DELIVERY, TAXI, POLICE, HIGH, BOX],
+  ...[SMALL, SUV, DELIVERY, TAXI, POLICE, HIGH, BOX, TINY],
 ];

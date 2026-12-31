@@ -398,8 +398,8 @@ const outlineOf = (variants: readonly number[]) => {
 const OUTLINE = outlineOf(CAR_MIX);
 /** REQ-103, A-400: the types that come late among as many new cars as CAR_MIX has. */
 const LATE_MIX: readonly number[] = [
-  ...[RED_CAR, RED_CAR, BUGGY, BUGGY, BUS],
-  ...[HIGH_VAN, BOX_VAN],
+  ...[RED_CAR, RED_CAR, RED_CAR, RED_CAR, BUGGY, BUGGY, BUGGY, BUGGY],
+  ...[BUS, HIGH_VAN, BOX_VAN],
 ];
 /** REQ-103: a type that takes only the lanes on which it fits. */
 interface LongType {

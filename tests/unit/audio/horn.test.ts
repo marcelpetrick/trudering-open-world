@@ -11,6 +11,7 @@ import {
   CAR_SHAPES,
   HIGH_VAN,
   RED_CAR,
+  TINY_CAR,
 } from "../../../src/cars/carShapes";
 import { DAY, light } from "../../../src/look/light";
 
@@ -37,6 +38,10 @@ describe("REQ-078 the horn of a type", () => {
     }
     expect(small.hz[0]).toBeGreaterThan(saloon.hz[0]);
     expect(small.thin).toBeGreaterThan(saloon.thin);
+    // The tiny car is higher still, but not as high as the beep of the buggy.
+    expect(tone("tiny car").hz[0]).toBeGreaterThan(1.05 * small.hz[0]);
+    expect(tone("tiny car").hz[0]).toBeLessThan(hornOf(BUGGY, 1).hz[0]);
+    expect(tone("tiny car").thin).toBeGreaterThan(small.thin);
   });
 
   it("is the lower the larger a van is (REQ-103)", () => {
@@ -48,7 +53,9 @@ describe("REQ-078 the horn of a type", () => {
   });
 
   it("differs between all types of the traffic, with two tones about a third apart", () => {
-    const types = [...new Set(CAR_MIX), HIGH_VAN, BOX_VAN].map((variant) => hornOf(variant, 1));
+    const types = [...new Set([...CAR_MIX, HIGH_VAN, BOX_VAN, TINY_CAR])].map((variant) =>
+      hornOf(variant, 1),
+    );
     expect(new Set(types.map(({ hz }) => hz[0])).size).toBe(types.length);
     for (const { hz } of types) {
       expect(cents(hz[1], hz[0])).toBeGreaterThan(300);

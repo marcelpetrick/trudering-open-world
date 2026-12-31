@@ -19,7 +19,7 @@ import { carForm } from "../../../src/cars/carForms";
 import { createCarMaterial, showType } from "../../../src/cars/carMaterial";
 import { LETTERS } from "../../../src/cars/carPlates";
 import { CAR_DESIGNS, type CarDesign } from "../../../src/cars/carDesigns";
-import { BOX_VAN, CAR_SHAPES, POLICE_VARIANT } from "../../../src/cars/carShapes";
+import { BOX_VAN, CAR_SHAPES, POLICE_VARIANT, TINY_CAR } from "../../../src/cars/carShapes";
 
 interface Shader {
   uniforms: Record<string, { value: unknown }>;
@@ -157,6 +157,16 @@ describe("REQ-077 the material of the cars", () => {
     expect(Number(front)).toBeCloseTo((box?.front ?? 0) + 0.01, 9);
     // The box stands on the body, a little over its shoulder.
     expect(Number(low) - (shoulder[0]?.[1] ?? 0)).toBeCloseTo(0.03, 9);
+  });
+
+  it("paints the tiny car in two tones: dark from the windows up, in its colour below (REQ-026)", () => {
+    const { fragmentShader } = compile(createCarMaterial(0));
+    const [, line = ""] =
+      new RegExp(`carType == ${TINY_CAR} && carP.y > ([\\d.]+)\\) paint = vec3\\(0.018\\);`).exec(
+        fragmentShader,
+      ) ?? [];
+    const shoulders = (CAR_DESIGNS[TINY_CAR] as CarDesign).shoulder.map(([, y]) => y);
+    expect(Number(line) - Math.max(...shoulders)).toBeCloseTo(0.012, 9);
   });
 
   it("folds and scrapes the dented sheet of a hit car only (REQ-039)", () => {

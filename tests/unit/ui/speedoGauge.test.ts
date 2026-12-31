@@ -45,7 +45,7 @@ describe("the scales (REQ-064)", () => {
       readGauge("car", car(10), spec, undefined)?.scale;
     const scales = TAKEN_TYPES.map((type) => scaleOf(takenSpec(type)));
     expect(scales.map((scale) => scale?.max)).toEqual([
-      200, 240, 220, 180, 180, 200, 160, 200, 160, 140, 260,
+      200, 240, 220, 180, 180, 200, 160, 200, 160, 140, 180, 260,
     ]);
     expect(TAKEN_TYPES.map((type) => scaleOf(takenSpec(type)))).toEqual(scales);
     expect(scaleOf(takenSpec("police"))).toBe(scales.at(-1));

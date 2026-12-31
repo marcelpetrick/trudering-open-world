@@ -12,7 +12,7 @@ import { newCarSession, stepCarSession, type CarEvent } from "../../../src/car/s
 import { bicycle } from "../../../src/car/bicycleSpec";
 import { bus } from "../../../src/car/busSpec";
 import { buggy, redHatchback, tank, type VehicleSpec } from "../../../src/car/spec";
-import { CAR_MIX, CAR_SHAPES, POLICE_VARIANT } from "../../../src/cars/carShapes";
+import { CAR_MIX, CAR_SHAPES } from "../../../src/cars/carShapes";
 import type { CarBox } from "../../../src/cars/collision";
 import type { OrientedSite } from "../../../src/street/furniture";
 import { parkedBoxes, withParkedCars } from "../../../src/street/parkedCars";
@@ -453,7 +453,7 @@ describe("the ramps of the shipped map", () => {
 
   // The browser test stunts.spec.ts plays this jump with the one type that stands there.
   test.each(
-    CAR_SHAPES.slice(0, POLICE_VARIANT).map(({ name }, variant) => [name, variant] as const),
+    [...new Set(CAR_MIX)].map((variant) => [CAR_SHAPES[variant]?.name ?? "", variant] as const),
   )(
     "the jump of the browser test onto a parked %s is one hit from above, with damage",
     (_, variant) => {

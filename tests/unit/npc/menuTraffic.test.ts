@@ -10,6 +10,7 @@ import {
   CAR_MIX,
   HIGH_VAN,
   RED_CAR,
+  TINY_CAR,
 } from "../../../src/cars/carShapes";
 import { TRAFFIC_SHARE, trafficShares } from "../../../src/npc/graph";
 import { createNpcSimulation, type Guest, type NpcView } from "../../../src/npc/simulation";
@@ -56,17 +57,17 @@ const count = (cars: readonly TrafficCar[], kind: number) =>
   cars.filter(({ variant }) => variant === kind).length;
 
 describe("REQ-103 the mix of the traffic", () => {
-  it("has two red cars, two buggies, one bus and one van of each larger size in 24 cars, about", () => {
-    const cars = newCars(200);
-    expect(cars.length).toBeGreaterThan(3500);
+  it("has four red cars, four buggies, one bus and one van of each larger size in 48 cars, about", () => {
+    const cars = newCars(400);
+    expect(cars.length).toBeGreaterThan(7000);
     const share = (kind: number) => (24 * count(cars, kind)) / cars.length;
     expect(share(RED_CAR)).toBeGreaterThan(1.6);
     expect(share(RED_CAR)).toBeLessThan(2.4);
     expect(share(BUGGY)).toBeGreaterThan(1.6);
     expect(share(BUGGY)).toBeLessThan(2.4);
     for (const kind of [BUS, HIGH_VAN, BOX_VAN]) {
-      expect(share(kind)).toBeGreaterThan(0.7);
-      expect(share(kind)).toBeLessThan(1.3);
+      expect(share(kind)).toBeGreaterThan(0.35);
+      expect(share(kind)).toBeLessThan(0.65);
     }
     expect(new Set(cars.filter(({ variant }) => variant === RED_CAR).map((c) => c.paint))).toEqual(
       new Set([0xb8142c]),
@@ -86,9 +87,28 @@ describe("REQ-103 the mix of the traffic", () => {
   });
 });
 
+describe("REQ-026 the shares of the types in the traffic", () => {
+  it("are more than half hatchbacks, saloons, estates and red cars, a tenth tiny cars, and few vans", () => {
+    const cars = [1, 2, 3].flatMap((seed) => newCars(120, { seed }));
+    const percent = (...kinds: readonly number[]) =>
+      (100 * kinds.reduce((sum, kind) => sum + count(cars, kind), 0)) / cars.length;
+    const [HATCHBACK, SALOON, ESTATE, VAN, DELIVERY] = [0, 1, 2, 3, 6];
+    const regular = percent(HATCHBACK, SALOON, ESTATE, RED_CAR);
+    expect(regular).toBeGreaterThan(48);
+    expect(regular).toBeLessThan(57);
+    const tiny = percent(TINY_CAR);
+    expect(tiny).toBeGreaterThan(8);
+    expect(tiny).toBeLessThan(12);
+    // Half of what it was in v0.42.0: 21 %, with the bus.
+    const large = percent(VAN, DELIVERY, HIGH_VAN, BOX_VAN, BUS);
+    expect(large).toBeGreaterThan(8);
+    expect(large).toBeLessThan(13);
+  });
+});
+
 describe("REQ-103 the larger vans among the new cars", () => {
   it("come on side streets too, clear of both ends of their lane, and more than two", () => {
-    const all = newCars(60).filter(({ variant }) => VANS.includes(variant));
+    const all = newCars(150).filter(({ variant }) => VANS.includes(variant));
     const onMain = all.filter(({ lane }) => shares[lane] === TRAFFIC_SHARE.main).length;
     expect(onMain).toBeGreaterThan(5);
     expect(all.length - onMain).toBeGreaterThan(5);
