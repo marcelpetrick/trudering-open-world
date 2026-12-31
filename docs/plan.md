@@ -458,6 +458,23 @@ The wishes of the owner of 2026-12-30, after the release of the race for two. Th
 
 **Risks:** a repair for speed can change the looks or the recorded runs, so each one is measured and compared alone. A new standard key can meet a key that a player has chosen: the choice of the player wins, as before.
 
+#### After v0.42.0
+
+The wishes of the owner of 2026-12-31. They go into v0.43.0.
+
+| Step | What | Done when | State |
+|---|---|---|---|
+| 85 | The arrows of the race for two are solid 3D bodies (REQ-104) | pictures of both halves by day and at night show the volume and the way; unit tests | in progress |
+| 86 | Cars drive around a blocked road, and jams are short (REQ-028, REQ-068) | with a way round, no car stands longer than 45 s for a blockage, and a queue has at most 5 cars per lane after 2 minutes | in progress |
+| 87 | A similar density of moving cars wherever the player drives (REQ-026, REQ-091) | the moving cars within 300 m stay within a factor of 2 of the mean of the road class for 90 % of the time | in progress |
+| 88 | Fewer vans and trucks, more regular cars (REQ-026, REQ-018) | a count over many seeds shows large vehicles about half as frequent | in progress |
+| 89 | A tiny city car drives, stands parked and can be taken (REQ-026, REQ-103) | unit tests of its size, mass and share; pictures by day and at night | in progress |
+| 90 | The arches of the race for two are wider (REQ-104) | a test on the real map: each arch has more clear way, and nothing stands in it | in progress |
+
+**Order:** 85, 86 with 87, 88 with 89, and 90 run side by side, because their files differ. 86 and 87 are one task: cars in a jam may use up the places of the moving ones. Then all are merged into one branch, reviewed and measured.
+
+**Risks:** a new mix changes reference pictures and recorded runs. More moving cars cost time in each step. A car that turns round can start a new jam. A wider arch can meet a house, a fence or a tree.
+
 #### After v0.24.0
 
 1. Load time over a 50 Mbit/s line (REQ-001): 17.2 s measured on a busy laptop with a graphics card, the goal is 15 s ([perf.md](perf.md#cold-load-with-the-markgrafenschule-area-req-049)); load the far area after the start. Then fewer draw calls (D-025): the start view needed 175 on 2026-12-21 and 153 on 2026-12-25; merging the undamaged car into one mesh is the next option in [perf.md](perf.md#where-the-time-goes-2026-12-21), after the owner's choice.
@@ -721,6 +738,12 @@ The wishes of the owner of 2026-12-30, after the release of the race for two. Th
 | 2026-12-26 | "Frequent fawns and occasional wolves in wooded areas" (CR-21) | REQ-092; tasks W4, AU1, W1, W2, W3, W5 in the [plan of the change requests](#change-requests-of-2026-12-26) |
 | 2026-12-26 | "Higher ramps and applause for each new ramp jump" (CR-22) | REQ-067; tasks T5, T6, T7 in the [plan of the change requests](#change-requests-of-2026-12-26) |
 | 2026-12-26 | "Kids’ bicycle with a cat on the rear rack" (CR-23) | REQ-093, REQ-058, REQ-068; tasks R2, AU3, R4, R7, R8 in the [plan of the change requests](#change-requests-of-2026-12-26) |
+| 2026-12-31 | "The arrows shall be 3d arrows in split mode." | step 85 |
+| 2026-12-31 | "Due to crashes and stuff there were blocked roads, the cars shall try to drive around. Not so long traffic jams." | step 86 |
+| 2026-12-31 | "Nowhere else are cars driving, there shall be always some similar density of cars everywhere, when you drive." | step 87 |
+| 2026-12-31 | "A bit less trucks and vans. More regular cars." | step 88 |
+| 2026-12-31 | "We need a tiny car", a very small city car | step 89 |
+| 2026-12-31 | "The gates over the streets for the race have to be wider. More space." | step 90 |
 
 ## Risks
 
