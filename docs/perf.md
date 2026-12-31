@@ -2048,29 +2048,47 @@ Measured on 2026-12-31 in the simulation on the shipped map, with the lights of 
 | | Before | After |
 | --- | --- | --- |
 | Runs with a long stop | 76 of 86 | 13 of 86 |
-| Cars with a long stop, all runs | 1,067 | 42 |
+| Cars with a long stop, all runs | 1,067 | 34 |
 | Longest stop of a run, median | 229 s | 10 s |
 | Longest stop of all | 240 s | 233 s |
-| Longest queue on one lane after 2 minutes, median | 11 cars | 1 car |
+| Longest queue on one lane after 2 minutes, median | 11 cars | 2 cars |
 | Runs with more than 5 cars in that queue | 65 | 18 |
-| Cars that got past the thing | 107 | 1,139 |
-| Cars on their way round that touch a wreck, a wall or a car by more than 5 cm | 0 | 0 |
+| Cars that got past the thing | 107 | 1,147 |
+| Cars on their way round that touch a wreck, a wall or a car by more than 5 cm | 0 | 1 (6 cm, in one sample) |
 | Cars that vanished in view | 0 | 0 |
 
-By place, the median of the longest stop: main streets 232 → 6 s, side streets 213 → 3 s, junctions 226 → 37 s. No side street has a long stop any more.
+By place, the median of the longest stop: main streets 232 → 7 s, side streets 213 → 4 s, junctions 226 → 31 s. No side street has a long stop any more.
 
-With 500 people, 10 runs: 9 → 2 runs with a long stop, median 232 → 23 s. In one of the 10 runs the rear of a car that crept past swung 6 cm over somebody who waited behind it, in one sample.
+With 500 people, 10 runs, measured before the last changes of the rules: 9 → 2 runs with a long stop, median 232 → 23 s. In one of the 10 runs the rear of a car that crept past swung 6 cm over somebody who waited behind it, in one sample.
 
 **What still stands.**
 
-- 11 of the 13 runs are at junctions. In four of them, all at the junction near (499, −143), it is one single car, which stands for 150 to 233 s. The others drive past.
-- The parked car across the lane near (157, −304) still held 14 cars, with 17 in one lane (one of two seeds).
+- 11 of the 13 runs are at junctions. In four of them, all at the junction near (499, −143), it is one or two cars, which stand for 77 to 233 s. The others drive past.
+- The parked car across the lane near (157, −304) still held 17 cars, for up to 154 s (one of two seeds).
 - 9 of the 18 long queues are at the junction near (499, −143), where cars also queue at red.
-- Cars on their own lanes that overlap at a junction, an older fault, went from 846 to 1,976 samples, as more than ten times as many cars drive there. Without a thing on the street it is 513 before and after.
+- Cars on their own lanes that overlap at a junction, an older fault, went from 846 to 2,209 samples, as more than ten times as many cars drive there. Without a thing on the street it is 513 before and after.
 
-**Random streets.** 900 runs on a straight test street with wrecks and fences at random places, all types of vehicles: no car in a fence or in a wreck. In one run two cars overlap, because they start that way. Where fences close the street, 62 of 300 runs still have a standing car at the end, mostly a long vehicle. Without fences it is 7 of 600.
+**Random streets.** 900 runs on a straight test street with wrecks and fences at random places, all types of vehicles: no car in a fence or in a wreck. In one run two cars overlap, because they start that way. Where fences close the street, 52 of 300 runs still have a standing car at the end, mostly a long vehicle. Without fences it is 5 of 600.
 
-**Cars everywhere.** Drives of the player on main streets, side streets and far from the start, at 50 and 120 km/h, with and without a jam behind them, and the race for two. Moving cars within 300 m, every 5 s, seeds 1 and 2:
+**Between two wrecks.** 240 streets with two wrecks that lie 8 to 14 m apart. A car that found its way closed asked for the same way again and again. Now it drops a way that did not move it, takes the next one, and backs up farther before it turns round. Streets with a car that still stands after 100 s: 92 → 9. Nothing touches by more than 5 cm. Thrown cars on the shipped map, 168 runs of 120 s: 5 → 1 of them stand for 60 s or more.
+
+**The longest step.** The search for a way round asked the walls up to 6,112 times in one step. Now it stops after about 60 questions, and one car looks in each step. The runs at three places with side streets and junctions, seed 1, 193,845 steps, on a busy machine:
+
+| | Before this limit | After |
+| --- | --- | --- |
+| Steps longer than 8 ms | 767 | 4 |
+| Longest step | 69.1 ms | 14.7 ms |
+| Most questions to the walls in a step | 6,112 | 216 |
+| 99.9 % of the steps are shorter than | 26.1 ms | 3.6 ms |
+| Median step | 0.06 ms | 0.07 ms |
+
+Two of the 4 long steps ask the walls nothing. A test counts the questions, not the time.
+
+**A jam without a wreck.** Near (157, −304) a car that turns left needs up to nine nodes of the junction at once. It waited without limit for the cars that came towards it, and their row never ended. The queue reached back to (230, −330). Now a car that has waited for 45 s goes next. 12 seeds, 10 minutes each, nobody looks: longest stop 442 → 155 s, mean of the longest stops 195 → 110 s. What is left is a main street with more cars than its lights let through: they wait for two or three greens.
+
+**The police at a queue.** 60 queues on the shipped map: the police catch the player at 59. The chase starts again from elsewhere at 6 of them, 9 times in all. The mean time is 17.4 s, the longest is 71.6 s.
+
+**Cars everywhere.** Measured before the last changes of the rules. Drives of the player on main streets, side streets and far from the start, at 50 and 120 km/h, with and without a jam behind them, and the race for two. Moving cars within 300 m, every 5 s, seeds 1 and 2:
 
 | | Before | After |
 | --- | --- | --- |
@@ -2083,7 +2101,7 @@ With 500 people, 10 runs: 9 → 2 runs with a long stop, median 232 → 23 s. In
 | New cars that came more than 200 m away, high quality | 2,676 | 9,908 |
 | Nobody ahead in view within 150 m, far from the start at 120 km/h | 43 % | 26 % |
 
-**Cost.** Processor instructions of the whole simulation without its start, on the same seeds, because clock times differ too much on a busy machine:
+**Cost.** Also measured before the last changes. Processor instructions of the whole simulation without its start, on the same seeds, because clock times differ too much on a busy machine:
 
 | Scene | Moving cars, before → after | Instructions |
 | --- | --- | --- |

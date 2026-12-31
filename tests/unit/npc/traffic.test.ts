@@ -593,6 +593,23 @@ describe("traffic", () => {
     }
   });
 
+  it("REQ-026 a left turn goes next after 45 s when the cars that come towards it never end", () => {
+    const graph = crossroads();
+    const pick = (count: number) => count - 1;
+    const start = (id: number, at: number, s: number, way = pick) =>
+      createCar(graph, { id, lane: at, s, speed: 0, variant: 0, paint: 0 }, way);
+    const straightOn = () => 0;
+    let live = [start(1, 0, 88), start(2, 1, 88, straightOn)];
+    let turned = Infinity;
+    for (let i = 0, id = 3; i < 70 * 30 && turned === Infinity; i++) {
+      const row = live.filter(({ lane }) => lane === 1);
+      if (row.every(({ s }) => s > 70)) live.push(start(id++, 1, 60, straightOn));
+      live = stepTraffic(graph, live, DT, input({ trafficLightState: () => "green" }));
+      if (live.some(({ id, lane }) => id === 1 && lane === 3)) turned = i * DT;
+    }
+    expect([turned > 45, turned < 55]).toEqual([true, true]);
+  });
+
   it.each([60, 200])(
     "REQ-026 a left turn at green does not mind the next junction, %i m farther on",
     (length) => {

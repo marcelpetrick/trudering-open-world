@@ -38,6 +38,11 @@ export interface Pass {
   readonly slow?: true;
   /** There is room only for a car that moves sideways nearly on the spot. */
   readonly creeps?: true;
+  /** Where the car stood when it chose this way, and the name of the way among those from there. */
+  readonly from?: string;
+  readonly name?: string;
+  /** A wall has held it for long on this way: it goes on all the same, as it cannot stand there for good. */
+  scrapes?: true;
 }
 
 export interface TrafficCar {
@@ -79,6 +84,8 @@ export interface TrafficCar {
   shift: number;
   /** Sideways speed in m/s, positive to the left. */
   drift: number;
+  /** REQ-028: how far (rad) it is turned out of its lane while it moves sideways. */
+  lean?: number;
   pass?: Pass | undefined;
   /** Seconds standing behind a standing obstacle (a wreck or the player's parked car). */
   blocked: number;
@@ -115,6 +122,8 @@ interface Walls {
   readonly place: string;
   /** So many of the outlines of `waysOver` are clear of them. */
   readonly ways: Map<string, number>;
+  /** The ways that it has tried from here and that did not move it. */
+  readonly tried: Set<string>;
   looks: number;
 }
 
@@ -275,8 +284,13 @@ const PEOPLE_NEAR = 25;
 const LOOKS = 4;
 /** REQ-073: for so many looks a standing car remembers what the walls let through: 5 s. */
 const WALL_LOOKS = 20;
-/** REQ-073: about so many new ways it asks the walls at one look, and about the others at the next. */
-const NEW_WAYS = 12;
+/**
+ * REQ-073: after so many questions to the walls no car begins a new way in this step, as many of them would
+ * hold up the picture. It goes on in the next one.
+ */
+const WALL_TESTS = 60;
+/** So long (s) a car has to get going on a new way before it looks for another one. */
+const GET_GOING = 1;
 /** After so long (s) it asks those who come towards it to let it go first ... */
 const ASK_WAY = 4;
 /** ... who do so when they can stop like this (m/s²). */
@@ -289,8 +303,8 @@ const TURN_APPROACH = 3;
 /** It turns with this speed (m/s) and one of these radii (m), with this room (m) round it. */
 const TURN_SPEED = 2;
 const TURN_RADII = [4.5, 3.6, 2.8];
-/** It first drives back so far (m) where it stands too close to something. */
-const TURN_BACKS = [0, 4];
+/** It first drives back so far (m) where it stands too close to something, or between two things. */
+const TURN_BACKS = [0, 4, 8, 12];
 const TURN_ROOM = 0.15;
 /** The way is tested each so many metres: where the car changes direction, less than the room is left out. */
 const TURN_STEP = 0.25;
@@ -305,6 +319,8 @@ const TURN_ONWARDS = 5;
 const TURN_CLEAR = 10;
 /** A passing car keeps this far (m) from who is beside it. */
 const TOUCH_ROOM = 0.15;
+/** In one step it turns by so much (rad) at most, or the picture would show a jerk. */
+const MOST_LEAN = 0.1;
 /** At a kink of its lane an outline may cut into another one so far (m), or the car would stand there. */
 const SCRAPE = 0.05;
 /** So much (m) nearer counts as nearer: less is only rounding. */
@@ -487,19 +503,19 @@ function poseOfLong(graph: RoadGraph, car: TrafficCar, trail: readonly number[])
 
 /** The car's place: on its lane, moved `shift` metres to the left while it passes. */
 export function carPose(graph: RoadGraph, car: TrafficCar): Pose {
-  const { trail, turn: round } = car;
+  const { trail, turn: round, lean = 0 } = car;
   if (round) return turnPose(round, round.done);
   if (!trail && car.shift !== 0) {
     const place = placeAhead(stretches(graph, car), 0, car.shift);
-    return { ...place, heading: place.heading + turnOf(car, car.drift, car.speed) };
+    return { ...place, heading: place.heading + lean };
   }
   const pose = trail ? poseOfLong(graph, car, trail) : lanePose(laneAt(graph, car.lane), car.s);
-  if (car.shift === 0 && car.drift === 0) return pose;
+  if (car.shift === 0 && lean === 0) return pose;
   // The left-hand normal of the heading (sin h, cos h) is (cos h, -sin h).
   return {
     x: pose.x + Math.cos(pose.heading) * car.shift,
     z: pose.z - Math.sin(pose.heading) * car.shift,
-    heading: pose.heading + turnOf(car, car.drift, car.speed),
+    heading: pose.heading + lean,
   };
 }
 
@@ -778,7 +794,8 @@ function turnsLeft(graph: RoadGraph, car: TrafficCar, index: number) {
 
 /**
  * REQ-026: at green, the car that comes towards one that turns left and crosses its way. One that
- * stands for another car lets it pass, so the two never wait for each other.
+ * stands for another car lets it pass, so the two never wait for each other. At a busy street the row of
+ * those cars never ends: one that has waited long goes next, and they see its claim of the junction.
  */
 function oncoming(
   graph: RoadGraph,
@@ -787,7 +804,7 @@ function oncoming(
   index: number,
   lights: TrafficLightState,
 ) {
-  if (!turnsLeft(graph, car, index)) return undefined;
+  if (car.waited > LONG_WAIT || !turnsLeft(graph, car, index)) return undefined;
   const lane = laneAt(graph, index);
   const own = lanePose(lane, lane.length).heading;
   // The street after the turn ends at the next junction, which the car does not cross yet.
@@ -1069,6 +1086,10 @@ function stopLine(
     if (lane.junction) continue;
     const end = start + lane.length;
     if (end > STOP_CHECK || lane.next.length === 0) return free;
+    // One on its way round a thing claims the junction before it drives off. It may turn red since.
+    const isRed = () => ["red", "amber"].includes(lightFor(graph, car, index, lights));
+    if (car.pass && first && holds(graph, car, lane.node) && canStop(car, end - halfLength(car)))
+      if (isRed()) endClaim(car);
     if (car.reserved !== lane.node) {
       // One that has broken down holds nobody whose way leads round it.
       const isPast = car.pass && car.s + end < car.pass.until;
@@ -1510,7 +1531,9 @@ function wayRound(
   for (let grown = true; grown;) {
     grown = false;
     for (const { thing, far, needsRoom, isBeside, from, to } of met) {
-      if (to < -half || (thing !== blocking && from > until + half)) continue;
+      // Before a thing that is nearer than this to the end of the way it would stand, and never turn back.
+      if (to < -half || (thing !== blocking && from > until + half + STAND_GAP + STAND_SPARE))
+        continue;
       // Clear of it on the whole way over to that side and back.
       if (!isBeside(width)) continue;
       const wider = needsRoom(width) ? Math.max(width, far) : width;
@@ -1583,11 +1606,12 @@ function whoIsThere(
     const isNext =
       (width > 0 || slow) && other.car.blocked === 0 && (other.car.yields ?? 0) > (car.yields ?? 0);
     for (const at of onWay(path, body, width)) {
-      // A way that leads beyond them crosses theirs.
+      // A way that leads beyond them crosses theirs. On a narrow road only who drives there matters: one
+      // that stands is as near on the own lane.
       const crosses =
         slow &&
         at.offset * width < 0 &&
-        Math.abs(at.offset) > LANE_HALF_WIDTH &&
+        (moving || Math.abs(at.offset) > LANE_HALF_WIDTH) &&
         Math.abs(at.offset) < Math.abs(width);
       const beside = crosses ? 0 : Math.abs(at.offset + width);
       const room = roomBeside(car, body, at.heading);
@@ -1659,12 +1683,15 @@ function wayPoses(
   let [at, shift, speed] = [0, car.shift, Math.min(car.speed, most)];
   while (at < until || shift !== 0) {
     speed = Math.min(most, speed + IDM.maxAcceleration * SWEEP_SECONDS);
-    const seconds = Math.min(SWEEP_SECONDS, SWEEP_WAY / speed);
     const left = (at < until ? width : 0) - shift;
+    // While it drives straight on, longer steps show the same.
+    const seconds = Math.min(left === 0 ? Infinity : SWEEP_SECONDS, SWEEP_WAY / speed);
     const move = Math.min(Math.abs(left), SHIFT_SPEED * seconds) * Math.sign(left);
     // It does not pass the front of the thing before it is beside it.
     const isOver = at >= front || Math.abs(left) <= Math.abs(move);
-    at = isOver ? at + speed * seconds : Math.min(front, at + speed * seconds);
+    const next = at + speed * seconds;
+    // It comes to the very place where it turns back.
+    at = !isOver ? Math.min(front, next) : at < until ? Math.min(until, next) : next;
     shift = Math.abs(left) <= Math.abs(move) ? shift + left : shift + move;
     const pose = placeAhead(path, at, shift);
     const turn = move === 0 ? 0 : turnOf(car, SHIFT_SPEED * Math.sign(move), speed);
@@ -1692,12 +1719,13 @@ function wallsFree(
   car: TrafficCar,
   pose: Pose,
   ways: readonly (readonly Pose[])[],
-  wall: TrafficInput["wall"],
+  { input: { wall }, looking }: Pick<Scene, "input" | "looking">,
 ): number {
   if (!wall) return ways.length;
   const shut = ways.findIndex((poses) => {
     let from = pose;
     return poses.some((to) => {
+      looking.tests -= 1;
       const isHit = hitsWall(car, from, to, wall);
       from = to;
       return isHit;
@@ -1857,6 +1885,17 @@ interface Scene {
   readonly placed: readonly Placed[];
   readonly obstacles: Obstacle[];
   readonly input: TrafficInput;
+  readonly looking: Looking;
+}
+
+/** REQ-073: who looks for a way or a place to turn round in this step. All cars share it. */
+interface Looking {
+  /** One car a step is enough. */
+  isTaken: boolean;
+  /** So many more questions to the walls may begin a new way. */
+  tests: number;
+  /** It has not asked about all its ways yet. */
+  isCut: boolean;
 }
 
 /** The car goes round the thing, somebody keeps it from doing so, or there is no way round. */
@@ -1925,12 +1964,11 @@ function waysRound(
   return [...ways, ...wider.filter(({ width }) => Math.abs(width) <= WIDE_ROOM)];
 }
 
-/** What this car remembers of the walls: nothing at a new place, and nothing older than 5 s. */
+/** What this car remembers of the ways from here: nothing at a new place, and nothing older than 5 s. */
 function wallsAt(car: TrafficCar): Walls {
   const place = `${car.lane} ${car.s.toFixed(1)} ${car.shift.toFixed(1)}`;
   if (car.walls?.place !== place || car.walls.looks === 0)
-    car.walls = { place, ways: new Map(), looks: WALL_LOOKS };
-  car.walls.looks -= 1;
+    car.walls = { place, ways: new Map(), tried: new Set(), looks: WALL_LOOKS };
   return car.walls;
 }
 
@@ -1970,7 +2008,7 @@ function goRound(
   gap: number,
   wide: boolean,
 ): Outcome {
-  const { graph, path, placed, obstacles, input } = scene;
+  const { graph, path, placed, obstacles, looking } = scene;
   const others = obstacles.filter((one) => !canGoRound(one));
   const pose = carPose(graph, car);
   // Those who wait beside it drive on some time; what lies there does not.
@@ -1984,36 +2022,49 @@ function goRound(
     else if (isPerson(one) && Math.hypot(one.x - pose.x, one.z - pose.z) < PEOPLE_NEAR)
       waiting.push({ box: solidBox(one), room: SWEEP_ROOM });
   let outcome: Outcome = "shut";
-  const openOf = (ways: readonly (readonly Pose[])[]) => wallsFree(car, pose, ways, input.wall);
+  const openOf = (ways: readonly (readonly Pose[])[]) => wallsFree(car, pose, ways, scene);
   const walls = wallsAt(car);
-  let asked = 0;
+  // It has got nowhere on this way: it takes the next one, or it would stand there for good.
+  if (car.pass?.from === walls.place) walls.tried.add(car.pass.name as string);
   car.asksWay = undefined;
   for (const way of waysRound(scene, car, pose, blocking, gap, wide)) {
     const key = `${way.width.toFixed(1)} ${way.until.toFixed(1)}`;
-    const both = waysOver(car, path, way, gap);
-    let open = walls.ways.get(key);
-    if (open === undefined) {
-      if (asked === NEW_WAYS) {
-        // It does not know yet whether the street is closed.
-        outcome = "waits";
-        break;
-      }
-      asked += 1;
-      open = openOf(both);
-      walls.ways.set(key, open);
+    if (walls.tried.has(key)) {
+      outcome = "waits";
+      continue;
     }
+    const known = walls.ways.get(key);
+    if (known === 0) continue;
+    const both = waysOver(car, path, way, gap);
+    // This costs less than the walls do.
+    if (!sweepFree(car, pose, both, lying, false)) continue;
+    if (known === undefined && looking.tests <= 0) {
+      // It does not know yet whether the street is closed.
+      looking.isCut = true;
+      outcome = "waits";
+      break;
+    }
+    const open = known ?? openOf(both);
+    walls.ways.set(key, open);
     const ways = both.slice(0, open);
     if (!sweepFree(car, pose, ways, lying, false)) continue;
-    const creeps = open < both.length && { creeps: true as const };
-    const pass = { ...way, ...creeps, until: car.s + way.until };
+    // At more than a creep it would run into a wall, or into the next thing behind this one.
+    const isFast = open === both.length && sweepFree(car, pose, both.slice(1), lying, false);
+    const creeps = !isFast && { creeps: true as const };
+    const place = { from: walls.place, name: key };
+    const pass = { ...way, ...creeps, ...place, until: car.s + way.until };
     const isFree = sweepFree(car, pose, ways, waiting, true);
     const busy = whoIsThere(car, pose, path, way, placed, others) ?? (isFree ? undefined : "comes");
     outcome = "waits";
     if (busy === "comes" && (way.width > 0 || way.slow) && car.blocked > ASK_WAY)
       car.asksWay ??= pass;
     if (busy) continue;
+    const claim = claimOf(scene, car, way.until);
+    if (!claim) continue;
     // A gate may have closed since, so the car looks once more before it goes.
-    if (openOf(ways) < open || !claimsWay(scene, car, way.until)) continue;
+    if (known !== undefined) walls.ways.set(key, openOf(ways));
+    if ((walls.ways.get(key) as number) < open) continue;
+    claim();
     car.pass = pass;
     car.held = 0;
     car.asksWay = undefined;
@@ -2021,27 +2072,31 @@ function goRound(
     obstacles.push(...endsOf(graph, car, pass, "has"));
     return "goes";
   }
+  // There is no other one: it goes back to its lane, where it holds nobody.
+  if (car.pass?.from === walls.place) car.pass = undefined;
   return outcome;
 }
 
 /**
- * Claims the junction that the car crosses before it comes back to its lane so far ahead, and with it
- * those that short links lead to. A junction behind a street where it can stand has its own turn. False
- * before its turn: then it claims nothing.
+ * How the car claims the junction that it crosses before it comes back to its lane so far ahead, and with it
+ * those that short links lead to. A junction behind a street where it can stand has its own turn. Undefined
+ * before its turn.
  */
-function claimsWay({ graph, path, placed, input }: Scene, car: TrafficCar, until: number): boolean {
+function claimOf({ graph, path, placed, input }: Scene, car: TrafficCar, until: number) {
   const { trafficLightState } = input;
+  const nothing = () => undefined;
   const first = path.find(({ lane }) => !lane.junction && lane.next.length > 0);
-  if (!first) return true;
+  if (!first) return nothing;
   const { index, lane, start } = first;
   const line = start + lane.length;
-  if (until <= line - halfLength(car) - STOP_GAP || holds(graph, car, lane.node)) return true;
+  if (until <= line - halfLength(car) - STOP_GAP || holds(graph, car, lane.node)) return nothing;
   // The way leads round who has broken down.
   const cars = placed.filter((one) => !hasBrokenDown(one)).map((one) => one.car);
-  if (mustStop(graph, cars, car, index, line, trafficLightState)) return false;
-  car.byLight ||= lightFor(graph, car, index, trafficLightState) !== "off";
-  car.reserved = lane.node;
-  return true;
+  if (mustStop(graph, cars, car, index, line, trafficLightState)) return undefined;
+  return () => {
+    car.byLight ||= lightFor(graph, car, index, trafficLightState) !== "off";
+    car.reserved = lane.node;
+  };
 }
 
 /** True for one that stands before a thing for long: it is too big for any way, so others go round it, too. */
@@ -2096,7 +2151,7 @@ function turnFree(
   to: number,
   { placed, obstacles }: Pick<Scene, "placed" | "obstacles">,
 ) {
-  const reach = 2 * turn.radius + 2 * halfLength(car);
+  const reach = turn.back + 2 * turn.radius + 2 * halfLength(car);
   const isNear = ({ x, z }: Pick<Pose, "x" | "z">, more: number) =>
     Math.hypot(x - turn.from.x, z - turn.from.z) < reach + more;
   const boxes = placed.flatMap((one) =>
@@ -2119,17 +2174,22 @@ function turnFree(
 
 /** True when somebody drives up to the turning car who could not stop before it. */
 function somebodyComes(car: TrafficCar, pose: Pose, turn: Turn, { placed, obstacles }: Scene) {
-  const near = 2 * turn.radius + 2 * halfLength(car);
+  const near = turn.back + 2 * turn.radius + 2 * halfLength(car);
   const comes = placed.some(({ car: other, pose: at }) => {
     if (other === car) return false;
-    const [dx, dz] = [pose.x - at.x, pose.z - at.z];
-    const distance = Math.hypot(dx, dz) - halfLength(other) - halfLength(car);
+    const between = halfLength(other) + halfLength(car);
     // Two that turn at the same time would meet, and so would one that goes round a thing there.
     const left = other.pass ? Math.max(0, other.pass.until - other.s) : 0;
-    if (other.turn ?? other.pass) return distance < near + left;
-    if (other.speed < STANDING || dx * Math.sin(at.heading) + dz * Math.cos(at.heading) < 0)
-      return false;
-    return distance < other.speed ** 2 / (2 * YIELD_BRAKING) + TURN_CLEAR;
+    if (other.turn ?? other.pass)
+      return Math.hypot(pose.x - at.x, pose.z - at.z) - between < near + left;
+    if (other.speed < STANDING) return false;
+    const stops = other.speed ** 2 / (2 * YIELD_BRAKING) + TURN_CLEAR;
+    // One that has just gone past it is before the place where its arc begins.
+    return [pose, turn.from].some(({ x, z }) => {
+      const [dx, dz] = [x - at.x, z - at.z];
+      const isAhead = dx * Math.sin(at.heading) + dz * Math.cos(at.heading) >= 0;
+      return isAhead && Math.hypot(dx, dz) - between < stops;
+    });
   });
   const time = turnLength(turn) / TURN_SPEED;
   return (
@@ -2143,7 +2203,7 @@ function somebodyComes(car: TrafficCar, pose: Pose, turn: Turn, { placed, obstac
 
 /** REQ-028: starts to turn round where the street ahead is closed and the other lane is free. */
 function turnRound(scene: Scene, car: TrafficCar, pose: Pose) {
-  const { graph, input } = scene;
+  const { graph, input, looking } = scene;
   const { wall } = input;
   const beside = oppositeOf(graph, car.lane, car.s);
   if (car.trail || !beside || beside.width < TURN_WIDTH) return;
@@ -2160,15 +2220,24 @@ function turnRound(scene: Scene, car: TrafficCar, pose: Pose) {
     const to = lanePose(other, s);
     return TURN_RADII.map((radius) => ({ lane, s, back, from, to, radius, done: 0 }));
   });
+  const { ways } = wallsAt(car);
   const isFree = (turn: Turn) => {
     const end = turnLength(turn);
-    if (!turnFree(car, turn, 0, end, scene) || somebodyComes(car, pose, turn, scene)) return false;
-    for (let done = 0; done < end; done += TURN_STEP)
-      if (
-        wall &&
-        hitsWall(car, turnPose(turn, done), turnPose(turn, done + TURN_STEP), wall, TURN_ROOM)
-      )
-        return false;
+    const name = `turn ${turn.back} ${turn.radius}`;
+    if (ways.has(name) || !turnFree(car, turn, 0, end, scene)) return false;
+    if (somebodyComes(car, pose, turn, scene)) return false;
+    if (!wall) return true;
+    if (looking.tests <= 0) {
+      looking.isCut = true;
+      return false;
+    }
+    for (let done = 0; done < end; done += TURN_STEP) {
+      looking.tests -= 1;
+      if (!hitsWall(car, turnPose(turn, done), turnPose(turn, done + TURN_STEP), wall, TURN_ROOM))
+        continue;
+      ways.set(name, 0);
+      return false;
+    }
     return true;
   };
   car.turn = turns.find(isFree);
@@ -2234,13 +2303,19 @@ function react(scene: Scene, car: TrafficCar, pose: Pose, limit: Limit, dt: numb
   car.looks = Math.max(0, (car.looks ?? 0) - dt);
   // One that stands beside a thing and gets no farther looks for another way.
   const stuck = car.blocked > BLOCKED_PASS_SECONDS;
-  if (car.looks === 0 && (!car.pass || stuck)) {
+  const { looking } = scene;
+  if (car.looks === 0 && (!car.pass || stuck) && !looking.isTaken) {
+    const before = car.pass;
     const looked = thing && getPast(scene, car, limit, thing);
     // It slows down first, or it would lose its speed in one step.
     const isSlow = car.speed <= TURN_APPROACH + STANDING;
     const turns = !car.pass && isSlow && roadLeft(car, scene.input) < TURN_REACH;
     if (turns) turnRound(scene, car, pose);
-    if (looked || turns) car.looks = 1 / LOOKS;
+    if (looked || turns) {
+      looking.isTaken = true;
+      car.looks = looking.isCut ? 0 : car.pass === before ? 1 / LOOKS : GET_GOING;
+      if (car.walls && !looking.isCut) car.walls.looks -= 1;
+    }
   }
   if (car.turn) car.state = "turn";
   else if (car.pass) car.state = "pass";
@@ -2305,12 +2380,13 @@ const isBesideLane = ({ car }: Placed) => car.shift !== 0 || car.turn !== undefi
  * it drives on: not into somebody who stands on its way beside the lane (REQ-028).
  */
 function steer(
-  scene: Pick<Scene, "graph" | "placed" | "obstacles">,
+  scene: Pick<Scene, "graph" | "placed" | "obstacles" | "input">,
   car: TrafficCar,
   pose: Pose,
   travel: number,
   dt: number,
 ): number {
+  const { graph, input } = scene;
   const pass = car.pass;
   const target = pass && car.s < pass.until ? pass.width : 0;
   const step = SHIFT_SPEED * dt;
@@ -2318,9 +2394,7 @@ function steer(
     target > car.shift ? Math.min(target, car.shift + step) : Math.max(target, car.shift - step);
   const drift = dt > 0 ? (wish - car.shift) / dt : 0;
   const s = car.s + travel;
-  if (!pass) {
-    car.drift = drift;
-    car.shift = wish;
+  if (!pass && car.shift === 0 && !car.lean) {
     // One that stands beside its lane, on its way round a thing, may reach over the way of this one.
     if (travel === 0 || !scene.placed.some(isBesideLane)) return travel;
     const meets = { ...scene, placed: scene.placed.filter(isBesideLane), obstacles: [] };
@@ -2328,22 +2402,45 @@ function steer(
     car.speed = 0;
     return 0;
   }
-  const aside = { shift: wish, drift };
-  const isStraight = drift === 0 && car.drift === 0;
+  const leaning = (change: Partial<TrafficCar>) => ({
+    ...change,
+    lean: leanTo(graph, car, pose, { ...change, s }),
+  });
+  const aside = leaning({ shift: wish, drift });
+  const isStraight = drift === 0 && !car.lean && aside.lean === 0;
   const isAsideFree = isStraight || !touched(scene, car, pose, aside, TOUCH_ROOM);
+  // What it does between a creep and full speed the walls do not know yet.
+  const { wall } = input;
+  const mindsWalls =
+    wall && drift !== 0 && travel > 0 && !pass?.scrapes && !hitsWall(car, pose, pose, wall);
+  const isOpen = (change: Partial<TrafficCar>) =>
+    !mindsWalls || !hitsWall(car, pose, carPose(graph, { ...car, ...change, s }), wall);
   // It goes on to the side, or straight on, or as it is while there is no room to turn straight.
-  const on = [...(isAsideFree ? [aside] : []), { drift: 0 }, {}].find(
-    (change) => !touched(scene, car, pose, { ...change, s }, -SCRAPE),
+  const on = [...(isAsideFree ? [aside] : []), leaning({ shift: car.shift, drift: 0 }), {}].find(
+    (change) => !touched(scene, car, pose, { ...change, s }, -SCRAPE) && isOpen(change),
   );
   const goesOn = on !== undefined;
-  Object.assign(car, on ?? (isAsideFree ? aside : {}));
+  Object.assign(car, on ?? (isAsideFree && isOpen(aside) ? aside : {}));
   car.held = goesOn || travel === 0 ? 0 : (car.held ?? 0) + dt;
   if (!goesOn) car.speed = 0;
   // It would stand there for good: it looks for another way round whoever holds it.
   car.against = car.held > GIVE_UP ? touched(scene, car, pose, { s }, -SCRAPE) : undefined;
+  if (pass && car.held > GIVE_UP && !car.against) pass.scrapes = true;
   // A way straight on ends where it leads to, not where it begins.
-  if (car.s >= pass.until && car.shift === 0 && car.drift === 0) car.pass = undefined;
+  if (pass && car.s >= pass.until && car.shift === 0 && car.drift === 0 && !car.lean)
+    car.pass = undefined;
   return goesOn ? travel : 0;
+}
+
+/** REQ-028: how far (rad) the car is turned out of its lane after this change: it turns little by little. */
+function leanTo(graph: RoadGraph, car: TrafficCar, pose: Pose, change: Partial<TrafficCar>) {
+  const lane = carPose(graph, { ...car, ...change, lean: 0 }).heading;
+  const wish = turnOf(car, change.drift as number, car.speed);
+  const turn = lane + wish - pose.heading;
+  const short = Math.atan2(Math.sin(turn), Math.cos(turn));
+  if (Math.abs(short) <= MOST_LEAN) return wish;
+  const lean = pose.heading + MOST_LEAN * Math.sign(short) - lane;
+  return Math.atan2(Math.sin(lean), Math.cos(lean));
 }
 
 /** REQ-078: what a driver sees on the way ahead; distances (m) count from the front bumper. */
@@ -2480,11 +2577,12 @@ export function stepTraffic(
   input.blockages?.see(
     () => [
       ...obstacles.filter(canGoRound),
-      ...placed.filter(hasBrokenDown).map(({ pose }) => pose),
+      ...placed.filter((one) => hasBrokenDown(one) || findsNoWay(one.car)).map(({ pose }) => pose),
     ],
     dt,
   );
   const onFoot = input.obstacles.filter(({ player, box }) => player === true && !box);
+  const looking = { isTaken: false, tests: WALL_TESTS, isCut: false };
   const kept: TrafficCar[] = [];
   for (const [index, car] of cars.entries()) {
     car.honking = Math.max(0, car.honking - dt);
@@ -2498,7 +2596,7 @@ export function stepTraffic(
     // The car has not moved yet in this step, so its pose is the one placed above.
     const { pose } = placed[index] as Placed;
     if (car.turn) {
-      stepTurn({ graph, path: [], placed, obstacles, input }, car, car.turn, dt);
+      stepTurn({ graph, path: [], placed, obstacles, input, looking }, car, car.turn, dt);
       kept.push(car);
       continue;
     }
@@ -2553,8 +2651,8 @@ export function stepTraffic(
     const held = car.speed < STANDING && waitsFor !== undefined;
     car.waitsFor = held ? waitsFor : undefined;
     car.stood = held ? car.stood + time : 0;
-    react({ graph, path, placed, obstacles, input }, car, pose, limit, time);
-    const way = steer({ graph, placed, obstacles }, car, pose, travel, dt);
+    react({ graph, path, placed, obstacles, input, looking }, car, pose, limit, time);
+    const way = steer({ graph, placed, obstacles, input }, car, pose, travel, dt);
     if (moveOn(graph, car, way, input)) kept.push(car);
   }
   return kept;

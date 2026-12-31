@@ -14,15 +14,20 @@ const expect = baseExpect.configure({ timeout: 60_000 });
 type Npc = NonNullable<NonNullable<Window["__game"]>["npc"]>;
 type Traffic = Npc["states"]["cars"][number];
 
+type Place = readonly [x: number, z: number, heading: number];
 /** A main street, on which the bus drives too. */
-const MAIN_STREET = [144, -293, 0] as const;
-/** The type in the traffic, the ID in the menu and the words of the page (km/h). A van is a car. */
+const MAIN_STREET: Place = [144, -293, 0];
+/**
+ * The type in the traffic, the ID in the menu, the words of the page (km/h) and a place on a main street. A
+ * van is a car. The vehicle that the player leaves stays where it is, and the drivers there know it: they go
+ * round it without a stop (REQ-028). So each type comes to a place of its own.
+ */
 const VEHICLES = [
-  [RED_CAR, "hatchback", /^Car · \d+ km\/h$/],
-  [BUGGY, "buggy", /^Buggy · \d+ km\/h$/],
-  [HIGH_VAN, "hatchback", /^Car · \d+ km\/h$/],
-  [BOX_VAN, "hatchback", /^Car · \d+ km\/h$/],
-  [BUS, "bus", /^Bus · \d+ km\/h$/],
+  [RED_CAR, "hatchback", /^Car · \d+ km\/h$/, [275, -225, 0]],
+  [BUGGY, "buggy", /^Buggy · \d+ km\/h$/, [25, -347, 0]],
+  [HIGH_VAN, "hatchback", /^Car · \d+ km\/h$/, [-53, -414, 0]],
+  [BOX_VAN, "hatchback", /^Car · \d+ km\/h$/, [-161, -464, 0]],
+  [BUS, "bus", /^Bus · \d+ km\/h$/, MAIN_STREET],
 ] as const;
 
 const now = (page: Page) =>
@@ -53,15 +58,20 @@ const from = ({ x, z, heading }: Traffic, ahead: number, left: number) => {
   return [x + ahead * sin + left * cos, z + ahead * cos - left * sin] as const;
 };
 
-/** Sends one of this type, and puts the vehicle of the player across its lane until it stands. */
-async function stopOne(page: Page, type: number): Promise<Traffic> {
+/**
+ * Sends one of this type, and puts the vehicle of the player across its lane until it stands. REQ-028: only
+ * a driver who does not know the thing yet stands 3 s before it. So the vehicle is `away` first, and the
+ * drivers forget it. One who comes the other way may still find it before this one.
+ */
+async function stopOne(page: Page, type: number, near: Place, away: Place): Promise<Traffic> {
   for (let attempt = 0; attempt < 8; attempt++) {
-    await put(page, "walker", MAIN_STREET);
+    await put(page, "car", away);
+    await put(page, "walker", near);
     await ticksPassed(page, await ticks(page), 60);
     const id = await page.evaluate(([type, x, z]) => window.__game?.sendCar?.(type, x, z), [
       type,
-      MAIN_STREET[0],
-      MAIN_STREET[1],
+      near[0],
+      near[1],
     ] as const);
     const find = async () => (await now(page)).cars.find((car) => car.id === id);
     const sent = await find();
@@ -95,10 +105,15 @@ const pressF = (page: Page) =>
  * F beside one that stands. A car waits only about 3 s behind a vehicle that was left on its lane, and
  * then drives round it. So the picture is taken once, and when the car has gone, the next one comes.
  */
-async function takeOne(page: Page, type: number, picture: () => Promise<unknown>) {
+async function takeOne(
+  page: Page,
+  type: number,
+  places: readonly [near: Place, away: Place],
+  picture: () => Promise<unknown>,
+) {
   const side = bus.width / 2 + 0.9;
   for (let attempt = 0; attempt < 5; attempt++) {
-    const stood = await stopOne(page, type);
+    const stood = await stopOne(page, type, ...places);
     await put(page, "walker", [...from(stood, 0, side), stood.heading - Math.PI / 2]);
     await ticksPassed(page, await ticks(page), 10);
     if (attempt === 0) await picture();
@@ -124,9 +139,10 @@ test("REQ-103 the player takes a red car, a buggy, two large vans and a school b
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 120_000 });
   await allLoaded(page);
   const { shaderPrograms, car: home } = await now(page);
+  const start: Place = [home.x, home.z, home.heading];
 
-  for (const [type, id, words] of VEHICLES) {
-    const { target, own, after } = await takeOne(page, type, async () => {
+  for (const [type, id, words, near] of VEHICLES) {
+    const { target, own, after } = await takeOne(page, type, [near, start], async () => {
       await drawnNow(page);
       await page.screenshot({ path: info.outputPath(`${type}-before.png`), timeout: 60_000 });
     });

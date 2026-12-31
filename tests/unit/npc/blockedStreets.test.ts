@@ -265,7 +265,33 @@ describe("past the edge of the lane", () => {
     expect(item.state).toBe("pass");
   });
 
-  it("asks the walls about twelve ways in one step at most, and still finds the last one (REQ-073)", () => {
+  it("asks the walls little in one step, whoever looks, and still finds a way (REQ-073)", () => {
+    // Two streets far from each other, each with a wreck and a car before it.
+    const graph = graphOf([
+      lane(north(1.5, 0, 300), 50, [], { to: 0 }),
+      lane(north(501.5, 0, 300), 50, [], { to: 1 }),
+    ]);
+    const cars = [car(graph, 1, 0, 90 - 2.1 - half - 5), car(graph, 2, 1, 90 - 2.1 - half - 5)];
+    const things = [wreck(90), { ...wreck(90), x: 501.5 }];
+    let [asked, most, all] = [0, 0, 0];
+    // Every way is free up to a wall right before its end. After 20 s that one is gone.
+    const wall = (_: unknown, { z }: { z: number }) => {
+      asked += 1;
+      return all < 20 / DT && z < -95 ? {} : undefined;
+    };
+    for (; all < 40 / DT; all++) {
+      asked = 0;
+      run(graph, cars, DT, input({ obstacles: things, wall }));
+      most = Math.max(most, asked);
+    }
+    expect([most > 20, most < 160, cars.map(({ s }) => s > 110)]).toEqual([
+      true,
+      true,
+      [true, true],
+    ]);
+  });
+
+  it("goes on with its ways in the next step, and still finds the last one (REQ-073)", () => {
     const graph = graphOf([lane(north(1.5, 0, 300), 50, [], { to: 0 })]);
     const known = createBlockages(graph);
     known.know({ x: 1.5, z: -90 });
@@ -284,7 +310,7 @@ describe("past the edge of the lane", () => {
       // A way that is free takes several questions, one that is not only the first one.
       if (!item.pass) most = Math.max(most, asked);
     }
-    expect([most, item.s > 110]).toEqual([12, true]);
+    expect([most < 160, item.s > 110]).toEqual([true, true]);
   });
 
   it("waits until nobody stands in the way of its outline", () => {
@@ -589,21 +615,36 @@ describe("where nobody gets through (REQ-028)", () => {
       wall,
       ...rest,
     });
-    run(graph, [item, ...others], DT, given);
+    // It asks the walls in several steps (REQ-073).
+    run(graph, [item, ...others], 0.5, given);
     return { graph, item, given, known };
   }
   const person = (x: number, z: number): Obstacle => ({ x, z, radius: 0.3, heading: 0 });
+  /** People on the other lane at these places. */
+  const crowd = (...at: number[]) => at.map((z) => person(-1.5, z));
 
   it.each([
     ["nobody is near", 150, {}, true],
     ["somebody stands far from its arc", 150, { obstacles: [person(-9, -140)] }, true],
-    ["somebody stands on its arc", 150, { obstacles: [person(-1.5, -140)] }, false],
+    ["somebody stands on its arc", 150, { obstacles: crowd(-140, -136, -132, -128, -124) }, false],
+    ["the ground is free farther back", 150, { obstacles: crowd(-140, -136) }, true],
     ["a car of the police comes", 150, { obstacles: [police(-165)] }, false],
     ["that car drives away", 150, { obstacles: [police(-115)] }, true],
     ["a wall stands there", 150, { wall: () => ({}) }, false],
     ["the other lane ends there", 14, {}, false],
   ] as const)("turns round or stays where it is when %s", (_, place, change, turns) => {
     expect(before(place, change).item.turn !== undefined).toBe(turns);
+  });
+
+  it("turns round without a word about the walls, too", () => {
+    const graph = twoWay();
+    const known = createBlockages(graph);
+    known.know({ x: 1.5, z: -150 });
+    known.close({ x: 1.5, z: -150 }, 0, 150);
+    const item = car(graph, 1, 0, 140);
+    const both = [wreck(150), { ...wreck(150), x: -1.5 }];
+    run(graph, [item], DT, input({ obstacles: both, blockages: known }));
+    expect(item.turn).toMatchObject({ lane: 1, back: 0 });
   });
 
   it("does not turn round into a lane that is closed, too, or beside another one that turns", () => {

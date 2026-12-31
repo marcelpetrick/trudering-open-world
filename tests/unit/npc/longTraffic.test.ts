@@ -133,15 +133,23 @@ describe("REQ-103 the bus on its lane", () => {
 
   it("turns less than a car while it moves aside, as its ends would swing far out", () => {
     const graph = straight(200);
-    const aside = { shift: 1, drift: 1.5, speed: 2 };
-    const turned = (variant: number) =>
-      carPose(graph, { ...put(graph, 1, variant, 0, 50), ...aside }).heading - Math.PI;
-    expect(turned(0)).toBeCloseTo(0.35, 9);
-    expect(turned(BUS)).toBeCloseTo(0.12, 9);
-    expect(
-      carPose(graph, { ...put(graph, 1, BUS, 0, 50), ...aside, drift: -1.5 }).heading - Math.PI,
-    ).toBeCloseTo(-0.12, 9);
-    expect(carPose(graph, { ...put(graph, 1, BUS, 0, 50), ...aside }).x).toBeCloseTo(-1, 9);
+    /** How far each one is turned after each step on its way to that side. */
+    const turned = (variant: number, width: number) => {
+      const item = { ...put(graph, 1, variant, 0, 50), speed: 2, pass: { width, until: 100 } };
+      return Array.from({ length: 10 }, () => {
+        stepTraffic(graph, [item], 1 / 30, {
+          ...{ obstacles: [], trafficLightState: lightsOff, pick: () => 0 },
+        });
+        const { x, heading } = carPose(graph, item);
+        expect(x).toBeCloseTo(-item.shift, 9);
+        return Math.atan2(Math.sin(heading - Math.PI), Math.cos(heading - Math.PI));
+      });
+    };
+    expect(Math.max(...turned(0, 3))).toBeCloseTo(0.35, 9);
+    expect(Math.max(...turned(BUS, 3))).toBeCloseTo(0.12, 9);
+    expect(Math.min(...turned(BUS, -3))).toBeCloseTo(-0.12, 9);
+    // It turns little by little.
+    expect(turned(0, 3).slice(0, 2)).toEqual([expect.closeTo(0.1, 9), expect.closeTo(0.2, 9)]);
   });
 });
 
