@@ -202,26 +202,26 @@ test("walk with the stick, look, pinch, drive with the pedals and fly by touch",
   const turned = (await game(page)).orbit;
   expect(turned.yaw).toBeCloseTo(before.yaw - 0.5, 6);
 
-  // Pinch: spreading two fingers from 80 px to 160 px halves the camera distance.
-  await touch.start(1, width * 0.7, middle - 40);
-  await touch.start(2, width * 0.7, middle + 40);
-  await touch.move(1, width * 0.7, middle - 80);
-  await touch.move(2, width * 0.7, middle + 80);
+  // Pinch: spreading two fingers from 60 px to 120 px halves the camera distance. All fingers start
+  // within 30 px of the middle: a low window with the frame rate box has its buttons beyond that.
+  await touch.start(1, width * 0.7, middle - 30);
+  await touch.start(2, width * 0.7, middle + 30);
+  await touch.move(1, width * 0.7, middle - 60);
+  await touch.move(2, width * 0.7, middle + 60);
   await touch.end();
   const zoomed = (await game(page)).orbit;
   expect(zoomed.distance).toBeCloseTo(turned.distance / 2, 6);
   expect(zoomed.yaw).toBe(turned.yaw);
 
   // Another finger takes the place of the first one: the view stays until the two move again.
-  // All start within 40 px of the middle: a low window has its buttons beyond that.
   await touch.start(1, width * 0.7, middle);
-  await touch.start(2, width * 0.7, middle + 40);
+  await touch.start(2, width * 0.7, middle + 30);
   await touch.lift(1);
-  await touch.start(3, width * 0.7, middle - 40);
-  // From 80 px to 40 px; the browser leaves out a move of a few pixels.
+  await touch.start(3, width * 0.7, middle - 30);
+  // From 60 px to 30 px; the browser leaves out a move of a few pixels.
   await touch.move(3, width * 0.7, middle);
   await touch.end();
-  expect((await game(page)).orbit.distance / zoomed.distance).toBeCloseTo(80 / 40, 6);
+  expect((await game(page)).orbit.distance / zoomed.distance).toBeCloseTo(60 / 30, 6);
 
   // Car: the car button gets in within 4 m; gas and the stick to the right drive a curve.
   await page.getByRole("button", { name: "Get in the car" }).tap();
