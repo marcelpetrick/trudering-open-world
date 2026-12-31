@@ -58,7 +58,7 @@ const HUD =
 
 test.beforeEach(({ page }) => withoutPicture(page));
 
-/** The technical details are off at first (REQ-079). The layouts have to hold with them, too. */
+/** The frame rate box is small at first (REQ-029). The layouts have to hold with the large one, too. */
 const withDetails = (page: Page) =>
   page.addInitScript(() => {
     window.localStorage.setItem("trudering-open-world.fps-box", "large");
@@ -359,8 +359,8 @@ test("REQ-072 the options keep their place when a choice applies", async ({ page
   await page.keyboard.press("KeyO");
   const end = await scrollTo(page, "Options", 1);
   expect(end).toBeGreaterThan(300);
-  await page.getByRole("dialog", { name: "Options" }).getByText("Small", { exact: true }).click();
-  await expect(page.locator("#fps")).toHaveAttribute("data-size", "small");
+  await page.getByRole("dialog", { name: "Options" }).getByText("Large", { exact: true }).click();
+  await expect(page.locator("#fps")).toHaveAttribute("data-size", "large");
   expect(await placeOf(page, "Options")).toBe(end);
   expect(errors).toEqual([]);
 });
@@ -386,8 +386,12 @@ test("REQ-072 the text size and the FPS box stay after a reload, small, large or
   test.setTimeout(240_000);
   const errors = await load(page);
   const box = page.locator("#fps");
-  // Off at first (REQ-079).
-  await expect(box).toBeHidden();
+  const stored = () =>
+    page.evaluate(() => window.localStorage.getItem("trudering-open-world.fps-box"));
+  // Small at first (REQ-029), and only a choice of the player is stored.
+  await expect(box).toBeVisible();
+  await expect(box).toHaveAttribute("data-size", "small");
+  expect(await stored()).toBeNull();
   const width = async () => (await box.boundingBox())?.width ?? 0;
   const options = page.getByRole("dialog", { name: "Options" });
   await page.keyboard.press("KeyO");
@@ -411,6 +415,12 @@ test("REQ-072 the text size and the FPS box stay after a reload, small, large or
   await page.keyboard.press("KeyO");
   await options.getByText("Off", { exact: true }).click();
   await expect(box).toBeHidden();
+  expect(await stored()).toBe("off");
+  // Who turned it off keeps that choice.
+  await page.reload();
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 90_000 });
+  await expect(box).toBeHidden();
+  await page.keyboard.press("KeyO");
   await options.getByText("Large", { exact: true }).click();
   await expect(box).toBeVisible();
   expect(errors).toEqual([]);

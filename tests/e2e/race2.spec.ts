@@ -395,10 +395,9 @@ test("REQ-104 the police hunt both, the worse one harder, and beat and free both
   expect(later).toBeGreaterThan(seconds + 5);
 });
 
-test("REQ-029 one half shows the frame rate, and the bars have their names", async ({ page }) => {
-  await page.addInitScript(() => {
-    localStorage.setItem("trudering-open-world.fps-box", "large");
-  });
+test("REQ-029 one half shows the frame rate at first, and the bars have their names", async ({
+  page,
+}) => {
   await toStart(page);
   const box = page.locator("#fps");
   await expect(box).toHaveCount(1);

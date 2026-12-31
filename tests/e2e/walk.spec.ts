@@ -80,6 +80,10 @@ test("drag turns the walk direction, V toggles the fly camera, the wheel zooms",
   test.setTimeout(120_000);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
+  // The pictures are compared, and a new frame rate (REQ-029) would change them, too.
+  await page.addInitScript(() => {
+    window.localStorage.setItem("trudering-open-world.fps-box", "off");
+  });
   await page.goto("./");
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 60_000 });
   const player = async () => {

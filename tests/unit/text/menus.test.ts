@@ -161,7 +161,7 @@ describe("a dialog with choices in another language (REQ-084)", () => {
     expect(others).toEqual([]);
     expect(inputs(dialog, "carDamage")[0]?.checked).toBe(false);
     expect(inputs(dialog, "policeChases")[0]?.checked).toBe(true);
-    expect([marked(dialog, "textSize"), marked(dialog, "fpsBox")]).toEqual([["200"], ["off"]]);
+    expect([marked(dialog, "textSize"), marked(dialog, "fpsBox")]).toEqual([["200"], ["small"]]);
     expect(textOf(dialog)).toContain("⟦200 % does not fit this window. It shows 125 %");
     // The new buttons work too.
     choose(dialog, "fpsBox", "large");

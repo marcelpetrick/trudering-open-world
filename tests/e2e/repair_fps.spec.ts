@@ -14,7 +14,7 @@ const health = (page: Page) => page.evaluate(() => window.__game?.car.health ?? 
 // Without a graphics card one picture can take 5 s, and the first number needs four of them.
 const FIRST_NUMBER = { timeout: 60_000 };
 
-// The box is a technical detail, so it is off at first (REQ-079).
+// The box is small at first (REQ-029); the large one shows the graph at its full size.
 test.beforeEach(({ page }) =>
   page.addInitScript(() => {
     window.localStorage.setItem("trudering-open-world.fps-box", "large");

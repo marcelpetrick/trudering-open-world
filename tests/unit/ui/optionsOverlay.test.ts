@@ -275,13 +275,13 @@ describe("the choices about the looks (REQ-072)", () => {
     });
   });
 
-  it("offers the technical details off, small or large after the checkboxes, and names the version (REQ-079)", () => {
+  it("offers the technical details off, small or large after the checkboxes, small at first, and names the version (REQ-029, REQ-079)", () => {
     const { element } = render();
     const set = group(element, "Show technical details");
     expect(element.children.at(-1)).toBe(set);
     expect(radios(set)).toEqual([
-      ["off", "Off", true],
-      ["small", "Small", false],
+      ["off", "Off", false],
+      ["small", "Small", true],
       ["large", "Large", false],
     ]);
     expect(all(set, "p").map((note) => note.textContent)).toEqual([

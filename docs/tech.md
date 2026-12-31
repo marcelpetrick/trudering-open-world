@@ -3542,7 +3542,7 @@ flowchart LR
 
 The [size test](../tests/unit/ui/pixelSizes.test.ts) fails on a fixed `px` size and on a media query that asks a width or a height. Its exceptions carry their reason.
 
-**The frame rate box.** [fps.ts](../src/ui/fps.ts) keeps a ring of 100 slices of 0.1 s with the longest frame of each. A frame costs one or two writes, and nothing is allocated. Once per second [fpsBox.ts](../src/ui/fpsBox.ts) writes the number and draws the graph as SVG.
+**The frame rate box.** [fps.ts](../src/ui/fps.ts) keeps a ring of 100 slices of 0.1 s with the longest frame of each. A frame costs one or two writes, and nothing is allocated. Once per second [fpsBox.ts](../src/ui/fpsBox.ts) writes the number and draws the graph as SVG. The box is small at first (owner, 2026-12-31, [REQ-029](requirements.md#requirements)); `DEFAULT_DISPLAY` in [options.ts](../src/game/options.ts) sets this. A test that compares pictures of the whole page turns it off, because the number changes once per second.
 
 **Check it.**
 

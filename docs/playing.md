@@ -116,7 +116,7 @@ Two people race through the city at one keyboard, each with a picture of their o
 
 **Esc** stops the race for both, and a second **Esc** goes on. **U** turns the sound off and on. All other keys do nothing. When the window loses the focus, the race stops until you press **Esc**.
 
-**On the screen.** Each half names its speed, its **Boost** and its **Health**. There is one frame rate for both, so only the upper half shows it, when **Show technical details** is on in the options.
+**On the screen.** Each half names its speed, its **Boost** and its **Health**. There is one frame rate for both, so only the upper half shows it. To hide it, set **Show technical details** to **Off** in the options.
 
 ### The rules
 
@@ -154,7 +154,7 @@ Press **O**. On a phone, tap **⚙**, then **Game options**. The browser remembe
 - **Map turns with me.** Off: north stays up on the map.
 - **Speedometer.** Off: the text at the top shows the speed.
 - **Smooth picture.** On a slow graphics card the picture gets less sharp while you move. When you stand still, it is always sharp. Off: it is sharp all the time.
-- **Show technical details.** On: a box shows the frames per second and a graph of the last 10 seconds with the longest frames. It is off at first.
+- **Show technical details.** A box at the top right shows the frames per second and a graph of the last 10 seconds with the longest frames. It is small at first. Choose **Large** to see more, or **Off** to hide it.
 - **Keys.** **Change the keys** opens [your own keys](#own-keys).
 
 ### Own keys

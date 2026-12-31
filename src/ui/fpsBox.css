@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* The box with the frames per second (REQ-029, REQ-072): at the top right of the HUD. It is a
-   technical detail, so it is off at first (REQ-079). */
+/* The box with the frames per second (REQ-029, REQ-072): at the top right of the HUD. It is small at
+   first, and the player can turn it off (REQ-079). */
 #fps {
   --fps-width: 13rem;
   --fps-number: 2.4rem;

@@ -14,7 +14,8 @@ import {
 
 test.beforeEach(({ page }) => withoutPicture(page));
 
-async function load(page: Page, details?: "small" | "large") {
+/** Without a size the page starts as for a new player, with the small box (REQ-029). */
+async function load(page: Page, details?: "off" | "large") {
   if (details)
     await page.addInitScript(
       (size) => window.localStorage.setItem("trudering-open-world.fps-box", size),
@@ -319,7 +320,7 @@ for (const device of [
       page,
     }) => {
       test.setTimeout(600_000);
-      await load(page, "small");
+      await load(page);
       await expect(page.locator("#mission")).toBeVisible({ timeout: 60_000 });
       // Far from the car there is one button more.
       await page.addStyleTag({
@@ -336,13 +337,13 @@ for (const device of [
       await expectCalm(page, "with the map", device.sizes, device.texts, IN_CAR, true);
     });
 
-    test(`REQ-079 ${device.name} shows no keys and no technical details, and the credit`, async ({
+    test(`REQ-029 REQ-079 ${device.name} shows the frame rate and the credit, and no keys`, async ({
       page,
     }) => {
       await load(page);
       const shown = await names(page);
-      expect(shown).toEqual(expect.arrayContaining(["street", "footer"]));
-      for (const name of ["h1", "mode", "fps", "key-hint"]) expect(shown).not.toContain(name);
+      expect(shown).toEqual(expect.arrayContaining(["street", "footer", "fps"]));
+      for (const name of ["h1", "mode", "key-hint"]) expect(shown).not.toContain(name);
       await expect(page.locator(".help-hint")).toBeHidden();
       await expect(page.locator("#credit")).toBeInViewport({ ratio: 1 });
     });
@@ -375,7 +376,22 @@ for (const device of [
   });
 }
 
-test("REQ-079 a new player sees the street, the errand and the maps, and the first keys until they were used", async ({
+test("REQ-029 REQ-079 a player who turned the frame rate off sees neither it nor the title", async ({
+  page,
+}) => {
+  await load(page, "off");
+  await expect(page.locator("#mission")).toBeVisible({ timeout: 60_000 });
+  await fill(page, {});
+  expect((await names(page)).sort()).toEqual([
+    "footer",
+    "key-hint",
+    "minimap",
+    "mission",
+    "street",
+  ]);
+});
+
+test("REQ-029 REQ-079 a new player sees the street, the errand, the maps and the frame rate, and the first keys until they were used", async ({
   page,
 }) => {
   await load(page);
@@ -387,6 +403,7 @@ test("REQ-079 a new player sees the street, the errand and the maps, and the fir
   await fill(page, {});
   expect((await names(page)).sort()).toEqual([
     "footer",
+    "fps",
     "key-hint",
     "minimap",
     "mission",

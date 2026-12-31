@@ -427,11 +427,11 @@
         display: none;
       }
       /* Only screen readers get these texts: the keys, the mode without news, and what is on the
-         screen in another form. The title shows while the game loads, and with the technical
-         details (REQ-079). */
+         screen in another form. The title shows while the game loads, and with the large box of
+         the technical details (REQ-079). */
       .key-help,
       #mission-news,
-      .hud:has(#status[hidden]):not(:has(#fps:not([hidden]))) h1,
+      .hud:has(#status[hidden]):not(:has(#fps[data-size="large"]:not([hidden]))) h1,
       body.touch-active .hud:has(#status[hidden]) h1,
       #mode:not(:has(.mode-speed, .mode-note)),
       body.speedometer-shown #mode:not(:has(.mode-note)),

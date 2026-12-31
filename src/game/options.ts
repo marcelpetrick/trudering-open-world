@@ -85,7 +85,7 @@ export function createOptions(storage: () => Pick<Storage, "getItem" | "setItem"
   };
 }
 
-/** REQ-072, REQ-079: the technical details: the frame rate box in the corner, and the title. */
+/** REQ-029, REQ-072: the technical details: the frame rate box in the corner, and the title. */
 export const FPS_BOX_SIZES = ["off", "small", "large"] as const;
 export type FpsBoxSize = (typeof FPS_BOX_SIZES)[number];
 
@@ -97,7 +97,7 @@ export interface DisplayOptions {
   readonly time: TimeOfDay;
 }
 
-export const DEFAULT_DISPLAY: DisplayOptions = { textSize: "auto", fpsBox: "off", time: "day" };
+export const DEFAULT_DISPLAY: DisplayOptions = { textSize: "auto", fpsBox: "small", time: "day" };
 
 export const DISPLAY_STORAGE_KEYS: Readonly<Record<keyof DisplayOptions, string>> = {
   textSize: "trudering-open-world.text-size",
