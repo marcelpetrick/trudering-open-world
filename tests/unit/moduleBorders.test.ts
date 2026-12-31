@@ -94,6 +94,9 @@ describe("REQ-073 the start code", () => {
     ["the buggy and the tank", ["car/buggy", "car/tankModel", "car/turret", "car/vehicles"]],
     ["the big map and the way to the goal", ["ui/maps", "ui/bigMap", "map/network", "map/labels"]],
     ["the shader of the menu's vehicles in the traffic", ["cars/menuMaterial", "car/streetModels"]],
+    ["the search for a free place and the drive of a called car", ["game/places", "game/call"]],
+    ["what that search needs", ["game/parking", "game/freePlace", "game/keepOff"]],
+    ["the model of the picnic", ["picnic/model"]],
     ["the profiling run", ["perf/frameProfile", "perf/layers", "perf/profileHooks"]],
   ])("leaves out %s", (_, late) => {
     const files = late.map((name) => `src/${name}.ts`);
@@ -126,7 +129,7 @@ describe("REQ-104 the borders of the layers", () => {
 
   it("main.ts gets no longer; each task that splits it lowers the number, 600 at the end", () => {
     const lines = readFileSync("src/main.ts", "utf8").trimEnd().split("\n").length;
-    expect(lines).toBeLessThanOrEqual(1464);
+    expect(lines).toBeLessThanOrEqual(1460);
   });
 
   it("these parts know one player still; the list only gets shorter", () => {

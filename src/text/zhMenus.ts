@@ -279,6 +279,7 @@ export const zhMenus: MenuTexts = {
       bicycle: "自行车马上就到…",
     },
     notLoaded: {
+      hatchback: "红色汽车未能载入。请检查网络，然后重新选择。",
       buggy: "沙滩车未能载入。请检查网络，然后重新选择。",
       tank: "坦克未能载入。请检查网络，然后重新选择。",
       bus: "校车未能载入。请检查网络，然后重新选择。",

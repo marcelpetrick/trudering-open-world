@@ -156,6 +156,8 @@ const start: Texts = {
     nearby: ({ street }) => `Dein Fahrzeug steht in der Nähe: ${street}.`,
     onMap: "Dein Fahrzeug steht in der Nähe. Die Karte zeigt es.",
     impounded: "Dein Auto ist beschlag\u00adnahmt. Versuch es etwas später noch einmal.",
+    notLoaded:
+      "Dein Auto findet den Weg nicht: Eine Datei wurde nicht geladen. Prüfe die Verbindung und ruf es noch einmal.",
   },
   /** The hint beside a car of the street (REQ-098). */
   take: {

@@ -6,6 +6,8 @@ import { ACTION_IDS, type ActionId } from "../../../src/game/actionTable";
 import type { Point } from "../../../src/game/collision";
 import { STEP } from "../../../src/game/walker";
 import { createParts } from "../../../src/guard/parts";
+import { barePicnic, type PicnicModel } from "../../../src/picnic/load";
+import { createPicnicModel } from "../../../src/picnic/model";
 import { picnicSeats } from "../../../src/picnic/placement";
 import { IDLE_PICNIC } from "../../../src/picnic/state";
 import { NO_PASTIMES } from "../../../src/players/noPastimes";
@@ -19,11 +21,11 @@ import { flatPerson, moment, thrownAt } from "./people";
 const STAY = { forward: 0, strafe: 0, run: false };
 const AHEAD = { ...STAY, forward: 1 };
 
-function setup() {
+function setup(createPicnic: () => PicnicModel = createPicnicModel) {
   const { flat, person, play, press } = flatPerson();
   const scene = new Scene();
   const guard = createParts(() => undefined);
-  const made = addToys({ scene, guard, world: flat.world }, 0.5);
+  const made = addToys({ scene, guard, world: flat.world, createPicnic }, 0.5);
   const update = vi.fn(made.cats.update);
   const cats = Object.create(made.cats, { update: { value: update } }) as typeof made.cats;
   const toys = { ...made, cats };
@@ -217,6 +219,16 @@ describe("the picnic (REQ-012)", () => {
     expect(pastimes.picnicSteps).toBeLessThan(90);
     expect(toys.picnic.group.visible).toBe(false);
   });
+});
+
+it("REQ-080 there is a picnic also when its model did not load", () => {
+  const { play, press, pastimes, toys } = setup(barePicnic);
+  press("KeyP");
+  pastimes.stepTea({ steps: 95 }, STAY);
+  expect([play.picnic.phase, toys.picnic.group.visible]).toEqual(["sitting", true]);
+  press("KeyP");
+  pastimes.stepTea({ steps: 90 }, STAY);
+  expect([play.picnic.phase, toys.picnic.group.visible]).toEqual(["idle", false]);
 });
 
 describe("the cats (REQ-012)", () => {

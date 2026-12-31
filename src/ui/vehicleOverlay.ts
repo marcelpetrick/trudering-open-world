@@ -2,7 +2,7 @@
 // The vehicle menu (REQ-058): the vehicle of the player, its colour and its decal (REQ-083). G, the
 // Vehicles button in the help or in the touch settings opens it. A choice counts at once; all but the
 // red car may have to load first (REQ-073), and without room the game looks for a place near by.
-import type { LateVehicleId, VehicleId, VehicleSpec } from "../car/spec";
+import type { VehicleId, VehicleSpec } from "../car/spec";
 import type { VehicleAnswer, VehicleProblem } from "../game/vehicleChoice";
 import { say } from "../text/language";
 import { sayMenu } from "../text/sayMenu";
@@ -39,8 +39,8 @@ interface Wanted {
 function lineOf({ id, problem }: Wanted): string {
   const { problems, loading, notLoaded } = sayMenu().vehicles;
   if (problem === "loading") return loading[id];
-  // Only a late vehicle has to load (src/car/change.ts).
-  return problem === "notLoaded" ? notLoaded[id as LateVehicleId] : problems[problem];
+  // The red car waits only for the search for a free place (src/car/change.ts).
+  return problem === "notLoaded" ? notLoaded[id] : problems[problem];
 }
 
 /** Mounts a closed dialog in its container. Open it with showModal(), as the options. */

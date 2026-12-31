@@ -30,7 +30,7 @@ import { withParkedCars } from "../../../src/street/parkedCars";
 import { say } from "../../../src/text/language";
 import { LONG_NOTE_MS } from "../../../src/ui/notes";
 import { asVehicle, fakeVehicle, flatGame } from "../game/flatGame";
-import { flatParking, ticking, type FlatField } from "../game/flatParking";
+import { comingParking, loadedParking, ticking, type FlatField } from "../game/flatParking";
 import { wordsOf } from "../text/lines";
 
 const colour = (id: string) => CAR_COLOURS.find((one) => one.id === id)?.hex;
@@ -367,7 +367,7 @@ async function changeOf(
   const change = createVehicleChange(game, {
     ...{ garage, police: { busy: false, impounded: false, patrol: undefined } },
     breakables,
-    parking: flatParking({ grid, show, ...field }),
+    parking: loadedParking({ grid, show, ...field }),
     breaking: { breaks: () => undefined },
     canStand: () => true,
     cancelCall: () => order.push("cancel"),
@@ -661,6 +661,52 @@ describe("REQ-058 another vehicle in place of the old one", () => {
       game.go();
       expect(await answer).toBeUndefined();
       expect(game.play.car).toMatchObject({ x: 0, z: 0 });
+    });
+  });
+
+  describe("before the search has loaded (REQ-073)", () => {
+    async function early() {
+      const { parking, come } = comingParking();
+      const traffic = vi.fn(() => [van]);
+      return { ...(await changeOf({}, { parking }, { bodies: { traffic } })), traffic, come };
+    }
+
+    it("the old one stays until then, and the new one finds its place", async () => {
+      const game = await early();
+      const answer = game.change("buggy");
+      expect(answer).toBeInstanceOf(Promise);
+      expect(game.play.vehicle.spec).toBe(redHatchback);
+      await game.come();
+      expect(await answer).toBeUndefined();
+      expect(game.play.vehicle.spec).toBe(buggy);
+      expect(isClearOf([van], game.play.car, SIZE)).toBe(true);
+      expect(game.order.slice(0, 3)).toEqual(["cancel", "cancel", "reset"]);
+    });
+
+    it("the old one stays where it is when it does not load", async () => {
+      const game = await early();
+      const answer = game.change("buggy");
+      await game.come(false);
+      expect(await answer).toBe("notLoaded");
+      expect(game.play.vehicle.spec).toBe(redHatchback);
+      expect(game.play.car).toMatchObject({ x: 0, z: 0 });
+      expect(game.order).not.toContain("reset");
+    });
+
+    it("only the last wish counts", async () => {
+      const game = await early();
+      const [first, last] = [game.change("buggy"), game.change("tank")];
+      await game.come();
+      expect([await first, await last]).toEqual([undefined, undefined]);
+      expect(game.play.vehicle.spec).toBe(tank);
+      expect(game.order.filter((step) => step === "reset")).toHaveLength(1);
+    });
+
+    it("a change with room for it does not wait", async () => {
+      const game = await early();
+      game.traffic.mockReturnValue([]);
+      expect(game.change("buggy")).toBeUndefined();
+      expect(game.play.vehicle.spec).toBe(buggy);
     });
   });
 

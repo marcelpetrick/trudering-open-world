@@ -2289,7 +2289,7 @@ budget check, `codeBytes` in [metrics.ts](../tests/perf/metrics.ts).
 | The big map alone | 8,259 | loads later |
 | The texts of What's new alone | 8,240 | load later with the menus |
 | The airplane and the parachute | 7,767 | open |
-| The picnic | 6,439 | open |
+| The picnic | 6,439 | its model loads beside the world ([below](#room-in-the-start-code-after-v0420-req-073)) |
 | The pogo stick | 1,339 | too small |
 
 | Build | Start code (bytes) | Won |
@@ -2323,6 +2323,29 @@ limit stays. Measured on 2026-12-30 with `codeBytes` in [metrics.ts](../tests/pe
   loads it again.
 - **What keeps it so.** [A test](../tests/unit/moduleBorders.test.ts) follows the imports from `main.ts` and fails when one of these files
   comes back into the start. Load it with `import()` then.
+
+### Room in the start code after v0.42.0 (REQ-073)
+
+The start code was 1,175 bytes over the [limit](#check-a-performance-budget). Now it is 13,332 bytes below. The limit stays. Measured on
+2026-12-31 with `codeBytes` in [metrics.ts](../tests/perf/metrics.ts) after each step:
+
+| Step | Start code (bytes) | Won |
+| --- | ---: | ---: |
+| Before | 1,621,947 | |
+| The [search for a free place and the drive of a called car](../src/game/places.ts) load beside the start | 1,613,406 | 8,541 |
+| The [model of the picnic](../src/picnic/load.ts) loads beside the world | 1,607,440 | 5,966 |
+
+- **The browser still loads these files at each start.** They are only no longer in the part that must be there first. The search has 8 kB, its
+  ponds and tracks 2 kB, and the picnic 7 kB.
+- **A call or a choice does not get lost.** [lateParking.ts](../src/game/lateParking.ts) asks for the search at the start. A call before it is there
+  waits for it and then looks at everything again: the police, the distance, another choice. A vehicle with room where it stands does not wait. The slow
+  part, the lanes and the streets in order, is still made while the world loads: 8 to 22 ms in Node.
+- **No shader comes late.** The start waits for the picnic together with the world, as for the contact shade. So its model is in the scene before the
+  shaders are built, in the same place as before.
+- **When a file does not come.** The call says that a file did not load, and the vehicle menu keeps the old vehicle and says the same. The next try
+  loads the file again. Without its model the picnic has no blanket and no tea. A [browser test](../tests/e2e/crash_free.spec.ts) takes both files away.
+- **Not moved:** the airplane and the parachute. They were not needed for the goal.
+- **What keeps it so.** [The same test](../tests/unit/moduleBorders.test.ts) as above.
 
 ### Shorter standstills at the start (REQ-073 and REQ-001)
 

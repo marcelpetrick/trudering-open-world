@@ -145,6 +145,7 @@ const start: Texts = {
     nearby: ({ street }) => `你的车停在附近：${street}。`,
     onMap: "你的车停在附近，地图上有标记。",
     impounded: "你的车被扣押了。请稍后再试。",
+    notLoaded: "你的车找不到路：有一个文件未能载入。请检查网络，然后重新叫车。",
   },
   /** The hint beside a car of the street (REQ-098). */
   take: { keys: "按 {enter} 开走这辆车", touch: "点“开走”开走这辆车" },

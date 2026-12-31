@@ -2,13 +2,13 @@
 /**
  * The search for a free place (freePlace.ts) in the game: the choice of a vehicle (REQ-058) and the
  * called car (REQ-071) share it. A long search goes on for a short time in each picture (REQ-073). Where
- * the vehicle comes to stand farther away, a note says the street.
+ * the vehicle comes to stand farther away, a note says the street. It loads late (lateParking.ts).
  */
 import { onGarageGround } from "../city/garage/site";
 import type { CarCollisionGrid } from "../car/collision";
 import type { Steps } from "../guard/steps";
 import type { Pose, RoadGraph } from "../npc/graph";
-import { createRoads } from "../police/route";
+import { createRoads, type Roads } from "../police/route";
 import { createStreetLookup, type StreetLine } from "../signs/streetLookup";
 import { say } from "../text/language";
 import { LONG_NOTE_MS, type Notes } from "../ui/notes";
@@ -39,6 +39,9 @@ export interface ParkingOptions {
   readonly grid: () => CarCollisionGrid;
   readonly streets: readonly StreetLine[];
   readonly notes: Pick<Notes, "show">;
+  /** Made ahead, as they take long; else they are made here. */
+  readonly roads?: Roads;
+  readonly streetAt?: ReturnType<typeof createStreetLookup>;
   /** The clock in ms, and the wait for the next picture. */
   readonly now?: () => number;
   readonly picture?: () => Promise<unknown>;
@@ -49,10 +52,9 @@ const nextPicture = () => new Promise((done) => requestAnimationFrame(done));
 export function createParking({ world }: ParkingGame, options: ParkingOptions) {
   const { grid, streets, notes, now = () => performance.now(), picture = nextPicture } = options;
   const graph = (options.graph ?? { lanes: [] }) as RoadGraph;
-  const streetAt = createStreetLookup(streets);
+  const { roads = createRoads(graph), streetAt = createStreetLookup(streets) } = options;
   const place: FreePlaceWorld = {
-    // Made while the world loads: it takes longer than a picture has.
-    roads: createRoads(graph),
+    roads,
     ...{ lanes: graph.lanes, circles: world.area.circles, grid, isTaken: onGarageGround },
     inHouse: (x, z) => world.collider.insideFootprint(x, z),
     groundAt: (x, z) => world.heightAt(x, z),

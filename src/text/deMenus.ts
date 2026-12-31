@@ -339,6 +339,7 @@ export const deMenus: MenuTexts = {
       bicycle: "Das Fahrrad kommt gleich …",
     },
     notLoaded: {
+      hatchback: "Das rote Auto wurde nicht geladen. Prüfe die Verbindung und wähle noch einmal.",
       buggy: "Der Buggy wurde nicht geladen. Prüfe die Verbindung und wähle noch einmal.",
       tank: "Der Panzer wurde nicht geladen. Prüfe die Verbindung und wähle noch einmal.",
       bus: "Der Schulbus wurde nicht geladen. Prüfe die Verbindung und wähle noch einmal.",

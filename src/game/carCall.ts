@@ -2,7 +2,8 @@
 /**
  * REQ-071: the called car in the game: a short tap of S or the button calls it, it drives up by itself
  * (driving.ts gives it the steps of the vehicle), and the player reads why it does not come. The way
- * that it takes is in call.ts. After an error (REQ-080) the car stands and there is no call any more.
+ * that it takes is in call.ts, which loads late: a call before that waits for it (REQ-073). After an
+ * error (REQ-080) the car stands and there is no call any more.
  */
 import { OWN_CAR } from "../audio/bridge";
 import type { HonkingCar } from "../audio/horn";
@@ -14,10 +15,11 @@ import { say } from "../text/language";
 import type { Notes } from "../ui/notes";
 import type { Actions } from "./actions";
 import type { BodiesNow } from "./bodies";
-import { CALL, callProblem, createCarCaller, type Arrival, type CarCaller } from "./call";
+import type { Arrival } from "./call";
+import { CALL, callProblem } from "./callRules";
 import type { CalledCar } from "./driving";
 import { distanceToCar, ENTER_DISTANCE } from "./mode";
-import type { Parking } from "./parking";
+import type { LateParking, Places } from "./lateParking";
 import type { Play } from "./play";
 
 /** What the call needs of the game. */
@@ -36,7 +38,7 @@ export interface CallGame {
 export interface CallOptions {
   /** The lanes of the streets; without them there is no call. */
   readonly graph: RoadGraph | undefined;
-  readonly parking: Pick<Parking, "world" | "search" | "goOn" | "tell">;
+  readonly parking: LateParking;
   readonly police: Pick<PoliceCase, "holds" | "impounded" | "tookVehicle">;
   /** The player is in a house. */
   readonly house: () => boolean;
@@ -64,48 +66,77 @@ export function createCarCall(game: CallGame, options: CallOptions): CarCall {
   const part = game.guard.part("car call", {
     off() {
       takeAway();
-      stop(caller);
+      stop();
     },
   });
-  const caller = createCarCaller({
-    ...{ parking, spec: () => play.vehicle.spec, contains: world.area.contains },
-    seen: (x, z) => sight.canSee(x, z),
-    bodies: () => bodiesNow({ without: ["vehicle"] }),
-  });
-  const guarded = part.wrap(caller, {
-    call: () => undefined,
-    search: () => undefined,
-    step: () => undefined,
-  });
+  /** The code has loaded: the search, and the drive with and without its guard. */
+  type Late = ReturnType<typeof open>;
+  let late: Late | undefined;
+  /** A call of the player that waits for the code; a later one is another wish. */
+  let wish: object | undefined;
+
+  function open(places: Places) {
+    const caller = places.createCarCaller({
+      ...{ parking: places, spec: () => play.vehicle.spec, contains: world.area.contains },
+      seen: (x, z) => sight.canSee(x, z),
+      bodies: () => bodiesNow({ without: ["vehicle"] }),
+    });
+    const guarded = part.wrap(caller, {
+      call: () => undefined,
+      search: () => undefined,
+      step: () => undefined,
+    });
+    return { places, caller, guarded };
+  }
+  function ready() {
+    const { now } = parking;
+    if (now) late ??= part.run(() => open(now), undefined);
+    return late;
+  }
+  // Ahead of the first call: it puts the lanes in order.
+  void parking.load().then(ready);
+  const coming = () => wish !== undefined || late?.caller.coming === true;
   const distance = () => distanceToCar(play.walker, play.car, play.vehicle.spec);
 
   /** Puts the car where its drive has it; the damage comes along. */
-  function move({ pose, speed, arrived }: Arrival) {
+  function move({ places }: Late, { pose, speed, arrived }: Arrival) {
     const moved = newCarSession(pose);
     play.session = { ...moved, car: { ...moved.car, speed }, damage: play.session.damage };
     play.vehicle.ride?.(play.car, world.heightAt);
     if (!arrived) return;
     const { x, z } = play.car;
     options.honk({ id: OWN_CAR, variant: 0, pattern: "normal", seconds: 0.5, x, z });
-    if (parking.tell(play.walker, play.car) || distance() <= ENTER_DISTANCE) return;
+    if (places.tell(play.walker, play.car) || distance() <= ENTER_DISTANCE) return;
     notes.show("call", () => say().call.asNear);
   }
 
   /** What the search for a place found; undefined while it goes on in the next picture. */
-  function answer(found: Arrival | undefined) {
+  function answer(now: Late, found: Arrival | undefined) {
     if (!found) return;
     // It leaves its old place at once.
-    move(found);
+    move(now, found);
     options.place(0);
     play.chase = undefined;
   }
 
   /** The car that was on its way stays where it is. */
-  function stop({ coming, searching, cancel }: Pick<CarCaller, "coming" | "searching" | "cancel">) {
-    if (!coming) return;
-    cancel();
+  function stop() {
+    wish = undefined;
+    if (!late?.caller.coming) return;
+    const { searching } = late.caller;
+    late.caller.cancel();
     if (searching) return;
     play.session = { ...play.session, car: { ...play.car, speed: 0 } };
+  }
+
+  /** A call that came before the code: it counts as soon as that is here, if nothing has ended it. */
+  async function wait() {
+    const mine = (wish = {});
+    const there = await parking.load();
+    if (wish !== mine) return;
+    wish = undefined;
+    if (!there) notes.show("call", () => say().call.notLoaded);
+    else if (ready()) press();
   }
 
   function press() {
@@ -120,11 +151,13 @@ export function createCarCall(game: CallGame, options: CallOptions): CarCall {
             towing: false,
             airborne: play.flight !== undefined || play.chute !== undefined,
             wreck: play.session.wreck !== undefined,
-            coming: caller.coming,
+            coming: coming(),
             distance: distance(),
           });
+    const now = ready();
     if (problem) notes.show("call", () => say().call[problem]);
-    else answer(guarded.call(play.walker, play.car));
+    else if (now) answer(now, now.guarded.call(play.walker, play.car));
+    else void wait();
   }
   const takeAway = game.actions.give("call", {
     press,
@@ -139,19 +172,17 @@ export function createCarCall(game: CallGame, options: CallOptions): CarCall {
       if (police.tookVehicle && play.mode.ground === "walk") press();
     },
     get coming() {
-      return caller.coming;
+      return coming();
     },
-    cancel() {
-      stop(caller);
-    },
+    cancel: stop,
     drives() {
       // Until a place is found, the car stays in its own steps. One part of the search per picture.
-      if (caller.searching) answer(guarded.search());
-      return caller.coming && !caller.searching;
+      if (late?.caller.searching) answer(late, late.guarded.search());
+      return late !== undefined && late.caller.coming && !late.caller.searching;
     },
     step() {
-      const next = guarded.step(play.walker);
-      if (next) move(next);
+      const next = late?.guarded.step(play.walker);
+      if (late && next) move(late, next);
     },
   };
 }

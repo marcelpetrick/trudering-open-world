@@ -69,6 +69,7 @@ import { errandWaits, useKey } from "./inside/doorKey";
 import { createPorch, errandPlace } from "./inside/porch";
 import type { House } from "./inside/house";
 import { createPorchView } from "./inside/porchView";
+import { loadBeside } from "./loadBeside";
 import { loadWorld } from "./loadWorld";
 import { createFramesInFlight } from "./look/framesInFlight";
 import { installGrade } from "./look/grade";
@@ -87,7 +88,7 @@ import { createWayHome } from "./police/sendHome";
 import { rampWorld } from "./street/installRamps";
 import type { Ramp } from "./street/ramps";
 import { createCarCall } from "./game/carCall";
-import { createParking } from "./game/parking";
+import { createLateParking } from "./game/lateParking";
 import type { Rider } from "./game/borrowBike";
 import { createLeftCars, createTakeCar } from "./game/takeCar";
 import { typing } from "./game/shortTap";
@@ -303,7 +304,7 @@ async function start() {
       displayOptions.set("time", chosen);
     },
   });
-  const [loaded, letGoOfLight, shade] = await Promise.all([
+  const [loaded, letGoOfLight, { shade, createPicnic }] = await Promise.all([
     loadWorld(
       look.quality,
       guard.missing,
@@ -313,13 +314,7 @@ async function start() {
       compile,
     ),
     look.lit,
-    // REQ-079: the dark contact below what stands and moves. Low quality does without it.
-    optional(
-      "The contact shade",
-      () => (look.quality === "high" ? import("./look/contact") : undefined),
-      undefined,
-      guard.missing,
-    ),
+    loadBeside(look.quality, guard.missing),
     timeOfDay.set(time.start),
   ]);
   progress.say(say().loading.streets);
@@ -505,7 +500,7 @@ async function start() {
     },
   });
   const { character } = figure;
-  const toys = addToys({ scene, guard, world }, MAX_FRAME);
+  const toys = addToys({ scene, guard, world, createPicnic }, MAX_FRAME);
   const { cats, picnic: picnicModel, stick, plane: planeModel } = toys;
   // REQ-088: it crushes the hedge on which it lands, and whoever sees it complains.
   const crushHedge = createHedgeCrusher({
@@ -578,8 +573,9 @@ async function start() {
     pastimes.dismount();
   }
   // REQ-058, REQ-071: where a vehicle finds room that has none where it should stand.
-  const parking = createParking(host, {
+  const parking = createLateParking(host, {
     ...{ graph: lanes, grid: () => breakables.grid, streets: streets.lines, notes },
+    missing: guard.missing,
   });
   // REQ-071: a short tap of S on foot, or the touch button, calls the car. Scene mode has no call.
   const call = createCarCall(
@@ -1357,7 +1353,7 @@ async function start() {
   // The page is ready once the GPU has finished the first frame.
   let pictures = 0;
   // The scenes of the tests press a key and read the page in the same step.
-  if (manual || profile) await menus.ahead();
+  if (manual || profile) await Promise.all([menus.ahead(), parking.load()]);
   if (testBuild && contacts) {
     sceneHook = createSceneHooks({
       ...{ ...stage, contacts, heightAt: world.heightAt, fog: scene.fog as FogExp2 },

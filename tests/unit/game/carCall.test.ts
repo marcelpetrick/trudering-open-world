@@ -14,7 +14,7 @@ import { say } from "../../../src/text/language";
 import { LONG_NOTE_MS } from "../../../src/ui/notes";
 import { straight } from "../npc/fixtures";
 import { asVehicle, fakeVehicle, flatGame, heightAt } from "./flatGame";
-import { flatParking, ticking, type FlatField } from "./flatParking";
+import { comingParking, loadedParking, ticking, type FlatField } from "./flatParking";
 import { wordsOf } from "../text/lines";
 
 /** The player stands 3 m beside a street that leads north along x = 0; the car is far away. */
@@ -39,7 +39,7 @@ function setup(
   const show = vi.fn();
   const parts = {
     ...{ graph: straight(), police, honk: vi.fn(), notes: { show }, place: vi.fn() },
-    parking: flatParking({ graph: straight(), inHouse, show, ...field }),
+    parking: loadedParking({ graph: straight(), inHouse, show, ...field }),
     house: vi.fn(() => false),
     ...options,
   };
@@ -259,6 +259,87 @@ describe("a call", () => {
     expect(play.session).toBe(session);
     inHouse.mockReturnValue(false);
     expect(call.drives()).toBe(false);
+  });
+});
+
+describe("a call before its code has loaded (REQ-073)", () => {
+  function early() {
+    const { parking, come } = comingParking({ graph: straight() });
+    return { ...setup({}, { parking }), come };
+  }
+
+  it("waits for it and then brings the car; until then the car keeps its own steps", async () => {
+    const all = early();
+    const { play, call, tap, come, arrive, gap } = all;
+    const { session } = play;
+    tap();
+    expect([call.coming, call.drives(), play.session]).toEqual([true, false, session]);
+    call.step();
+    expect(play.session).toBe(session);
+    tap();
+    expect(wordsOf(said(all))).toEqual([["call", say().call.coming]]);
+    await come();
+    expect(call.drives()).toBe(true);
+    arrive();
+    expect(gap()).toBeLessThanOrEqual(ENTER_DISTANCE);
+    expect(all.honk).toHaveBeenCalledOnce();
+  });
+
+  it("looks again then: the police may hold the player", async () => {
+    const all = early();
+    const { session } = all.play;
+    all.tap();
+    all.police.holds = true;
+    await all.come();
+    expect(all.play.session).toBe(session);
+    expect(all.call.coming).toBe(false);
+    expect(wordsOf(said(all))).toEqual([["call", say().call.police]]);
+  });
+
+  it("brings nothing when something else has ended the call", async () => {
+    const all = early();
+    const { session } = all.play;
+    all.tap();
+    all.call.cancel();
+    expect(all.call.coming).toBe(false);
+    await all.come();
+    expect([all.play.session, all.call.coming]).toEqual([session, false]);
+    expect(said(all)).not.toHaveBeenCalled();
+  });
+
+  it("brings one car when the player calls, ends the call and calls again", async () => {
+    const all = early();
+    all.tap();
+    all.call.cancel();
+    all.tap();
+    await all.come();
+    expect(all.call.drives()).toBe(true);
+    expect(all.place).toHaveBeenCalledOnce();
+    expect(said(all)).not.toHaveBeenCalled();
+  });
+
+  it("says that it did not load, and the car stays", async () => {
+    const all = early();
+    const { session } = all.play;
+    all.tap();
+    await all.come(false);
+    expect([all.play.session, all.call.coming]).toEqual([session, false]);
+    expect(wordsOf(said(all))).toEqual([["call", say().call.notLoaded]]);
+  });
+
+  it("does nothing after an error while it was made (REQ-080)", async () => {
+    const all = early();
+    all.parts.breakNext("car call");
+    const { session } = all.play;
+    all.tap();
+    await all.come();
+    expect(all.takeAway).toHaveBeenCalledOnce();
+    all.police.tookVehicle = true;
+    all.call.bring();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect([all.play.session, all.call.coming]).toEqual([session, false]);
+    expect(said(all)).not.toHaveBeenCalled();
   });
 });
 

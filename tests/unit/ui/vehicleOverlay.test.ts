@@ -151,6 +151,7 @@ describe("the vehicle menu (REQ-058)", () => {
   );
 
   it.each([
+    ["notLoaded", 0, "The red car did not load. Check the connection and choose again."],
     ["notLoaded", 1, "The buggy did not load. Check the connection and choose again."],
     ["notLoaded", 2, "The tank did not load. Check the connection and choose again."],
     ["notLoaded", 3, "The school bus did not load. Check the connection and choose again."],

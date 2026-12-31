@@ -316,6 +316,7 @@ export const hrMenus: MenuTexts = {
       bicycle: "Bicikl stiže …",
     },
     notLoaded: {
+      hatchback: "Crveni auto nije se učitao. Provjeri vezu i odaberi ponovno.",
       buggy: "Buggy se nije učitao. Provjeri vezu i odaberi ponovno.",
       tank: "Tenk se nije učitao. Provjeri vezu i odaberi ponovno.",
       bus: "Školski autobus nije se učitao. Provjeri vezu i odaberi ponovno.",

@@ -167,6 +167,8 @@ export const en = {
     nearby: ({ street }: { street: string }) => `Your vehicle stands nearby: ${street}.`,
     onMap: "Your vehicle stands nearby. The map shows it.",
     impounded: "Your car is impounded. Try again a little later.",
+    notLoaded:
+      "Your car cannot find its way: a file did not load. Check the connection and call again.",
   },
   /** The hint beside a car of the street (REQ-098). */
   take: {

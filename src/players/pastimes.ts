@@ -15,7 +15,7 @@ import { currentMode, type Mode } from "../game/mode";
 import { figureOut } from "../game/play";
 import { STEP, type MoveInput } from "../game/walker";
 import type { Part, PartOptions } from "../guard/parts";
-import { createPicnicModel } from "../picnic/model";
+import type { PicnicModel } from "../picnic/load";
 import { picnicSeats, picnicSite } from "../picnic/placement";
 import { beginPicnic, endPicnic, picnicMotion, stepPicnic } from "../picnic/state";
 import { createChuteModel } from "../plane/chuteModel";
@@ -57,6 +57,8 @@ export function addToys(
       readonly collider: Collider;
       readonly heightAt: (x: number, z: number) => number;
     };
+    /** The model loads late (src/picnic/load.ts). */
+    readonly createPicnic: () => PicnicModel;
   },
   /** The longest time (s) that the cats catch up in one picture. */
   most: number,
@@ -76,7 +78,7 @@ export function addToys(
   markMovers(cats.group);
   return {
     cats,
-    picnic: add(createPicnicModel()),
+    picnic: add(game.createPicnic()),
     // The walker keeps its place in step with the stick (REQ-047).
     stick: add(createPogoModel()),
     // The toy airplane (REQ-057): in the air while `flight` is set. Fly mode without it is a camera

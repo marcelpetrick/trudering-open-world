@@ -157,6 +157,8 @@ const start: Texts = {
     nearby: ({ street }) => `Tvoje vozilo je u blizini: ${street}.`,
     onMap: "Tvoje vozilo je u blizini. Karta ga pokazuje.",
     impounded: "Tvoj auto je zaplijenjen. Pokušaj ponovno malo kasnije.",
+    notLoaded:
+      "Tvoj auto ne nalazi put: datoteka se nije učitala. Provjeri vezu i pozovi ga ponovno.",
   },
   /** The hint beside a car of the street (REQ-098). */
   take: { keys: "Pritisni {enter} i uzmi ovaj auto", touch: "Dodirni Uzmi: ovaj auto je tvoj" },

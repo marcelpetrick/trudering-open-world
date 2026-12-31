@@ -9,7 +9,7 @@ import { carAudioOptions } from "../audio/bridge";
 import type { GameAudio } from "../audio/facade";
 import type { BodiesNow } from "../game/bodies";
 import { currentMode } from "../game/mode";
-import type { Parking } from "../game/parking";
+import type { LateParking } from "../game/lateParking";
 import type { Play } from "../game/play";
 import {
   createVehicleChoice,
@@ -196,8 +196,8 @@ export interface ChangeOptions {
   readonly breakables: Pick<Breakables, "grid" | "gives">;
   readonly breaking: { readonly breaks: Breaks };
   readonly canStand: (x: number, z: number) => boolean;
-  /** Finds another place when there is no room, and says where. */
-  readonly parking: Pick<Parking, "find" | "tell">;
+  /** Finds another place when there is no room, and says where. It loads late. */
+  readonly parking: LateParking;
   readonly cancelCall: () => void;
   readonly resetCar: (pose: CarPose) => void;
   readonly applySession: (step: ReturnType<typeof stepCarSession>) => void;
@@ -283,6 +283,8 @@ export function createVehicleChange(
 
   /** On the nearest free place. A player on foot stays where they are. */
   function elsewhere(mine: Wish): VehicleAnswer {
+    const places = parking.now;
+    if (!places) return changeLate(mine, parking.load());
     const { x, z } = play.car;
     const from = { x, z };
     const size = { long: mine.next.length / 2, wide: mine.next.width / 2 };
@@ -291,9 +293,9 @@ export function createVehicleChange(
       bodiesNow({ without: ["vehicle", "parked", ...(walks() ? [] : (["walker"] as const))] });
     const arrive = (pose: CarPose | undefined) => {
       put(mine.next, pose);
-      parking.tell(from, play.car);
+      places.tell(from, play.car);
     };
-    const found = parking.find({ from, size, bodies }, () => wish === mine);
+    const found = places.find({ from, size, bodies }, () => wish === mine);
     if (!(found instanceof Promise)) {
       arrive(found);
       return undefined;
@@ -310,8 +312,12 @@ export function createVehicleChange(
     });
   }
 
-  async function changeLate(mine: Wish): Promise<VehicleProblem | undefined> {
-    const there = await garage.load(mine.next);
+  /** As soon as its code, or that of the search, is there; false when that did not load. */
+  async function changeLate(
+    mine: Wish,
+    coming: Promise<boolean>,
+  ): Promise<VehicleProblem | undefined> {
+    const there = await coming;
     if (wish !== mine) return undefined;
     car.cancelCall();
     // The player may have driven off meanwhile.
@@ -336,7 +342,7 @@ export function createVehicleChange(
     car.cancelCall();
     if (garage.ready(next)) return change(mine);
     const { problem } = look(next);
-    return problem && problem !== "crowded" ? problem : changeLate(mine);
+    return problem && problem !== "crowded" ? problem : changeLate(mine, garage.load(next));
   }
   return Object.assign(choose, { take });
 }

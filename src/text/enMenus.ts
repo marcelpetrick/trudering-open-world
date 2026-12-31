@@ -345,6 +345,7 @@ export const enMenus = {
       bicycle: "The bicycle is on its way …",
     },
     notLoaded: {
+      hatchback: "The red car did not load. Check the connection and choose again.",
       buggy: "The buggy did not load. Check the connection and choose again.",
       tank: "The tank did not load. Check the connection and choose again.",
       bus: "The school bus did not load. Check the connection and choose again.",

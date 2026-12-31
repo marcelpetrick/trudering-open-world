@@ -21,7 +21,7 @@ import type { createScrapeEffects } from "../fx/sparks";
 import type { House } from "../inside/house";
 import type { Porch } from "../inside/porch";
 import type { SceneHooks } from "../perf/hooks";
-import type { createPicnicModel } from "../picnic/model";
+import type { PicnicModel } from "../picnic/load";
 import { IDLE_PICNIC } from "../picnic/state";
 import { springCompression } from "../pogo/physics";
 import type { Arrest, Player3D } from "../police/arrest";
@@ -107,10 +107,7 @@ export interface ViewSources {
   readonly touch: { readonly stick: TouchInput["stick"]; readonly held: ReadonlySet<string> };
   readonly porch: Pick<Porch<House>, "phase" | "side" | "stats" | "house"> | undefined;
   readonly cats: Pick<ReturnType<typeof createCats>, "state" | "picnicState">;
-  readonly picnicModel: Pick<
-    ReturnType<typeof createPicnicModel>,
-    "group" | "blanket" | "basket" | "teapot" | "cups"
-  >;
+  readonly picnicModel: Omit<PicnicModel, "update">;
   readonly planeModel: { readonly group: Pick<Object3D, "visible"> };
   readonly character: Pick<Character, "rig">;
   readonly panelDebris: Pick<ReturnType<typeof createPanelDebris>, "count" | "shards" | "pieces">;

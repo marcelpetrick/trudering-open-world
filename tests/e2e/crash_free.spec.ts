@@ -443,6 +443,48 @@ test("REQ-080 the game runs without roads, trees, rooms and crows, with blocked 
   });
 });
 
+test("REQ-080 without the model of the picnic and the way of a called car, both go on", async ({
+  page,
+  missing,
+}) => {
+  missing.push("The picnic did not load", "The search for a free place does not load");
+  await withoutPicture(page);
+  // The picnic, and the search for a free place with the drive of a called car.
+  const files = ["/assets/model-", "/assets/places-"];
+  const asked = await without(page, files);
+  await open(page);
+  expect([...asked].sort()).toEqual(files);
+
+  await test.step("the player and the cats sit in the grass, and get up again", async () => {
+    const state = () => page.evaluate(() => window.__game?.picnic.state);
+    await page.keyboard.press("KeyP");
+    await expect.poll(state, SLOW).toBe("sitting");
+    await page.keyboard.press("KeyP");
+    await expect.poll(state, SLOW).toBe("idle");
+  });
+
+  await test.step("a call says why no car comes, and the next one loads the file again", async () => {
+    const car = () => page.evaluate(() => ({ ...window.__game?.car }));
+    const hint = page.locator("#call-hint");
+    /** One short tap, at once, so that a slow machine does not hold it. */
+    const tapS = () =>
+      page.evaluate(() => {
+        for (const type of ["keydown", "keyup"])
+          window.dispatchEvent(new KeyboardEvent(type, { code: "KeyS", cancelable: true }));
+      });
+    // A street far from the car.
+    await place(page, -1059.66, 787.38, -2.7095);
+    await moves(page, 0.1);
+    const before = await car();
+    await tapS();
+    await expect(hint).toHaveText(/^Your car cannot find its way: a file did not load\./, SLOW);
+    expect(await car()).toMatchObject({ x: before.x, z: before.z });
+    await page.unrouteAll();
+    await tapS();
+    await expect.poll(async () => (await car()).x === before.x, SLOW).toBe(false);
+  });
+});
+
 for (const [name, file, answer] of [
   ["a missing manifest", "manifest.json", { status: 404, body: "" }],
   ["a page in place of the manifest", "manifest.json", { status: 200, body: "<!doctype html>" }],

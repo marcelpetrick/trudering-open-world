@@ -5,8 +5,9 @@
  * on the nearest free place (freePlace.ts). It never comes into a house, a fence, a tree, a car or a
  * person. Pure, in fixed 60 Hz steps: it moves the car itself, so nothing breaks and nothing is
  * damaged. A search through a narrow place takes many tries, so each picture makes only some of them
- * (REQ-073). The usual call has its answer at once.
+ * (REQ-073). The usual call has its answer at once. It loads late (lateParking.ts).
  */
+import { CALL } from "./callRules";
 import { distanceToCar, type CarPose } from "./mode";
 import { STEP } from "./walker";
 import { lanePose, type Lane } from "../npc/graph";
@@ -17,22 +18,7 @@ import type { Steps } from "../guard/steps";
 import { standsFree } from "./freePlace";
 import type { Parking } from "./parking";
 
-export const CALL = {
-  /** A vehicle this near to the player needs no call, in metres. */
-  near: 8,
-  /** It appears this far from the player, in metres. */
-  from: 25,
-  to: 60,
-  /** Gap between its body and the player where it stops, in metres. */
-  stopGap: 0.8,
-  stopWithin: 4,
-  /** Top speed, acceleration and braking of the drive, in m/s and m/s². */
-  top: 12,
-  accel: 5,
-  brake: 5,
-  /** Longest drive, in seconds. */
-  seconds: 12,
-} as const;
+export { CALL, callProblem, type CallProblem, type CallState } from "./callRules";
 
 /** Lengths of the way up the street that are tried, in metres. */
 const WAYS = [45, 55, 35, 65, 75, 30, 25];
@@ -42,32 +28,6 @@ const SHIFTS = [0, -1.5, -3, -4.5, 1.5, 3];
 const SAMPLE = 1;
 /** Room that the driving car keeps from cars and people, in metres. */
 const MARGIN = 0.3;
-
-/** The player reads why: `say().call`. */
-export type CallProblem = "police" | "indoors" | "air" | "towing" | "wreck" | "coming" | "near";
-
-export interface CallState {
-  readonly police: boolean;
-  readonly indoors: boolean;
-  /** In the airplane or under the parachute. */
-  readonly airborne: boolean;
-  readonly towing: boolean;
-  readonly wreck: boolean;
-  readonly coming: boolean;
-  /** From the player to the body of the vehicle, in metres. */
-  readonly distance: number;
-}
-
-/** Why the car does not come now; undefined if it does. */
-export function callProblem(now: CallState): CallProblem | undefined {
-  if (now.police) return "police";
-  if (now.indoors) return "indoors";
-  if (now.airborne) return "air";
-  if (now.towing) return "towing";
-  if (now.wreck) return "wreck";
-  if (now.coming) return "coming";
-  return now.distance <= CALL.near ? "near" : undefined;
-}
 
 export interface CallWorld {
   /** The vehicle that is called. */
