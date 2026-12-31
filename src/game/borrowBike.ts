@@ -26,7 +26,7 @@ import { createBikeMesh, sphereAt, standingMatrix, type DrawnBike } from "../str
 import { BIKE, placeBikes, type BikePlace } from "../street/bikes";
 import { createCells, type Spot } from "../street/cells";
 import { takeAway } from "../takeAway";
-import { bikeGrounds } from "./bikeGrounds";
+import { bikeGrounds, onLand } from "./bikeGrounds";
 import { BORROW, boards, goBack } from "./borrowRules";
 import type { Game } from "./features";
 import type { Moment } from "./frame";
@@ -71,8 +71,11 @@ const COLOURS = [
 /** Neighbours in a row get colours that are far apart in this list. */
 const COLOUR_STEP = 4;
 
-/** Only bicycles so near (m) to a player are solid. The players are asked again after so many metres. */
-const SOLID = { reach: 160, again: 20 } as const;
+/**
+ * Only bicycles so near (m) to a player are solid. The players are asked again after so many metres.
+ * A speed check opens up to 250 m away (police/checks) and needs to know what stands there.
+ */
+const SOLID = { reach: 285, again: 20 } as const;
 /** So long (ms) the page works on the bicycles before it lets others go first. */
 const WORK = 4;
 /** So many bicycles are made in one step. */
@@ -142,7 +145,7 @@ function* findBikes(
   { walk }: Pick<NonNullable<Game["lanes"]>, "walk">,
   { start, places, doors }: BorrowHost,
 ): Steps<Bike[]> {
-  const { contains } = area;
+  const contains = onLand(area.contains);
   const homes = yield* placeBikes({
     ...{ start, places, street, grounds: bikeGrounds(ramps), doors: doors(), walk },
     ...{ contains, surfaceAt, plants: trees },

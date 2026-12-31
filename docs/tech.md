@@ -598,7 +598,7 @@ Every obstacle of the car that is no house and no ground gives way when it is hi
 | Bin | a hit from 10 km/h | 177 (74 at bus stops) | circle | instance |
 | Bus shelter | a hit from 35 km/h | 42 | box | instance |
 | Bicycle stand | a hit from 25 km/h | 74 | box | instance |
-| [Bicycle to borrow](#b64-bicycles-to-borrow-req-101) | a hit from 8 km/h | 1,491, after the start; those within 160 m of a player are solid | box | instance |
+| [Bicycle to borrow](#b64-bicycles-to-borrow-req-101) | a hit from 8 km/h | 1,491, after the start; those within 285 m of a player are solid | box | instance |
 | Post box | a hit from 25 km/h | 19 | box | instance |
 | Speed camera | a hit from 35 km/h | 2 | circle | instance |
 | Goal | a hit from 25 km/h | 24 | box | instance |
@@ -4108,11 +4108,11 @@ The way from a walk beside houses to the nearest one, before and after 2026-12-3
 
 **Getting on.** The player walks straight up to a bicycle: at least 0.3 m/s, at most 35° beside the way to it, and at most 0.9 m from its body. With the rule before (1.2 m from any side) a walk along the middle of all walks would have met 785 bicycles that take the player. Now it meets none.
 
-A bicycle *waits* when the player is within 3 m of it and not free to ride. It takes the player again only after they have been 3 m away from it. So one rule covers the start, a house, a catch, a flight and the ride before. A player who moves more than 4 m in one picture was put there and is not free in that picture.
+A bicycle *waits* when the player is within 1.5 m of it and not free to ride. One that is a little farther from a house door takes who comes out and walks up to it. It takes the player again only after they have been 3 m away from it. So one rule covers the start, a house, a catch, a flight and the ride before. A player who moves more than 4 m in one picture was put there and is not free in that picture.
 
 **The own vehicle.** `borrow` in [takeCar.ts](../src/game/takeCar.ts) parks it as a left car, but in a place of its own: it is in no list that shortens. `giveBack` makes it the vehicle of the player again. `setMode` in [main.ts](../src/main.ts) calls it before each change to walking or flying, so no way off the bicycle can forget it. When the part ends after an error, it first puts a rider on foot beside the bicycle. After a wrong answer to the police ([REQ-100](requirements.md#requirements)) the player is therefore on foot before the vehicle is impounded.
 
-**In the street.** `standBike` in [breakables.ts](../src/street/breakables.ts) puts a bicycle into the grid of the solid things. A hit takes it out, and the bicycle falls by the rules of the [street furniture](#only-houses-hold-req-059). Only bicycles within 160 m of a player are in the grid, and those that somebody left or knocked over. The list is made again when a player has moved 20 m.
+**In the street.** `standBike` in [breakables.ts](../src/street/breakables.ts) puts a bicycle into the grid of the solid things. A hit takes it out, and the bicycle falls by the rules of the [street furniture](#only-houses-hold-req-059). Only bicycles within 285 m of a player are in the grid, and those that somebody left or knocked over. A [speed check](playing.md#police) opens up to 250 m away, and looks into the grid for room. The list is made again when a player has moved 20 m.
 
 **Cost.** At most four bicycles have the full shape of 8,382 triangles: the nearest ones within 14 m, those in the picture first. All others up to 140 m have a simple one of 340 triangles, and beyond that nothing is drawn. Each shape is one instanced mesh with its paint: at most two draw calls, and one more in the shadow map of what moves, for the full ones only. While the player rides, the bicycle is one more vehicle model. The places are found after the first picture, in turns of 4 ms. Numbers: [perf.md](perf.md#more-than-a-thousand-bicycles-req-101).
 

@@ -105,10 +105,17 @@ describe("REQ-101 getting on by itself", () => {
     ).toEqual([0.8]);
   });
 
-  it("stays possible at a bicycle that was far away while the player was not free", () => {
+  it("stays possible at a bicycle that was 1.5 m away while the player was not free", () => {
+    // So one beside a house door takes who comes out and walks up to it.
     expect(
       walkUp([
-        [3, false],
+        [1.49, false],
+        [0.8, true],
+      ]),
+    ).toEqual([]);
+    expect(
+      walkUp([
+        [1.5, false],
         [0.8, true],
       ]),
     ).toEqual([0.8]);

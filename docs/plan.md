@@ -473,7 +473,7 @@ The wishes of the owner of 2026-12-31. They go into v0.43.0.
 | 91 | A chosen or called vehicle always finds a place nearby, without a warning (REQ-058, REQ-071) | at 500 seeded places on the real map each vehicle finds a place that fits | in progress |
 | 92 | The frame rate shows by default (REQ-029, REQ-079) | a new player sees the small box; a choice made before stays | in progress |
 | 93 | Bushes and fences fall at a small bump (REQ-059) | each hedge and fence gives way at 3 km/h and costs little speed | in progress |
-| 94 | Ten times as many bicycles to borrow (REQ-101) | about 300 to 500 on the map, one within about 60 m on streets with houses, and no slower picture | in progress |
+| 94 | Ten times as many bicycles to borrow (REQ-101) | one within about 60 m on streets with houses, which needs about 1,500 ([A-279](requirements.md#assumptions-to-confirm)), and no slower picture | in progress |
 | 95 | The text about the project on GitHub and the README match the game | each claim was checked against the game | in progress |
 
 **Order:** 85, 86 with 87, 88 with 89, and 90 to 94 run side by side, because their files differ. 86 and 87 are one task: cars in a jam may use up the places of the moving ones. Then all are merged into one branch, reviewed and measured.

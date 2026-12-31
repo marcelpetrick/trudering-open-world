@@ -1437,7 +1437,7 @@ On 2026-12-31 the bicycles to borrow went from 41 to 1,491 ([how](tech.md#b64-bi
 
 **No shader comes late.** The shadow of the full shape has a shader of its own. At first it was built when the player came to the first bicycle. Now the mesh is in the picture from the start with nothing in it. A count of all shaders in the browser, before and after a walk to a house, the station and a school, shows no new one of the bicycles.
 
-**The recorded runs** ([how](testing.md#the-recorded-run)) differ in the places of the bicycles only, except `bicycle`, which starts at another bicycle, and `chase-1`. There a police car that backs up takes a way up to 0.6 m beside the old one from step 1,740 on, and a few people near it do so too. The cause are the solid bicycles within 160 m of the player: with 30 m the old run comes back to the last digit.
+**The recorded runs** ([how](testing.md#the-recorded-run)) differ in the places of the bicycles only, except `bicycle`, which starts at another bicycle, and `chase-1`. There a police car that backs up takes a way up to 0.6 m beside the old one from step 1,740 on, and a few people near it do so too. The cause are the solid bicycles near the player: they were those within 160 m then, and with 30 m the old run comes back to the last digit.
 
 ### v0.42.0 against v0.41.0
 

@@ -3,6 +3,7 @@
  * REQ-101: the ground on which no bicycle stands, because a race, a ramp or the tank garage needs it.
  * Pure; src/street/bikes.ts places the bicycles.
  */
+import { isDry, isOffTracks } from "./keepOff";
 import { FORECOURT, placeAt } from "../city/garage/site";
 import { CITY_COURSE } from "../modes/cityRace/course";
 import { TRACKS, type Gate } from "../race/tracks";
@@ -48,3 +49,9 @@ export function bikeGrounds(
     }),
   ];
 }
+
+/** The land inside the map: the ponds and the tracks are in no other list of the game. */
+export const onLand =
+  (contains: (x: number, z: number) => boolean) =>
+  (x: number, z: number): boolean =>
+    contains(x, z) && isDry(x, z, 0) && isOffTracks(x, z, 0);

@@ -3,7 +3,8 @@
 // in which groups, and in nobody's way.
 import { describe, expect, it } from "vitest";
 import { boards } from "../../../src/game/borrowRules";
-import { bikeGrounds } from "../../../src/game/bikeGrounds";
+import { bikeGrounds, onLand } from "../../../src/game/bikeGrounds";
+import { isDry, isOffTracks } from "../../../src/game/keepOff";
 import { allAtOnce } from "../../../src/guard/steps";
 import { readDoors } from "../../../src/inside/doors";
 import type { Place } from "../../../src/missions/places";
@@ -31,7 +32,8 @@ describe("REQ-101 the bicycles on the map", async () => {
   const { walk } = world.graph;
   const ramps = placeRamps({ ...world, bounds, contains, nearPath: nearWalk(walk) });
   const sites = {
-    ...{ street, plants, start, surfaceAt, isFree, contains, doors, places, walk },
+    ...{ street, plants, start, surfaceAt, isFree, doors, places, walk },
+    contains: onLand(contains),
     grounds: bikeGrounds(ramps),
   };
   const bikes = allAtOnce(placeBikes(sites));
@@ -71,6 +73,8 @@ describe("REQ-101 the bicycles on the map", async () => {
       expect(surfaceAt(x, z)).toBe("other");
       expect(isFree(x, z, heading, BIKE.length, BIKE.width)).toBe(true);
       expect(contains(x, z)).toBe(true);
+      // Half its width: no wheel stands in a pond or on the tracks.
+      expect([isDry(x, z, 0.28), isOffTracks(x, z, 0.28)]).toEqual([true, true]);
       expect(near(x, z, 1.8)).toBe(false);
       if (!near(x, z, 16)) alone.push(bike);
     }

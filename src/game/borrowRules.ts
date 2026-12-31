@@ -20,7 +20,9 @@ export const BORROW = {
   /** The player walks straight up to it: at most so far beside the way to it (radians), and so fast (m/s). */
   aim: (35 * Math.PI) / 180,
   walks: 0.3,
-  /** The player must have been so far away once, before a bicycle takes them. */
+  /** Those so near wait while the player is not free: a house door or the own car can be a little farther. */
+  waits: 1.5,
+  /** One that waits takes the player only after they have been so far away once. */
   away: 3,
   /** Nobody walks so far in one picture: the player was put there. */
   jump: 4,
@@ -63,7 +65,7 @@ export function boards<Bike extends { readonly box: Box }>(
   let [best, nearest] = [undefined as Bike | undefined, BORROW.near as number];
   for (const bike of near) {
     const { gap, way } = wayTo(player, bike.box);
-    if (!free && gap < BORROW.away) waits.add(bike);
+    if (!free && gap < BORROW.waits) waits.add(bike);
     if (!free || waits.has(bike) || gap > nearest || player.speed < BORROW.walks) continue;
     const turn = way - player.heading;
     if (Math.cos(turn) < Math.cos(BORROW.aim)) continue;

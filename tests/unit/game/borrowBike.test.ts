@@ -36,7 +36,7 @@ async function open({ roads = true, calm = false } = {}) {
   const base = flatGame({}, { vehicle: own });
   const { play } = base;
   play.session = { ...play.session, car: { ...play.car, x: 0, z: 300 } };
-  play.walker = { ...play.walker, x: 0, z: 200 };
+  play.walker = { ...play.walker, x: 0, z: 400 };
   const breakables = createBreakables({
     ...{
       grid: createCarCollisionGrid([]),
@@ -214,7 +214,7 @@ describe("REQ-101 a bicycle to borrow", () => {
     // The own vehicle stands there, solid, and is no car that was left for good.
     expect([group.children.length, taking.state.left]).toEqual([2, []]);
     expect(taking.left.map(({ vehicle }) => vehicle)).toEqual([own]);
-    expect(breakables.standingCars()).toHaveLength(10);
+    expect(breakables.standingCars()).toHaveLength(15);
     expect(play.parked?.car).toMatchObject({ x: 0, z: 300 });
   });
 
@@ -316,12 +316,23 @@ describe("REQ-101 a bicycle to borrow", () => {
       run("step");
       return breakables.standingCars().length;
     };
-    expect([goTo(-400), goTo(-260), goTo(-255), goTo(-120), goTo(120)]).toEqual([0, 5, 5, 10, 10]);
+    expect([goTo(-430), goTo(-390), goTo(-385), goTo(-270), goTo(270)]).toEqual([0, 5, 5, 10, 10]);
     // The one that somebody has left stays solid: the traffic goes round it wherever they are.
     board(0);
     leaveAt(-100, 30);
     expect(goTo(900)).toBe(1);
     expect(breakables.lying()).toMatchObject([{ x: bike(0).x, z: bike(0).z }]);
+  });
+
+  it("REQ-104 is solid round each of two players who are far from each other", async () => {
+    const { play, run, breakables, game } = await open();
+    play.walker = { ...play.walker, x: -390, z: 60 };
+    const blue = { place: () => ({ x: 390, z: 60, state: "foot" }) } as unknown as Player;
+    (game.players as Player[]).push(blue);
+    run("step");
+    const sides = breakables.standingCars().map(({ x }) => Math.sign(x));
+    expect(sides.filter((side) => side < 0)).toHaveLength(5);
+    expect(sides.filter((side) => side > 0)).toHaveLength(5);
   });
 
   it("does not take a player who was put beside it", async () => {
@@ -370,7 +381,7 @@ describe("REQ-101 a bicycle to borrow", () => {
     // Off the new vehicle nothing comes back.
     taking.giveBack();
     expect(play.vehicle).toBe(next);
-    expect(breakables.standingCars()).toHaveLength(10);
+    expect(breakables.standingCars()).toHaveLength(15);
   });
 
   it("keeps the own vehicle in the scene when the menu brings the same model", async () => {
@@ -453,7 +464,7 @@ describe("REQ-104 two riders", () => {
     expect(at).toMatchObject({ x: all.bike(4).x, z: all.bike(4).z });
     expect(bicycle).not.toBe(all.play.vehicle);
     expect([bicycle?.spec.id, all.play.vehicle.spec.id]).toEqual(["bicycle", "bicycle"]);
-    expect([all.shown().riding, all.breakables.standingCars().length]).toEqual([1, 9]);
+    expect([all.shown().riding, all.breakables.standingCars().length]).toEqual([1, 14]);
     // It stands where blue leaves it.
     back?.({ x: 30, z: 60, heading: 0 });
     expect(all.bike(4)).toMatchObject({ x: 30, z: 60, home: false });
@@ -555,7 +566,7 @@ describe("REQ-101 a car hits a standing bicycle", () => {
     expect(hit).toBe(0);
     expect(bike(hit).down).toBe(true);
     expect(shown().moved).toEqual([hit]);
-    expect(breakables.standingCars()).toHaveLength(9);
+    expect(breakables.standingCars()).toHaveLength(14);
     expect(breakables.breaks).toMatchObject([{ kind: "bicycle" }]);
     state.strolls = false;
     at(hit, 1);
