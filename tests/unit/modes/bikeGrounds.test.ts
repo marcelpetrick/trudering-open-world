@@ -2,7 +2,7 @@
 // REQ-101: no bicycle stands where a race, a ramp or the tank garage needs the ground.
 import { describe, expect, it } from "vitest";
 import { GARAGE } from "../../../src/city/garage/site";
-import { bikeGrounds } from "../../../src/game/bikeGrounds";
+import { bikeGrounds } from "../../../src/modes/bikeGrounds";
 import { CITY_COURSE } from "../../../src/modes/cityRace/course";
 import { TRACKS } from "../../../src/race/tracks";
 import { WIDEST } from "../../../src/street/bikes";

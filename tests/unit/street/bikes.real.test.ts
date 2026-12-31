@@ -3,7 +3,7 @@
 // in which groups, and in nobody's way.
 import { describe, expect, it } from "vitest";
 import { boards } from "../../../src/game/borrowRules";
-import { bikeGrounds, onLand } from "../../../src/game/bikeGrounds";
+import { bikeGrounds, onLand } from "../../../src/modes/bikeGrounds";
 import { isDry, isOffTracks } from "../../../src/game/keepOff";
 import { allAtOnce } from "../../../src/guard/steps";
 import { readDoors } from "../../../src/inside/doors";

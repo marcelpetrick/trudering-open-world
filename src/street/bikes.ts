@@ -41,7 +41,7 @@ export interface BikeSites {
   readonly walk: Pick<WalkGraph, "xs" | "zs" | "edges">;
   /** All trees and bushes; a car drives through a bush, but a bicycle does not stand in one. */
   readonly plants: readonly Spot[];
-  /** Where a race or another part of the game needs the ground (src/game/bikeGrounds.ts). */
+  /** Where a race or another part of the game needs the ground (src/modes/bikeGrounds.ts). */
   readonly grounds: readonly Ground[];
   /** Nobody finds a bicycle right where the game starts. */
   readonly start: Spot;

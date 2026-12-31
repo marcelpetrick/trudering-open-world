@@ -26,7 +26,7 @@ import { createBikeMesh, sphereAt, standingMatrix, type DrawnBike } from "../str
 import { BIKE, placeBikes, type BikePlace } from "../street/bikes";
 import { createCells, type Spot } from "../street/cells";
 import { takeAway } from "../takeAway";
-import { bikeGrounds, onLand } from "./bikeGrounds";
+import { bikeGrounds, onLand } from "../modes/bikeGrounds";
 import { BORROW, boards, goBack } from "./borrowRules";
 import type { Game } from "./features";
 import type { Moment } from "./frame";

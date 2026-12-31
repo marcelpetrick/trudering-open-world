@@ -3,9 +3,9 @@
  * REQ-101: the ground on which no bicycle stands, because a race, a ramp or the tank garage needs it.
  * Pure; src/street/bikes.ts places the bicycles.
  */
-import { isDry, isOffTracks } from "./keepOff";
+import { isDry, isOffTracks } from "../game/keepOff";
 import { FORECOURT, placeAt } from "../city/garage/site";
-import { CITY_COURSE } from "../modes/cityRace/course";
+import { CITY_COURSE } from "./cityRace/course";
 import { TRACKS, type Gate } from "../race/tracks";
 import type { Ground } from "../street/bikes";
 import type { Ramp } from "../street/ramps";

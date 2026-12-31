@@ -12,7 +12,7 @@ import {
   placeAt,
   TANK_OUT,
 } from "../../../../src/city/garage/site";
-import { bikeGrounds } from "../../../../src/game/bikeGrounds";
+import { bikeGrounds } from "../../../../src/modes/bikeGrounds";
 import { allAtOnce } from "../../../../src/guard/steps";
 import { readDoors } from "../../../../src/inside/doors";
 import type { Place } from "../../../../src/missions/places";

@@ -4082,7 +4082,7 @@ Check: `npx vitest run tests/unit/riders`.
 | [bikes.ts](../src/street/bikes.ts) | Where they stand, from the data of the map. Pure. |
 | [bikeWays.ts](../src/street/bikeWays.ts) | How far it is from each point of the walks to the next bicycle. Pure. |
 | [cells.ts](../src/street/cells.ts) | A list by places: it finds what is near without a look at all the others. Pure. |
-| [bikeGrounds.ts](../src/game/bikeGrounds.ts) | The ground that the races, the ramps and the tank garage need. Pure. |
+| [bikeGrounds.ts](../src/modes/bikeGrounds.ts) | The ground that the races, the ramps and the tank garage need. Pure. |
 | [bikeMesh.ts](../src/street/bikeMesh.ts) | Draws those that stand. |
 | [borrowRules.ts](../src/game/borrowRules.ts) | When the player gets on, and which bicycles go back. Pure. |
 | [borrowBike.ts](../src/game/borrowBike.ts) | Brings all of it into the game. It loads after the first picture through [borrowNear.ts](../src/game/borrowNear.ts). |
@@ -4118,7 +4118,7 @@ A bicycle *waits* when the player is within 1.5 m of it and not free to ride. On
 
 **Check it.**
 
-1. Run `npx vitest run tests/unit/street/bikes.test.ts tests/unit/street/bikes.real.test.ts tests/unit/street/bikeMesh.test.ts tests/unit/street/cells.test.ts tests/unit/game/bikeGrounds.test.ts tests/unit/game/borrowRules.test.ts tests/unit/game/borrowBike.test.ts`. All tests pass.
+1. Run `npx vitest run tests/unit/street/bikes.test.ts tests/unit/street/bikes.real.test.ts tests/unit/street/bikeMesh.test.ts tests/unit/street/cells.test.ts tests/unit/modes/bikeGrounds.test.ts tests/unit/game/borrowRules.test.ts tests/unit/game/borrowBike.test.ts`. All tests pass.
 2. Run `npm run build`, then `npx playwright test tests/e2e/borrow.spec.ts`. The test passes.
 3. Walk straight up to a bicycle. `window.__game.bikes` lists all of them with their places, and `riding` is the number of yours.
 

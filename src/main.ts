@@ -1323,9 +1323,7 @@ async function start() {
     ...{ calm: () => matchMedia("(prefers-reduced-motion: reduce)").matches },
     ...{ posts, breaks: breakables.breaks },
     tankGarage,
-    borrowing: {
-      ...{ riders, breakables, places, start: home, doors: () => houseDoors },
-    },
+    borrowing: { riders, breakables, places, start: home, doors: () => houseDoors },
     get audio() {
       return audio;
     },
