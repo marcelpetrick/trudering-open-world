@@ -331,16 +331,8 @@ export const deMenus: MenuTexts = {
       police: "Nicht jetzt: Die Polizei hält dich fest. Wähle noch einmal, wenn sie weg ist.",
       impounded: "Dein Auto ist beschlag\u00adnahmt. Wähle etwas später noch einmal.",
     },
-    noRoom: {
-      hatchback:
-        "Hier ist kein Platz für das rote Auto. Such eine freie Stelle und wähle noch einmal.",
-      buggy: "Hier ist kein Platz für den Buggy. Such eine freie Stelle und wähle noch einmal.",
-      tank: "Hier ist kein Platz für den Panzer. Such eine freie Stelle und wähle noch einmal.",
-      bus: "Hier ist kein Platz für den Schulbus. Such eine freie Stelle und wähle noch einmal.",
-      bicycle:
-        "Hier ist kein Platz für das Kinderrad. Such eine freie Stelle und wähle noch einmal.",
-    },
     loading: {
+      hatchback: "Das rote Auto kommt gleich …",
       buggy: "Der Buggy kommt gleich …",
       tank: "Der Panzer kommt gleich …",
       bus: "Der Schulbus kommt gleich …",

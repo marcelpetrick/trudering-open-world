@@ -2,7 +2,6 @@
 // REQ-071 (CR-12): the called car in the game: when it may be called, what the player reads, and how
 // its drive moves the vehicle. The way that it takes is in call.test.ts.
 import { describe, expect, it, vi } from "vitest";
-import { createCarCollisionGrid } from "../../../src/car/collision";
 import { FULL_HEALTH } from "../../../src/car/damage";
 import { newCarSession } from "../../../src/car/session";
 import { CALL } from "../../../src/game/call";
@@ -12,14 +11,20 @@ import type { Play } from "../../../src/game/play";
 import { STEP } from "../../../src/game/walker";
 import { IDLE_PICNIC } from "../../../src/picnic/state";
 import { say } from "../../../src/text/language";
+import { LONG_NOTE_MS } from "../../../src/ui/notes";
 import { straight } from "../npc/fixtures";
 import { asVehicle, fakeVehicle, flatGame, heightAt } from "./flatGame";
+import { flatParking, ticking, type FlatField } from "./flatParking";
 import { wordsOf } from "../text/lines";
 
 /** The player stands 3 m beside a street that leads north along x = 0; the car is far away. */
 const PLAYER = { x: 3, z: -200 };
 
-function setup(start: Partial<Play> = {}, options: Partial<CallOptions> = {}) {
+function setup(
+  start: Partial<Play> = {},
+  options: Partial<CallOptions> = {},
+  field: FlatField = {},
+) {
   const ride = vi.fn();
   const vehicle = Object.assign(fakeVehicle(), { ride });
   const base = flatGame({}, { vehicle: asVehicle(vehicle), ...start });
@@ -31,16 +36,16 @@ function setup(start: Partial<Play> = {}, options: Partial<CallOptions> = {}) {
   const takeAway = vi.fn();
   const give = vi.fn<CallGame["actions"]["give"]>(() => takeAway);
   const inHouse = vi.fn(() => false);
+  const show = vi.fn();
   const parts = {
-    ...{ graph: straight(), police, honk: vi.fn(), notes: { show: vi.fn() }, place: vi.fn() },
-    grid: () => createCarCollisionGrid([]),
+    ...{ graph: straight(), police, honk: vi.fn(), notes: { show }, place: vi.fn() },
+    parking: flatParking({ graph: straight(), inHouse, show, ...field }),
     house: vi.fn(() => false),
     ...options,
   };
   const game = {
     ...base,
     actions: { give },
-    world: { ...base.world, collider: { ...base.world.collider, insideFootprint: inHouse } },
     sight: { canSee: () => false },
   };
   const call = createCarCall(game, parts);
@@ -188,17 +193,34 @@ describe("a call", () => {
     expect(said(all)).not.toHaveBeenCalled();
   });
 
-  it("says that there is no room, after a search in parts; the car stays where it is", () => {
-    const all = setup();
-    all.inHouse.mockReturnValue(true);
+  it("comes to the nearest free place after a search in parts, and says the street", () => {
+    const streets = [
+      {
+        name: "Am Mitterfeld",
+        points: [
+          [-9, -300],
+          [-9, 0],
+        ] as const,
+      },
+    ];
+    // No room within 30 m of the player.
+    const all = setup({}, {}, { streets, now: ticking(1) });
+    const { x, z } = PLAYER;
+    const far = vi.fn((px: number, pz: number) => Math.hypot(px - x, pz - z) < 30);
+    all.inHouse.mockImplementation(far as never);
     const { session } = all.play;
     all.tap();
     expect(said(all)).not.toHaveBeenCalled();
     // While it searches, the car keeps its own steps.
     expect(all.call.drives()).toBe(false);
-    for (let i = 0; i < 3 / STEP; i++) all.call.drives();
-    expect(wordsOf(said(all))).toEqual([["call", say().call.nowhere]]);
     expect(all.play.session).toBe(session);
+    for (let i = 0; i < 5000 && all.call.coming; i++) all.call.drives();
+    expect(Math.hypot(all.play.car.x - x, all.play.car.z - z)).toBeGreaterThan(30);
+    expect(Math.hypot(all.play.car.x - x, all.play.car.z - z)).toBeLessThan(40);
+    expect(wordsOf(said(all))).toEqual([
+      ["call", say().call.nearby({ street: "Am Mitterfeld" }), LONG_NOTE_MS],
+    ]);
+    expect(all.honk).toHaveBeenCalledOnce();
   });
 
   it("says when the car waits farther away than one can get in", () => {
@@ -228,7 +250,7 @@ describe("a call", () => {
   });
 
   it("ends while it is searched for, and a car that still rolls goes on", () => {
-    const { call, tap, play, inHouse } = setup();
+    const { call, tap, play, inHouse } = setup({}, {}, { now: ticking(1) });
     inHouse.mockReturnValue(true);
     play.session = { ...play.session, car: { ...play.car, speed: 5 } };
     tap();
@@ -294,7 +316,7 @@ describe("without the lanes, or after an error (REQ-080)", () => {
   });
 
   it("while it is searched for, the car stays in its own steps", () => {
-    const { parts, call, tap, play, takeAway, inHouse } = setup();
+    const { parts, call, tap, play, takeAway, inHouse } = setup({}, {}, { now: ticking(1) });
     inHouse.mockReturnValue(true);
     tap();
     const { session } = play;

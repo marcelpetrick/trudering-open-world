@@ -44,10 +44,10 @@ it("counts points and passengers in words", () => {
 });
 
 it("has a sentence for each vehicle, also for those that come next (REQ-090, REQ-093)", () => {
-  const { names, drives, noRoom } = enMenus.vehicles;
+  const { names, drives, loading } = enMenus.vehicles;
   expect(names).toMatchObject({ bus: "School bus", bicycle: "Kids’ bicycle" });
   for (const id of Object.keys(names) as (keyof typeof names)[]) {
     expect(drives[id]).toMatch(/^[A-Z].*\.$/u);
-    expect(noRoom[id]).toContain(names[id].toLowerCase());
+    expect(loading[id]).toMatch(/^The .+ is on its way …$/u);
   }
 });

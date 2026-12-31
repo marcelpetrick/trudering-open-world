@@ -308,14 +308,8 @@ export const hrMenus: MenuTexts = {
       police: "Ne sada: policija te drži. Odaberi ponovno kad ode.",
       impounded: "Tvoj auto je zaplijenjen. Odaberi ponovno malo kasnije.",
     },
-    noRoom: {
-      hatchback: "Ovdje nema mjesta za crveni auto. Nađi slobodno mjesto i odaberi ponovno.",
-      buggy: "Ovdje nema mjesta za buggy. Nađi slobodno mjesto i odaberi ponovno.",
-      tank: "Ovdje nema mjesta za tenk. Nađi slobodno mjesto i odaberi ponovno.",
-      bus: "Ovdje nema mjesta za školski autobus. Nađi slobodno mjesto i odaberi ponovno.",
-      bicycle: "Ovdje nema mjesta za dječji bicikl. Nađi slobodno mjesto i odaberi ponovno.",
-    },
     loading: {
+      hatchback: "Crveni auto stiže …",
       buggy: "Buggy stiže …",
       tank: "Tenk stiže …",
       bus: "Školski autobus stiže …",

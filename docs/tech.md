@@ -325,7 +325,7 @@ The first version of the car was a kinematic bicycle. The review for [REQ-042](r
 
 #### Red car, buggy and tank (REQ-056 and REQ-058)
 
-Press **G** to open the [vehicle menu](../src/ui/vehicleOverlay.ts). A choice counts at once: the new vehicle stands where the old one stood ([rules](../src/game/vehicleChoice.ts), [A-58](requirements.md#assumptions-to-confirm)). The browser keeps the vehicle, the colour and the decal of each vehicle.
+Press **G** to open the [vehicle menu](../src/ui/vehicleOverlay.ts). A choice counts at once: the new vehicle stands where the old one stood ([rules](../src/game/vehicleChoice.ts), [A-58](requirements.md#assumptions-to-confirm)). Without room there, it stands on [the nearest free place](#b47-leaving-the-airplane-and-calling-the-car-req-071). The browser keeps the vehicle, the colour and the decal of each vehicle.
 
 **Measured driving.** The values come from the 60 Hz simulation on a flat plane, from rest with the pedal held down. The [vehicle tests](../tests/unit/car/vehicles.test.ts) check them within limits.
 
@@ -3343,7 +3343,7 @@ The rule: work per frame depends on what changes in that frame, not on what stan
 - **Dents** ([dents.ts](../src/car/dents.ts), [model.ts](../src/car/model.ts)). A part of the car that the dent does not reach is left out: it is not copied, bent or uploaded.
 - **Scratches** ([scratchDecals.ts](../src/car/scratchDecals.ts)). Each scratch is a mesh of its own, cut from the body of the car. A slide cuts only the scratch that grows, after every 4 cm and once at its end. A new scratch is cut at once. After a hit the older scratches on the bent panels are cut again, one per picture. A repair fades each scratch; where the panel below goes back into shape, one scratch per picture is cut again, too ([test](../tests/unit/car/scratchDecals.test.ts)).
 - **Searches of the street network** ([keptStreets.ts](../src/missions/keptStreets.ts), [director.ts](../src/missions/director.ts)). The ways to the start position and to the schools are searched once, while the game loads, and kept. The way to the shop of the next errand is searched ahead, 200 corners per step. So no step searches the whole network of 6,136 lanes ([test](../tests/unit/missions/director.test.ts)).
-- **Calling the car** ([call.ts](../src/game/call.ts)). A step makes at most 100 tries of a place, and the next picture goes on ([B47](#b47-leaving-the-airplane-and-calling-the-car-req-071), [test](../tests/unit/game/call.test.ts)).
+- **Calling the car** ([call.ts](../src/game/call.ts)). A search works for 3 ms in one picture, and the next picture goes on ([B47](#b47-leaving-the-airplane-and-calling-the-car-req-071), [test](../tests/unit/game/call.test.ts)).
 - **Shaders before they are needed** ([surfaceDamage.ts](../src/car/surfaceDamage.ts), [tank.ts](../src/car/tank.ts)). The scratches have an unseen stand-in, so their shader compiles while loading. The shadow of the tank uses shaders that the red car and the traffic already have.
 - **Trees** ([slots.ts](../src/trees/slots.ts), [cells.ts](../src/trees/cells.ts)). A tree outside the view is not drawn. Its shadow stays. After every 2 m the trees are sorted into their levels again. Each tree keeps its slot. A tree that leaves a level gives its slot to the last tree of that level, so one change writes at most two slots. The map is cut into squares of 64 m. A square that lies between two distance limits is skipped.
 - **Far trees in squares** ([farTrees.ts](../src/trees/farTrees.ts), [impostor.ts](../src/trees/impostor.ts)). The flat pictures of all far trees are one mesh in squares of 192 m ([cullSquares.ts](../src/cullSquares.ts)), and a picture draws only the squares in view. This is chosen while drawing, with the camera of that very picture, so a fast turn never shows a tree late, and it uploads nothing. Each tree has a row in a texture: its matrix, tint and variant. Each square has a part of the index with room for all of its trees, and those that are far now stand at its start. So a tree that changes its level writes its own six numbers and at most those of the last tree of its square. The row of a tree is written only when the tree moves. A felled or leaning tree can leave its square, so the first 1,000 of them have a part of their own that is always drawn ([test](../tests/unit/trees/farTrees.test.ts)).
@@ -3378,26 +3378,36 @@ To add something that is drawn in many copies: use `createPacking` or `createSlo
 
 **Call.** The keys go through [shortTap.ts](../src/game/shortTap.ts); a press shorter than 0.2 s calls, a longer one walks. `callProblem` in [call.ts](../src/game/call.ts) says why the car does not come. `createCarCaller` looks for a lane beside the player, follows the lanes backwards from there for 25 to 75 m and takes a way whose start the camera does not see and along which the vehicle fits (`isBlocked`, houses, area). The car then moves along this way by itself, not through the physics of driving, so it breaks nothing and takes no damage. Without such a way, or after 12 s, it takes a free place. Scene mode has no call.
 
-**The free place.** `freeSpot` looks within 4 m of the player in three passes: along the street, across it, and in steps of 22.5° on a finer grid. The first place from which the vehicle can drive 8 m straight on counts, and its nose points that way. If no place has such a way out, it takes the nearest one within 4 m all the same, and only then one farther away. `clearOfWalls` in [space.ts](../src/police/space.ts) tests a place; only the tank asks the slower `hasRoom` as well, because it may stand on what it rolls over. Checked at 500 random places on foot on the shipped map and at 500 beside houses, for each vehicle:
+**The free place.** A vehicle that has no room where it should stand goes to the nearest free place. This holds for the vehicle menu ([change.ts](../src/car/change.ts)) and for the called car. `freePlace` in [freePlace.ts](../src/game/freePlace.ts) looks in rings of 1.5 m up to 60 m, and on the lanes. Farther out only the lanes count, up to the end of the map.
 
-| Vehicle | Farther than 4 m, before → after | Cannot get 8 m away, before → after |
-|---|---|---|
-| red car | 0 → 0 and 0 → 0 | 2 → 0 and 7 → 1 |
-| buggy | 0 → 0 and 0 → 0 | 4 → 0 and 3 → 1 |
-| tank | 4 → 3 and 9 → 3 | 3 → 1 and 16 → 1 |
-| bus | 3 → 0 and 8 → 1 | 5 → 0 and 17 → 1 |
-| bicycle | 0 → 0 and 0 → 0 | 22 → 0 and 44 → 0 |
+A vehicle never stands in a house, a tree, a fence, a car or a person, on a steep bank, before the tank garage or nearer than 8 m to the edge. [keepOff.ts](../src/game/keepOff.ts) adds the ponds and the railway, which the car grid does not know. The railway comes from [OpenStreetMap](https://www.openstreetmap.org/copyright), as two strips, which hold up to 14 m more ground where the tracks end. A street may cross it.
 
-Every call brought the vehicle.
+The nearest place wins. In the wood no place may have a clear view, so the camera can still stand in a tree there. Some places count as if they were farther away (`COSTS`):
 
-**The search in parts.** The lanes are sorted while the game loads. One picture makes at most 100 tries (`CALL.tries`); a try is one place of the car. Nearly every call has its answer at once. In a narrow place the search goes on in the next pictures, with the place of the player at the call. Until it ends the car stays where it is, and a second call says that it is on its way. If no place is free, the hint comes at the end of the search. A way that is found is checked once more: its start must still be out of view and free. After 12 s without an arrival the car stands still while the nearest free place is searched in the same way.
+| The place | Metres added |
+|---|---:|
+| is behind a wall or a fence | 12 |
+| is off the street, and the vehicle should stand on one | 8 |
+| is not in line with the nearest street | 3 |
+| has a house or a tree between the vehicle and the camera | 5 |
+| lets the vehicle drive 8 m neither ahead nor back | 15 |
+| is a closed yard | 60 |
+
+Checked at 80 seeded places of each of seven kinds on the shipped map, with all five vehicles: 2,800 searches from between houses, yards, the wood, paths, walls, full streets and the edge. Each one found a place that fits ([test](../tests/unit/game/freePlace.real.test.ts)). In 1,881 of them the vehicle had to move: 2.2 m in the median, 7.5 m at 95 % and 19.5 m at most. This measurement has no traffic and no people.
+
+When the vehicle stands more than 15 m away, a note names the street (`tell` in [parking.ts](../src/game/parking.ts)). The big map shows the vehicle.
+
+**The search in parts.** The lanes are sorted while the game loads. A search works for 3 ms in one picture (`SLICE` in [parking.ts](../src/game/parking.ts)) and goes on in the next one. The 2,800 searches took 1.6 ms in the median, 6.2 ms at 95 % and 30 ms at most, over all pictures together. At its end the search looks at cars and people again, and starts anew when somebody has taken the place. Until then the old vehicle stays where it is. A second call says that the car is on its way. A way that is found is checked once more: its start must still be out of view and free. After 12 s without an arrival the car stands still while the nearest free place is searched in the same way.
 
 | File | Job |
 |---|---|
 | [src/plane/chute.ts](../src/plane/chute.ts) | The exit and the parachute. |
 | [src/plane/landingPose.ts](../src/plane/landingPose.ts) | The landing and the falling canopy over time. |
 | [src/plane/chuteModel.ts](../src/plane/chuteModel.ts) | The canopy and its lines, made in code. |
-| [src/game/call.ts](../src/game/call.ts) | The hints, the way up the street, the drive and the free place. |
+| [src/game/call.ts](../src/game/call.ts) | The hints, the way up the street and the drive. |
+| [src/game/freePlace.ts](../src/game/freePlace.ts) | The search for the nearest free place. |
+| [src/game/keepOff.ts](../src/game/keepOff.ts) | The ponds and the railway. |
+| [src/game/parking.ts](../src/game/parking.ts) | The search in the game: 3 ms in each picture, and the note. |
 | [src/game/carCall.ts](../src/game/carCall.ts) | The called car in the game: moves the vehicle, honks and shows the notes. |
 | [src/game/shortTap.ts](../src/game/shortTap.ts) | The short tap of a key that also walks, and which elements take text. |
 | [src/ui/notes.ts](../src/ui/notes.ts) | The short notes on the screen, in one lane. At most three show, two on touch and in a low window. Order: police, ticket, car call, door, jump, load, bus. The lane keeps its height while it is empty. |
@@ -3405,7 +3415,7 @@ Every call brought the vehicle.
 
 **Check it.**
 
-1. Run `npx vitest run tests/unit/plane/chute.test.ts tests/unit/game/call.test.ts tests/unit/game/carCall.test.ts tests/unit/game/shortTap.test.ts`. All tests pass.
+1. Run `npx vitest run tests/unit/plane/chute.test.ts tests/unit/game/call.test.ts tests/unit/game/carCall.test.ts tests/unit/game/shortTap.test.ts tests/unit/game/freePlace tests/unit/game/keepOff tests/unit/game/parking.test.ts`. All tests pass.
 2. Run `npm run build`, then `npx playwright test tests/e2e/leave_call.spec.ts`. All tests pass.
 3. Press **V**, hold **W** for some seconds and press **V** again. The figure comes down with a parachute. Tap **S** once. The car drives up.
 
@@ -4132,7 +4142,7 @@ Check: `npx vitest run tests/unit/riders`.
 | [feature.ts](../src/border/feature.ts), [open.ts](../src/border/open.ts) | Load the part after the first picture, and join the line, the throw, the sounds and the text. |
 | [shape.ts](../src/border/shape.ts) | The rim of all circles of the world area together: how far a place is inside it, which way leads in, and the points of the line 5 m before it. |
 | [marker.ts](../src/border/marker.ts) | The red ribbon on the ground and the posts: two draw calls, only up to 180 m from the player. |
-| [landing.ts](../src/border/landing.ts), [ponds.ts](../src/border/ponds.ts) | Find the places to come down. The list of ponds has those that lie in reach of a landing. |
+| [landing.ts](../src/border/landing.ts), [keepOff.ts](../src/game/keepOff.ts) | Find the places to come down, and list the ponds of the map. |
 | [arc.ts](../src/border/arc.ts) | The way through the air, in steps of 1/60 s. |
 | [toss.ts](../src/border/toss.ts) | Sees who is beyond the line, and moves them until they are down. |
 | [view.ts](../src/border/view.ts), [flap.ts](../src/border/flap.ts), [blast.ts](../src/border/blast.ts) | The turn of the vehicle and the camera, the arms of the figure, and the flash with its dust. |
@@ -4151,7 +4161,7 @@ Check: `npx vitest run tests/unit/riders`.
 
 **Check it.**
 
-1. Run `npx vitest run tests/unit/border`. All tests pass. One of them walks along the whole edge of the shipped map with each size of vehicle, and finds a place to land everywhere. It fails when a new map has a pond in reach that is not in [ponds.ts](../src/border/ponds.ts); add the pond there.
+1. Run `npx vitest run tests/unit/border`. All tests pass. One of them walks along the whole edge of the shipped map with each size of vehicle, and finds a place to land everywhere. It fails when a new map has a pond in reach that is not in [keepOff.ts](../src/game/keepOff.ts); add the pond there.
 2. Run `npm run build`, then `npx playwright test tests/e2e/border.spec.ts`. The test passes.
 3. Drive to the edge of the map. Read `window.__game.edge` for the number of posts and throws.
 

@@ -82,7 +82,7 @@ describe("the texts that the code asks for (REQ-084)", () => {
         }
     const [police, distance] = [true, 0];
     const state = { police, distance } as unknown as Parameters<typeof callProblem>[0];
-    expect(say().call[callProblem(state) ?? "nowhere"]).toMatch(/^⟦.+police.+⟧$/);
+    expect(say().call[callProblem(state) ?? "near"]).toMatch(/^⟦.+police.+⟧$/);
     expect([bannerText("chasing"), bannerText("caught")].flatMap((text) => unmarked(text))).toEqual(
       [],
     );

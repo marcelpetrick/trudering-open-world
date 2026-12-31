@@ -6,7 +6,6 @@
  */
 import { OWN_CAR } from "../audio/bridge";
 import type { HonkingCar } from "../audio/horn";
-import type { CarCollisionGrid } from "../car/collision";
 import { newCarSession } from "../car/session";
 import type { createGuard } from "../guard";
 import type { RoadGraph } from "../npc";
@@ -15,17 +14,10 @@ import { say } from "../text/language";
 import type { Notes } from "../ui/notes";
 import type { Actions } from "./actions";
 import type { BodiesNow } from "./bodies";
-import {
-  CALL,
-  callProblem,
-  createCarCaller,
-  type Arrival,
-  type CallAnswer,
-  type CarCaller,
-} from "./call";
-import type { Collider } from "./collision";
+import { CALL, callProblem, createCarCaller, type Arrival, type CarCaller } from "./call";
 import type { CalledCar } from "./driving";
 import { distanceToCar, ENTER_DISTANCE } from "./mode";
+import type { Parking } from "./parking";
 import type { Play } from "./play";
 
 /** What the call needs of the game. */
@@ -36,7 +28,6 @@ export interface CallGame {
   readonly world: {
     readonly heightAt: (x: number, z: number) => number;
     readonly area: { readonly contains: (x: number, z: number) => boolean };
-    readonly collider: Pick<Collider, "insideFootprint">;
   };
   readonly bodiesNow: BodiesNow;
   readonly sight: { readonly canSee: (x: number, z: number) => boolean };
@@ -45,8 +36,7 @@ export interface CallGame {
 export interface CallOptions {
   /** The lanes of the streets; without them there is no call. */
   readonly graph: RoadGraph | undefined;
-  /** What a vehicle can run into. */
-  readonly grid: () => CarCollisionGrid;
+  readonly parking: Pick<Parking, "world" | "search" | "goOn" | "tell">;
   readonly police: Pick<PoliceCase, "holds" | "impounded" | "tookVehicle">;
   /** The player is in a house. */
   readonly house: () => boolean;
@@ -65,7 +55,7 @@ export interface CarCall extends CalledCar {
 
 export function createCarCall(game: CallGame, options: CallOptions): CarCall {
   const { play, world, bodiesNow, sight } = game;
-  const { graph, police, notes } = options;
+  const { graph, police, notes, parking } = options;
   if (!graph) {
     const nothing = () => undefined;
     return { cancel: nothing, drives: () => false, step: nothing, bring: nothing, coming: false };
@@ -78,8 +68,7 @@ export function createCarCall(game: CallGame, options: CallOptions): CarCall {
     },
   });
   const caller = createCarCaller({
-    ...{ graph, grid: options.grid, spec: () => play.vehicle.spec },
-    ...{ contains: world.area.contains, inHouse: world.collider.insideFootprint },
+    ...{ parking, spec: () => play.vehicle.spec, contains: world.area.contains },
     seen: (x, z) => sight.canSee(x, z),
     bodies: () => bodiesNow({ without: ["vehicle"] }),
   });
@@ -98,16 +87,13 @@ export function createCarCall(game: CallGame, options: CallOptions): CarCall {
     if (!arrived) return;
     const { x, z } = play.car;
     options.honk({ id: OWN_CAR, variant: 0, pattern: "normal", seconds: 0.5, x, z });
-    if (distance() > ENTER_DISTANCE) notes.show("call", () => say().call.asNear);
+    if (parking.tell(play.walker, play.car) || distance() <= ENTER_DISTANCE) return;
+    notes.show("call", () => say().call.asNear);
   }
 
   /** What the search for a place found; undefined while it goes on in the next picture. */
-  function answer(found: CallAnswer | undefined) {
+  function answer(found: Arrival | undefined) {
     if (!found) return;
-    if (found === "nowhere") {
-      notes.show("call", () => say().call.nowhere);
-      return;
-    }
     // It leaves its old place at once.
     move(found);
     options.place(0);
@@ -138,7 +124,7 @@ export function createCarCall(game: CallGame, options: CallOptions): CarCall {
             distance: distance(),
           });
     if (problem) notes.show("call", () => say().call[problem]);
-    else answer(guarded.call(play.walker));
+    else answer(guarded.call(play.walker, play.car));
   }
   const takeAway = game.actions.give("call", {
     press,

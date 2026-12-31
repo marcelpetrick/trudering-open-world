@@ -46,7 +46,7 @@ function mount() {
   };
   let vehicle = "tank";
   const onVehicle = vi.fn((id: string): VehicleAnswer => {
-    if (id === "hatchback") return "crowded" as const;
+    if (id === "hatchback") return "moving" as const;
     vehicle = id;
     // The bus comes late.
     return id === "bus" ? Promise.resolve(undefined) : undefined;

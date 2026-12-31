@@ -20,13 +20,18 @@ import { buggy, redHatchback, tank, vehicleSpec, type VehicleId } from "../../..
 import { takenSpec, type TakenType } from "../../../src/car/taken";
 import { BUGGY, BUS, RED_CAR } from "../../../src/cars/carShapes";
 import type { Play } from "../../../src/game/play";
+import { isClearOf } from "../../../src/game/freePlace";
 import { VEHICLE_STORAGE_KEY } from "../../../src/game/vehicleChoice";
 import { CAR_COLOURS, PAINT_STORAGE_KEY } from "../../../src/missions/paint";
 import { createParts } from "../../../src/guard/parts";
 import { FREE_ROAM } from "../../../src/modes/rules";
 import { MOVER_LAYER } from "../../../src/shadows";
 import { withParkedCars } from "../../../src/street/parkedCars";
+import { say } from "../../../src/text/language";
+import { LONG_NOTE_MS } from "../../../src/ui/notes";
 import { asVehicle, fakeVehicle, flatGame } from "../game/flatGame";
+import { flatParking, ticking, type FlatField } from "../game/flatParking";
+import { wordsOf } from "../text/lines";
 
 const colour = (id: string) => CAR_COLOURS.find((one) => one.id === id)?.hex;
 type Fake = ReturnType<typeof fakeVehicle>;
@@ -342,21 +347,27 @@ describe("REQ-098 a car of the street in the garage", () => {
   });
 });
 
+const breakables = { grid: createCarCollisionGrid([]), gives: () => false };
+
 async function changeOf(
   start: Partial<Play> = {},
   more: Partial<ChangeOptions> = {},
   world?: Parameters<typeof flatGame>[0],
   rules = FREE_ROAM,
   soon?: Promise<unknown>,
+  field: FlatField = {},
 ) {
   const { garage, ...late } = await garageOf(store(), soon);
   const game = { ...flatGame(world, { vehicle: garage.first, ...start }), rules };
   const { play } = game;
   const order: string[] = [];
   const applied: Step[] = [];
+  const show = vi.fn();
+  const grid = () => (more.breakables ?? breakables).grid;
   const change = createVehicleChange(game, {
     ...{ garage, police: { busy: false, impounded: false, patrol: undefined } },
-    breakables: { grid: createCarCollisionGrid([]), gives: () => false },
+    breakables,
+    parking: flatParking({ grid, show, ...field }),
     breaking: { breaks: () => undefined },
     canStand: () => true,
     cancelCall: () => order.push("cancel"),
@@ -373,7 +384,7 @@ async function changeOf(
     changed: () => order.push(`now ${play.vehicle.spec.id}`),
     ...more,
   });
-  return { ...game, ...late, garage, change, order, applied };
+  return { ...game, ...late, garage, change, order, applied, show };
 }
 
 describe("the vehicle that the menu marks and that gets its decal", () => {
@@ -522,14 +533,123 @@ describe("REQ-058 another vehicle in place of the old one", () => {
     expect(await health("tank")).toBe(100);
   });
 
-  it("is refused where a wreck burns, and where something stands in the way", async () => {
+  it("is refused where a wreck burns", async () => {
     const burning = { ...newCarSession({ x: 0, z: 0, heading: 0 }), wreck: { seconds: 1 } };
     const wreck = await changeOf({ session: burning as unknown as Play["session"] });
     expect(wreck.change("buggy")).toBe("wreck");
     expect(wreck.play.vehicle.spec).toBe(redHatchback);
-    const traffic = () => [{ x: 1, z: 0, heading: 0, speed: 0, halfLength: 2, halfWidth: 1 }];
-    const crowded = await changeOf({}, {}, { bodies: { traffic } });
-    expect(crowded.change("buggy")).toBe("crowded");
+  });
+
+  const SIZE = { long: buggy.length / 2, wide: buggy.width / 2 };
+  const van = { x: 1, z: 0, heading: 0, speed: 0, halfLength: 2, halfWidth: 1 };
+  it.each([
+    ["a car", { traffic: () => [van] }],
+    ["somebody", { people: () => [{ x: 1, z: 0 }] }],
+  ])("stands near by where %s is in the way, and the player stays", async (_, bodies) => {
+    const game = await changeOf({}, {}, { bodies });
+    const { change, play, bodiesNow, placeWalker, show, order } = game;
+    expect(change("buggy")).toBeUndefined();
+    expect(play.vehicle.spec).toBe(buggy);
+    expect(isClearOf(bodiesNow({ without: ["vehicle"] }), play.car, SIZE)).toBe(true);
+    const way = Math.hypot(play.car.x, play.car.z);
+    expect(way).toBeGreaterThan(0.5);
+    expect(way).toBeLessThan(6);
+    expect(order).toEqual(["cancel", "reset", "apply", "place", "now buggy"]);
+    expect(placeWalker).not.toHaveBeenCalled();
+    expect(show).not.toHaveBeenCalled();
+  });
+
+  it("keeps clear of a player on foot, but not of the figure of one who sits in it", async () => {
+    const { play: other } = flatGame();
+    const walker = { ...other.walker, x: 0, z: 0 };
+    const more = { canStand: () => false };
+    const walks = await changeOf({ walker }, more);
+    void walks.change("buggy");
+    const own = { x: 0, z: 0, heading: 0, speed: 0, halfLength: 0.35, halfWidth: 0.35 };
+    expect(isClearOf([own], walks.play.car, SIZE)).toBe(true);
+    const sits = { walker, mode: { ground: "car", flying: false } } as const;
+    const traffic = () => [{ ...van, x: 1.7 }];
+    const drives = await changeOf(sits, more, { bodies: { traffic } });
+    void drives.change("buggy");
+    expect(isClearOf([own], drives.play.car, SIZE)).toBe(false);
+  });
+
+  it("says where it stands when that is far, and stays there when the whole map is full", async () => {
+    const inHouse = (x: number, z: number) => Math.hypot(x, z) < 20;
+    const traffic = () => [van];
+    const game = await changeOf({}, {}, { bodies: { traffic } }, FREE_ROAM, undefined, { inHouse });
+    expect(game.change("buggy")).toBeUndefined();
+    expect(Math.hypot(game.play.car.x, game.play.car.z)).toBeGreaterThan(20);
+    expect(wordsOf(game.show)).toEqual([["call", say().call.onMap, LONG_NOTE_MS]]);
+    const full = { inHouse: () => true };
+    const none = await changeOf({}, {}, { bodies: { traffic } }, FREE_ROAM, undefined, full);
+    expect(none.change("buggy")).toBeUndefined();
+    expect(none.play.vehicle.spec).toBe(buggy);
+    expect(none.play.car).toMatchObject({ x: 0, z: 0 });
+    expect(none.show).not.toHaveBeenCalled();
+  });
+
+  describe("after a search over some pictures (REQ-073)", () => {
+    /** A search that goes on until `go` lets the pictures come. */
+    async function searching() {
+      let go: () => void = () => undefined;
+      const wait = new Promise<void>((done) => (go = done));
+      const bodies = { traffic: vi.fn(() => [van]) };
+      const field = { now: ticking(2), picture: () => wait };
+      const game = await changeOf({}, {}, { bodies }, FREE_ROAM, undefined, field);
+      return { ...game, ...bodies, go: () => go() };
+    }
+    const at = (game: Awaited<ReturnType<typeof searching>>, x: number, speed = 0) => {
+      game.play.session = { ...game.play.session, car: { ...game.play.car, x, speed } };
+    };
+
+    it("the old one stays until the place is found", async () => {
+      const game = await searching();
+      const answer = game.change("buggy");
+      expect(answer).toBeInstanceOf(Promise);
+      expect(game.play.vehicle.spec).toBe(redHatchback);
+      game.go();
+      expect(await answer).toBeUndefined();
+      expect(game.play.vehicle.spec).toBe(buggy);
+      expect(isClearOf([van], game.play.car, SIZE)).toBe(true);
+    });
+
+    it("only the last wish counts, also for the vehicle of now", async () => {
+      for (const later of ["tank", "buggy", "hatchback"] as const) {
+        const game = await searching();
+        const [first, last] = [game.change("buggy"), game.change(later)];
+        game.go();
+        expect([await first, await last]).toEqual([undefined, undefined]);
+        expect(game.play.vehicle.spec.id).toBe(later);
+        expect(game.order.filter((step) => step === "reset")).toHaveLength(
+          later === "hatchback" ? 0 : 1,
+        );
+      }
+    });
+
+    it("it looks again where the old one stands then", async () => {
+      const game = await searching();
+      const answer = game.change("buggy");
+      at(game, 200);
+      game.go();
+      expect(await answer).toBeUndefined();
+      expect(game.play.car).toMatchObject({ x: 200, z: 0 });
+      const drives = await searching();
+      const none = drives.change("buggy");
+      at(drives, 200, 9);
+      drives.go();
+      expect(await none).toBe("moving");
+      expect(drives.play.vehicle.spec).toBe(redHatchback);
+    });
+
+    it("it stays in place when there is room by then", async () => {
+      const game = await searching();
+      const answer = game.change("buggy");
+      game.traffic.mockReturnValue([]);
+      game.go();
+      expect(await answer).toBeUndefined();
+      expect(game.play.car).toMatchObject({ x: 0, z: 0 });
+    });
   });
 
   it("asks what gives way only for the tank, which breaks it with its weight", async () => {
@@ -541,9 +661,13 @@ describe("REQ-058 another vehicle in place of the old one", () => {
     ] as const;
     const gives = vi.fn(() => true);
     const breakables = { grid: createCarCollisionGrid([fence]), gives };
-    expect((await changeOf({}, { breakables })).change("buggy")).toBe("crowded");
+    const small = await changeOf({}, { breakables });
+    expect(small.change("buggy")).toBeUndefined();
+    expect(Math.hypot(small.play.car.x, small.play.car.z)).toBeGreaterThan(0.5);
     expect(gives).not.toHaveBeenCalled();
-    expect((await changeOf({}, { breakables })).change("tank")).toBeUndefined();
+    const big = await changeOf({}, { breakables });
+    expect(big.change("tank")).toBeUndefined();
+    expect(big.play.car).toMatchObject({ x: 0, z: 0 });
     expect(gives).toHaveBeenCalled();
   });
 
@@ -585,17 +709,25 @@ describe("REQ-058 another vehicle in place of the old one", () => {
   it.each<[string, Partial<Play>, Partial<ChangeOptions>]>([
     ["from the pogo stick", { pogo: {} as Play["pogo"] }, {}],
     ["where every side is blocked", {}, { canStand: () => false }],
-  ])("is refused when it would move the player %s", async (_, start, more) => {
-    const { change, play } = await changeOf({ ...near(), ...start }, more);
-    expect(change("tank")).toBe("crowded");
-    expect(play.vehicle.spec).toBe(redHatchback);
+  ])("stands elsewhere when it would move the player %s", async (_, start, more) => {
+    const { change, play, placeWalker } = await changeOf({ ...near(), ...start }, more);
+    expect(change("tank")).toBeUndefined();
+    expect(play.vehicle.spec).toBe(tank);
+    expect(placeWalker).not.toHaveBeenCalled();
+    const { long, wide } = { long: tank.length / 2, wide: tank.width / 2 };
+    const own = { ...van, x: 1.3, halfLength: 0.35, halfWidth: 0.35 };
+    expect(isClearOf([own], play.car, { long, wide })).toBe(true);
   });
 
-  it("is refused when it would move the player from a picnic", async () => {
+  it("stands elsewhere when it would move the player from a picnic", async () => {
     const site = { x: 1.3, z: 20, yaw: 0 };
     const picnic = { phase: "sitting", tick: 0, pourOnPack: 0, site } as unknown as Play["picnic"];
-    expect((await changeOf({ ...near(), picnic })).change("tank")).toBe("crowded");
-    expect((await changeOf(near())).change("tank")).toBeUndefined();
+    const sits = await changeOf({ ...near(), picnic });
+    const walks = await changeOf(near());
+    for (const { change } of [sits, walks]) expect(change("tank")).toBeUndefined();
+    expect(sits.placeWalker).not.toHaveBeenCalled();
+    expect(sits.play.car.x === 0 && sits.play.car.z === 0).toBe(false);
+    expect(walks.play.car).toMatchObject({ x: 0, z: 0 });
   });
 });
 

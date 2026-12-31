@@ -8,7 +8,7 @@ import { Mesh, PerspectiveCamera } from "three";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { updateChaseCamera, type ChaseCameraState } from "../../../src/car/camera";
-import { createCarCaller, type CallAnswer } from "../../../src/game/call";
+import { createCarCaller, type Arrival } from "../../../src/game/call";
 import {
   collideCar,
   createWorldCarGrid,
@@ -41,6 +41,7 @@ import {
   exitPlacement,
   planeStart,
 } from "../../../src/game/mode";
+import { createParking } from "../../../src/game/parking";
 import { onFoot, playerPlace } from "../../../src/game/playerPlace";
 import { parseTerrain } from "../../../src/game/terrainHeight";
 import { parseTrees } from "../../../src/game/trees";
@@ -409,17 +410,28 @@ export function createGame(map: GameMap, seed: number) {
     vehicle.ride?.(car, groundAt);
   }
 
+  const parking = createParking(
+    { world: { heightAt: groundAt, area, collider, roads } },
+    // The clock stands, so each search ends in one go and the game stays the same every time.
+    {
+      ...{
+        graph,
+        grid: () => breakables.grid,
+        streets: [],
+        notes: { show: nothing },
+        now: () => 0,
+      },
+    },
+  );
   const caller = createCarCaller({
-    graph,
+    parking,
     spec: () => spec,
-    grid: () => breakables.grid,
     contains: area.contains,
-    inHouse: collider.insideFootprint,
     seen: sight.canSee,
     bodies: () => bodiesNow({ without: ["vehicle"] }),
   });
-  function moveCalled(next: CallAnswer | undefined) {
-    if (!next || next === "nowhere") return;
+  function moveCalled(next: Arrival | undefined) {
+    if (!next) return;
     const { damage } = session;
     putCar(next.pose, next.speed);
     session = { ...session, damage };
@@ -562,7 +574,7 @@ export function createGame(map: GameMap, seed: number) {
       const away = distanceToCar(walker, car, spec);
       if (waits() || flight || ground === "car" || pogo || patrol.held) return;
       if (session.wreck !== undefined || caller.coming || away < 10) return;
-      moveCalled(caller.call(walker));
+      moveCalled(caller.call(walker, car));
       seen.calls++;
     },
     door() {
@@ -586,7 +598,7 @@ export function createGame(map: GameMap, seed: number) {
   };
   const doors = createDoorIndex(map.doors);
 
-  /** Another vehicle where the old one stands, as in the vehicle menu. */
+  /** Another vehicle where the old one stands or near by, as in the vehicle menu. */
   function change(id: VehicleId) {
     const next = vehicleSpec(id);
     if (next === spec || custody.busy) return;
@@ -597,15 +609,19 @@ export function createGame(map: GameMap, seed: number) {
       wrecked: session.wreck !== undefined,
       blocked: (one) =>
         isBlocked(breakables.grid, car, one, one.crushes ? breakables.gives : undefined),
-      others: bodiesNow({ without: ["vehicle", "parked", "people", "walker"] }),
+      others: bodiesNow({ without: ["vehicle", "parked", "walker"] }),
       walkerFits: () => aside !== undefined,
     });
-    if (problem) return;
+    if (problem && problem !== "crowded") return;
+    const size = { long: next.length / 2, wide: next.width / 2 };
+    const bodies = () => bodiesNow({ without: ["vehicle", "parked"] });
+    const elsewhere = problem && parking.find({ from: car, size, bodies }, () => true);
+    if (elsewhere instanceof Promise) throw new Error("a search that does not end");
     spec = next;
     vehicle = modelOf(id);
-    putCar(car);
+    putCar(elsewhere ?? car);
     apply(settle(session, breakables.grid, spec, breaking.breaks));
-    if (aside && aside !== walker) stand(aside.x, aside.z, walker.heading);
+    if (!elsewhere && aside && aside !== walker) stand(aside.x, aside.z, walker.heading);
   }
 
   /** Where the player is drawn from, as in main.ts. */

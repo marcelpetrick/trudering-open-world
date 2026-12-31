@@ -106,9 +106,6 @@ describe("the vehicle menu (REQ-058)", () => {
     ["moving", 1, "Stop first, then choose again."],
     ["wreck", 1, "Wait until the wreck has burnt out, then choose again."],
     ["police", 1, "Not now: the police hold you. Choose again when they have gone."],
-    ["crowded", 0, "No room here for the red car. Go to a free place and choose again."],
-    ["crowded", 2, "No room here for the tank. Go to a free place and choose again."],
-    ["crowded", 3, "No room here for the school bus. Go to a free place and choose again."],
   ] as const)(
     "says why the vehicle cannot change and keeps the old one marked: %s, %i",
     (answer, index, text) => {
@@ -134,6 +131,7 @@ describe("the vehicle menu (REQ-058)", () => {
   }
 
   it.each([
+    [0, "hatchback", "The red car is on its way …"],
     [1, "buggy", "The buggy is on its way …"],
     [2, "tank", "The tank is on its way …"],
     [3, "bus", "The school bus is on its way …"],

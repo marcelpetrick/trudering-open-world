@@ -87,6 +87,7 @@ import { createWayHome } from "./police/sendHome";
 import { rampWorld } from "./street/installRamps";
 import type { Ramp } from "./street/ramps";
 import { createCarCall } from "./game/carCall";
+import { createParking } from "./game/parking";
 import type { Rider } from "./game/borrowBike";
 import { createLeftCars, createTakeCar } from "./game/takeCar";
 import { typing } from "./game/shortTap";
@@ -565,22 +566,26 @@ async function start() {
   /** REQ-104: what the mode of now allows. */
   const rules = () => mode.rules;
   const refuses = refusalOf(person, { police, door: () => porch });
+  const stepErrands = () => {
+    stepMissions();
+  };
   const pastimes = openPastimes(person, host, {
     ...{ toys, figure, rules, refuses, showControls, crushHedge, canStand, canReach, home },
-    stepErrands: () => {
-      stepMissions();
-    },
+    stepErrands,
   });
   const { air, leavePogo } = pastimes;
   function dismount() {
     pastimes.dismount();
   }
+  // REQ-058, REQ-071: where a vehicle finds room that has none where it should stand.
+  const parking = createParking(host, {
+    ...{ graph: lanes, grid: () => breakables.grid, streets: streets.lines, notes },
+  });
   // REQ-071: a short tap of S on foot, or the touch button, calls the car. Scene mode has no call.
   const call = createCarCall(
     { ...host, actions },
     {
-      ...{ graph: manual ? undefined : lanes, police: police.of(person), honk, notes },
-      grid: () => breakables.grid,
+      ...{ graph: manual ? undefined : lanes, police: police.of(person), honk, notes, parking },
       house: () => porch?.house !== undefined,
       place: (seconds) => {
         driving.place(seconds);
@@ -595,14 +600,14 @@ async function start() {
     ...{ panelDebris, stunts, effectsPart: fx.part, policeModel, carSpawn, players: players.all },
     ...{ home, readSoftGround: soft.read, calm: () => calm.matches, now: () => streetNow },
   };
+  const cancelCall = () => {
+    call.cancel();
+  };
   const driving = createDriving(host, {
     ...{ ...streetParts, who: person, id: person.id, jumpNotice, notes, setFov, placeCamera, call },
     canStand: (x, z) => canReach(play.car)(x, z),
     observe: contacts?.car,
-    showKeys: showControls,
-    stepErrands: () => {
-      stepMissions();
-    },
+    ...{ showKeys: showControls, stepErrands },
   });
   const vehicles = createVehicles(host, {
     ...{ page: window, police, breaking, panelDebris, scrape, stunts, profile },
@@ -625,9 +630,7 @@ async function start() {
     makeOfMenu: (car) => takenMenu.make(car),
     ...{ ...streetParts, on: !manual, group: garage.group, left },
     porch: () => porch,
-    cancelCall: () => {
-      call.cancel();
-    },
+    cancelCall,
     placeCar: () => {
       driving.place(0);
     },
@@ -638,11 +641,8 @@ async function start() {
     },
   });
   const changeVehicle = createVehicleChange(host, {
-    ...{ garage, police: police.of(person), breakables, breaking },
+    ...{ garage, police: police.of(person), breakables, breaking, parking, cancelCall },
     canStand: (x, z) => canReach(play.walker)(x, z),
-    cancelCall: () => {
-      call.cancel();
-    },
     ...{ resetCar: driving.reset, placeCar: driving.place },
     applySession: carEvents.apply,
     changed() {

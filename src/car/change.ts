@@ -9,6 +9,7 @@ import { carAudioOptions } from "../audio/bridge";
 import type { GameAudio } from "../audio/facade";
 import type { BodiesNow } from "../game/bodies";
 import { currentMode } from "../game/mode";
+import type { Parking } from "../game/parking";
 import type { Play } from "../game/play";
 import {
   createVehicleChoice,
@@ -195,6 +196,8 @@ export interface ChangeOptions {
   readonly breakables: Pick<Breakables, "grid" | "gives">;
   readonly breaking: { readonly breaks: Breaks };
   readonly canStand: (x: number, z: number) => boolean;
+  /** Finds another place when there is no room, and says where. */
+  readonly parking: Pick<Parking, "find" | "tell">;
   readonly cancelCall: () => void;
   readonly resetCar: (pose: CarPose) => void;
   readonly applySession: (step: ReturnType<typeof stepCarSession>) => void;
@@ -203,26 +206,34 @@ export interface ChangeOptions {
   readonly changed: () => void;
 }
 
+/** A choice of the player; a later one is another wish, also for the same vehicle. */
+interface Wish {
+  readonly next: VehicleSpec;
+}
+/** The old vehicle has left its place when it is so far away (m). */
+const LEFT = 1;
+
 /**
- * REQ-058: a new vehicle in place of the old one. It says why it cannot be changed here. A vehicle
- * that has not loaded yet comes later; until then the old one stays, and only the last wish counts.
+ * REQ-058: a new vehicle in place of the old one, or on the nearest free place when it has no room
+ * there. It says why it cannot be changed now. A vehicle that has not loaded yet comes later, and a
+ * long search takes some pictures; until then the old one stays, and only the last wish counts.
  */
 export function createVehicleChange(
   game: ChangeGame,
-  { garage, police, breakables, breaking, canStand, ...car }: ChangeOptions,
+  { garage, police, breakables, breaking, canStand, parking, ...car }: ChangeOptions,
 ) {
   const { play, bodiesNow, placeWalker } = game;
-  let wish: VehicleSpec | undefined;
+  let wish: Wish | undefined;
   /** The damage that the next vehicle takes over, as nothing hurts the bicycle (see `change`). */
   let owed: DamageState | undefined;
 
-  /** The new vehicle, whole, where the old one stands. */
-  function stand(vehicle: VehicleModel, health: "whole" | "same") {
+  /** The new vehicle, whole, where the old one stands or at another place. */
+  function stand(vehicle: VehicleModel, health: "whole" | "same", pose: CarPose = play.car) {
     play.vehicle = vehicle;
     // On a borrowed bicycle it is the damage of the own vehicle that counts (REQ-101).
     const damage = owed ?? (play.parked ?? play.session).damage;
     owed = undefined;
-    car.resetCar(play.car);
+    car.resetCar(pose);
     if (health === "same" && vehicle.spec.damageShare === 0) owed = damage;
     else if (health === "same") play.session = keepDamage(play.session, damage);
     car.applySession(settle(play.session, breakables.grid, vehicle.spec, breaking.breaks));
@@ -236,6 +247,7 @@ export function createVehicleChange(
     stand(garage.replace(play.vehicle, redHatchback), "whole");
   });
 
+  const walks = () => currentMode(play.mode) === "walk" && !play.chute;
   /** Why it cannot change now, or where the player on foot has to stand. */
   function look(next: VehicleSpec) {
     if (police.busy) return { problem: "police" as const };
@@ -243,33 +255,64 @@ export function createVehicleChange(
     // On foot the player steps aside for a bigger vehicle, but not from a picnic or the pogo stick.
     const free = (x: number, z: number) =>
       play.picnic.phase === "idle" && !play.pogo && canStand(x, z);
-    const walking = currentMode(play.mode) === "walk" && !play.chute;
-    const aside = walking ? stepAside(play.walker, play.car, next, RADIUS, free) : play.walker;
+    const aside = walks() ? stepAside(play.walker, play.car, next, RADIUS, free) : play.walker;
     const problem = swapProblem(play.car, next, {
       wrecked: play.session.wreck !== undefined,
       // What the tank stands on breaks under its weight (breakUnder in breakThrough.ts).
       blocked: (spec) =>
         isBlocked(breakables.grid, play.car, spec, spec.crushes ? breakables.gives : undefined),
-      others: bodiesNow({ without: ["vehicle", "parked", "people", "walker"] }),
+      others: bodiesNow({ without: ["vehicle", "parked", "walker"] }),
       walkerFits: () => aside !== undefined,
     });
     return { problem, aside };
   }
 
-  function change(next: VehicleSpec): VehicleProblem | undefined {
-    const { problem, aside } = look(next);
-    if (problem) return problem;
+  function put(next: VehicleSpec, pose?: CarPose) {
     const keeps = police.patrol?.flashing === true || !game.rules.repair;
-    stand(garage.swap(play.vehicle, next), keeps ? "same" : "whole");
+    stand(garage.swap(play.vehicle, next), keeps ? "same" : "whole", pose);
+  }
+
+  function change(mine: Wish): VehicleAnswer {
+    const { problem, aside } = look(mine.next);
+    if (problem === "crowded") return elsewhere(mine);
+    if (problem) return problem;
+    put(mine.next);
     if (aside && aside !== play.walker) placeWalker(aside, play.walker.heading);
     return undefined;
   }
 
-  async function changeLate(next: VehicleSpec): Promise<VehicleProblem | undefined> {
-    const there = await garage.load(next);
-    if (wish !== next) return undefined;
+  /** On the nearest free place. A player on foot stays where they are. */
+  function elsewhere(mine: Wish): VehicleAnswer {
+    const { x, z } = play.car;
+    const from = { x, z };
+    const size = { long: mine.next.length / 2, wide: mine.next.width / 2 };
+    // Who sits in the vehicle has their figure somewhere else.
+    const bodies = () =>
+      bodiesNow({ without: ["vehicle", "parked", ...(walks() ? [] : (["walker"] as const))] });
+    const arrive = (pose: CarPose | undefined) => {
+      put(mine.next, pose);
+      parking.tell(from, play.car);
+    };
+    const found = parking.find({ from, size, bodies }, () => wish === mine);
+    if (!(found instanceof Promise)) {
+      arrive(found);
+      return undefined;
+    }
+    return found.then((pose) => {
+      if (wish !== mine) return undefined;
+      // Meanwhile the player may have driven off, or the place has room now.
+      const left = Math.hypot(play.car.x - x, play.car.z - z) > LEFT;
+      if (left || look(mine.next).problem !== "crowded") return change(mine);
+      arrive(pose);
+      return undefined;
+    });
+  }
+
+  async function changeLate(mine: Wish): Promise<VehicleProblem | undefined> {
+    const there = await garage.load(mine.next);
+    if (wish !== mine) return undefined;
     // The player may have driven off meanwhile.
-    return there ? change(next) : "notLoaded";
+    return there ? change(mine) : "notLoaded";
   }
 
   /**
@@ -284,11 +327,13 @@ export function createVehicleChange(
   }
 
   function choose(id: string): VehicleAnswer {
-    const next = (wish = vehicleSpec(id));
+    const next = vehicleSpec(id);
+    const mine = (wish = { next });
     if (next === play.vehicle.spec) return undefined;
     car.cancelCall();
-    if (garage.ready(next)) return change(next);
-    return look(next).problem ?? changeLate(next);
+    if (garage.ready(next)) return change(mine);
+    const { problem } = look(next);
+    return problem && problem !== "crowded" ? problem : changeLate(mine);
   }
   return Object.assign(choose, { take });
 }

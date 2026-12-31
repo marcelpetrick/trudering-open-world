@@ -199,7 +199,7 @@ describe("a dialog with choices in another language (REQ-084)", () => {
     const { dialog, others } = inMarked((container) => {
       const menu = renderVehicles(container, {
         ...{ vehicles: VEHICLES, chosen: "hatchback", colour, decal },
-        onVehicle: (id) => (id === "tank" ? "crowded" : undefined),
+        onVehicle: (id) => (id === "tank" ? "moving" : undefined),
       });
       choose(menu as unknown as TestElement, "vehicle", "buggy");
       choose(menu as unknown as TestElement, "vehicle", "tank");
@@ -207,7 +207,7 @@ describe("a dialog with choices in another language (REQ-084)", () => {
     });
     expect(others).toEqual([]);
     expect(marked(dialog, "vehicle")).toEqual(["buggy"]);
-    expect(textOf(dialog.children[0] as TestElement)).toContain("⟦No room here for the tank.");
+    expect(textOf(dialog.children[0] as TestElement)).toContain("⟦Stop first, then choose again.⟧");
     dialog.listeners.get("close")?.();
     setLanguage();
     expect(textOf(dialog.children[0] as TestElement)).toBe("VehiclesClose");

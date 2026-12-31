@@ -5,8 +5,11 @@ import { expect, test, type Page } from "./helpers/test";
 import { stepCar } from "../../src/car/physics";
 import { DECAL_STORAGE_KEY } from "../../src/car/decalChoice";
 import { buggy, redHatchback, tank, type VehicleId, type VehicleSpec } from "../../src/car/spec";
+import { createCollider, parseCollision } from "../../src/game/collision";
 import { VEHICLE_STORAGE_KEY } from "../../src/game/vehicleChoice";
 import { CAR_COLOURS } from "../../src/missions/paint";
+import { loadRealWorld } from "../unit/realWorld";
+import { worldFile } from "../unit/worldFile";
 import { MAX_CALLS, MAX_TRIANGLES } from "./helpers/budget";
 import { coveredControls, withoutPicture } from "./helpers/layout";
 import { drawnSince, holdFor, ticks, ticksPassed, allLoaded } from "./helpers/simTime";
@@ -239,9 +242,16 @@ test("REQ-058 the picnic blanket needs its room, and a hedge under the tank brea
     .toBe(true);
   await page.keyboard.press("KeyG");
   await radio(page, "Tank").click();
-  await expect(menuOf(page).getByRole("status")).toHaveText(/^No room here for the tank\./);
+  await expect(radio(page, "Tank")).toBeChecked();
+  await expect(menuOf(page).getByRole("status")).toHaveText("");
+  // The tank stands a little aside, and the picnic goes on.
+  const aside = (await game(page)).car;
+  expect(aside.vehicle).toBe("tank");
+  expect(Math.hypot(aside.x - car.x, aside.z - car.z)).toBeGreaterThan(0.5);
+  expect(Math.hypot(aside.x - car.x, aside.z - car.z)).toBeLessThan(15);
+  expect(await page.evaluate(() => window.__game?.picnic.walkerSeated)).toBe(true);
+  await radio(page, "Red car").click();
   await expect(radio(page, "Red car")).toBeChecked();
-  expect((await game(page)).car.vehicle).toBe("hatchback");
   await page.keyboard.press("Escape");
 
   await placeCar(page, HEDGE.x, HEDGE.z, HEDGE.heading, 0);
@@ -255,6 +265,68 @@ test("REQ-058 the picnic blanket needs its room, and a hedge under the tank brea
   // Nobody has got in yet.
   expect((await game(page)).mode).toBe("walk");
   expect(await broken(page)).toContain("hedge");
+  expect(errors).toEqual([]);
+});
+
+/** Between houses and fences the red car has room, and the tank has not. */
+const NARROW = [
+  { x: -1742.03, z: -621.67, heading: 1.5 },
+  { x: -74.06, z: -126.08, heading: 4.1 },
+  { x: 384, z: -128.52, heading: 6.01 },
+];
+
+test("REQ-058 without room the tank comes to a free place near by, with the player in it", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(240_000);
+  const errors = await load(page);
+  const real = loadRealWorld();
+  const houses = createCollider(parseCollision(worldFile(real.manifest.files.collision)), []);
+  await getIn(page, "Car");
+  await allLoaded(page);
+  const programs = () => page.evaluate(() => window.__game?.shaderPrograms);
+  const eye = () =>
+    page.evaluate(() => ({ ...window.__game?.camera.eye }) as { x: number; z: number });
+  // Once in place first: the first tank brings shaders of its own, wherever it stands.
+  await page.keyboard.press("KeyG");
+  await radio(page, "Tank").click();
+  await expect(radio(page, "Tank")).toBeChecked();
+  await drawnSince(page, (await ticks(page)) + 30);
+  await radio(page, "Red car").click();
+  await page.keyboard.press("Escape");
+  for (const [i, spot] of NARROW.entries()) {
+    await placeCar(page, spot.x, spot.z, spot.heading, 0);
+    await ticksPassed(page, await ticks(page), 60);
+    await drawnSince(page, (await ticks(page)) + 1);
+    await page.screenshot({ path: testInfo.outputPath(`narrow-${i}-before.png`), timeout: 60_000 });
+    const before = await programs();
+    await page.keyboard.press("KeyG");
+    await radio(page, "Tank").click();
+    await expect(radio(page, "Tank")).toBeChecked();
+    await expect(menuOf(page).getByRole("status")).toHaveText("");
+    await page.keyboard.press("Escape");
+    await drawnSince(page, (await ticks(page)) + 1);
+    const { car, mode } = await game(page);
+    expect([mode, car.vehicle]).toEqual(["car", "tank"]);
+    expect(real.isFree(car.x, car.z, car.heading, tank.length, tank.width)).toBe(true);
+    const way = Math.hypot(car.x - spot.x, car.z - spot.z);
+    expect(way).toBeGreaterThan(1);
+    expect(way).toBeLessThan(40);
+    // The view begins anew behind the tank, and not in a house.
+    const from = await eye();
+    expect(Math.hypot(from.x - car.x, from.z - car.z)).toBeLessThan(20);
+    expect(houses.insideFootprint(from.x, from.z)).toBe(false);
+    // The search and the new place bring no new shader.
+    expect(await programs()).toBe(before);
+    const note = page.locator("#call-hint");
+    if (way > 15) await expect(note).toHaveText(/^Your vehicle stands nearby[:.]/);
+    else await expect(note).toHaveText("");
+    await page.screenshot({ path: testInfo.outputPath(`narrow-${i}-after.png`), timeout: 60_000 });
+    await page.keyboard.press("KeyG");
+    await radio(page, "Red car").click();
+    await expect(radio(page, "Red car")).toBeChecked();
+    await page.keyboard.press("Escape");
+  }
   expect(errors).toEqual([]);
 });
 

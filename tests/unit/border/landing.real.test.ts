@@ -3,10 +3,10 @@
 // each vehicle: 80 to 120 m back, free, dry, and well inside the map.
 import { expect, it } from "vitest";
 import { BACK, landingPlaces, type LandingWorld } from "../../../src/border/landing";
-import { isDry } from "../../../src/border/ponds";
 import { createBorder, LINE } from "../../../src/border/shape";
 import { VEHICLES } from "../../../src/car/spec";
 import { createCollider, parseCollision } from "../../../src/game/collision";
+import { isDry } from "../../../src/game/keepOff";
 import { RADIUS } from "../../../src/game/walker";
 import { greyPixels, loadRealWorld } from "../realWorld";
 import { worldFile } from "../worldFile";

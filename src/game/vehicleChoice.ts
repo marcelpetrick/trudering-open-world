@@ -72,16 +72,19 @@ export function stepAside(
 }
 
 /** Why the vehicle cannot change; the vehicle menu has the words (REQ-084). */
-export type VehicleProblem = "wreck" | "moving" | "police" | "impounded" | "crowded" | "notLoaded";
-/** At once, or when a vehicle that loads late has come; undefined when it has changed. */
+export type VehicleProblem = "wreck" | "moving" | "police" | "impounded" | "notLoaded";
+/** At once, or when it has loaded and a place is found; undefined when it has changed. */
 export type VehicleAnswer = VehicleProblem | undefined | Promise<VehicleProblem | undefined>;
 
-/** Why the vehicle cannot be changed to `next` where it stands now; undefined when it can. */
+/**
+ * Why the vehicle cannot be changed to `next` where it stands now; undefined when it can. "crowded" is
+ * no refusal: without room it comes to a free place near by (parking.ts).
+ */
 export function swapProblem(
   car: Pick<CarState, "x" | "z" | "heading" | "speed">,
   next: VehicleSpec,
   { wrecked, blocked, others, walkerFits }: Surroundings,
-): VehicleProblem | undefined {
+): VehicleProblem | "crowded" | undefined {
   if (wrecked) return "wreck";
   if (Math.abs(car.speed) >= STANDING) return "moving";
   const box = { ...car, halfLength: next.length / 2, halfWidth: next.width / 2 };

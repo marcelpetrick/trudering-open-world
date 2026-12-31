@@ -154,7 +154,8 @@ const start: Texts = {
     coming: "Tvoj auto je na putu.",
     near: "Tvoj auto je tu.",
     asNear: "Tvoj auto čeka što je moguće bliže.",
-    nowhere: "Ovdje nema mjesta za tvoj auto.",
+    nearby: ({ street }) => `Tvoje vozilo je u blizini: ${street}.`,
+    onMap: "Tvoje vozilo je u blizini. Karta ga pokazuje.",
     impounded: "Tvoj auto je zaplijenjen. Pokušaj ponovno malo kasnije.",
   },
   /** The hint beside a car of the street (REQ-098). */

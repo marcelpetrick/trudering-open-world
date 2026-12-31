@@ -163,7 +163,9 @@ export const en = {
     coming: "Your car is on its way.",
     near: "Your car is right here.",
     asNear: "Your car waits as near as it can.",
-    nowhere: "There is no room for your car here.",
+    /** It stands more than 15 m from where it should: on a street, or away from all of them. */
+    nearby: ({ street }: { street: string }) => `Your vehicle stands nearby: ${street}.`,
+    onMap: "Your vehicle stands nearby. The map shows it.",
     impounded: "Your car is impounded. Try again a little later.",
   },
   /** The hint beside a car of the street (REQ-098). */

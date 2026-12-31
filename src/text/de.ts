@@ -153,7 +153,8 @@ const start: Texts = {
     coming: "Dein Auto ist unterwegs.",
     near: "Dein Auto steht gleich hier.",
     asNear: "Dein Auto wartet so nah wie möglich.",
-    nowhere: "Hier ist kein Platz für dein Auto.",
+    nearby: ({ street }) => `Dein Fahrzeug steht in der Nähe: ${street}.`,
+    onMap: "Dein Fahrzeug steht in der Nähe. Die Karte zeigt es.",
     impounded: "Dein Auto ist beschlag\u00adnahmt. Versuch es etwas später noch einmal.",
   },
   /** The hint beside a car of the street (REQ-098). */

@@ -336,15 +336,9 @@ export const enMenus = {
       police: "Not now: the police hold you. Choose again when they have gone.",
       impounded: "Your car is impounded. Choose again a little later.",
     },
-    noRoom: {
-      hatchback: "No room here for the red car. Go to a free place and choose again.",
-      buggy: "No room here for the buggy. Go to a free place and choose again.",
-      tank: "No room here for the tank. Go to a free place and choose again.",
-      bus: "No room here for the school bus. Go to a free place and choose again.",
-      bicycle: "No room here for the kids’ bicycle. Go to a free place and choose again.",
-    },
-    /** These load after the start, or when the player chooses one. */
+    /** It loads, or the game looks for a free place near by. */
     loading: {
+      hatchback: "The red car is on its way …",
       buggy: "The buggy is on its way …",
       tank: "The tank is on its way …",
       bus: "The school bus is on its way …",

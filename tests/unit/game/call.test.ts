@@ -9,15 +9,17 @@ import {
   type CarCaller,
   type CallWorld,
 } from "../../../src/game/call";
-import { createCarCollisionGrid, hasRoom, withPosts } from "../../../src/car/collision";
+import { createCarCollisionGrid, hasRoom, isBlocked, withPosts } from "../../../src/car/collision";
 import { redHatchback, tank } from "../../../src/car/spec";
 import { distanceToCar, type CarPose } from "../../../src/game/mode";
+import { SLICE } from "../../../src/game/parking";
 import { STEP } from "../../../src/game/walker";
 import { say } from "../../../src/text/language";
 import type { Lane } from "../../../src/npc/graph";
-import { boxContact, type Box } from "../../../src/cars/collision";
+import { boxContact } from "../../../src/cars/collision";
 import { deckHeight, RAMP_SIZES, RAMP_WIDTH, rampObstacle } from "../../../src/street/ramps";
 import { graphOf, lane, straight } from "../npc/fixtures";
+import { flatParking, ticking, type FlatField } from "./flatParking";
 
 interface Point {
   x: number;
@@ -33,19 +35,18 @@ const ring = (x0: number, z0: number, x1: number, z1: number) =>
   ] as [number, number][];
 
 /** A straight street northwards along x = 0, from z = 0 to z = -400, and nothing else. */
-function worldOf(changes: Partial<CallWorld> = {}): CallWorld {
-  const grid = createCarCollisionGrid([]);
+function worldOf(changes: Partial<CallWorld> & FlatField = {}): CallWorld {
   return {
-    graph: straight(),
     spec: () => redHatchback,
-    grid: () => grid,
     contains: () => true,
-    inHouse: () => false,
     bodies: () => [],
     seen: () => false,
     ...changes,
+    parking: flatParking({ graph: straight(), ...changes }),
   };
 }
+/** Where the car stands when it is called. */
+const HERE: CarPose = { x: 900, z: 900, heading: 1 };
 
 const player = { x: 3, z: -200 };
 const away = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -53,7 +54,7 @@ const reach = (pose: CarPose, from: Point = player) => distanceToCar(from, pose,
 
 /** Calls the car and searches on until there is an answer; the number of steps that took. */
 function askFor(caller: CarCaller, from: Point = player) {
-  let answer = caller.call(from);
+  let answer = caller.call(from, HERE);
   let steps = 0;
   for (; caller.searching; steps++) answer = caller.search();
   return { answer, steps };
@@ -62,18 +63,18 @@ function askFor(caller: CarCaller, from: Point = player) {
 /** The car that a call brings. */
 function brought(caller: CarCaller, from: Point = player): Arrival {
   const { answer } = askFor(caller, from);
-  if (!answer || answer === "nowhere") throw new Error("no car came");
+  if (!answer) throw new Error("no car came");
   return answer;
 }
 
-const boxAt = (x: number, z: number): Box => ({
-  ...{ x, z, heading: 0 },
+const boxAt = (x: number, z: number) => ({
+  ...{ x, z, heading: 0, speed: 0 },
   ...{ halfLength: 0.3, halfWidth: 0.3 },
 });
 
 /** What the car does in one step: it searches or it drives, as in the game. */
 const goOn = (caller: CarCaller, from: Point = player) =>
-  (caller.searching ? caller.search() : caller.step(from)) as Arrival | undefined;
+  caller.searching ? caller.search() : caller.step(from);
 
 /** Calls and steps until the car has arrived; every pose on the way. */
 function ride(world: CallWorld, from: Point = player) {
@@ -261,7 +262,7 @@ describe("the called car", () => {
     ]);
     const from = { x: 200, z: 3 };
     const lorry = {
-      ...{ x: 200, z: 0, heading: Math.PI / 2 },
+      ...{ x: 200, z: 0, heading: Math.PI / 2, speed: 0 },
       ...{ halfLength: 30, halfWidth: 1 },
     };
     // The nearest place lies across the street, a little farther there is one along it.
@@ -271,7 +272,8 @@ describe("the called car", () => {
     expect(reach(along, from)).toBeLessThanOrEqual(CALL.stopWithin);
     // Between two walls there is only room across.
     const walls = createCarCollisionGrid([ring(100, 1.2, 198.4, 30), ring(201.6, 1.2, 300, 30)]);
-    const across = ride(worldOf({ ...street, bodies: () => [lorry], grid: () => walls }), from);
+    const wide = { ...lorry, z: -20, halfWidth: 21 };
+    const across = ride(worldOf({ ...street, bodies: () => [wide], grid: () => walls }), from);
     expect(bend(across.last.pose, Math.PI / 2)).toBeCloseTo(90, 6);
     expect(reach(across.last.pose, from)).toBeLessThanOrEqual(CALL.stopWithin);
   });
@@ -280,9 +282,10 @@ describe("the called car", () => {
     // A gap in the street closes every way, so the search needs more than one step.
     const house = { inHouse: (_x: number, z: number) => Math.abs(z + 185) < 1 };
     let taken = false;
-    const world = worldOf({ ...house, bodies: () => (taken ? [boxAt(0, -200)] : []) });
+    const bodies = () => (taken ? [boxAt(0, -200)] : []);
+    const world = worldOf({ ...house, bodies, now: ticking(0.5) });
     const caller = createCarCaller(world);
-    expect(caller.call(player)).toBeUndefined();
+    expect(caller.call(player, HERE)).toBeUndefined();
     taken = true;
     let answer: ReturnType<CarCaller["search"]>;
     while (caller.searching) answer = caller.search();
@@ -332,7 +335,7 @@ describe("the called car", () => {
       for (let way = 0; way <= 8; way += 0.5) {
         const [dx, dz] = [side * way * Math.sin(heading), side * way * Math.cos(heading)];
         const car = { x: x + dx, z: z + dz, heading, speed: 0, steerAngle: 0 };
-        if (!hasRoom(world.grid(), car, redHatchback)) return way;
+        if (!hasRoom(world.parking.world.grid(), car, redHatchback)) return way;
       }
       return 8;
     };
@@ -344,55 +347,44 @@ describe("the called car", () => {
       expect(reach(pose, from)).toBeLessThanOrEqual(CALL.stopWithin);
     });
 
-    it("has its nose towards the way out", () => {
-      const world = walls([ring(298, -194.8, 302, -194)]);
+    it("leaves a yard without a way out to the player, and stands before it", () => {
+      const world = walls(yard(3.5));
       const { pose } = ride(world, from).last;
-      expect(straightOn(world, pose, -1)).toBeLessThan(8);
-      expect(straightOn(world, pose, 1)).toBe(8);
-      expect(pose).toMatchObject({ x: 300, z: -197 });
-      expect(bend(pose, 0)).toBeCloseTo(0, 6);
+      expect(Math.max(Math.abs(pose.x - from.x), Math.abs(pose.z - from.z))).toBeGreaterThan(9.5);
+      expect(away(pose, from)).toBeLessThan(15);
     });
 
-    it("stands at an angle to the street where only that has room", () => {
-      const world = walls(yard(1.9, Math.PI / 4, 20));
-      const { pose } = ride(world, from).last;
-      expect(reach(pose, from)).toBeLessThanOrEqual(CALL.stopWithin);
-      expect(bend(pose, Math.PI / 4)).toBeCloseTo(0, 6);
+    it.each([1, 2, 3, 4])("does not stand on a place that is taken after %i parts", (parts) => {
+      const field = { now: ticking(0.1) };
+      const search = (taken: () => boolean) => {
+        const full = { ...boxAt(from.x, from.z), halfLength: 4, halfWidth: 4 };
+        const caller = createCarCaller(
+          worldOf({ ...field, bodies: () => (taken() ? [full] : []) }),
+        );
+        return brought(caller, from);
+      };
+      const free = search(() => false);
+      expect(reach(free.pose, from)).toBeLessThanOrEqual(CALL.stopWithin);
+      let asked = 0;
+      const later = search(() => ++asked > parts);
+      expect(reach(later.pose, from)).toBeGreaterThan(1);
+      expect(Math.max(Math.abs(later.pose.x - 300), Math.abs(later.pose.z + 200))).toBeGreaterThan(
+        4,
+      );
     });
 
-    it("comes all the same when no place has a way out, and farther away without any room", () => {
-      const closed = ride(walls(yard(3.5)), from).last;
-      expect(closed.arrived).toBe(true);
-      expect(reach(closed.pose, from)).toBeLessThanOrEqual(CALL.stopWithin);
-      const small = ride(walls(yard(1.5)), from).last;
-      expect(small.arrived).toBe(true);
-      expect(reach(small.pose, from)).toBeGreaterThan(CALL.stopWithin);
-    });
-
-    it.each([1, 2, 3, 4])("does not stand on a trapped place taken after %i steps", (steps) => {
-      const grid = createCarCollisionGrid(yard(4));
-      let taken = false;
-      const full = { ...boxAt(from.x, from.z), halfLength: 4, halfWidth: 4 };
-      const world = worldOf({ grid: () => grid, bodies: () => (taken ? [full] : []) });
-      const caller = createCarCaller(world);
-      expect(caller.call(from)).toBeUndefined();
-      let answer: ReturnType<CarCaller["search"]>;
-      for (let step = 1; caller.searching; step++) {
-        taken = step >= steps;
-        answer = caller.search();
-      }
-      expect(reach((answer as Arrival).pose, from)).toBeGreaterThan(CALL.stopWithin);
-    });
-
-    it("brings the tank onto posts, which it rolls over, but no car", () => {
-      const posts = Array.from({ length: 160 * 160 }, (_, i) => ({
-        ...{ x: from.x - 80 + (i % 160), z: from.z - 80 + Math.floor(i / 160), radius: 0.1 },
+    it("does not bring the tank onto posts, only over them", () => {
+      const posts = Array.from({ length: 80 * 80 }, (_, i) => ({
+        ...{ x: from.x - 40 + (i % 80), z: from.z - 40 + Math.floor(i / 80), radius: 0.1 },
       }));
       const grid = withPosts(createCarCollisionGrid([]), posts);
-      const answer = (spec: typeof tank) =>
-        askFor(createCarCaller(worldOf({ grid: () => grid, spec: () => spec })), from).answer;
-      expect(distanceToCar(from, (answer(tank) as Arrival).pose, tank)).toBeLessThanOrEqual(4);
-      expect(answer(redHatchback)).toBe("nowhere");
+      const { pose } = ride(worldOf({ grid: () => grid, spec: () => tank }), from).last;
+      expect(isBlocked(grid, { ...pose, speed: 0, steerAngle: 0 }, tank, () => false)).toBe(false);
+      expect(Math.max(Math.abs(pose.x - from.x), Math.abs(pose.z - from.z))).toBeGreaterThan(41);
+      const across = withPosts(createCarCollisionGrid([]), [{ x: 0, z: -180, radius: 0.1 }]);
+      const drive = ride(worldOf({ grid: () => across, spec: () => tank }));
+      expect(drive.first.arrived).toBe(false);
+      expect(drive.first.pose.z).toBeGreaterThan(-180);
     });
   });
 
@@ -442,11 +434,14 @@ describe("the called car", () => {
   });
 
   it("stays inside the area when the player stands at its edge", () => {
-    const contains = (_x: number, z: number) => z <= -199;
-    const { first } = ride(worldOf({ contains }));
+    // The edge lies a little south of the player.
+    const circles = [[0, -1000, 806]] as const;
+    const contains = (x: number, z: number) => Math.hypot(x, z + 1000) <= 806;
+    const { first } = ride(worldOf({ contains, circles }));
     expect(first.arrived).toBe(true);
-    expect(first.pose.z).toBeLessThan(-199);
-    expect(reach(first.pose)).toBeLessThanOrEqual(CALL.stopWithin);
+    // The edge throws a vehicle back from 5 m on.
+    expect(first.pose.z + redHatchback.length / 2).toBeLessThan(-199);
+    expect(reach(first.pose)).toBeLessThan(6);
   });
 
   it("never comes onto another car or a person", () => {
@@ -455,9 +450,9 @@ describe("the called car", () => {
     for (const body of bodies()) expect(reach(first.pose, body)).toBeGreaterThan(0.3);
   });
 
-  it("does not come when there is no free spot at all", () => {
+  it("stays where it is when the whole map is full", () => {
     const caller = createCarCaller(worldOf({ inHouse: () => true }));
-    expect(askFor(caller).answer).toBe("nowhere");
+    expect(askFor(caller).answer).toEqual({ pose: HERE, speed: 0, arrived: true });
     expect(caller.coming).toBe(false);
   });
 
@@ -465,7 +460,7 @@ describe("the called car", () => {
     let blocked = false;
     const caller = createCarCaller(worldOf({ bodies: () => (blocked ? [boxAt(0, -185)] : []) }));
     // Nobody is there when it is called.
-    caller.call(player);
+    caller.call(player, HERE);
     blocked = true;
     let last;
     for (let step = 0; step < 300; step++) last = caller.step(player);
@@ -479,7 +474,7 @@ describe("the called car", () => {
   it("appears on a free spot when it does not arrive in 12 s", () => {
     let blocked = false;
     const caller = createCarCaller(worldOf({ bodies: () => (blocked ? [boxAt(0, -185)] : []) }));
-    caller.call(player);
+    caller.call(player, HERE);
     blocked = true;
     let last;
     let steps = 0;
@@ -518,7 +513,7 @@ describe("the called car", () => {
 
   it("can be sent away again", () => {
     const caller = createCarCaller(worldOf());
-    caller.call(player);
+    caller.call(player, HERE);
     expect(caller.coming).toBe(true);
     caller.cancel();
     expect(caller.coming).toBe(false);
@@ -526,13 +521,15 @@ describe("the called car", () => {
   });
 
   describe("in small parts (REQ-073)", () => {
-    /** The most tests of a place in one go; each try tests at most five points of the car. */
-    const MOST = 5 * CALL.tries;
+    /** Ten tries last as long as a search may work in one picture; each tests at most ten points. */
+    const now = ticking(SLICE / 10);
+    const MOST = 10 * 10;
 
-    /** Counts the tests of a place by the area, in each go of `work`. */
-    function counted(changes: Partial<CallWorld> = {}) {
+    /** Counts the tests of a place by the houses, in each go of `work`. */
+    function counted({ inHouse, ...changes }: Partial<CallWorld> & FlatField = {}) {
       let tests = 0;
-      const world = worldOf({ contains: () => (tests++, true), ...changes });
+      const full = inHouse ?? (() => false);
+      const world = worldOf({ now, inHouse: (x, z) => (tests++, full(x, z)), ...changes });
       const inOneGo = <T>(work: () => T): { tests: number; result: T } => {
         tests = 0;
         const result = work();
@@ -541,10 +538,10 @@ describe("the called car", () => {
       return { world, inOneGo };
     }
 
-    it("tries a limited number of places in one step, and says at the end that there is no room", () => {
+    it("tries a limited number of places in one picture", () => {
       const { world, inOneGo } = counted({ inHouse: () => true });
       const caller = createCarCaller(world);
-      const goes = [inOneGo(() => caller.call(player))];
+      const goes = [inOneGo(() => caller.call(player, HERE))];
       while (caller.searching) {
         expect(goes.at(-1)?.result).toBeUndefined();
         expect(caller.coming).toBe(true);
@@ -552,11 +549,10 @@ describe("the called car", () => {
         expect(caller.step(player)).toBeUndefined();
         goes.push(inOneGo(() => caller.search()));
       }
-      expect(goes.at(-1)?.result).toBe("nowhere");
+      expect(goes.at(-1)?.result).toMatchObject({ pose: HERE, arrived: true });
       // Without a limit, all of these were tested in one go.
       expect(goes.reduce((sum, { tests }) => sum + tests, 0)).toBeGreaterThan(5_000);
       expect(Math.max(...goes.map(({ tests }) => tests))).toBeLessThanOrEqual(MOST);
-      expect(goes.length).toBeLessThan(3 / STEP);
       expect(caller.search()).toBeUndefined();
     });
 
@@ -621,6 +617,7 @@ describe("the called car", () => {
           let [closed, looked, hidden] = [true, 0, NaN];
           const caller = createCarCaller(
             worldOf({
+              now: ticking(0.5),
               contains: (_x, z) => !closed || Math.abs(z + 190) > 1,
               seen: (_x, z) => {
                 looked = z;
@@ -629,7 +626,7 @@ describe("the called car", () => {
               bodies: () => (now === "taken" && !closed && changes ? [boxAt(0, hidden)] : []),
             }),
           );
-          expect(caller.call(player)).toBeUndefined();
+          expect(caller.call(player, HERE)).toBeUndefined();
           closed = false;
           const tried = looked;
           if (changes) hidden = tried;
@@ -647,8 +644,8 @@ describe("the called car", () => {
     );
 
     it("can be sent away while it is searched for", () => {
-      const caller = createCarCaller(worldOf({ inHouse: () => true }));
-      expect(caller.call(player)).toBeUndefined();
+      const caller = createCarCaller(worldOf({ inHouse: () => true, now: ticking(0.5) }));
+      expect(caller.call(player, HERE)).toBeUndefined();
       expect(caller.searching).toBe(true);
       caller.cancel();
       expect([caller.searching, caller.coming]).toEqual([false, false]);
