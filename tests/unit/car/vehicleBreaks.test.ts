@@ -226,9 +226,121 @@ describe("the buggy and the red car", () => {
   });
 });
 
+describe("REQ-059 hedges and fences fall at a small bump (owner, 2026-12-31)", () => {
+  const cars = VEHICLES.filter(({ soft }) => !soft);
+  /** The vehicle and a line this far (m) before its bumper, `side` -1 for behind its tail. */
+  const bump = (
+    kind: "hedges" | "fences",
+    spec: VehicleSpec,
+    room: number,
+    side = 1,
+    more = {},
+  ) => {
+    const z = side * (spec.length / 2 + room + (kind === "hedges" ? 0.4 : 0.025));
+    const p = [
+      [-20, z],
+      [20, z],
+    ] as const;
+    return world({ street: { [kind]: [{ p, h: 1.2, ...more }] } });
+  };
+  const roll: CarInput = { ...gas, throttle: 0 };
+  const cases = (["hedges", "fences"] as const).flatMap((kind) =>
+    cars.flatMap((spec) => ([1, -1] as const).map((side) => [kind, spec.id, side, spec] as const)),
+  );
+
+  it.each(cases)("%s: a bump of the %s at 3 km/h is enough (way %d)", (kind, _, side, spec) => {
+    const field = bump(kind, spec, 0.05, side);
+    const { health } = drive(field, spec, side * 3, 20, () => roll);
+    expect(field.breaks.map((one) => one.kind)).toEqual([kind.slice(0, -1)]);
+    expect(health).toBe(100);
+  });
+
+  it.each(cases)("%s: the %s pushes through from standing (way %d)", (kind, _, side, spec) => {
+    const field = bump(kind, spec, 0, side);
+    const { car, health } = drive(field, spec, 0, 240, () => ({ ...gas, throttle: side }));
+    expect(field.breaks.map((one) => one.kind)).toEqual([kind.slice(0, -1)]);
+    expect(side * car.z).toBeGreaterThan(1);
+    expect(health).toBe(100);
+  });
+
+  it("holds a car that only rolls against it, slower than 2 km/h, and for a moment", () => {
+    for (const kind of ["hedges", "fences"] as const) {
+      const field = bump(kind, redHatchback, 0.01);
+      const { car } = drive(field, redHatchback, 1.9, 60, () => roll);
+      expect(field.breaks).toEqual([]);
+      expect(car.speed).toBe(0);
+    }
+  });
+
+  it.each(cases.filter(([, , side]) => side === 1))(
+    "%s: at 30 km/h the %s keeps at least 90 %% of its speed",
+    (kind, _, side, spec) => {
+      const field = bump(kind, spec, 0.5, side);
+      const { slowest, health } = drive(field, spec, 30, 12, () => roll);
+      expect(field.breaks).toHaveLength(1);
+      expect(slowest).toBeGreaterThan(27);
+      expect(health).toBe(100);
+    },
+  );
+
+  it.each([1, 2, 3, 5, 10])(
+    "a graze at 30 km/h, %d degrees off the line, costs little speed",
+    (degrees) => {
+      const slope = (degrees * Math.PI) / 180;
+      for (const spec of cars) {
+        // The line begins beside the vehicle and comes slowly nearer.
+        const beside = spec.width / 2 + 0.7 + (spec.length / 2) * Math.tan(slope);
+        const at = (z: number) => [beside - z * Math.tan(slope), z] as const;
+        const line = { p: [at(-10), at(90)], h: 1.2 };
+        for (const kind of ["hedges", "fences"] as const) {
+          const field = world({ street: { [kind]: [line] } });
+          let session = newCarSession(spawn);
+          session = { ...session, car: { ...session.car, speed: 30 / 3.6 } };
+          let share = 1;
+          for (let tick = 0; tick < 1200 && field.breaks.length === 0; tick++) {
+            const before = session.car.speed;
+            ({ session } = stepCarSession(session, { ...gas, throttle: 0.2 }, field.grid, {
+              spawn,
+              spec,
+              breaks: (obstacle, contact, car, earlier, { mass, width }) =>
+                field.strike(obstacle, contact, { ...car, mass, width }, earlier),
+            }));
+            field.step(1 / 60);
+            if (session.car.speed < 0.985 * before) share *= session.car.speed / before;
+          }
+          expect(field.breaks).toHaveLength(1);
+          expect(share).toBeGreaterThan(0.9);
+        }
+      }
+    },
+  );
+
+  it("costs no health at any speed: a hedge nothing at all, a fence at most a scratch", () => {
+    for (const spec of cars)
+      for (const kmh of [10, 50, 100, 190]) {
+        const after = (kind: "hedges" | "fences") => drive(bump(kind, spec, 0.5), spec, kmh, 20);
+        for (const kind of ["hedges", "fences"] as const)
+          expect(after(kind)).toMatchObject({ health: 100, events: [] });
+      }
+  });
+
+  it("the railing of a bridge keeps its 15 km/h, however long a car pushes", () => {
+    const railing = () => bump("fences", redHatchback, 0.2, 1, { h: 1.1, rail: true });
+    const pushed = railing();
+    drive(pushed, redHatchback, 0, 240);
+    expect(pushed.breaks).toEqual([]);
+    const slow = railing();
+    drive(slow, redHatchback, 14, 30, () => roll);
+    expect(slow.breaks).toEqual([]);
+    const fast = railing();
+    drive(fast, redHatchback, 16, 30, () => roll);
+    expect(fast.breaks).toHaveLength(1);
+  });
+});
+
 describe("REQ-059 a hedge at 10 km/h", () => {
   /** Drives at a steady speed into a hedge that begins 30 cm before it, straight or at an angle. */
-  const roll = (spec: VehicleSpec, kmh: number, degrees = 0) => {
+  const roll = (spec: VehicleSpec, kmh: number, degrees = 0, ticks = 600) => {
     const angle = (degrees * Math.PI) / 180;
     const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
     const reach = (spec.length / 2) * cos + (spec.width / 2) * sin;
@@ -239,7 +351,7 @@ describe("REQ-059 a hedge at 10 km/h", () => {
     let session = newCarSession(spawn);
     session = { ...session, car: { ...session.car, speed: kmh / 3.6 } };
     let slowest = Infinity;
-    for (let tick = 0; tick < 600; tick++) {
+    for (let tick = 0; tick < ticks; tick++) {
       const throttle = session.car.speed * 3.6 < kmh ? 0.3 : 0;
       ({ session } = stepCarSession(session, { ...gas, throttle }, field.grid, {
         spawn,
@@ -279,10 +391,13 @@ describe("REQ-059 a hedge at 10 km/h", () => {
     for (const spec of breaking) expect(roll(spec, kmh)).toMatchObject({ passed: true });
   });
 
-  it("the red car and the buggy do not pass at 5 km/h", () => {
-    for (const spec of [redHatchback, buggy])
-      expect(roll(spec, 5)).toMatchObject({ kinds: [], passed: false });
-  });
+  it.each([0, 30, 45, 70])(
+    "the red car and the buggy pass at 3 km/h, %d degrees off",
+    (degrees) => {
+      for (const spec of [redHatchback, buggy])
+        expect(roll(spec, 3, degrees, 1200)).toMatchObject({ passed: true, health: 100 });
+    },
+  );
 });
 
 describe("the school bus (REQ-090)", () => {
@@ -303,7 +418,6 @@ describe("the school bus (REQ-090)", () => {
 
 describe("the bicycle (REQ-093)", () => {
   it.each<[string, Parameters<typeof world>[0]]>([
-    ["hedge", { street: { hedges: [across(-20, 20)] } }],
     ["fence", { street: { fences: [across(-20, 20)] } }],
     ["young tree", { trees: [tree(3, 0)] }],
     ["big tree", { trees: [tree(16, 0)] }],
@@ -330,14 +444,57 @@ describe("the bicycle (REQ-093)", () => {
   });
 });
 
+describe("the bicycle at a hedge (owner, 2026-12-31)", () => {
+  const hedge = () => world({ street: { hedges: [across(-20, 20)] } });
+
+  it.each([3, 22, 35])("rides through at %d km/h without a bump", (kmh) => {
+    const field = hedge();
+    const input = { ...gas, throttle: 1 };
+    let session = newCarSession({ ...spawn, z: AT - 3 });
+    session = { ...session, car: { ...session.car, speed: kmh / 3.6 } };
+    let lost = 0;
+    for (let tick = 0; tick < 300; tick++) {
+      const before = session.car.speed;
+      ({ session } = stepCarSession(session, input, field.grid, {
+        spawn,
+        spec: bicycle,
+        breaks: (obstacle, contact, car, earlier, { mass, width }) =>
+          field.strike(obstacle, contact, { ...car, mass, width }, earlier),
+      }));
+      lost = Math.max(lost, before - session.car.speed);
+    }
+    expect(field.breaks.map(({ kind }) => kind)).toEqual(["hedge"]);
+    expect(session.car.z).toBeGreaterThan(AT + 2);
+    expect(session.damage.health).toBe(100);
+    // From 1.5 m/s on its rider stands still for a second (pedal.ts).
+    expect(lost).toBeLessThan(1.5);
+  });
+
+  it("pushes through from standing, and stops at a fence behind the hedge", () => {
+    const near = bicycle.length / 2 + 0.4;
+    const line = (z: number) => ({
+      p: [
+        [-20, z],
+        [20, z],
+      ] as const,
+      h: 1.2,
+    });
+    const field = world({ street: { hedges: [line(near)], fences: [line(near + 1)] } });
+    const { car } = drive(field, bicycle, 0, 300);
+    expect(field.breaks.map(({ kind }) => kind)).toEqual(["hedge"]);
+    expect(car.z).toBeGreaterThan(0.5);
+    expect(car.z + bicycle.length / 2).toBeLessThan(near + 1);
+  });
+});
+
 describe("a bicycle that is faster than its rider can pedal (REQ-093)", () => {
-  // Down a hill it comes to the speed at which a hedge gives way to its small mass (A-78).
-  it.each<[string, Parameters<typeof world>[0], number]>([
-    ["hedge", { street: { hedges: [across(-20, 20)] } }, 40],
-    ["bin", { street: { bins: [[0, AT]] } }, 90],
-  ])("still does not break a %s", (_, scene, kmh) => {
+  // Down a hill it comes to a speed at which a thing would give way to its small mass (A-78).
+  it.each<[string, Parameters<typeof world>[0]]>([
+    ["fence", { street: { fences: [across(-20, 20)] } }],
+    ["bin", { street: { bins: [[0, AT]] } }],
+  ])("still does not break a %s", (_, scene) => {
     const field = world(scene);
-    const { car, health } = drive(field, bicycle, kmh, 240);
+    const { car, health } = drive(field, bicycle, 90, 240);
     expect(field.breaks).toEqual([]);
     expect(car.z).toBeLessThan(AT);
     expect(health).toBe(100);

@@ -323,7 +323,7 @@ export const deMenus: MenuTexts = {
         "Langsamer auf der Straße, aber flink auf Gras, an steilen Hängen und über Bordsteine.",
       tank: "Langsam und schwer; dreht auf der Stelle und überrollt alles außer Häuser.",
       bus: "Lang und langsam, mit 12 Sitzen; hol in Kurven weit aus.",
-      bicycle: "Klein und leise, mit Klingel; keine Hecke und kein Zaun gibt nach.",
+      bicycle: "Klein und leise, mit Klingel; fährt durch Hecken, aber nicht durch Zäune.",
     },
     problems: {
       wreck: "Warte, bis das Wrack ausgebrannt ist, und wähle dann noch einmal.",

@@ -117,6 +117,38 @@ it("carries them along the hit, lays them on the ground and rests", async () => 
   expect(pieces.mesh.instanceMatrix.version).toBe(version);
 });
 
+describe("REQ-059 a small bump at a fence or a hedge", () => {
+  /** How far (m) the pieces rise, and how far they come to rest from where they stood. */
+  const flight = async (kind: BreakKind, kmh: number) => {
+    const pieces = await ready();
+    pieces.burst(kind, { ...source, speed: kmh / 3.6 }, 0);
+    const first = drawn(pieces.mesh);
+    let [rise, away] = [0, 0];
+    for (let i = 0; i < 6 * 60; i++) {
+      pieces.step(STEP);
+      drawn(pieces.mesh).forEach(({ at }, k) => {
+        const from = (first[k] as (typeof first)[number]).at;
+        rise = Math.max(rise, at.y - from.y);
+        away = Math.max(away, Math.hypot(at.x - from.x, at.z - from.z));
+      });
+    }
+    return { count: first.length, rise, away };
+  };
+
+  it.each(["fence", "hedge"] as const)("%s: nothing flies, the pieces only drop", async (kind) => {
+    const [slow, fast] = [await flight(kind, 3), await flight(kind, 40)];
+    expect(slow.rise).toBeLessThan(0.02);
+    expect(slow.away).toBeLessThan(0.8);
+    expect(fast.rise).toBeGreaterThan(0.1);
+    expect(fast.away).toBeGreaterThan(slow.away);
+    expect(slow.count).toBe(fast.count);
+  });
+
+  it("leaves the other things as they are", async () => {
+    expect((await flight("bin", 3)).rise).toBeGreaterThan(0.05);
+  });
+});
+
 it("keeps the newest pieces and drops all of them after 30 s", async () => {
   const pieces = await ready(0);
   pieces.step(1);

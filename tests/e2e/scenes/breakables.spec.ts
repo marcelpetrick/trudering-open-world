@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-059: only houses are indestructible. The car drives through a fence, a hedge and a tree of
-// the real map and shoves a parked car, a slow car is stopped, and a house holds at 200 km/h. The
+// the real map and shoves a parked car, a car below the limit is stopped, and a house holds at 200 km/h. The
 // scene runs on the manual clock (60 Hz ticks), so every run gives the same result.
 import { expect, test, type Page } from "../helpers/test";
 import { CAR_LENGTH, CAR_WIDTH } from "../../../src/car/spec";
@@ -93,14 +93,14 @@ test("the car breaks a fence, a hedge and a tree on the real map; a house holds"
   });
   const log: { tree?: unknown; house?: unknown } & Record<string, unknown> = {};
 
-  // Every car passes a hedge at 10 km/h; a fence still pushes back like a wall then.
-  for (const { name, spot, below, opens, ticks, runUp, cost } of [
-    { name: "fence", spot: FENCE, below: 10, opens: 40, ticks: 60, runUp: RUN_UP, cost: 2 },
-    { name: "hedge", spot: HEDGE, below: 5, opens: 10, ticks: 240, runUp: 3.5, cost: 0 },
+  // A small bump is enough for a hedge or a fence; a car that rolls slower than 2 km/h stops.
+  for (const { name, spot, opens, ticks, runUp } of [
+    { name: "fence", spot: FENCE, opens: 40, ticks: 60, runUp: RUN_UP },
+    { name: "hedge", spot: HEDGE, opens: 10, ticks: 240, runUp: 3.5 },
   ] as const) {
-    const slow = await drive(page, spot, below, 180, 3.5);
+    const slow = await drive(page, spot, 1.5, 180, 2.6);
     expect(slow.things, name).toEqual([]);
-    expect(slow.way, name).toBeLessThan(3.5 - 1.5);
+    expect(slow.way, name).toBeLessThan(2.6 - 1.5);
     const standing = await photo(page, spot);
     const fast = await drive(page, spot, opens, ticks, runUp);
     log[name] = { slow, fast };
@@ -114,9 +114,9 @@ test("the car breaks a fence, a hedge and a tree on the real map; a house holds"
     const width = Math.hypot(to[0] - from[0], to[1] - from[1]);
     expect(width, name).toBeGreaterThanOrEqual(2);
     expect(width, name).toBeLessThanOrEqual(4);
-    // It costs little speed and little health.
+    // It costs little speed and no health.
     expect((fast.after ?? 0) / fast.before, name).toBeGreaterThan(0.9);
-    expect(fast.cost, name).toBe(cost);
+    expect(fast.cost, name).toBe(0);
     expect(fast.way, name).toBeGreaterThan(runUp + 2);
     const open = await photo(
       page,

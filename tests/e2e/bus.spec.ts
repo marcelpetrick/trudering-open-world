@@ -86,6 +86,8 @@ test("REQ-090 the school bus: there at the start, get in, drive, brake, get out,
   expect(bent.car.heading - rolling.car.heading).toBeGreaterThan(0.2);
   expect(bent.render.calls).toBeLessThanOrEqual(MAX_CALLS);
   expect(bent.render.triangles).toBeLessThanOrEqual(MAX_TRIANGLES);
+  // The bend leads off the street, through a fence and a tree. The stop is back at the start.
+  await placeCar(page, before.car.x, before.car.z, before.car.heading, 4);
   await page.keyboard.down("Space");
   await expect.poll(async () => (await game(page)).lastRide, { timeout: 60_000 }).toBe("airBrake");
   await page.keyboard.up("Space");

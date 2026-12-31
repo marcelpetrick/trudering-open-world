@@ -327,7 +327,7 @@ export const enMenus = {
       buggy: "Slower on the street, but quick on grass, up steep slopes and over kerbs.",
       tank: "Slow and heavy; turns on the spot and rolls over everything but houses.",
       bus: "Long and slow, with 12 seats; swing out wide in the bends.",
-      bicycle: "Small and quiet, with a bell; no hedge and no fence gives way.",
+      bicycle: "Small and quiet, with a bell; goes through hedges, but not through fences.",
     },
     /** Why the vehicle cannot change now. */
     problems: {

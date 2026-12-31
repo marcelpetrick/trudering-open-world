@@ -12,14 +12,15 @@ import {
   LEAST_CAR_MASS,
   softened,
   speedKept,
+  yields,
   treeKind,
   type BreakKind,
 } from "../../../src/street/breakRules";
 
 const RED = redHatchback.mass;
 const LIMITS: Record<BreakKind, number> = {
-  fence: 15,
-  hedge: 6,
+  fence: 2,
+  hedge: 2,
   wall: 35,
   smallTree: 35,
   bigTree: 50,
@@ -53,7 +54,7 @@ describe("break rules (A-57)", () => {
     expect(breakLimit("bigTree", 4 * RED)).toBe(25);
     expect(breaksAt("bigTree", 25, 4 * RED)).toBe(true);
     expect(breaksAt("bigTree", 24.9, 4 * RED)).toBe(false);
-    expect(breakLimit("fence", RED / 4)).toBe(30);
+    expect(breakLimit("bench", RED / 2)).toBeCloseTo(15 * Math.SQRT2, 12);
     expect(speedKept("bigTree", 40_000)).toBeCloseTo(40_000 / (40_000 + (RED * 0.65) / 0.35), 12);
     expect(speedKept("bigTree", 40_000)).toBeGreaterThan(0.94);
     expect(speedKept("bigTree", RED / 2)).toBeLessThan(0.35);
@@ -61,8 +62,8 @@ describe("break rules (A-57)", () => {
 
   // The table in docs/tech.md ("Things that break"): the limits in km/h of the three vehicles.
   const TABLE: Record<BreakKind, readonly [red: number, buggy: number, tank: number]> = {
-    fence: [15, 19.2, 2.2],
-    hedge: [6, 6, 0.9],
+    fence: [2, 2, 0.3],
+    hedge: [2, 2, 0.3],
     wall: [35, 44.9, 5.1],
     smallTree: [35, 44.9, 5.1],
     bigTree: [50, 64.1, 7.2],
@@ -89,17 +90,38 @@ describe("break rules (A-57)", () => {
     },
   );
 
-  it("lets no car need more speed at a hedge than the red one, but a rider on a bicycle does", () => {
-    for (const mass of [LEAST_CAR_MASS, buggy.mass, RED]) {
-      expect(breaksAt("hedge", 6, mass)).toBe(true);
-      expect(breaksAt("hedge", 5.9, mass)).toBe(false);
+  it.each(["fence", "hedge"] as const)(
+    "lets no car need more speed at a %s than the red one",
+    (kind) => {
+      for (const mass of [LEAST_CAR_MASS, buggy.mass, RED]) {
+        expect(breaksAt(kind, 2, mass)).toBe(true);
+        expect(breaksAt(kind, 1.9, mass)).toBe(false);
+        expect(yields(kind, mass)).toBe(true);
+      }
+      // A bus of 9 t.
+      expect(breakLimit(kind, 9000)).toBeCloseTo(0.75, 2);
+    },
+  );
+
+  it("the railing of a bridge keeps its 15 km/h and yields to no push", () => {
+    expect(breakLimit("railing", RED)).toBe(15);
+    expect(breakLimit("railing", buggy.mass)).toBeCloseTo(19.2, 1);
+    expect(yields("railing", RED)).toBe(false);
+    expect(BREAK_RULES.railing).toEqual({ kmh: 15, keep: 0.95, harm: 0.2, sound: "wood" });
+  });
+
+  it("a bicycle with its rider breaks a hedge, and nothing else however fast it is (REQ-093)", () => {
+    for (const mass of [90, LEAST_CAR_MASS - 1]) {
+      expect(breakLimit("hedge", mass)).toBe(2);
+      expect(yields("hedge", mass)).toBe(true);
+      for (const kind of [...kinds.map(([name]) => name), "railing"] as const) {
+        if (kind === "hedge") continue;
+        expect(breaksAt(kind, 1000, mass)).toBe(false);
+        expect(yields(kind, mass)).toBe(false);
+      }
     }
-    // A bus of 9 t, and a bicycle with its rider.
-    expect(breakLimit("hedge", 9000)).toBeCloseTo(2.24, 2);
-    expect(breakLimit("hedge", LEAST_CAR_MASS - 1)).toBeGreaterThan(9);
-    expect(breakLimit("hedge", 90)).toBeCloseTo(22.4, 1);
-    // Everything else keeps the law of the mass.
-    expect(breakLimit("fence", buggy.mass)).toBeGreaterThan(19);
+    // At 35 km/h, its speed with the boost, it loses less than the 1.5 m/s of a bump (pedal.ts).
+    expect((35 / 3.6) * (1 - speedKept("hedge", 90))).toBeLessThan(1.4);
   });
 
   it("harms a vehicle by the speed that it loses: the buggy more, the tank not at all", () => {
@@ -127,10 +149,16 @@ describe("break rules (A-57)", () => {
     expect(BREAK_RULES.play).toEqual({ kmh: 35, keep: 0.7, harm: 0.8, sound: "metal" });
   });
 
-  it("costs little speed and health at a hedge or fence and a lot at a big tree", () => {
+  it("costs no health at a hedge or fence and a lot at a big tree", () => {
     const cost = (kind: BreakKind, kmh: number) => impactCost(softened(kind, kmh / 3.6, RED) * 3.6);
-    expect([15, 50, 100].map((kmh) => cost("fence", kmh))).toEqual([0, 3, 8]);
-    expect([15, 50, 100].map((kmh) => cost("hedge", kmh))).toEqual([0, 2, 6]);
+    // A fence scratches the car as a hit of at most 7 km/h does (A-32); a hedge does nothing.
+    expect(softened("fence", 10, RED) * 3.6).toBeCloseTo(7, 9);
+    expect(softened("fence", 4, RED) * 3.6).toBeCloseTo(14.4 * 0.2 ** (2 / 3), 9);
+    for (const { mass } of [redHatchback, buggy, tank]) {
+      expect(softened("fence", 60, mass) * 3.6).toBeLessThanOrEqual(7 + 1e-9);
+      expect(softened("hedge", 60, mass)).toBe(0);
+    }
+    expect([50, 200].map((kmh) => cost("fence", kmh))).toEqual([0, 0]);
     expect([35, 60].map((kmh) => cost("smallTree", kmh))).toEqual([7, 15]);
     expect([50, 60, 100].map((kmh) => cost("bigTree", kmh))).toEqual([15, 19, 41]);
   });

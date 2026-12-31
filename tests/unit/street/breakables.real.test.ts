@@ -179,14 +179,16 @@ describe("REQ-059 the shipped map", () => {
     expect(gap).toBeCloseTo(width, 1);
     const heading = Math.atan2(b[1] - a[1], a[0] - b[0]);
     /** A slow car, so many metres east of the middle of the gate. */
-    const drive = (along: number, way = heading) => {
+    const drive = (along: number, way = heading, kmh = 10) => {
       const share = 0.5 + along / gap;
-      return run(a[0] + (b[0] - a[0]) * share, a[1] + (b[1] - a[1]) * share, way, 10);
+      return run(a[0] + (b[0] - a[0]) * share, a[1] + (b[1] - a[1]) * share, way, kmh);
     };
     expect(drive(east).result.contact).toBeUndefined();
     expect(drive(east, heading + Math.PI).result.contact).toBeUndefined();
-    // At the post it does not get through.
-    const { result, done } = drive(-width / 2);
+    // The tests before have torn some of these fences, which then give way for 3 s.
+    world.breakables.step(3);
+    // At the post it does not get through, slower than the bump that breaks the fence.
+    const { result, done } = drive(-width / 2, heading, 1.9);
     expect(result.contact?.kind).toBe("fence");
     expect(done).toBeUndefined();
   });

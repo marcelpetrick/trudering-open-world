@@ -474,7 +474,7 @@ The player chooses the bus in the vehicle menu and drives it. People ride in it 
 
 #### Riding the bicycle (REQ-093)
 
-The player chooses the bicycle in the vehicle menu and rides it, with the grey cat on the rack. It moves no car, breaks nothing and takes no damage. B rings the bell ([REQ-086](requirements.md#requirements)).
+The player chooses the bicycle in the vehicle menu and rides it, with the grey cat on the rack. It moves no car, breaks only hedges ([REQ-059](requirements.md#requirements)) and takes no damage. B rings the bell ([REQ-086](requirements.md#requirements)).
 
 | File | Job |
 |---|---|
@@ -589,8 +589,8 @@ Every obstacle of the car that is no house and no ground gives way when it is hi
 
 | Obstacle | What breaks it (red car) | Count | In the car grid | Drawn as |
 |---|---|---:|---|---|
-| Fence | a hit from 15 km/h; not at an [open gate](#fences-and-hedges-that-look-real-req-059) | 112 lines, 404 straight pieces, 10.2 km | thin box per stretch | one box per piece in the street mesh, [boards, pickets or wires](#fences-and-hedges-that-look-real-req-059) |
-| Hedge | a hit from 6 km/h; not at an open gate | 598 lines, 1,410 straight pieces, 14.3 km | 0.8 m wide box per stretch | one box per piece in the street mesh, [with leaves](#fences-and-hedges-that-look-real-req-059) |
+| Fence | a bump from 2 km/h, or a push from standing; not at an [open gate](#fences-and-hedges-that-look-real-req-059) | 112 lines, 404 straight pieces, 10.2 km | thin box per stretch | one box per piece in the street mesh, [boards, pickets or wires](#fences-and-hedges-that-look-real-req-059) |
+| Hedge | a bump from 2 km/h, or a push from standing; not at an open gate | 598 lines, 1,410 straight pieces, 14.3 km | 0.8 m wide box per stretch | one box per piece in the street mesh, [with leaves](#fences-and-hedges-that-look-real-req-059) |
 | Tree, 9 m or higher | a hit from 50 km/h, or [slower hits that add up](#trees-with-wounds-in-the-bark-req-076) | 23,017 | trunk circle | instance |
 | Tree below 9 m | a hit from 35 km/h, or slower hits that add up | 8,085 | trunk circle | instance |
 | Bench | a hit from 15 km/h | 290 (56 at bus stops) | box | instance |
@@ -608,21 +608,21 @@ Every obstacle of the car that is no house and no ground gives way when it is hi
 | High-jump mat | a hit from 10 km/h | 2 | box | instance |
 | Posts (lamps, signs, signals, name posts, bollards) | two hits from 15 km/h or one from 70 km/h ([REQ-041](#posts-that-can-be-knocked-over-req-041)) | 4,396 | circle | [rules of REQ-041](#posts-that-can-be-knocked-over-req-041) |
 | Parked car | shoved and dented from 25 km/h | 84 | box | instance; a mesh of its own while it is one of the [nearest damaged ones](#b55-cars-that-crumple-and-get-pressed-flat-req-082); the tank presses it flat |
-| Railing of a bridge | a hit from 15 km/h: it is a fence | in the fences | thin box per stretch | a fence of wire mesh |
+| Railing of a bridge | a hit from 15 km/h, by a rule of its own | in the fences | thin box per stretch | a fence of wire mesh |
 | Wooden ramp | **nothing: it is ground.** A vehicle drives over it from its low end ([REQ-067](#jumps-and-ramps-req-067)) | 10 | box with an open low end | one mesh |
 | Houses, garages and other buildings | **nothing: it holds** | 17,493 outlines | outline | holds |
 | Garden wall | a hit from 35 km/h | 0 | – | the map data has them, but the pipeline does not export them yet |
 
 Benches, bins, shelters, stands, post boxes and cameras did not stop the car before. Bushes and shop signs on house walls still have no collision.
 
-What moves is solid too, but it is not in this grid. A traffic car is [thrown](#b31-thrown-traffic-cars-req-039). A police car holds, and a hit at it costs no health ([B39](#b39-police-chase-req-051)). People jump aside. A fence holds once all 1,000 spare boxes are used (see **Drawing**).
-
+What moves is solid too, but it is not in this grid. A traffic car is [thrown](#b31-thrown-traffic-cars-req-039). A police car holds, and a hit at it costs no health ([B39](#b39-police-chase-req-051)). People jump aside.
 **The one table.** [breakRules.ts](../src/street/breakRules.ts) holds every number. *Keeps* is the share of the speed that the car keeps. *Harm* is the share of the health that the same speed costs at a house wall ([A-32](requirements.md#assumptions-to-confirm)).
 
 | Obstacle | Breaks from | Keeps | Harm | Sound |
 |---|---:|---:|---:|---|
-| Fence | 15 km/h | 95 % | 20 % | wood |
-| Hedge | 6 km/h | 93 % | 15 % | leaves |
+| Fence | 2 km/h | 97 % | 20 %, at most a scratch | wood |
+| Hedge | 2 km/h | 97 % | 0 % | leaves |
+| Railing of a bridge | 15 km/h | 95 % | 20 % | wood |
 | Garden wall | 35 km/h | 60 % | 100 % | thud |
 | Tree below 9 m | 35 km/h | 60 % | 80 % | wood |
 | Tree, 9 m or higher | 50 km/h | 35 % | 100 % | wood |
@@ -641,14 +641,14 @@ What moves is solid too, but it is not in this grid. A traffic car is [thrown](#
 | High-jump mat | 10 km/h | 60 % | 0 % | thud |
 | Parked car | 25 km/h | 35 % in the middle, more at its edge | 60 % | metal |
 
-**Limits per vehicle.** The table above holds for the red car. The energy to break a thing is fixed, so the limit falls with the root of the mass. A hedge is the one exception: no car of 500 kg or more needs more than 6 km/h there ([CR-14](change-requests-2026-12-26.md)), so every car passes at 10 km/h, also at 45°. The [rules test](../tests/unit/street/breakRules.test.ts) checks these numbers.
+**Limits per vehicle.** The table above holds for the red car. The energy to break a thing is fixed, so the limit falls with the root of the mass. Hedges and fences are the exception: no car of 500 kg or more needs more than 2 km/h there ([CR-14](change-requests-2026-12-26.md), owner 2026-12-31), so every car passes at 3 km/h, also at 45°. Below 500 kg, which is the bicycle, only a hedge gives way, from 2 km/h. The [rules test](../tests/unit/street/breakRules.test.ts) checks these numbers.
 
 | Obstacle | Red car (1,250 kg) | Buggy (760 kg) | Tank (60 t) |
 |---|---:|---:|---:|
 | Bicycle to borrow | 8 km/h | 10.3 km/h | 1.2 km/h |
 | Bin, high-jump mat | 10 km/h | 12.8 km/h | 1.4 km/h |
-| Hedge | 6 km/h | 6 km/h | 0.9 km/h |
-| Fence, bench | 15 km/h | 19.2 km/h | 2.2 km/h |
+| Hedge, fence | 2 km/h | 2 km/h | 0.3 km/h |
+| Bench, railing of a bridge | 15 km/h | 19.2 km/h | 2.2 km/h |
 | Bicycle stand, post box | 25 km/h | 32.1 km/h | 3.6 km/h |
 | Parked car | shoved from 25 km/h | shoved from 32.1 km/h | pressed down at any speed |
 | Tree below 9 m, garden wall, bus shelter, speed camera, play equipment | 35 km/h | 44.9 km/h | 5.1 km/h |
@@ -657,9 +657,13 @@ What moves is solid too, but it is not in this grid. A traffic car is [thrown](#
 | House, garage | holds | holds | holds |
 
 - **Speed and harm.** A heavier vehicle keeps more of its speed. The harm follows the speed that the vehicle loses, so the buggy takes more than the red car, and the tank none. The mass and the width come from the `VehicleSpec` of the vehicle that drives: [breakThrough.ts](../src/car/breakThrough.ts) hands it on with each contact, so another vehicle needs no other change.
+- **A small push** (owner, 2026-12-31). A car that is slower than 2 km/h stops at a hedge or fence. When it pushes on for 3 steps of 1/60 s in a row, the stretch gives way. So it also falls from standing, forwards and in reverse, and a car that grazes it at 30 km/h keeps at least 90 % of its speed. `strike` in [breakables.ts](../src/street/breakables.ts) counts the steps. A car that only rolls against it and stops breaks nothing.
+- **How a small bump looks.** The pieces of a fence and the leaves of a hedge fly by the speed of the hit. From 30 km/h they fly as those of all other things. At walking pace they only drop ([flyingPieces.ts](../src/street/flyingPieces.ts)).
+- **What is mixed.** The map has one line for each barrier, with one kind. A low wall with a fence on it is mapped as a fence, so it falls as one. A mapped garden wall would hold up to 35 km/h, also with a fence on it. The leaves of an open gate are pieces of their fence. A fence beside a railway has no mark in the map data, so it falls as every other fence. Only the railings of the bridge over the railway have a mark (`rail`), and they keep their 15 km/h. The edge of the map is no fence ([REQ-102](requirements.md#requirements)).
+- **The bicycle.** It rides through a hedge and keeps 86 % of its speed. With less, its rider would stop with a bump ([pedal.ts](../src/car/pedal.ts)). A fence stops it: boards and posts are too heavy for 90 kg, and a fence that stops people on foot stops a child on a bicycle, too.
 - **Standing on things.** A tank that is put on a hedge, a tree or a bench by the menu breaks it by its weight at once, also while nobody drives it. A house still blocks the change. A tank that drives slower than the limit is held at first: keep the throttle fully down, and the thing gives way after about 1.5 s.
 - **In the step.** [breakThrough.ts](../src/car/breakThrough.ts) decides at the contact, inside the 60 Hz step. The car drives on in the same step, so a house right behind a hedge still counts. At most six things break in one step.
-- **A stretch.** The vehicle tears a piece out of a fence or hedge: its width and 0.8 m. At an angle the piece is longer, up to 3.5 m; for the tank it is always 4.5 m. On a square hit that is 2.6 m for the red car and 2.7 m for the buggy. The 0.8 m let the police car follow through each gap. A rest below 0.5 m on each side goes too, so at most 4.5 m open at once, and 5.5 m for the tank. Along one mapped line only the first stretch costs health, until the car was clear of it for 1 s. A second hedge behind the first costs health again. After a car tears a hedge, the whole mapped hedge gives way to it at any speed for 3 s and costs no speed and no health. Else the end of the opening would stop a slow car that comes at an angle. A fence up to 1.5 m from a hedge gives way with it, by the limit and the 3 s of the hedge; only the first of the two costs speed and health.
+- **A stretch.** The vehicle tears a piece out of a fence or hedge: its width and 0.8 m. At an angle the piece is longer, up to 3.5 m; for the tank it is always 4.5 m. On a square hit that is 2.6 m for the red car and 2.7 m for the buggy. The 0.8 m let the police car follow through each gap. A rest below 0.5 m on each side goes too, so at most 4.5 m open at once, and 5.5 m for the tank. Along one mapped line only the first stretch scratches the car. A second fence behind the first scratches it again. Along a railing only the first stretch costs health, until the car was clear of it for 1 s. After a car tears a hedge or a fence, the whole mapped line gives way at any speed for 3 s and costs no speed and no health. Else the end of the opening would stop a slow car that comes at an angle. A fence up to 1.5 m from a hedge is torn with it as one line, so only the first of the two costs speed.
 - **Falling.** The way of the car is its real motion: the heading less the slip angle. Furniture slides on and falls that way, up to 25° to the side on which it stands, by the rules of a post. Play equipment falls on its side, never on its end. A high-jump mat does not fall: it slides away flat.
 - **Play equipment** ([play.ts](../src/street/play.ts), REQ-018). Five simple shapes made in code: a tower with a slide (172 triangles), a climbing frame (156), a beam (36) and two mats (10 each). Each kind is one instanced mesh, and only while the world files have one of that kind.
 - **A felled tree** ([trunk.ts](../src/street/trunk.ts)). It falls 50° off the way of the car when it stands in its middle and 70° when it stands at its edge, to its own side. Its foot moves out of the track with the speed of the car, at least 3 m/s. A car that touches the trunk pushes it away. So the trunk is in the body of the car for at most 3 steps, also when the car stops right behind the stump. Before this rule it was up to 350 steps. Only the lower 80 % of the tree count, and only what is lower than 2.2 m. Each step looks only at the trunks that still move and those near the vehicle, so [the cost of this step stays flat](perf.md#many-felled-trees) over a long drive. People look only at the pieces around them, from a grid with cells of 8 m that each step fills anew. That still costs a little for each piece within 200 m: about 0.4 ms in all with 500 trees.
@@ -669,9 +673,9 @@ What moves is solid too, but it is not in this grid. A traffic car is [thrown](#
 - **Where traffic still waits.** This is a sample, because the result depends on the other traffic. Each of the 46 parked cars of that day was shoved from behind at 30 and 60 km/h, which gives 92 cases. Traffic ran for 240 s in view of the player, with the random seeds 1, 2, 3, 4, 5, 7, 8 and 11. A car waited for 60 s or more in 4 to 10 of the 92 cases, 54 of 736 in all; before cars went round, it was 17 to 19 in three other runs. In 16 cases a car cut a corner of the shoved car on a turn link (A-57).
   - With all eight seeds: cars 11, 17, 21 and 44 at 60 km/h. Cars 21 and 44 lie in the middle of a junction, and the way is too narrow for all arms or shut by the queue across. Cars 11 and 17 lie on a turning place, where the turning car would touch them.
   - With some seeds: car 33 at 30 km/h (6 of 8); cars 0, 15 and 22 at 30 km/h and car 43 at 60 km/h (2 or 3 of 8); car 2 at 60 km/h (2 of 8); cars 14, 20 and 44 at 30 km/h (1 of 8). The longest of these waits was 231 s, at car 33.
-- **Drawing.** An opening shortens the box of its piece and moves the rest into a spare box of the same mesh ([barrierMesh.ts](../src/street/barrierMesh.ts)). There are 1,000 spare boxes; when all are used, a fence that stands alone holds where a cut would need one more; of a hedge, and of a fence along one, the shorter rest falls too. The mesh is drawn in squares of 192 m ([B46](#b46-work-only-for-what-changes-req-073)). A piece is never divided between squares, and an opening stays inside the box of its piece, so a crash changes no square. Used spare boxes and the poles of the signs are drawn in every picture, because they can stand or lie anywhere. A fallen thing keeps its instance and gets a new matrix. No broken thing adds a draw call; only a shoved car adds one. All flying pieces share one ([pieces.ts](../src/street/pieces.ts)): at most 240, gone after 30 s. The empty mesh is there from the start, so the first break needs no new shader. The [code that throws them](../src/street/flyingPieces.ts) loads after the first picture. What breaks before that keeps its pieces until the code is there. A torn hedge and a felled tree lose [leaves and small twigs](#trees-with-wounds-in-the-bark-req-076).
+- **Drawing.** An opening shortens the box of its piece and moves the rest into a spare box of the same mesh ([barrierMesh.ts](../src/street/barrierMesh.ts)). There are 1,000 spare boxes; when all are used, the shorter rest falls too where a cut would need one more. The mesh is drawn in squares of 192 m ([B46](#b46-work-only-for-what-changes-req-073)). A piece is never divided between squares, and an opening stays inside the box of its piece, so a crash changes no square. Used spare boxes and the poles of the signs are drawn in every picture, because they can stand or lie anywhere. A fallen thing keeps its instance and gets a new matrix. No broken thing adds a draw call; only a shoved car adds one. All flying pieces share one ([pieces.ts](../src/street/pieces.ts)): at most 240, gone after 30 s. The empty mesh is there from the start, so the first break needs no new shader. The [code that throws them](../src/street/flyingPieces.ts) loads after the first picture. What breaks before that keeps its pieces until the code is there. A torn hedge and a felled tree lose [leaves and small twigs](#trees-with-wounds-in-the-bark-req-076).
 - **After the break.** The thing leaves the one grid that the player's car, thrown cars and the police share. A felled trunk also leaves the grid of the walker and the cats. Everything stands again when the page loads again.
-- **Police and options.** Only a parked car, held or shoved, counts for a [police chase](#b39-police-chase-req-051). With car damage off, things break and the car stays whole.
+- **Police and options.** Only a parked car, held or shoved, counts for a [police chase](#b39-police-chase-req-051). A hedge or a fence never counts, so its lower limit makes nobody wanted sooner. With car damage off, things break and the car stays whole.
 - **The airplane and the cameras.** Their own shapes ([B42](#b42-toy-airplane-req-057)) lose a felled tree too, so nothing meets it where it stood. A broken fence or hedge was never in them.
 - Read `window.__game.broken` for the pieces and everything broken so far.
 
@@ -2633,7 +2637,7 @@ above the base (523 m), along the middle of the street, from 4 m before the brid
 - The survey has the deck as a building (code `53001_1800`). It is left out, so nothing covers or blocks
   the street.
 - A mesh railing of 1.1 m stands on both sides (`"rail": true` in `streetlife.json`). A car breaks it
-  from 15 km/h, like every fence. It also stops people
+  from 15 km/h, unlike other fences ([table](#only-houses-hold-req-059)). It also stops people
   on foot, as [every fence does](#fences-stop-people-on-foot-req-018).
 - A bridge for walkers alone is still not drawn.
 

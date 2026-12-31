@@ -88,6 +88,11 @@ const AIR = [5, 9] as const;
 /** A leaf sways with up to this speed (m/s) and rocks by up to this angle (rad). */
 const SWAY = 0.5;
 const ROCK = 0.9;
+/**
+ * REQ-059: from this speed (m/s) on the pieces of a fence or a hedge fly as those of all other things.
+ * After a slower bump they fly less, and at walking pace they only drop.
+ */
+const FLY_SPEED = 30 / 3.6;
 /** So long a leaf takes to lie down flat once it has touched the ground (s). */
 const LAY_SECONDS = 0.25;
 
@@ -115,6 +120,9 @@ interface Leafy extends Common {
 }
 
 type Piece = Hard | Leafy;
+
+/** What throws a piece; `wild` is the share of the usual flight up and to the sides, 1 without it. */
+type Throw = Pick<PieceSource, "travel" | "speed"> & { readonly wild?: number };
 
 const UP = new Vector3(0, 1, 0);
 const landed = ({ motion }: Piece) => motion.vx === 0 && motion.vy === 0 && motion.vz === 0;
@@ -164,14 +172,14 @@ export function createFlying(mesh: InstancedMesh, world: PieceWorld, seed = 5909
   }
 
   /** The start of a piece at a place, with the speed that the hit gives it. */
-  function start(at: Vector3, { travel, speed }: Pick<PieceSource, "travel" | "speed">): Debris {
+  function start(at: Vector3, { travel, speed, wild = 1 }: Throw): Debris {
     const carried = speed * between(random, 0.15, 0.6);
     const angle = between(random, 0, 2 * Math.PI);
-    const out = between(random, 0, 2);
+    const out = between(random, 0, 2) * wild;
     return {
       ...{ x: at.x, y: at.y, z: at.z, angle },
       vx: travel[0] * carried + Math.cos(angle) * out,
-      vy: between(random, 0.5, 3) + speed * 0.05,
+      vy: (between(random, 0.5, 3) + speed * 0.05) * wild,
       vz: travel[1] * carried + Math.sin(angle) * out,
       spin: between(random, 3, 11),
     };
@@ -185,7 +193,7 @@ export function createFlying(mesh: InstancedMesh, world: PieceWorld, seed = 5909
     return new Vector3(x, groundAt(x, z) + height * random(), z);
   }
 
-  function hard({ color, size }: Shape, source: PieceSource): Piece {
+  function hard({ color, size }: Shape, source: PieceSource & Throw): Piece {
     const scale = new Vector3(...size).multiplyScalar(between(random, 0.6, 1.3));
     const motion = start(placeIn(source), source);
     return {
@@ -255,7 +263,7 @@ export function createFlying(mesh: InstancedMesh, world: PieceWorld, seed = 5909
     leaves(foliage === "conifer" ? 1.15 * count : count, { green, twig }, at, { travel, speed: 0 });
   }
 
-  function scatter(shapes: readonly Shape[], source: PieceSource) {
+  function scatter(shapes: readonly Shape[], source: PieceSource & Throw) {
     for (const shape of shapes)
       for (let i = 0; i < shape.count; i++) pieces.push(hard(shape, source));
   }
@@ -286,7 +294,9 @@ export function createFlying(mesh: InstancedMesh, world: PieceWorld, seed = 5909
 
   return {
     /** Throws the pieces of one kind; `of` is the row of the tree or of the piece of hedge. */
-    burst(kind: BreakKind, source: PieceSource, of = -1) {
+    burst(kind: BreakKind, hit: PieceSource, of = -1) {
+      const gentle = kind === "fence" || kind === "hedge";
+      const source = { ...hit, wild: gentle ? Math.min(1, hit.speed / FLY_SPEED) : 1 };
       scatter(PIECE_SHAPES[kind], source);
       if (kind === "hedge") {
         const piece = (barriers ??= barrierPieces(world.street))[of];

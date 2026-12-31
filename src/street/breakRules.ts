@@ -36,8 +36,13 @@ export interface BreakRule {
   /** Share of the health that a hit of this speed costs at a house wall (A-32). */
   readonly harm: number;
   readonly sound: CrashKind;
-  /** No car needs more speed than `kmh`, however light it is (from LEAST_CAR_MASS on). */
-  readonly capped?: true;
+  /** The most that a hit counts for the damage, as a hit of so many km/h at a house wall. */
+  readonly most?: number;
+  /**
+   * A small bump is enough: no car needs more speed than `kmh`, however light it is, and one that
+   * pushes on, also from standing, gets through (breakables.ts).
+   */
+  readonly gentle?: true;
 }
 
 /** The numbers hold for this mass, in kg. */
@@ -46,13 +51,24 @@ export const REFERENCE_MASS = redHatchback.mass;
 /** A vehicle of this mass (kg) or more is a car; a lighter one is a bicycle. */
 export const LEAST_CAR_MASS = 500;
 
+/**
+ * REQ-093: a hedge is all that gives way to a bicycle. It slips through between the twigs, so it keeps
+ * this share of its speed: with less, its rider would stop with a bump (pedal.ts).
+ */
+const BICYCLE_KEEP = 0.86;
+
 /** A tree of this height (m) or more is a big one. */
 export const BIG_TREE = 9;
 
-export const BREAK_RULES: Readonly<Record<BreakKind, BreakRule>> = {
-  fence: { kmh: 15, keep: 0.95, harm: 0.2, sound: "wood" },
-  // Every car passes at 10 km/h, also at 45 degrees, where 7 km/h of it go into the hedge.
-  hedge: { kmh: 6, keep: 0.93, harm: 0.15, sound: "leaves", capped: true },
+/** The railing of a bridge breaks as a fence, but by a rule of its own: it holds a slow car. */
+export type RuleKind = BreakKind | "railing";
+
+export const BREAK_RULES: Readonly<Record<RuleKind, BreakRule>> = {
+  // A bump at 3 km/h is enough, also at 45 degrees, where 2.1 km/h of it go into the fence. Below
+  // 8 km/h a hit only scratches the car (A-32).
+  fence: { kmh: 2, keep: 0.97, harm: 0.2, most: 7, sound: "wood", gentle: true },
+  hedge: { kmh: 2, keep: 0.97, harm: 0, sound: "leaves", gentle: true },
+  railing: { kmh: 15, keep: 0.95, harm: 0.2, sound: "wood" },
   wall: { kmh: 35, keep: 0.6, harm: 1, sound: "ground" },
   smallTree: { kmh: 35, keep: 0.6, harm: 0.8, sound: "wood" },
   bigTree: { kmh: 50, keep: 0.35, harm: 1, sound: "wood" },
@@ -81,15 +97,24 @@ export function treeKind(height: number): "smallTree" | "bigTree" {
   return height < BIG_TREE ? "smallTree" : "bigTree";
 }
 
-/** Breaking takes the same energy from every vehicle, so the limit falls with the root of its mass. */
-export function breakLimit(kind: BreakKind, mass: number): number {
-  const { kmh, capped } = BREAK_RULES[kind];
+/**
+ * Breaking takes the same energy from every vehicle, so the limit (km/h) falls with the root of its
+ * mass. A bicycle breaks only hedges.
+ */
+export function breakLimit(kind: RuleKind, mass: number): number {
+  const { kmh, gentle } = BREAK_RULES[kind];
+  if (mass < LEAST_CAR_MASS) return kind === "hedge" ? kmh : Infinity;
   const limit = kmh * Math.sqrt(REFERENCE_MASS / mass);
-  return capped && mass >= LEAST_CAR_MASS ? Math.min(kmh, limit) : limit;
+  return gentle ? Math.min(kmh, limit) : limit;
+}
+
+/** True when a small push of a vehicle of `mass` kg is enough (`gentle`). */
+export function yields(kind: RuleKind, mass: number): boolean {
+  return BREAK_RULES[kind].gentle === true && breakLimit(kind, mass) < Infinity;
 }
 
 /** True when a vehicle of `mass` kg that drives into the obstacle at `kmh` breaks it. */
-export function breaksAt(kind: BreakKind, kmh: number, mass: number): boolean {
+export function breaksAt(kind: RuleKind, kmh: number, mass: number): boolean {
   return kmh >= breakLimit(kind, mass) - TOLERANCE;
 }
 
@@ -107,7 +132,8 @@ export function hitDamage(kind: BreakKind, kmh: number, mass: number): number {
 }
 
 /** The share of its speed a vehicle keeps: it shares its momentum with what it carries along. */
-export function speedKept(kind: BreakKind, mass: number): number {
+export function speedKept(kind: RuleKind, mass: number): number {
+  if (mass < LEAST_CAR_MASS) return BICYCLE_KEEP;
   const carried = REFERENCE_MASS * (1 / BREAK_RULES[kind].keep - 1);
   return mass / (mass + carried);
 }
@@ -116,7 +142,8 @@ export function speedKept(kind: BreakKind, mass: number): number {
  * The speed that costs `harm` times the health of `speed`: the A-32 curve has the power 1.5. A
  * vehicle feels a break by the speed that it loses, so a light one takes more harm and the tank none.
  */
-export function softened(kind: BreakKind, speed: number, mass: number): number {
-  const { harm, keep } = BREAK_RULES[kind];
-  return speed * harm ** (2 / 3) * ((1 - speedKept(kind, mass)) / (1 - keep));
+export function softened(kind: RuleKind, speed: number, mass: number): number {
+  const { harm, keep, most = Infinity } = BREAK_RULES[kind];
+  const felt = speed * harm ** (2 / 3) * ((1 - speedKept(kind, mass)) / (1 - keep));
+  return Math.min(felt, most / 3.6);
 }

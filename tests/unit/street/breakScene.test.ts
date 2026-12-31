@@ -95,7 +95,7 @@ const poseOf = (calls: ReturnType<typeof setup>["setTreePose"]) =>
 
 it("tears a hedge: leaves fly along the opening, it rustles, and the drawn hedge opens", () => {
   const { hit, pieces, sound, setBarrier, dust, removeTrunk } = setup();
-  expect(hit(25, 50)?.keep).toBeCloseTo(0.93, 12);
+  expect(hit(25, 50)?.keep).toBeCloseTo(0.97, 12);
   const [kind, source, of] = pieces.burst.mock.calls[0] ?? [];
   // The row of the piece tells the green of the leaves.
   expect([kind, of]).toEqual(["hedge", 0]);
@@ -321,7 +321,7 @@ it("judges by the mass and the width of the vehicle that hits (REQ-058)", () => 
 it("does nothing where the obstacle holds", () => {
   const { hit, pieces, sound, setTreeWounds } = setup();
   expect(hit(65, 200)).toBeUndefined();
-  expect(hit(25, 5)).toBeUndefined();
+  expect(hit(25, 1.9)).toBeUndefined();
   // A slow touch leaves no mark at a tree (REQ-076).
   expect(hit(0, 9)).toBeUndefined();
   expect(pieces.burst).not.toHaveBeenCalled();

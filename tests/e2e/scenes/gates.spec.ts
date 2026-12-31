@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-018, REQ-059, CR-09: the mapped gates in the fences of the schools are open. At the south gate
-// of the Turnerschule a walker and a slow car get in. The fence beside the gate stops both.
+// of the Turnerschule a walker and a slow car get in. The fence beside the gate stops the walker and
+// falls at a small bump of a car.
 import { CAR_LENGTH } from "../../../src/car/spec";
 import { RADIUS } from "../../../src/game/walker";
 import { expect, test } from "../helpers/test";
@@ -26,12 +27,12 @@ const start = (away: number, west = 0) => ({
   heading: HEADING,
 });
 
-/** The car rolls for 4 s from 10 km/h without gas, too slow to break a fence. */
-const roll = (away: number, west: number) => ({
+/** The car drives for 4 s from this speed (km/h), without gas or with the keys. */
+const roll = (away: number, west: number, kmh = 10, inputs: ReturnType<typeof down>[] = []) => ({
   mode: "car" as const,
-  car: { ...start(away, west), speedMps: 10 / 3.6 },
+  car: { ...start(away, west), speedMps: kmh / 3.6 },
   ticks: 240,
-  inputs: [],
+  inputs,
 });
 
 test("REQ-018 a walker gets into the school yard through the open gate", async ({ page }, info) => {
@@ -73,9 +74,10 @@ test("REQ-059 a car drives through the open gate of the school", async ({ page }
   expect(outside(last.car)).toBeLessThan(-CAR_LENGTH / 2);
 });
 
-test("REQ-059 the school fence 8 m beside the gate stops a slow car", async ({ page }, info) => {
-  const { trace } = await runScene(page, info, roll(5, 8));
-  const nearest = Math.min(...trace.map(({ car }) => outside(car)));
-  expect(nearest).toBeGreaterThan(1.5);
-  expect(nearest).toBeLessThan(4);
+test("REQ-059 the school fence 8 m beside the gate falls at a push from standing", async ({
+  page,
+}, info) => {
+  const { last } = await runScene(page, info, roll(CAR_LENGTH / 2 + 0.1, 8, 0, [down("KeyW")]));
+  expect(outside(last.car)).toBeLessThan(0);
+  expect(await page.evaluate(() => window.__game?.car.health)).toBe(100);
 });

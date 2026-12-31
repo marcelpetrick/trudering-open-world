@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // REQ-093: the bicycle is there at the start when it was chosen before. The player sits on it for
-// all to see, rides, leans, brakes, rings and gets off, and a hedge stops it. One page load.
+// all to see, rides, leans, brakes, rings and gets off, and goes through a hedge. One page load.
 import { expect, test, type Page } from "./helpers/test";
 import { VEHICLE_STORAGE_KEY } from "../../src/game/vehicleChoice";
 import { MAX_CALLS, MAX_TRIANGLES } from "./helpers/budget";
 import { drawnNow, drawnSince, holdFor, ticks } from "./helpers/simTime";
 
-/** The middle of a hedge is 12 m ahead of here, and the way to it is free. */
-const HEDGE = { x: -29.961, z: -59.046, heading: 2.2273 };
+/** The middle of a hedge is 12 m ahead of here, and the way before and behind it is free. */
+const HEDGE = { x: -357.214, z: -88.142, heading: 1.68335 };
 const SLOW = { timeout: 60_000 };
 const TURQUOISE = 0x1f9e9a;
 
@@ -27,7 +27,7 @@ const apart = (a: { x: number; z: number }, b: { x: number; z: number }) =>
 
 test.use({ viewport: { width: 800, height: 500 } });
 
-test("REQ-093 the bicycle: there at the start, get on, ride, lean, brake, ring, get off, and a hedge stops it", async ({
+test("REQ-093 the bicycle: there at the start, get on, ride, lean, brake, ring, get off, and go through a hedge", async ({
   page,
 }, info) => {
   test.setTimeout(300_000);
@@ -85,7 +85,7 @@ test("REQ-093 the bicycle: there at the start, get on, ride, lean, brake, ring, 
   await page.keyboard.press("KeyF");
   await expect.poll(async () => (await game(page)).mode).toBe("car");
 
-  // Full speed into a hedge: it stands, the bicycle stops before it, and the rider stays on.
+  // Full speed into a hedge (owner, 2026-12-31): it opens, and the rider goes on.
   await page.keyboard.down("KeyW");
   await page.evaluate(({ x, z, heading }) => {
     const { __teleport } = window as unknown as {
@@ -93,12 +93,11 @@ test("REQ-093 the bicycle: there at the start, get on, ride, lean, brake, ring, 
     };
     __teleport("car", x, z, heading, 6);
   }, HEDGE);
-  await expect.poll(async () => apart((await game(page)).car, HEDGE), SLOW).toBeGreaterThan(8);
-  await expect.poll(async () => (await game(page)).car.speed, SLOW).toBeLessThan(0.5);
+  await expect.poll(async () => apart((await game(page)).car, HEDGE), SLOW).toBeGreaterThan(14);
   await drawnSince(page, (await ticks(page)) + 30);
   await page.screenshot({ path: info.outputPath("hedge.png"), timeout: 60_000 });
   await page.keyboard.up("KeyW");
-  const stopped = await game(page);
-  expect(stopped).toMatchObject({ mode: "car", broken: [], car: { health: 100, wreck: false } });
-  expect(apart(stopped.car, HEDGE)).toBeLessThan(12);
+  const through = await game(page);
+  expect(through).toMatchObject({ mode: "car", car: { health: 100, wreck: false } });
+  expect(new Set(through.broken)).toEqual(new Set(["hedge"]));
 });

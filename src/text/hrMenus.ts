@@ -300,7 +300,7 @@ export const hrMenus: MenuTexts = {
       buggy: "Sporiji na cesti, ali brz na travi, uz strme padine i preko rubnika.",
       tank: "Spor i težak; okreće se na mjestu i gazi sve osim kuća.",
       bus: "Dug i spor, s 12 sjedala; u zavojima skreći široko.",
-      bicycle: "Malen i tih, sa zvoncem; nijedna živica ni ograda ne popušta.",
+      bicycle: "Malen i tih, sa zvoncem; prolazi kroz živice, ali ne i kroz ograde.",
     },
     problems: {
       wreck: "Pričekaj da olupina izgori pa odaberi ponovno.",

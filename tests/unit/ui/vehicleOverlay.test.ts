@@ -73,7 +73,7 @@ describe("the vehicle menu (REQ-058)", () => {
       "Slower on the street, but quick on grass, up steep slopes and over kerbs.",
       "Slow and heavy; turns on the spot and rolls over everything but houses.",
       "Long and slow, with 12 seats; swing out wide in the bends.",
-      "Small and quiet, with a bell; no hedge and no fence gives way.",
+      "Small and quiet, with a bell; goes through hedges, but not through fences.",
     ]);
     // A screen reader reads the line with its button.
     expect(all(list, "input").map(({ attributes }) => attributes.get("aria-describedby"))).toEqual(
