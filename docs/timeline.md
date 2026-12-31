@@ -4,6 +4,12 @@ The game's progress as screenshots. Each entry gives the version, the UTC timest
 
 Live: <https://marcelpetrick.github.io/trudering-open-world/>
 
+## v0.43.0 – 2026-12-31 14:14 UTC
+
+Cars drive round wrecks, parked cars and blocked roads, so most jams are over in seconds: in 86 test runs the middle one of the longest stops fell from 229 to 10 seconds. About 1,500 bicycles stand in the town, a tiny city car drives in the traffic, and there are fewer vans. A chosen or called vehicle always finds a free place nearby, and hedges and fences fall at a small bump. In the race for two a solid 3D arrow shows the way, and the arches are wider. The picture is as fast as in v0.42.0. Next: the junctions where single cars still stand too long.
+
+![v0.43.0 on Wasserburger Landstraße: the red car of the player stands across the lane, a white car steers round it, and two more cars follow; the player and the two cats watch from the pavement](img/timeline/v0.43.0.png)
+
 ## v0.42.0 – 2026-12-30 20:32 UTC
 
 The race for two looks and plays more like a race. The arches are chequered in black and white, the bars for speed, boost and health have names, and each race begins by day or at night, by chance. The tank from the garage fires paint, and the police hunt both racers, the worse one harder. The race needs about a tenth less of the processor by day and 37 % fewer draw calls than in v0.41.0. Next: what the owner says after a race of two people on a real keyboard.
