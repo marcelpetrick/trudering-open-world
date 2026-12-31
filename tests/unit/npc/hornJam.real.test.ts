@@ -65,7 +65,7 @@ function jam(x: number, z: number, seed: number, seconds: number) {
     step(player);
     most = Math.max(most, simulation.cars.filter(({ speed }) => speed < 0.5).length);
   }
-  return { honks, free, most };
+  return { honks, free, most, player };
 }
 
 describe("REQ-078 a jam on the shipped map", () => {
@@ -76,7 +76,7 @@ describe("REQ-078 a jam on the shipped map", () => {
   ] as const)(
     "at (%d, %d), seed %d",
     (x, z, seed) => {
-      const { honks, free, most } = jam(x, z, seed, 180);
+      const { honks, free, most, player } = jam(x, z, seed, 180);
       // Nobody honks while the traffic runs by itself, but for one who sleeps at a green light.
       expect(free).toBeLessThanOrEqual(1);
       expect(honks.length).toBeGreaterThan(0);
@@ -85,8 +85,10 @@ describe("REQ-078 a jam on the shipped map", () => {
       const longest = Math.max(...Object.values(MANNERS).map(({ ladder }) => ladder.length));
       const waiting = honks.filter(({ reason }) => reason === "blocked" || reason === "green");
       const drivers = [...new Set(waiting.map(({ id }) => id))];
-      // Later somebody from a side street can come to the front; they begin when the first one is done.
-      expect(drivers.length).toBeLessThanOrEqual(2);
+      // Later others come to the front, as the first ones find a way past. Who queues behind them, 8 m
+      // farther back, says nothing.
+      const far = waiting.map((one) => Math.hypot(one.x - player.x, one.z - player.z));
+      expect(Math.max(...far)).toBeLessThan(12);
       expect(drivers.flatMap((id) => waiting.filter((one) => one.id === id))).toEqual(waiting);
       expect(honks.length).toBeLessThanOrEqual(drivers.length * longest + free);
     },

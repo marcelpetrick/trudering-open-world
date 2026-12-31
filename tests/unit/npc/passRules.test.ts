@@ -95,7 +95,12 @@ describe("a car between two wrecks on both lanes (REQ-028)", () => {
     blockages.know({ x: 1.5, z: -106.5 });
     // Nothing in front lets it go on, and then there is no wall any more on its left side.
     const item = car(graph, { shift: 0.5, blocked: 6, s: 100 });
-    const walls = { place: "0 100.0 0.5", ways: new Map(), tried: new Set<string>(), looks: 9 };
+    const walls = {
+      ...{ place: "0 100.0 0.5", lane: 0, s: 100 },
+      ways: new Map(),
+      tried: new Set<string>(),
+      looks: 9,
+    };
     const pass = {
       width: 3,
       until: 120,
@@ -124,7 +129,12 @@ describe("what a standing car remembers of its ways (REQ-028, REQ-073)", () => {
   const place = "0 100.0 0.0";
   const open = () => undefined;
   const memory = (ways: [string, number][]) => ({
-    walls: { place, ways: new Map(ways), tried: new Set<string>(), looks: 9 },
+    walls: {
+      ...{ place, lane: 0, s: 100 },
+      ways: new Map(ways),
+      tried: new Set<string>(),
+      looks: 9,
+    },
   });
 
   it("takes the next way when it did not move on the first one", () => {
@@ -272,5 +282,25 @@ describe("a bus that gets past nowhere (REQ-028)", () => {
       true,
       true,
     ]);
+  });
+});
+
+describe("the end of a turn (REQ-028)", () => {
+  it("does not jump aside when the car began to turn beside its lane", () => {
+    const graph = street();
+    const turn = {
+      ...{ lane: 1, s: 200, back: 0, radius: 3.6, done: 0 },
+      from: { x: 0, z: -200, heading: Math.PI },
+      to: { x: -1.5, z: -200, heading: 0 },
+    };
+    const item = car(graph, { s: 200, shift: 1.5, lean: 0.2, turn });
+    let [last, jump] = [carPose(graph, item), 0];
+    for (let i = 0; i < 12 / DT; i++) {
+      stepTraffic(graph, [item], DT, input());
+      const pose = carPose(graph, item);
+      jump = Math.max(jump, Math.abs(pose.x - last.x));
+      last = pose;
+    }
+    expect([item.turn, item.lane, item.shift, jump < 0.3]).toEqual([undefined, 1, 0, true]);
   });
 });

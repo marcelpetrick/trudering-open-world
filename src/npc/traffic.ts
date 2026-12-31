@@ -97,6 +97,8 @@ export interface TrafficCar {
   yields?: number;
   /** REQ-028: seconds until it looks again for a way round a thing or a place to turn round. */
   looks?: number;
+  /** REQ-073: for so many steps in a row another car looked while this one wanted to. */
+  passedOver?: number;
   /** REQ-073: what the walls let through where it stands now. */
   walls?: Walls;
   /** REQ-028: seconds that it has stood because of a blocked street, also in the queue there. */
@@ -120,6 +122,8 @@ export interface TrafficCar {
 /** The answers of the walls at one place, by way, and for how many looks they still count. */
 interface Walls {
   readonly place: string;
+  readonly lane: number;
+  readonly s: number;
   /** So many of the outlines of `waysOver` are clear of them. */
   readonly ways: Map<string, number>;
   /** The ways that it has tried from here and that did not move it. */
@@ -289,6 +293,8 @@ const WALL_LOOKS = 20;
  * hold up the picture. It goes on in the next one.
  */
 const WALL_TESTS = 60;
+/** REQ-073: a car keeps what the walls told it while it creeps by less than this (m). */
+const SAME_PLACE = 0.5;
 /** So long (s) a car has to get going on a new way before it looks for another one. */
 const GET_GOING = 1;
 /** After so long (s) it asks those who come towards it to let it go first ... */
@@ -1892,6 +1898,8 @@ interface Scene {
 interface Looking {
   /** One car a step is enough. */
   isTaken: boolean;
+  /** Who was passed over longest goes first, or the first cars in the list would take every step. */
+  readonly next: TrafficCar | undefined;
   /** So many more questions to the walls may begin a new way. */
   tests: number;
   /** It has not asked about all its ways yet. */
@@ -1966,9 +1974,14 @@ function waysRound(
 
 /** What this car remembers of the ways from here: nothing at a new place, and nothing older than 5 s. */
 function wallsAt(car: TrafficCar): Walls {
-  const place = `${car.lane} ${car.s.toFixed(1)} ${car.shift.toFixed(1)}`;
-  if (car.walls?.place !== place || car.walls.looks === 0)
-    car.walls = { place, ways: new Map(), tried: new Set(), looks: WALL_LOOKS };
+  const { lane, s, shift, walls } = car;
+  const isThere =
+    walls?.lane === lane &&
+    Math.abs(walls.s - s) < SAME_PLACE &&
+    walls.place.endsWith(` ${shift.toFixed(1)}`);
+  if (isThere && walls.looks > 0) return walls;
+  const place = `${lane} ${s.toFixed(1)} ${shift.toFixed(1)}`;
+  car.walls = { place, lane, s, ways: new Map(), tried: new Set(), looks: WALL_LOOKS };
   return car.walls;
 }
 
@@ -2260,6 +2273,8 @@ function stepTurn(scene: Scene, car: TrafficCar, turn: Turn, dt: number) {
   car.s = turn.s;
   car.route = [];
   car.waited = 0;
+  // It may have begun beside its lane.
+  Object.assign(car, { shift: 0, drift: 0, lean: 0 });
   endClaim(car);
   extendRoute(graph, car, input.pick, undefined, input.blockages);
 }
@@ -2280,6 +2295,21 @@ function reroute(graph: RoadGraph, car: TrafficCar, { pick, longWays, blockages 
   if (car.reserved === last.node) endClaim(car);
   car.route.length = at - 1;
   extendRoute(graph, car, pick, long, blockages);
+}
+
+/** The car that has waited for the most steps until it may look for a way (see `Looking`). */
+function passedOverMost(cars: readonly TrafficCar[]) {
+  let most: TrafficCar | undefined;
+  for (const car of cars)
+    // Who turns round or stands with a driver outside does not look now.
+    if (
+      car.passedOver &&
+      !car.turn &&
+      car.stalled === 0 &&
+      car.passedOver > (most?.passedOver ?? 0)
+    )
+      most = car;
+  return most;
 }
 
 /** The REQ-028 reactions after the driving step: pass, turn round, and the state shown. */
@@ -2304,16 +2334,22 @@ function react(scene: Scene, car: TrafficCar, pose: Pose, limit: Limit, dt: numb
   // One that stands beside a thing and gets no farther looks for another way.
   const stuck = car.blocked > BLOCKED_PASS_SECONDS;
   const { looking } = scene;
-  if (car.looks === 0 && (!car.pass || stuck) && !looking.isTaken) {
+  // It slows down first, or it would lose its speed in one step.
+  const isSlow = car.speed <= TURN_APPROACH + STANDING;
+  const isBefore = () => !car.pass && isSlow && roadLeft(car, scene.input) < TURN_REACH;
+  const wants = car.looks === 0 && (!car.pass || stuck) && (thing !== undefined || isBefore());
+  const isItsTurn = !looking.isTaken && (looking.next ?? car) === car;
+  car.passedOver = wants && !isItsTurn ? (car.passedOver ?? 0) + 1 : 0;
+  if (wants && isItsTurn) {
     const before = car.pass;
     const looked = thing && getPast(scene, car, limit, thing);
-    // It slows down first, or it would lose its speed in one step.
-    const isSlow = car.speed <= TURN_APPROACH + STANDING;
-    const turns = !car.pass && isSlow && roadLeft(car, scene.input) < TURN_REACH;
+    const turns = isBefore();
     if (turns) turnRound(scene, car, pose);
     if (looked || turns) {
       looking.isTaken = true;
-      car.looks = looking.isCut ? 0 : car.pass === before ? 1 / LOOKS : GET_GOING;
+      // One that rolls is somewhere else in the next step, and would ask everything again.
+      const goesOn = looking.isCut && car.speed < STANDING;
+      car.looks = goesOn ? 0 : car.pass === before ? 1 / LOOKS : GET_GOING;
       if (car.walls && !looking.isCut) car.walls.looks -= 1;
     }
   }
@@ -2582,7 +2618,7 @@ export function stepTraffic(
     dt,
   );
   const onFoot = input.obstacles.filter(({ player, box }) => player === true && !box);
-  const looking = { isTaken: false, tests: WALL_TESTS, isCut: false };
+  const looking = { isTaken: false, tests: WALL_TESTS, isCut: false, next: passedOverMost(cars) };
   const kept: TrafficCar[] = [];
   for (const [index, car] of cars.entries()) {
     car.honking = Math.max(0, car.honking - dt);

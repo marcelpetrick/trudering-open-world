@@ -273,22 +273,61 @@ describe("past the edge of the lane", () => {
     ]);
     const cars = [car(graph, 1, 0, 90 - 2.1 - half - 5), car(graph, 2, 1, 90 - 2.1 - half - 5)];
     const things = [wreck(90), { ...wreck(90), x: 501.5 }];
-    let [asked, most, all] = [0, 0, 0];
+    let [asked, most, all, together] = [0, 0, 0, 0];
+    const streets = new Set<boolean>();
     // Every way is free up to a wall right before its end. After 20 s that one is gone.
-    const wall = (_: unknown, { z }: { z: number }) => {
+    const wall = (_: unknown, { x, z }: { x: number; z: number }) => {
       asked += 1;
+      streets.add(x > 250);
       return all < 20 / DT && z < -95 ? {} : undefined;
     };
     for (; all < 40 / DT; all++) {
       asked = 0;
+      streets.clear();
       run(graph, cars, DT, input({ obstacles: things, wall }));
       most = Math.max(most, asked);
+      // Who already drives asks one question for its next metre. Only a search asks more.
+      if (streets.size === 2 && !cars.some(({ pass }) => pass)) together += 1;
     }
     expect([most > 20, most < 160, cars.map(({ s }) => s > 110)]).toEqual([
       true,
       true,
       [true, true],
     ]);
+    expect(together).toBe(0);
+  });
+
+  it("gives each car its turn to look, also behind many that find no way (REQ-073)", () => {
+    // Eight streets are closed by walls, and the last one is free.
+    const places = Array.from({ length: 9 }, (_, i) => 1.5 + 60 * i);
+    const graph = graphOf(places.map((x, i) => lane(north(x, 0, 300), 50, [], { to: i % 2 })));
+    const cars = places.map((_, i) => car(graph, i, i, 90 - 2.1 - half - 5));
+    const obstacles = places.map((x) => ({ ...wreck(90), x }));
+    const wall = (_: unknown, { x }: { x: number }) => (x < 450 ? {} : undefined);
+    run(graph, cars, 20, input({ obstacles, wall }));
+    expect(cars.map(({ s }) => s > 110)).toEqual([...Array<boolean>(8).fill(false), true]);
+  });
+
+  it("does not ask about all ways again in each step while it rolls (REQ-073)", () => {
+    const graph = graphOf([lane(north(1.5, 0, 300), 50, [], { to: 0 })]);
+    const known = createBlockages(graph);
+    known.know({ x: 1.5, z: -90 });
+    const item = car(graph, 1, 0, 60, 5);
+    let [asked, row, longest, all] = [0, 0, 0, 0];
+    // Each way is free up to its end, so it costs many questions.
+    const wall = (_: unknown, { z }: { z: number }) => {
+      asked += 1;
+      return z < -95 ? {} : undefined;
+    };
+    for (let i = 0; i < 10 / DT; i++) {
+      asked = 0;
+      run(graph, [item], DT, input({ obstacles: [wreck(90)], blockages: known, wall }));
+      row = asked > 1 && item.speed > 0.1 && !item.pass ? row + 1 : 0;
+      longest = Math.max(longest, row);
+      all += asked;
+    }
+    // It asks about each way once, and not about all of them at each new place.
+    expect([longest < 40, all < 8000]).toEqual([true, true]);
   });
 
   it("goes on with its ways in the next step, and still finds the last one (REQ-073)", () => {
