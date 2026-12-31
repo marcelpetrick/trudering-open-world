@@ -18,6 +18,39 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "0.43.0",
+    changes: [
+      "About 1,500 bicycles stand all over the town. Walk up to one, and you ride.",
+      "Cars drive round wrecks and blocked roads, so jams are short and streets stay busy.",
+      "New in the traffic: a tiny city car. There are fewer vans and more normal cars.",
+      "Your vehicle always finds a free place nearby. Hedges and fences fall at a small bump.",
+      "Race for two: a solid 3D arrow shows the way, and the arches are wider.",
+    ],
+    texts: {
+      hr: [
+        "Oko 1500 bicikala stoji po cijelom gradu. Priđi jednom i već voziš.",
+        "Auti zaobilaze olupine i zatvorene ceste: gužve su kratke, a ulice pune života.",
+        "Novo u prometu: sićušan gradski auto. Manje je kombija, a više običnih auta.",
+        "Tvoje vozilo uvijek nađe mjesto u blizini. Živice i ograde padaju već na lagani udarac.",
+        "Utrka udvoje: puna 3D strelica pokazuje put, a vrata su šira.",
+      ],
+      zh: [
+        "全城停着约 1500 辆自行车，走到车旁就能骑上。",
+        "汽车会绕开事故车和堵住的路，堵车时间短，街上总有车流。",
+        "路上新增了迷你小车；面包车少了，普通轿车多了。",
+        "你的车总能在附近找到空位。轻轻一碰，树篱和栅栏就会倒。",
+        "双人比赛：立体箭头指路，拱门也更宽了。",
+      ],
+      de: [
+        "Rund 1.500 Fahrräder stehen in der ganzen Stadt. Geh zu einem hin, und du fährst.",
+        "Autos umfahren Wracks und gesperrte Straßen: Staus sind kurz, die Straßen belebt.",
+        "Neu im Verkehr: ein winziges Stadtauto. Weniger Transporter, mehr normale Autos.",
+        "Dein Fahrzeug findet immer Platz in der Nähe. Hecken und Zäune fallen beim Anstupsen.",
+        "Rennen zu zweit: Ein fester 3D-Pfeil zeigt den Weg, und die Tore sind breiter.",
+      ],
+    },
+  },
+  {
     version: "0.42.0",
     released: "2026-12-30T20:32:50Z",
     changes: [
