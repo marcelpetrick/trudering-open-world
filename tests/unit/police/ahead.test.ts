@@ -14,7 +14,7 @@ import {
   peopleBoxes,
   type Solid,
 } from "../../../src/police/space";
-import { bodyOf } from "../../../src/police/squad";
+import { bodyOf } from "../../../src/police/slots";
 import { createRng } from "../../../src/rng";
 import { worldJson } from "../worldFile";
 import { car, distance, driver, last, open, run, street, there, view } from "./street";

@@ -9,7 +9,7 @@ import type { Game } from "../../../src/game/features";
 import type { ChasePhase } from "../../../src/police/chase";
 import type { PolicePose } from "../../../src/police/drive";
 import { createPoliceScene } from "../../../src/police/scene";
-import { bodyOf } from "../../../src/police/squad";
+import { bodyOf } from "../../../src/police/slots";
 import { bringTankOfficer } from "../../../src/police/tankOfficer";
 import type { Breakables } from "../../../src/street/breakables";
 import { asVehicle, fakeVehicle, flatGame, GROUND } from "../game/flatGame";

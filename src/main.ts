@@ -304,7 +304,7 @@ async function start() {
       displayOptions.set("time", chosen);
     },
   });
-  const [loaded, letGoOfLight, { shade, createPicnic }] = await Promise.all([
+  const [loaded, letGoOfLight, { shade, createPicnic, squadCode }] = await Promise.all([
     loadWorld(
       look.quality,
       guard.missing,
@@ -396,7 +396,7 @@ async function start() {
       streets: town,
       streetData,
     },
-    ...{ signs: streets, shops, quality: look.quality, profile, ramps, compile },
+    ...{ signs: streets, shops, quality: look.quality, profile, ramps, compile, squadCode },
     ...{ effects, scrape, panelDebris, contact, sunShadows, notices, earDistance, honk },
     get audio() {
       return audio;

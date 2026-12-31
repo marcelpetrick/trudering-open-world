@@ -6,7 +6,7 @@ import { expect, test, type Page } from "./helpers/test";
 import { goesOn, moves, open, player, playFast, SLOW, watchDraws } from "./helpers/guard";
 import { place, toDoor } from "./helpers/house";
 import { withoutPicture } from "./helpers/layout";
-import { startChase, teleport } from "./helpers/police";
+import { carShows, drive, police, startChase, teleport } from "./helpers/police";
 import { allLoaded } from "./helpers/simTime";
 
 test.describe.configure({ timeout: 600_000 });
@@ -483,6 +483,34 @@ test("REQ-080 without the model of the picnic and the way of a called car, both 
     await tapS();
     await expect.poll(async () => (await car()).x === before.x, SLOW).toBe(false);
   });
+});
+
+test("REQ-080, REQ-073 without the driving of the police cars a chase waits for them, and they come", async ({
+  page,
+  missing,
+}) => {
+  missing.push("The police cars do not load");
+  await withoutPicture(page);
+  const files = ["/assets/squad-"];
+  const asked = await without(page, files);
+  await open(page);
+  expect([...asked]).toEqual(files);
+  const atStart = await caught(page, "files");
+  // The late parts bring shaders of their own.
+  await allLoaded(page);
+  await drive(page);
+  const programs = await page.evaluate(() => window.__game?.shaderPrograms);
+  // The chase asks for the file and does not get it: nobody comes, and the player drives on.
+  await startChase(page);
+  await expect.poll(() => caught(page, "files"), SLOW).toBeGreaterThan(atStart);
+  await moves(page, 1);
+  expect(await police(page)).toMatchObject({ phase: "chasing", cars: [] });
+  // It asks again after a while.
+  await page.unrouteAll();
+  await carShows(page);
+  expect((await police(page)).phase).toBe("chasing");
+  // The model was in the scene from the start.
+  expect(await page.evaluate(() => window.__game?.shaderPrograms)).toBe(programs);
 });
 
 for (const [name, file, answer] of [

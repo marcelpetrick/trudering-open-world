@@ -97,6 +97,10 @@ describe("REQ-073 the start code", () => {
     ["the search for a free place and the drive of a called car", ["game/places", "game/call"]],
     ["what that search needs", ["game/parking", "game/freePlace", "game/keepOff"]],
     ["the model of the picnic", ["picnic/model"]],
+    [
+      "the police cars that drive",
+      ["police/squad", "police/drive", "police/detour", "police/ahead"],
+    ],
     ["the profiling run", ["perf/frameProfile", "perf/layers", "perf/profileHooks"]],
   ])("leaves out %s", (_, late) => {
     const files = late.map((name) => `src/${name}.ts`);

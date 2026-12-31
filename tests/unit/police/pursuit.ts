@@ -11,7 +11,8 @@ import { laneSlots } from "../../../src/npc/spawn";
 import { carPose, createCar, extendRoute } from "../../../src/npc/traffic";
 import { NO_CHASE, recordHit, stepChase, type ChaseState } from "../../../src/police/chase";
 import type { PolicePose } from "../../../src/police/drive";
-import { bodyOf, createSquad, type SquadCar } from "../../../src/police/squad";
+import { bodyOf } from "../../../src/police/slots";
+import { createSquad, type SquadCar } from "../../../src/police/squad";
 import { bendSpeed, type Motion } from "../../../src/police/steer";
 import type { loadRealWorld } from "./realWorld";
 

@@ -15,7 +15,7 @@ import { createCheckModel } from "../../../../src/police/checks/cameraModel";
 import type { CheckFrame } from "../../../../src/police/checks/checks";
 import { createPoliceModel } from "../../../../src/police/model";
 import { POLICE } from "../../../../src/police/rules";
-import { PARKED_SLOT, withParked } from "../../../../src/police/squad";
+import { PARKED_SLOT, withParked } from "../../../../src/police/slots";
 
 const pose = createFigurePose();
 pose.pelvis.y = 0.92;

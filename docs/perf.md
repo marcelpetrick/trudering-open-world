@@ -2402,6 +2402,30 @@ The start code was 1,175 bytes over the [limit](#check-a-performance-budget). No
 - **Not moved:** the airplane and the parachute. They were not needed for the goal.
 - **What keeps it so.** [The same test](../tests/unit/moduleBorders.test.ts) as above.
 
+### Room in the start code before v0.43.0 (REQ-073)
+
+The start code was 96 bytes over the [limit](#check-a-performance-budget). Now it is 18,696 bytes below. The limit stays. Measured on
+2026-12-31 with `codeBytes` in [metrics.ts](../tests/perf/metrics.ts):
+
+| Step | Start code (bytes) | Won |
+| --- | ---: | ---: |
+| Before | 1,620,868 | |
+| The [driving of the police cars](../src/police/lateSquad.ts) loads beside the world | 1,602,076 | 18,792 |
+
+- **How the part was found.** A build with a source map, counted for each source file. The largest files of the game that only a chase needs were
+  [drive.ts](../src/police/drive.ts) with 13,027 bytes and [detour.ts](../src/police/detour.ts) with 3,201. The new file has 19,521 bytes.
+- **What stays in the start.** The rules of the chase, the arrest, and the [body and the slots](../src/police/slots.ts) of a police car: they are
+  needed without a chase too, for example for the parked car of a speed check.
+- **The browser still loads the file at each start.** The start waits for it together with the world, as for the picnic. So the cars, their random
+  numbers and the trial chase at the start are the same as before.
+- **No shader comes late.** The file draws nothing. The model of the police car and the figures of the arrest are in the scene from the start.
+- **When the file does not come.** The guard hears of it, and the game starts. A chase asks for the file at its start and every 10 s after that. The
+  police cars come as soon as it is there, and the parked car of a speed check stays where it is until then. The cars are then made in one
+  step of the game (15 to 25 ms in Node on the real lanes), once. A [browser test](../tests/e2e/crash_free.spec.ts) takes the file away.
+- **Not moved:** the hooks of the browser tests ([debug.ts](../src/game/debug.ts), 6,420 bytes), and the airplane and the parachute. They were not
+  needed for the goal. The touch controls stay: a phone needs them in the first picture.
+- **What keeps it so.** [The same test](../tests/unit/moduleBorders.test.ts) as above.
+
 ### Shorter standstills at the start (REQ-073 and REQ-001)
 
 The page did much of the start in a few long tasks. While a task runs, the page does not answer. A profile of v0.29.0 on

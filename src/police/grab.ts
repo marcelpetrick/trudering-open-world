@@ -21,8 +21,8 @@ import type { PolicePose, PoliceView } from "./drive";
 import { apart, findFootpath, lineIsOpen, LONGEST_WAY, type Spot, type Squares } from "./footpath";
 import { createOnFoot, ON_FOOT, type OnFoot, type OnFootWorld } from "./onFoot";
 import { POLICE, steps } from "./rules";
+import { bodyOf } from "./slots";
 import { HALF_WIDTH, longerBy, type Solid } from "./space";
-import { bodyOf } from "./squad";
 import { wrapAngle } from "./steer";
 
 /** Times in seconds, lengths in metres, speeds in m/s; first guesses for the owner to judge. */

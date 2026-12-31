@@ -13,7 +13,8 @@ import {
 } from "../../../src/police/drive";
 import type * as Route from "../../../src/police/route";
 import { POLICE, steps, wantedCars } from "../../../src/police/rules";
-import { bodyOf, createSquad } from "../../../src/police/squad";
+import { bodyOf } from "../../../src/police/slots";
+import { createSquad } from "../../../src/police/squad";
 import { createRng } from "../../../src/rng";
 import { cage, car, distance, open, street, view, wall } from "./street";
 

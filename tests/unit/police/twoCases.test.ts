@@ -17,7 +17,8 @@ import {
   type PoliceParts,
   type TankOfficer,
 } from "../../../src/police/scene";
-import { bodyOf, createSquad, type Squad } from "../../../src/police/squad";
+import { bodyOf } from "../../../src/police/slots";
+import { createSquad, type Squad } from "../../../src/police/squad";
 import { createRng } from "../../../src/rng";
 import { asVehicle, fakeVehicle, flatGame, GROUND } from "../game/flatGame";
 import { NOTHING } from "../game/nothing";

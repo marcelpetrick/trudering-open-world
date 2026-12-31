@@ -9,8 +9,8 @@ import type { ChasePhase } from "../../../src/police/chase";
 import type { ParkedCar, PolicePose, PoliceView } from "../../../src/police/drive";
 import { createPatrol, type PatrolView } from "../../../src/police/patrol";
 import { POLICE, steps } from "../../../src/police/rules";
+import { PARKED_SLOT } from "../../../src/police/slots";
 import { peopleBoxes } from "../../../src/police/space";
-import { PARKED_SLOT } from "../../../src/police/squad";
 import { oneCar } from "./oneCar";
 
 const POSE: PolicePose = { x: 0, z: 5, heading: 0, speed: 0, y: 1 };
@@ -31,6 +31,8 @@ function setup(pose: PolicePose | undefined = POSE, more: readonly PolicePose[] 
   const waited: (number | undefined)[] = [];
   /** The pile-up has room for a wreck; those that it got. */
   const pile = { room: true, wrecks: [] as PolicePose[] };
+  /** Whether the code of the cars has loaded (lateSquad.ts); undefined when it was there from the start. */
+  const code: { ready: boolean | undefined } = { ready: undefined };
   /** The patrol car of a speed check, and what the squad got of it. */
   const check: { car: PolicePose | undefined } = { car: undefined };
   const begun: ParkedCar[] = [];
@@ -56,6 +58,9 @@ function setup(pose: PolicePose | undefined = POSE, more: readonly PolicePose[] 
       begin: (car) => begun.push(car),
       get wanted() {
         return wants.cars;
+      },
+      get ready() {
+        return code.ready;
       },
     },
     () => world.enabled,
@@ -98,7 +103,7 @@ function setup(pose: PolicePose | undefined = POSE, more: readonly PolicePose[] 
   };
   return {
     ...{ patrol, seen, world, view, box, person, start, check, begun, asked: () => asked },
-    ...{ left, stalled, wants, counted, waited, pile },
+    ...{ left, stalled, wants, counted, waited, pile, code },
   };
 }
 
@@ -488,6 +493,18 @@ describe("the patrol car of a speed check (REQ-094)", () => {
     const { patrol } = setup();
     patrol.hit("camera", 2, true);
     expect(patrol.hits).toBe(1);
+  });
+
+  it("REQ-080 stays at its check in a chase until somebody can drive it", () => {
+    const { patrol, view, check, begun, code } = parked();
+    code.ready = false;
+    patrol.call();
+    patrol.step(view);
+    expect([patrol.phase, check.car, begun]).toEqual(["chasing", PARKED, []]);
+    expect(patrol.places[PARKED_SLOT]).toBe(PARKED);
+    code.ready = true;
+    patrol.step(view);
+    expect([check.car, begun.map(({ pose }) => pose)]).toEqual([undefined, [PARKED]]);
   });
 
   it("is a wreck under a tank or at 50 km/h, and the chase begins without it", () => {

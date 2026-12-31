@@ -36,11 +36,11 @@ import { createCustody, type Custody } from "./custody";
 import type { PolicePose } from "./drive";
 import { apart } from "./footpath";
 import type { Grab, GrabView } from "./grab";
-import { createPatrol, type Fellows, type Parked, type Patrol } from "./patrol";
+import { createPatrol, type ChaseSquad, type Fellows, type Parked, type Patrol } from "./patrol";
 import { createRecord } from "./record";
 import { POLICE, steps } from "./rules";
+import { bodyOf, type Others } from "./slots";
 import { longerBy } from "./space";
-import { bodyOf, type Others, type Squad } from "./squad";
 import { wrapAngle } from "./steer";
 
 /** Half the width of somebody on foot, for the traffic that waits for them. */
@@ -91,7 +91,7 @@ export interface PoliceGame {
 
 /** What a case has of its own to drive and to show; without lanes there is no chase and nothing of it. */
 export interface CaseParts {
-  readonly squad: Squad | undefined;
+  readonly squad: ChaseSquad | undefined;
   readonly stage: ReturnType<typeof createArrestStage> | undefined;
   readonly banner: ReturnType<typeof createPoliceBanner> | undefined;
 }

@@ -38,10 +38,10 @@ import { wreckGrid } from "../npc/wreckGrid";
 import type { Solids } from "../plane/solids";
 import type { Player } from "../players/player";
 import { createArrestStage } from "../police/arrestStage";
+import { createLateSquad, type LateCode } from "../police/lateSquad";
 import { createPoliceModel } from "../police/model";
 import type { PoliceScene } from "../police/scene";
 import { createSight } from "../police/sight";
-import { createSquad } from "../police/squad";
 import { createRng } from "../rng";
 import { markMovers, type createSun } from "../shadows";
 import type { installStreetSigns } from "../signs/wire";
@@ -177,6 +177,8 @@ export interface CrowdHost {
   readonly shops: Promise<Parameters<typeof busyPlaces>[0]>;
   readonly quality: QualitySetting;
   readonly profile: NpcLayerOptions["profile"];
+  /** The driving of the police cars, which loads beside the world (REQ-073). */
+  readonly squadCode: LateCode;
   /** Gets the ramps of the town (REQ-067). */
   readonly ramps: Ramp[];
   readonly compile: (group: Object3D) => Promise<unknown>;
@@ -337,13 +339,16 @@ export async function openCrowd(host: CrowdHost) {
   const policeRandom = createRng(2);
   const squad =
     lanes && !scenes
-      ? createSquad({
-          graph: lanes,
-          grid: () => breakables.grid,
-          heightAt: world.heightAt,
-          contains: world.area.contains,
-          pick: (count) => policeRandom.int(count),
-        })
+      ? createLateSquad(
+          {
+            graph: lanes,
+            grid: () => breakables.grid,
+            heightAt: world.heightAt,
+            contains: world.area.contains,
+            pick: (count) => policeRandom.int(count),
+          },
+          host.squadCode,
+        )
       : undefined;
   await nextTurn();
   const [x, , z] = world.carSpawn;

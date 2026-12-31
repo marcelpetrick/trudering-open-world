@@ -8,63 +8,21 @@
  * There are ten slots. A car comes only into an empty one, so there are never more than ten. A car that
  * the player has rammed too hard leaves its slot as a wreck, or stands dead in it while there is no room
  * for a wreck, until nobody looks.
+ *
+ * REQ-073: this file and the drivers are not in the code of the start (lateSquad.ts). What the start needs
+ * of a police car is in slots.ts.
  */
 import type { ChasePhase } from "./chase";
 import {
   createPoliceDriver,
   createPoliceOffice,
-  HALF_LENGTH,
-  HEIGHT,
-  HALF_WIDTH,
   type ParkedCar,
   type PolicePose,
   type PoliceView,
   type PoliceWorld,
 } from "./drive";
 import { POLICE, steps, wantedCars } from "./rules";
-
-/** The body of a police car, for whoever must not drive or walk through it. */
-export const bodyOf = ({ x, z, heading, speed }: PolicePose) => ({
-  x,
-  z,
-  heading,
-  speed,
-  halfLength: HALF_LENGTH,
-  halfWidth: HALF_WIDTH,
-  height: HEIGHT,
-});
-
-/** The slot of the patrol car of a speed check (REQ-094): the last one to be called. */
-export const PARKED_SLOT = POLICE.most - 1;
-
-/** The police cars to draw: those of the chase, and the parked one until its place drives. */
-export function withParked(
-  places: readonly (PolicePose | undefined)[],
-  parked: PolicePose | undefined,
-): readonly (PolicePose | undefined)[] {
-  if (!parked) return places;
-  return Array.from(
-    { length: POLICE.most },
-    (_, slot) => places[slot] ?? (slot === PARKED_SLOT ? parked : undefined),
-  );
-}
-
-/**
- * REQ-104: the police cars of the city that belong to the cases of other players. The ten slots are
- * those of the city, so a slot has a car of one case at most.
- */
-export interface Others {
-  /** Their cars, and one that is parked at a speed check, before anybody moves in this step. */
-  readonly cars: readonly PolicePose[];
-  /** One of them has this slot now. */
-  readonly taken: (slot: number) => boolean;
-  /** So many cars this case may have. */
-  readonly share: number;
-  /** The slot where this case begins to look for an empty one: each case has another one. */
-  readonly first: number;
-  /** While this player is the worse of two, at least so many cars come after them; 0 for no such rule. */
-  readonly least: number;
-}
+import { bodyOf, PARKED_SLOT, type Others } from "./slots";
 
 const drivesOn = (pose: PolicePose | undefined): pose is PolicePose =>
   pose !== undefined && !pose.dead;

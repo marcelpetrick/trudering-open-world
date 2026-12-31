@@ -7,7 +7,8 @@ import { createRng } from "../../../src/rng";
 import type { ChasePhase } from "../../../src/police/chase";
 import type { PolicePose } from "../../../src/police/drive";
 import { POLICE, steps } from "../../../src/police/rules";
-import { bodyOf, createSquad, PARKED_SLOT, type Others } from "../../../src/police/squad";
+import { bodyOf, PARKED_SLOT, type Others } from "../../../src/police/slots";
+import { createSquad } from "../../../src/police/squad";
 import { distance, open, street, view } from "./street";
 
 function squad() {

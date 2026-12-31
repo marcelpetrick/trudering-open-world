@@ -3,9 +3,10 @@
 import { optional } from "./guard/files";
 import type { QualitySetting } from "./look/quality";
 import { loadPicnic } from "./picnic/load";
+import { loadSquad } from "./police/lateSquad";
 
 export async function loadBeside(quality: QualitySetting, missing: (text: string) => void) {
-  const [shade, createPicnic] = await Promise.all([
+  const [shade, createPicnic, squadCode] = await Promise.all([
     // REQ-079: the dark contact below what stands and moves. Low quality does without it.
     optional(
       "The contact shade",
@@ -14,6 +15,7 @@ export async function loadBeside(quality: QualitySetting, missing: (text: string
       missing,
     ),
     loadPicnic(missing),
+    loadSquad(missing),
   ]);
-  return { shade, createPicnic };
+  return { shade, createPicnic, squadCode };
 }

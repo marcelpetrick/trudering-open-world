@@ -10,7 +10,7 @@ import type { PolicePose } from "../../../src/police/drive";
 import { apart, LONGEST_WAY, type Spot } from "../../../src/police/footpath";
 import { createGrab, GRAB, type GrabState } from "../../../src/police/grab";
 import { HALF_WIDTH, type Solid } from "../../../src/police/space";
-import { bodyOf } from "../../../src/police/squad";
+import { bodyOf } from "../../../src/police/slots";
 import { createStandstill } from "../../../src/police/standstill";
 
 const HULL = { halfLength: TANK.length / 2, halfWidth: TANK.width / 2 };

@@ -38,8 +38,9 @@ import type { ParkedCar, PolicePose, PoliceView } from "./drive";
 import { createIncidents } from "./incidents";
 import { createRecord, type Deed, type PoliceRecord } from "./record";
 import { POLICE, steps } from "./rules";
+import { bodyOf, withParked, type Others } from "./slots";
 import { peopleBoxes } from "./space";
-import { bodyOf, withParked, type Others, type Squad } from "./squad";
+import type { Squad } from "./squad";
 
 export interface PatrolView extends Omit<PoliceView, "boxes" | "people" | "partners"> {
   /** True in the car. A player who neither drives nor is afoot is in the airplane or in a house. */
@@ -100,7 +101,10 @@ export interface Ear {
   readonly height?: number;
 }
 
-export type ChaseSquad = Pick<Squad, "step" | "begin" | "leave" | "stall" | "wanted">;
+export interface ChaseSquad extends Pick<Squad, "step" | "begin" | "leave" | "stall" | "wanted"> {
+  /** False while the code of the cars has not loaded (lateSquad.ts): nobody can drive yet. */
+  readonly ready?: boolean | undefined;
+}
 
 /**
  * `enabled` reads the choice of REQ-052 each time it counts, and `parked` the speed checks of now.
@@ -323,7 +327,9 @@ export function createPatrol(
       record.step();
       if (idle) incidents.reset();
       // The model keeps the dents of a car whose place is never empty, so the squad takes it here.
-      const first = phase === "chasing" ? parked()?.takeCar() : undefined;
+      // Until somebody can drive it, it stays at its speed check.
+      const takes = phase === "chasing" && squad.ready !== false;
+      const first = takes ? parked()?.takeCar() : undefined;
       if (first) squad.begin(first);
       const soft = () => [
         ...peopleBoxes(afoot ? [...people(), player] : people()),

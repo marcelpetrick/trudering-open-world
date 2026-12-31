@@ -29,7 +29,7 @@ import type { createPoliceModel } from "./model";
 import type { Parked, Patrol } from "./patrol";
 import { createShares } from "./record";
 import { POLICE } from "./rules";
-import { bodyOf, PARKED_SLOT, withParked, type Others } from "./squad";
+import { bodyOf, PARKED_SLOT, withParked, type Others } from "./slots";
 
 export type { OfficerView, PoliceCase, PoliceGame, Quiz, TankOfficer } from "./case";
 

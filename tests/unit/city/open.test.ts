@@ -26,6 +26,7 @@ import {
   type WreckFx,
 } from "../../../src/npc";
 import { createJunctionLights, planSignals } from "../../../src/npc/lights";
+import { loadSquad } from "../../../src/police/lateSquad";
 import { createSquad } from "../../../src/police/squad";
 import { MOVER_LAYER } from "../../../src/shadows";
 import { createBreakables } from "../../../src/street/breakables";
@@ -205,6 +206,8 @@ interface Setup {
   readonly webdriver?: boolean;
   /** The lanes do not load. */
   readonly lost?: boolean;
+  /** The driving of the police cars does not load. */
+  readonly noSquad?: boolean;
   readonly more?: object;
   readonly world?: object;
   readonly streetData?: object | undefined;
@@ -292,6 +295,9 @@ async function crowd(from: Setup = {}) {
       signs,
     },
     ...{ quality: "high", profile: undefined, ramps: [], notices: "notices", honk: vi.fn() },
+    squadCode: await loadSquad(guard.missing, () =>
+      from.noSquad ? Promise.reject(new Error("404")) : Promise.resolve({ createSquad }),
+    ),
     shops: Promise.resolve([{ kind: "bakery", visit: { x: 6, z: 7 } }]),
     ...{ compile: () => Promise.resolve(), solids: () => solids, earDistance: (x: number) => x },
     ...more,
@@ -357,6 +363,14 @@ describe("the people, the traffic and the police", () => {
     expect(city).toMatchObject({ lanes: undefined, junctions: undefined, squad: undefined });
     expect(createNpcLayer).not.toHaveBeenCalled();
     expect(vi.mocked(installRamps).mock.calls[0]?.[3]).toBeUndefined();
+  });
+
+  it("REQ-073, REQ-080 have their models in the scene also when the driving did not load", async () => {
+    const { city, guard, scene, layer, model, stage } = await crowd({ noSquad: true });
+    expect(guard.missing.mock.calls).toEqual([["The police cars do not load: 404"]]);
+    expect(createSquad).not.toHaveBeenCalled();
+    expect(scene.children).toEqual([layer.object3d, model?.group, stage?.group]);
+    expect(city.squad?.ready).toBe(false);
   });
 
   it("are where the shops and the bus stops are, and the police look at the grid of now", async () => {
