@@ -4330,7 +4330,7 @@ F works as for all cars ([B63](#b63-taking-a-car-of-the-street-req-098)). The dr
 | [bestTimes.ts](../src/modes/cityRace/bestTimes.ts), [name.ts](../src/modes/cityRace/name.ts), [time.ts](../src/modes/cityRace/time.ts) | The ten best times in the browser, names of up to 12 graphemes, and how a time is written. |
 | [roadside.ts](../src/modes/cityRace/roadside.ts) | A free place beside the road for the vehicle of who is done. |
 | [view/cast.ts](../src/modes/cityRace/view/cast.ts), [view/scene.ts](../src/modes/cityRace/view/scene.ts) | Both cars, the second player, their police and the contact of two vehicles; the arches and the arrows. |
-| [view/arches.ts](../src/modes/cityRace/view/arches.ts), [view/arrow.ts](../src/modes/cityRace/view/arrow.ts) | The arches from kerb to kerb, black and white all over (owner, 2026-12-30), and the green arrow of each racer. |
+| [view/arches.ts](../src/modes/cityRace/view/arches.ts), [view/arrow.ts](../src/modes/cityRace/view/arrow.ts) | The arches from kerb to kerb, black and white all over (owner, 2026-12-30), and the solid green arrow of each racer. |
 | [view/startScreen.ts](../src/modes/cityRace/view/startScreen.ts), [view/resultScreen.ts](../src/modes/cityRace/view/resultScreen.ts), [view/halves.ts](../src/modes/cityRace/view/halves.ts) | The pages: keys and test of the keyboard, results with names, and the display of each half. They get plain values ([contract.ts](../src/modes/cityRace/view/contract.ts)) and know nothing of the game. |
 
 **How it works.**
@@ -4345,6 +4345,7 @@ F works as for all cars ([B63](#b63-taking-a-car-of-the-street-req-098)). The dr
 - **The gun of the tank** (REQ-097) fires with the key of the racer who sits in it. The reload of 2 s belongs to the gun, so it goes on without a driver, and a new driver does not make it faster ([scene.ts](../src/throws/scene.ts)). A ball flies through the vehicle of who has fired it and bursts on that of the rival, at no cost of health.
 - **The bars of a half** read what the features gave to the player: `gauges.read` ([gauges.ts](../src/ui/gauges.ts)). The bar **Reload** shows only in the tank.
 - **The arrow** lies on a layer of its own for each racer ([layers from 5 on](../src/modes/cityRace/view/arrow.ts)), so only their camera sees it, and nothing in the world hides it. It comes with START, so nothing covers the numbers of the countdown.
+- **Its body** (owner, 2026-12-31) is a round shaft and a cone with a dark edge: one draw call with 192 triangles, and at night one more for the glow. The light comes over the left shoulder of the racer, not from the sun. The vertex shader works it out from the view, so one side is always brighter, by day and at night. The arrow stays at least 0.8 rad (46°) away from the line of the eye. With less, the cone looks squashed on a way straight ahead or back.
 - **The best times** stand under `trudering-open-world.city-race-times` with a version. A list of a newer version stays as it is.
 - **Not possible** on a touch device and in a window below 900 × 600 pixels: the start screen says why, and Start is off.
 

@@ -580,7 +580,7 @@ A review in a fresh context on 2026-12-29 found eleven faults. These corrections
 | 8 | At night the light cone of the rival is drawn as that of a traffic car, and their lamps shine. The speed scene of the race has a night run. | T10, T20 |
 | 9 | No traffic comes onto the grid and the 40 m ahead of it from the start screen until START. | T14 |
 | 10 | The red flash of a speed check is a field of the view, so the flash of one does not blind the other. | T11 |
-| 11 | The arrow always shows from START on, also near the arch. An arch is neutral, and only the arrow says whose turn it is. | T15 |
+| 11 | The arrow always shows from START on, also near the arch. An arch is neutral, and only the arrow says whose turn it is. It is a solid body: a round shaft and a cone with light and shade (owner, 2026-12-31). | T15 |
 
 **The shorter way to the first race:** T10 begins with the shared buffers of the prototype, and without grass and contact shade while there are two views. Chases stay off in the race until T9 is merged. T9, T12, T16, T18 and T19 follow after the first race.
 

@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
- * REQ-104: the large neon-green arrow above a racer. It points straight to their next arch, up and
- * down too. Each racer has an arrow on a layer of its own, so only the camera that enables
- * `arrowLayer(racer)` sees it. Nothing in the world hides it, and at night it glows.
+ * REQ-104: the large neon-green arrow above a racer, a solid body with light and shade. It points
+ * straight to their next arch, up and down too. Each racer has an arrow on a layer of its own, so only the
+ * camera that enables `arrowLayer(racer)` sees it. Nothing in the world hides it, and at night it glows.
  */
 import {
   AdditiveBlending,
   BufferGeometry,
   Color,
-  ExtrudeGeometry,
+  ConeGeometry,
+  CylinderGeometry,
   Float32BufferAttribute,
   Group,
   Mesh,
   MeshBasicMaterial,
   PlaneGeometry,
   Quaternion,
-  Shape,
   Vector3,
   type PerspectiveCamera,
 } from "three";
@@ -33,20 +33,32 @@ export const ARROW_ABOVE = 1.45;
 export const ARROW_COLOUR = 0x39ff14;
 const EDGE_COLOUR = 0x041a02;
 
-/** The arrow (m): half its length and widths, where the head begins, how thick it is, and its edge. */
-const SIZE = { long: 2, head: 1.05, shaft: 0.4, neck: -0.35, thick: 0.1, edge: 0.06 } as const;
+/** The arrow (m) from its middle: to the tip, the tail and the head; the radii of head and shaft; its edge. */
+const SIZE = { tip: 1.85, tail: -1.65, neck: -0.2, head: 0.8, shaft: 0.34, edge: 0.06 } as const;
+/** So many flat sides make it round. */
+const SIDES = 16;
+/**
+ * The light comes over the left shoulder of the racer, so one side of the arrow is always brighter than
+ * the other, wherever it points. In the shade it keeps this part of its neon green.
+ */
+const LIGHT = new Vector3(-0.4, 0.6, 0.7).normalize();
+const SHADE = 0.36;
 /** The halo of the night (m), and how strong it is in the middle. */
 const HALO = { radius: 2.3, light: 0.12, parts: 24 } as const;
 /** From so far (m) the arrow has its own size; nearer to the eye it is smaller, but not below LEAST. */
-const FULL_FROM = 28.5;
+const FULL_FROM = 30;
 const LEAST = 0.13;
 /**
  * The arrow is never nearer than this (radians) to the line of the eye, where nobody could read it. One
  * that points away from the eye lifts its tip, and one that points at the eye lowers it.
  */
-const LEAST_ANGLE = 0.7;
-/** So far it reaches up from its middle on a way ahead, with some room: the tangent for the eye. */
-const REACH = (SIZE.long * Math.sin(LEAST_ANGLE) + 0.3) / FULL_FROM;
+const LEAST_ANGLE = 0.8;
+/**
+ * So far it reaches up from its middle, with room for the frame of the half: the tangent for the eye. On a
+ * way ahead the tip is on top, and on a way back the rim of the shaft, which reaches farther.
+ */
+const REACH =
+  (SIZE.shaft * Math.cos(LEAST_ANGLE) - SIZE.tail * Math.sin(LEAST_ANGLE) + 0.35) / FULL_FROM;
 const UP = new Vector3(0, 1, 0);
 
 /** Turns a way out of the line of the eye. Both are 1 m long; `away` goes from the eye to the arrow. */
@@ -79,46 +91,31 @@ function keepInside(place: Vector3, { position, quaternion, projectionMatrix }: 
 /** The share of the depth that the arrow takes, at the very front. */
 const FRONT = 0.05;
 
-/** The arrow lies flat with its tip towards +z; it is larger by `grow` on all sides. */
-function plate(grow: number): BufferGeometry {
-  const { long, head, shaft, neck, thick } = SIZE;
-  const [side, back, tail] = [shaft + grow, neck - grow, -long - grow];
-  const outline = [
-    ...[[0, long + 1.7 * grow] as const, [-head - 2 * grow, back] as const],
-    ...[[-side, back] as const, [-side, tail] as const, [side, tail] as const],
-    ...[[side, back] as const, [head + 2 * grow, back] as const],
-  ].map(([x, y]) => ({ x, y }));
-  const shape = new Shape();
-  outline.forEach(({ x, y }, index) => (index === 0 ? shape.moveTo(x, y) : shape.lineTo(x, y)));
-  const depth = thick + 2 * grow;
-  const made = new ExtrudeGeometry(shape, { depth, bevelEnabled: false });
-  made.deleteAttribute("uv");
-  return made.translate(0, 0, -depth / 2).rotateX(Math.PI / 2);
+/** A round shaft and a cone, with the tip towards +z; it is larger by `grow` on all sides. */
+function solid(grow: number): BufferGeometry {
+  const { head, shaft } = SIZE;
+  const part = (made: BufferGeometry, from: number, to: number) =>
+    made.translate(0, (from + to) / 2, 0).rotateX(Math.PI / 2);
+  const [tail, back, tip] = [SIZE.tail - grow, SIZE.neck - grow, SIZE.tip + 1.7 * grow];
+  const round = shaft + grow;
+  return mergeGeometries([
+    part(new CylinderGeometry(round, round, back - tail, SIDES), tail, back),
+    part(new ConeGeometry(head + 1.5 * grow, tip - back, SIDES), back, tip),
+  ]);
 }
 
-/** Each corner gets the colour, as bright as `light` says for the direction in which it looks up. */
-function painted(geometry: BufferGeometry, colour: number, light: (up: number) => number) {
-  const normals = geometry.getAttribute("normal");
-  const paint = new Color(colour);
-  const colours = Array.from({ length: normals.count }, (_, corner) =>
-    paint.toArray().map((part) => part * light(normals.getY(corner))),
-  );
+/** Every corner gets the colour; the shader adds the light. */
+function painted(geometry: BufferGeometry, colour: number) {
+  const paint = new Color(colour).toArray();
+  const { count } = geometry.getAttribute("position");
+  const colours = Array.from({ length: count }, () => paint);
   return geometry.setAttribute("color", new Float32BufferAttribute(colours.flat(), 3));
 }
 
 /** A larger arrow that shows only its far side: a dark edge before a bright sky or green trees. */
-function edge(): BufferGeometry {
-  const hull = plate(SIZE.edge);
-  const places = hull.getAttribute("position");
-  const [a, b] = [new Vector3(), new Vector3()];
-  for (let corner = 0; corner < places.count; corner += 3) {
-    a.fromBufferAttribute(places, corner);
-    b.fromBufferAttribute(places, corner + 1);
-    places.setXYZ(corner, b.x, b.y, b.z);
-    places.setXYZ(corner + 1, a.x, a.y, a.z);
-  }
-  return painted(hull, EDGE_COLOUR, () => 1);
-}
+const edge = () =>
+  // The mirror turns its faces inwards, and a round body stays as it is.
+  painted(solid(SIZE.edge).scale(-1, 1, 1), EDGE_COLOUR);
 
 /**
  * A round glow that gets darker to its rim. It is a square, as a ring would be one more shape of three.js
@@ -145,7 +142,10 @@ export function arrowMaterials() {
     shader.vertexShader = shader.vertexShader.replace(
       "#include <project_vertex>",
       (chunk) =>
-        `${chunk}\ngl_Position.z = ${FRONT} * gl_Position.z - ${1 - FRONT} * gl_Position.w;`,
+        `${chunk}
+gl_Position.z = ${FRONT} * gl_Position.z - ${1 - FRONT} * gl_Position.w;
+float lit = max(dot(normalize(normalMatrix * normal), vec3(${LIGHT.toArray().join()})), 0.0);
+vColor.rgb *= mix(${SHADE}, 1.0, lit);`,
     );
   };
   const glow = { blending: AdditiveBlending, depthWrite: false, depthTest: false } as const;
@@ -155,7 +155,7 @@ export type ArrowMaterials = ReturnType<typeof arrowMaterials>;
 
 /** The arrow of a racer: 0 is red, 1 is blue. */
 export function createArrow(racer: number, materials: ArrowMaterials) {
-  const top = painted(plate(0), ARROW_COLOUR, (up) => 0.7 + 0.3 * up);
+  const top = painted(solid(0), ARROW_COLOUR);
   const body = new Mesh(mergeGeometries([edge(), top]), materials.body);
   const glow = new Mesh(halo(), materials.halo);
   const group = new Group();
@@ -179,7 +179,7 @@ export function createArrow(racer: number, materials: ArrowMaterials) {
       if (!to) return;
       group.position.set(roof.x, roof.y + ARROW_ABOVE, roof.z);
       keepInside(group.position, camera);
-      // It rolls about its way, so that the eye sees its flat side.
+      // "Up" is the way to the eye. The arrow never points along it, so it turns without a jump.
       group.up.subVectors(camera.position, group.position);
       group.scale.setScalar(Math.max(group.up.length() / FULL_FROM, LEAST));
       target.set(to.x, to.y, to.z).sub(group.position).normalize();
